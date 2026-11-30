@@ -1,11 +1,15 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { LinkButton } from "@cloudflare/kumo";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../src/admin/api.js";
 import { HomeProvider } from "../../src/admin/home/Home.js";
 import { TemplatesTab } from "../../src/admin/home/templates/TemplatesTab.js";
 import { queryKeys } from "../../src/admin/queries.js";
-import { fail, mockRoutes, renderAdmin } from "./harness.js";
+import { MANIFEST } from "./fixtures.js";
+import { fail, mockRoutes, type RouteHandler, renderAdmin } from "./harness.js";
 import { schedule, templateRow } from "./home-fixtures.js";
 
 const saved = (over: Record<string, unknown> = {}) => ({
@@ -550,5 +554,403 @@ describe("Templates tab", () => {
 		expect(screen.getByRole("button", { name: "Import a template" })).toBeTruthy();
 		await user.click(await screen.findByRole("button", { name: "Try again" }));
 		expect(await screen.findByText("Products feed")).toBeTruthy();
+	});
+});
+
+/** `sites/dev`'s manifest with a `books` collection and its two taxonomies. */
+const BOOKS_SITE = (() => {
+	const m = MANIFEST as { collections: object; taxonomies: object[] };
+	const taxonomy = (name: string, label: string) => ({
+		id: `taxdef_${name}`,
+		name,
+		label,
+		labelSingular: label,
+		hierarchical: false,
+		collections: ["books"],
+		locale: "en",
+		translationGroup: `taxdef_${name}`,
+	});
+	return {
+		...m,
+		collections: {
+			...m.collections,
+			books: { label: "Books", labelSingular: "Book", supports: [], fields: {} },
+		},
+		taxonomies: [...m.taxonomies, taxonomy("genre", "Genres"), taxonomy("format", "Formats")],
+	};
+})();
+
+const bookField = (slug: string, label: string, type: string, sortOrder: number) => ({
+	id: `F_${slug}`,
+	slug,
+	label,
+	type,
+	required: false,
+	sortOrder,
+	translatable: true,
+});
+
+/** `GET /_emdash/api/schema/collections/books?includeFields=true`'s `data`. */
+const BOOKS = {
+	item: {
+		slug: "books",
+		label: "Books",
+		fields: [
+			bookField("title", "Title", "string", 0),
+			bookField("price", "Price", "number", 1),
+			bookField("summary", "Summary", "text", 2),
+		],
+	},
+};
+
+/** A file WordPress wrote: two mappings, no collection or locale. */
+const WP_FILE = {
+	format: "fluximporter.template",
+	formatVersion: 1,
+	exportedAt: "2026-11-30T12:00:00.000Z",
+	generator: { plugin: "flux-importer", version: "1.0.0" },
+	name: "Books from WordPress",
+	template: {
+		version: 1,
+		source: { format: "csv" },
+		target: { entity: "post", postType: "book" },
+		key: { from: "isbn" },
+		fields: {
+			post_title: { type: "text", from: "title" },
+			"meta:price": { type: "number", from: "price" },
+		},
+	},
+};
+
+const WP_NEEDS = {
+	collection: true,
+	locale: true,
+	fields: [
+		{ key: "post_title", type: "text", reason: "remap" },
+		{ key: "meta:price", type: "number", reason: "remap" },
+	],
+	taxonomies: [],
+	updateFields: null,
+};
+
+/** The shared fixtures: the WordPress-made books template and its pinned re-map. */
+const fixtures = resolve(import.meta.dirname, "../../../../docs/shared/fixtures/templates");
+const readFixture = (name: string): unknown =>
+	JSON.parse(readFileSync(resolve(fixtures, name), "utf8"));
+
+/** Opens the select named `name` and picks `option`. */
+async function choose(user: UserEvent, name: string | RegExp, option: string) {
+	await user.click(screen.getByRole("combobox", { name }));
+	const listbox = await screen.findByRole("listbox");
+	await user.click(within(listbox).getByRole("option", { name: option }));
+	await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+}
+
+describe("The Import template dialog's re-map step", () => {
+	/**
+	 * Opens Import a template, picks `file` and imports it: without `remap` the route answers
+	 * `REMAP_REQUIRED` with `needs`, with one it saves. Resolves once the re-map step shows.
+	 */
+	async function remapStep(
+		file: unknown,
+		needs: unknown,
+		routes: Record<string, RouteHandler> = {},
+	) {
+		const bodies: unknown[] = [];
+		const spy = vi.spyOn(api, "importTemplate");
+		mockRoutes({
+			"templates/list": () => page([]),
+			"schedules/list": () => page([]),
+			"GET manifest": () => BOOKS_SITE,
+			"GET collection:books": () => BOOKS,
+			"templates/import": (b) => {
+				bodies.push(b);
+				if ((b as { remap?: unknown }).remap === undefined) {
+					return fail("REMAP_REQUIRED", "This template needs a collection", 409, needs);
+				}
+				return saved({ name: "Books from WordPress" });
+			},
+			...routes,
+		});
+		const view = show();
+		await view.user.click(await screen.findByRole("button", { name: "Import a template" }));
+		const dialog = await screen.findByRole("dialog");
+		await view.user.upload(
+			within(dialog).getByLabelText("Template file (.json)", { selector: "input" }),
+			new File([JSON.stringify(file)], "books.json", { type: "application/json" }),
+		);
+		const go = within(dialog).getByRole("button", { name: "Import" });
+		await waitFor(() => expect(go).toBeEnabled());
+		await view.user.click(go);
+		await screen.findByRole("heading", { name: "Re-map this template" });
+		await screen.findByRole("combobox", { name: "Collection" });
+		return { ...view, dialog, bodies, spy };
+	}
+
+	it("shows the re-map step for a WordPress template", async () => {
+		await remapStep(WP_FILE, WP_NEEDS);
+		expect(screen.getByRole("heading", { name: "Re-map this template" })).toBeVisible();
+		expect(
+			screen.getByText(
+				"This template was made for another site or platform. Choose where each mapping goes on this site.",
+			),
+		).toBeVisible();
+	});
+
+	it("asks for collection and locale, then a field per mapping", async () => {
+		const { user } = await remapStep(WP_FILE, WP_NEEDS);
+		expect(screen.getByRole("combobox", { name: "Locale" })).toBeVisible();
+		// No field choice before the collection is known.
+		expect(screen.queryAllByRole("combobox", { name: /Field for/ })).toHaveLength(0);
+		await choose(user, "Collection", "Books");
+		await screen.findByRole("combobox", { name: "Field for post_title" });
+		expect(screen.getAllByRole("combobox", { name: /Field for/ })).toHaveLength(2);
+		expect(screen.getByRole("combobox", { name: "Field for meta:price" })).toBeVisible();
+	});
+
+	it("offers only the collection's fields and Drop, and never a field already chosen", async () => {
+		const { user } = await remapStep(WP_FILE, WP_NEEDS);
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for post_title", "Title");
+		await user.click(screen.getByRole("combobox", { name: "Field for meta:price" }));
+		const listbox = await screen.findByRole("listbox");
+		const options = within(listbox).getAllByRole("option");
+		expect(options.map((o) => o.textContent)).toEqual([
+			"Title",
+			"Price",
+			"Summary",
+			"Drop this mapping",
+		]);
+		expect(within(listbox).getByRole("option", { name: "Title" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		expect(within(listbox).getByRole("option", { name: "Price" })).not.toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	});
+
+	it("offers Drop and Text from a column for a blocks mapping", async () => {
+		const file = {
+			...WP_FILE,
+			template: {
+				...WP_FILE.template,
+				fields: {
+					...WP_FILE.template.fields,
+					post_content: { type: "blocks", layout: { pattern: "42" } },
+				},
+			},
+		};
+		const needs = {
+			...WP_NEEDS,
+			fields: [...WP_NEEDS.fields, { key: "post_content", type: "blocks", reason: "blocks" }],
+		};
+		const { user, spy } = await remapStep(file, needs);
+		await choose(user, "Collection", "Books");
+		expect(await screen.findByText("Block layouts are WordPress-only.")).toBeVisible();
+		await user.click(await screen.findByRole("combobox", { name: "Replace post_content" }));
+		expect(screen.getByRole("option", { name: "Drop this mapping" })).toBeInTheDocument();
+		expect(screen.getByRole("option", { name: "Text from a column" })).toBeInTheDocument();
+		await user.click(screen.getByRole("option", { name: "Text from a column" }));
+		await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+		await choose(user, "Field for post_title", "Title");
+		await choose(user, "Field for meta:price", "Price");
+		await choose(user, "Field for post_content", "Summary");
+		await user.type(screen.getByRole("textbox", { name: "Column for post_content" }), "blurb");
+		await user.click(screen.getByRole("button", { name: "Import" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(spy).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				remap: {
+					collection: "books",
+					locale: "en",
+					fields: {
+						post_title: "title",
+						"meta:price": "price",
+						post_content: { to: "summary", mapping: { type: "text", from: "blurb" } },
+					},
+				},
+			}),
+		);
+	});
+
+	it("asks which fields to update when every updateFields entry is dropped", async () => {
+		const file = readFixture("wordpress-books-csv.json");
+		const { needs } = readFixture("wordpress-books-csv.remap.json") as { needs: unknown };
+		const { user, spy } = await remapStep(file, needs);
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for post_title", "Title");
+		await choose(user, "Field for meta:price", "Drop this mapping");
+		await choose(user, "Field for post_excerpt", "Summary");
+		expect(screen.queryByRole("group", { name: "Fields to update" })).toBeNull();
+		await choose(user, "Taxonomy for book-format", "Drop this taxonomy");
+		const group = screen.getByRole("group", { name: "Fields to update" });
+		expect(group).toBeVisible();
+		// The re-mapped template's mapping names: its fields, slug and kept taxonomies.
+		expect(
+			within(group)
+				.getAllByRole("checkbox")
+				.map((c) => c.getAttribute("aria-label") ?? c.closest("label")?.textContent),
+		).toEqual(["Title", "Summary", "Slug", "Genres"]);
+		const go = screen.getByRole("button", { name: "Import" });
+		expect(go).toBeDisabled();
+		await user.click(within(group).getByRole("checkbox", { name: "Summary" }));
+		await waitFor(() => expect(go).toBeEnabled());
+		await user.click(go);
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(spy).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				remap: {
+					collection: "books",
+					locale: "en",
+					fields: { post_title: "title", "meta:price": null, post_excerpt: "summary" },
+					taxonomies: { "book-format": null },
+					updateFields: ["summary"],
+				},
+			}),
+		);
+	});
+
+	it("sends the remap and announces the import", async () => {
+		const { user, spy, bodies } = await remapStep(WP_FILE, WP_NEEDS);
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for post_title", "Title");
+		await choose(user, "Field for meta:price", "Price");
+		await user.click(screen.getByRole("button", { name: "Import" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(spy).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				remap: {
+					collection: "books",
+					locale: "en",
+					fields: { post_title: "title", "meta:price": "price" },
+				},
+			}),
+		);
+		// The same file, sent again with the answers.
+		expect(bodies).toHaveLength(2);
+		expect((bodies[1] as { file: unknown }).file).toEqual(WP_FILE);
+		expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
+			"Imported Books from WordPress.",
+		);
+	});
+
+	it("answers the shared fixture with its pinned re-map", async () => {
+		const file = readFixture("wordpress-books-csv.json");
+		const pinned = readFixture("wordpress-books-csv.remap.json") as {
+			needs: unknown;
+			remap: unknown;
+		};
+		const { user, spy } = await remapStep(file, pinned.needs);
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for post_title", "Title");
+		await choose(user, "Field for meta:price", "Price");
+		await choose(user, "Field for post_excerpt", "Drop this mapping");
+		// genre passes EmDash's name rule, so it stays and its name is taken.
+		await user.click(screen.getByRole("combobox", { name: "Taxonomy for book-format" }));
+		const listbox = await screen.findByRole("listbox");
+		expect(within(listbox).getByRole("option", { name: "Genres" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await user.click(within(listbox).getByRole("option", { name: "Formats" }));
+		await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+		expect(screen.queryByRole("group", { name: "Fields to update" })).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Import" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ remap: pinned.remap }));
+	});
+
+	it("keeps Import disabled until every listed need is answered", async () => {
+		const { user } = await remapStep(WP_FILE, WP_NEEDS);
+		const go = screen.getByRole("button", { name: "Import" });
+		expect(go).toBeDisabled();
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for post_title", "Title");
+		expect(go).toBeDisabled();
+		await choose(user, "Field for meta:price", "Drop this mapping");
+		await waitFor(() => expect(go).toBeEnabled());
+	});
+
+	it("shows the server's refusal of the re-map, with its problems", async () => {
+		const { user } = await remapStep(WP_FILE, WP_NEEDS, {
+			"templates/import": (b) =>
+				(b as { remap?: unknown }).remap === undefined
+					? fail("REMAP_REQUIRED", "x", 409, WP_NEEDS)
+					: fail("VALIDATION_ERROR", "bad", 400, {
+							problems: ['remap.fields.post_titel: the template maps no field "post_titel"'],
+						}),
+		});
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for post_title", "Title");
+		await choose(user, "Field for meta:price", "Price");
+		await user.click(screen.getByRole("button", { name: "Import" }));
+		const alert = await screen.findByRole("alert");
+		expect(alert).toHaveTextContent(/The request was not valid/);
+		expect(alert).toHaveTextContent(/the template maps no field "post_titel"/);
+		expect(screen.getByRole("dialog")).toBeTruthy();
+	});
+
+	it("goes back to the file with Back, keeping the file", async () => {
+		const { user, dialog } = await remapStep(WP_FILE, WP_NEEDS);
+		await user.click(screen.getByRole("button", { name: "Back" }));
+		expect(await within(dialog).findByText("Chosen file: books.json")).toBeVisible();
+		expect(screen.queryByRole("heading", { name: "Re-map this template" })).toBeNull();
+		expect(within(dialog).getByRole("button", { name: "Import" })).toBeEnabled();
+	});
+
+	it("keeps focus in the dialog and on the first empty choice", async () => {
+		const { dialog } = await remapStep(WP_FILE, WP_NEEDS);
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Collection" })),
+		);
+		expect(dialog.contains(document.activeElement)).toBe(true);
+	});
+
+	it("starts at the first field when the collection and locale are known", async () => {
+		const file = {
+			...WP_FILE,
+			template: { ...WP_FILE.template, collection: "books", locale: "en" },
+		};
+		const needs = { ...WP_NEEDS, collection: false, locale: false };
+		const spy = vi.spyOn(api, "importTemplate");
+		mockRoutes({
+			"templates/list": () => page([]),
+			"schedules/list": () => page([]),
+			"GET manifest": () => BOOKS_SITE,
+			"GET collection:books": () => BOOKS,
+			"templates/import": (b) =>
+				(b as { remap?: unknown }).remap === undefined
+					? fail("REMAP_REQUIRED", "x", 409, needs)
+					: saved({ name: "Books" }),
+		});
+		const { user } = show();
+		await user.click(await screen.findByRole("button", { name: "Import a template" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.upload(
+			within(dialog).getByLabelText("Template file (.json)", { selector: "input" }),
+			new File([JSON.stringify(file)], "books.json", { type: "application/json" }),
+		);
+		const go = within(dialog).getByRole("button", { name: "Import" });
+		await waitFor(() => expect(go).toBeEnabled());
+		await user.click(go);
+		const first = await screen.findByRole("combobox", { name: "Field for post_title" });
+		expect(screen.queryByRole("combobox", { name: "Collection" })).toBeNull();
+		expect(screen.queryByRole("combobox", { name: "Locale" })).toBeNull();
+		await waitFor(() => expect(document.activeElement).toBe(first));
+		await choose(user, "Field for post_title", "Title");
+		await choose(user, "Field for meta:price", "Price");
+		await user.click(screen.getByRole("button", { name: "Import" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(spy).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				remap: {
+					collection: "books",
+					locale: "en",
+					fields: { post_title: "title", "meta:price": "price" },
+				},
+			}),
+		);
 	});
 });

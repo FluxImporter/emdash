@@ -130,6 +130,78 @@ export const M = {
 	},
 	import: { id: "fluximporter.home-templates.import", message: "Import" },
 	imported: { id: "fluximporter.home-templates.imported", message: "Imported {name}." },
+	remapTitle: { id: "fluximporter.home-templates.remap-title", message: "Re-map this template" },
+	remapIntro: {
+		id: "fluximporter.home-templates.remap-intro",
+		message:
+			"This template was made for another site or platform. Choose where each mapping goes on this site.",
+	},
+	remapLoading: {
+		id: "fluximporter.home-templates.remap-loading",
+		message: "Reading the site's collections",
+	},
+	remapFieldsLoading: {
+		id: "fluximporter.home-templates.remap-fields-loading",
+		message: "Reading the collection's fields",
+	},
+	remapCollectionKnown: {
+		id: "fluximporter.home-templates.remap-collection-known",
+		message: "Collection: {collection} · Locale: {locale}",
+	},
+	remapMappings: { id: "fluximporter.home-templates.remap-mappings", message: "Mappings" },
+	remapChooseCollection: {
+		id: "fluximporter.home-templates.remap-choose-collection",
+		message: "Choose a collection to see its fields.",
+	},
+	remapMappingType: {
+		id: "fluximporter.home-templates.remap-mapping-type",
+		message: "{type} mapping",
+	},
+	fieldFor: { id: "fluximporter.home-templates.field-for", message: "Field for {key}" },
+	fieldPlaceholder: {
+		id: "fluximporter.home-templates.field-placeholder",
+		message: "Choose a field",
+	},
+	dropMapping: { id: "fluximporter.home-templates.drop-mapping", message: "Drop this mapping" },
+	blocksNote: {
+		id: "fluximporter.home-templates.blocks-note",
+		message: "Block layouts are WordPress-only.",
+	},
+	replaceFor: { id: "fluximporter.home-templates.replace-for", message: "Replace {key}" },
+	replacePlaceholder: {
+		id: "fluximporter.home-templates.replace-placeholder",
+		message: "Choose what to do",
+	},
+	textFromColumn: {
+		id: "fluximporter.home-templates.text-from-column",
+		message: "Text from a column",
+	},
+	columnFor: { id: "fluximporter.home-templates.column-for", message: "Column for {key}" },
+	columnHint: {
+		id: "fluximporter.home-templates.column-hint",
+		message: "The source column, or path, whose value becomes the text.",
+	},
+	remapTaxonomies: { id: "fluximporter.home-templates.remap-taxonomies", message: "Taxonomies" },
+	taxonomyFor: { id: "fluximporter.home-templates.taxonomy-for", message: "Taxonomy for {name}" },
+	taxonomyPlaceholder: {
+		id: "fluximporter.home-templates.taxonomy-placeholder",
+		message: "Choose a taxonomy",
+	},
+	dropTaxonomy: { id: "fluximporter.home-templates.drop-taxonomy", message: "Drop this taxonomy" },
+	taxonomyRule: {
+		id: "fluximporter.home-templates.taxonomy-rule",
+		message: "EmDash can't use this taxonomy name.",
+	},
+	updateFieldsLegend: {
+		id: "fluximporter.home-templates.update-fields-legend",
+		message: "Fields to update",
+	},
+	updateFieldsHint: {
+		id: "fluximporter.home-templates.update-fields-hint",
+		message:
+			"Every field this template updated is dropped. Choose the fields an update may change.",
+	},
+	back: { id: "fluximporter.home-templates.back", message: "Back" },
 } satisfies Record<string, Msg>;
 
 /** Counts in words, with plural forms. */
