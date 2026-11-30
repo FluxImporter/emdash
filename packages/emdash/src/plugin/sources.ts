@@ -588,6 +588,18 @@ function checkResult(
 	}
 }
 
+/** A structured clone of `value`, deeply frozen. */
+function frozenCopy<T>(value: T): T {
+	const copy = structuredClone(value);
+	const freeze = (v: unknown): void => {
+		if (typeof v !== "object" || v === null || Object.isFrozen(v)) return;
+		Object.freeze(v);
+		for (const child of Object.values(v)) freeze(child);
+	};
+	freeze(copy);
+	return copy;
+}
+
 /**
  * A provider's fetch. Its files are staged as a URL source's are (`stageWithinLimits`); every file
  * it staged but the one its result names is deleted, and all of them when it throws or its result
@@ -610,7 +622,9 @@ async function fetchFromProvider(
 			? source.lastFetch
 			: undefined;
 	const staged = new Map<string, { sha256: string; bytes: number }>();
+	let settled = false;
 	const stage: ProviderFetchInput["stage"] = async (body, bytes) => {
+		if (settled) throw new Error("stage() was called after fetch() settled");
 		const stream =
 			body instanceof Uint8Array
 				? new ReadableStream<Uint8Array>({
@@ -633,17 +647,20 @@ async function fetchFromProvider(
 	};
 	let result: DownloadResult;
 	try {
+		// Frozen copies, so a provider can neither change the stored row nor the core's limits.
 		result = await provider.fetch({
-			config,
+			config: frozenCopy(config),
 			secrets,
-			...(previous ? { previous } : {}),
+			...(previous ? { previous: frozenCopy(previous) } : {}),
 			force,
 			stage,
-			limits: deps.limits,
+			limits: frozenCopy(deps.limits),
 			now: deps.now,
 		});
+		settled = true;
 		checkResult(result, staged, previous);
 	} catch (e) {
+		settled = true;
 		for (const uploadId of staged.keys()) await uploads.delete(uploadId).catch(() => {});
 		throw fromProvider(e, 502, "The source provider failed");
 	}

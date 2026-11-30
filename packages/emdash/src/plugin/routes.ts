@@ -360,6 +360,18 @@ export const TEMPLATE_BODY_MAX_BYTES = 2 * 1024 * 1024;
  */
 export const SCHEDULE_BODY_MAX_BYTES = 16 * 1024;
 
+/**
+ * The most bytes of JSON `sources/create` and `sources/update` read. A source's config can hold a
+ * query or a CA certificate: an ASCII 65,536-character CA or query fits, with room for JSON
+ * escaping and the other fields.
+ */
+export const SOURCE_BODY_MAX_BYTES = 256 * 1024;
+
+/** Caps a route's JSON body at `SOURCE_BODY_MAX_BYTES`. */
+function withSourceBody<T>(r: PluginRoute<T>): PluginRoute<T> {
+	return { ...r, request: { body: "json", maxBytes: SOURCE_BODY_MAX_BYTES } };
+}
+
 /** Caps a route's JSON body at `TEMPLATE_BODY_MAX_BYTES`; it stays an MCP-ready JSON POST route. */
 function withTemplateBody<T>(r: PluginRoute<T>): PluginRoute<T> {
 	return { ...r, request: { body: "json", maxBytes: TEMPLATE_BODY_MAX_BYTES } };
@@ -818,46 +830,50 @@ export const routes: Record<string, PluginRoute> = {
 
 	// A URL source takes `url` and `credential`; a provider's source `kind` and `config`
 	// (`createSource` checks which).
-	"sources/create": route(
-		z.object({
-			name: sourceName,
-			url: sourceUrl.optional(),
-			credential: credentialName.optional(),
-			kind: sourceKind.optional(),
-			config: sourceConfig.optional(),
-		}),
-		(ctx) => withServices(ctx, ({ sources }) => createSource(sources, ctx.input)),
+	"sources/create": withSourceBody(
+		route(
+			z.object({
+				name: sourceName,
+				url: sourceUrl.optional(),
+				credential: credentialName.optional(),
+				kind: sourceKind.optional(),
+				config: sourceConfig.optional(),
+			}),
+			(ctx) => withServices(ctx, ({ sources }) => createSource(sources, ctx.input)),
+		),
 	),
 
-	"sources/update": route(
-		z.object({
-			id: sourceId,
-			name: sourceName.optional(),
-			url: sourceUrl.optional(),
-			credential: credentialName.nullable().optional(),
-			config: sourceConfig.optional(),
-		}),
-		(ctx) =>
-			withServices(ctx, async ({ sources }) => {
-				const row = await updateSource(sources, ctx.input);
-				// M6b (spec Ruling 40, plan Ruling 14): `warnings` only when a schedule pins another
-				// URL or credential, so the response is unchanged otherwise. Best effort: the source is
-				// already saved (preflight F11).
-				const warnings = await bestEffort(
-					ctx,
-					"reading the schedules of a source",
-					async () => {
-						const using = await schedulesUsing(
-							schedulesCollection(ctx.storage),
-							{ sourceId: row.id },
-							MAX_SCHEDULES,
-						);
-						return sourceWarnings(using, await sourcePinOf(row));
-					},
-					[],
-				);
-				return warnings.length === 0 ? row : { ...row, warnings };
+	"sources/update": withSourceBody(
+		route(
+			z.object({
+				id: sourceId,
+				name: sourceName.optional(),
+				url: sourceUrl.optional(),
+				credential: credentialName.nullable().optional(),
+				config: sourceConfig.optional(),
 			}),
+			(ctx) =>
+				withServices(ctx, async ({ sources }) => {
+					const row = await updateSource(sources, ctx.input);
+					// M6b (spec Ruling 40, plan Ruling 14): `warnings` only when a schedule pins another
+					// URL or credential, so the response is unchanged otherwise. Best effort: the source is
+					// already saved (preflight F11).
+					const warnings = await bestEffort(
+						ctx,
+						"reading the schedules of a source",
+						async () => {
+							const using = await schedulesUsing(
+								schedulesCollection(ctx.storage),
+								{ sourceId: row.id },
+								MAX_SCHEDULES,
+							);
+							return sourceWarnings(using, await sourcePinOf(row));
+						},
+						[],
+					);
+					return warnings.length === 0 ? row : { ...row, warnings };
+				}),
+		),
 	),
 
 	"sources/delete": route(z.object({ id: sourceId }), (ctx) =>

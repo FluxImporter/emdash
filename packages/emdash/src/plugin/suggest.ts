@@ -234,7 +234,15 @@ async function readRecords(
 		// A conditional fetch would answer 304 with the copy that is gone (Fact D9).
 		fetched = await deps.fetchSource(id, row.lastFetch !== undefined);
 	} catch (e) {
-		if (e instanceof ServiceError && e.code === "NOT_FOUND") throw sourceNotFound(id);
+		// Only the source's own disappearance is SOURCE_NOT_FOUND; a provider's NOT_FOUND (no file
+		// matches) keeps its code and message.
+		if (
+			e instanceof ServiceError &&
+			e.code === "NOT_FOUND" &&
+			(await deps.getSource(id)) === null
+		) {
+			throw sourceNotFound(id);
+		}
 		throw e;
 	}
 	return deps.sampleUpload(fetched.uploadId, source);

@@ -10,6 +10,7 @@ import {
 import { setCredential } from "../../src/plugin/credentials.js";
 import { createPlugin } from "../../src/plugin/definition.js";
 import { sourceSummary } from "../../src/plugin/overviews.js";
+import { SOURCE_BODY_MAX_BYTES } from "../../src/plugin/routes.js";
 import { sourcePinOf } from "../../src/plugin/schedules.js";
 import { ServiceError } from "../../src/plugin/service.js";
 import {
@@ -684,6 +685,97 @@ describe("source providers", () => {
 		expect(() =>
 			createPlugin({}, { sourceProviders: [{ ...provider, kind: "Bad Kind" }] }),
 		).toThrow(/kind/);
+	});
+});
+
+describe("provider hardening", () => {
+	it("a provider cannot change the stored config", async () => {
+		const { deps, fake } = setup();
+		const original = { body: "a,b\n1,2" };
+		await createSource(deps, { name: "Sheet", kind: "fake", config: original });
+		fake.behave.fetch = async (input) => {
+			try {
+				Object.assign(input.config, { host: "evil" });
+			} catch {}
+			try {
+				(input.limits as { maxBytes: number }).maxBytes = 1e12;
+			} catch {}
+			const staged = await input.stage(new TextEncoder().encode("a,b"));
+			return {
+				changed: true,
+				fetch: {
+					at: AT,
+					status: 200,
+					sha256: staged.sha256,
+					bytes: staged.bytes,
+					uploadId: staged.uploadId,
+				},
+			};
+		};
+		await fetchSource(deps, "S1");
+		expect((await getSource(deps, "S1")).config).toEqual(original);
+		expect(deps.limits.maxBytes).toBe(100);
+	});
+
+	it("passes frozen copies of config, previous and limits", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "a,b" } });
+		await fetchSource(deps, "S1");
+		let seen: { config: unknown; previous: unknown; limits: unknown } | undefined;
+		fake.behave.fetch = async (input) => {
+			seen = { config: input.config, previous: input.previous, limits: input.limits };
+			return { changed: false, fetch: input.previous! };
+		};
+		await fetchSource(deps, "S1");
+		expect([
+			Object.isFrozen(seen!.config),
+			Object.isFrozen(seen!.previous),
+			Object.isFrozen(seen!.limits),
+		]).toEqual([true, true, true]);
+		expect(seen!.previous).toBeDefined();
+	});
+
+	it("stage rejects after fetch settled", async () => {
+		const { deps, fake, files } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "a,b" } });
+		let stash: Parameters<SourceProvider["fetch"]>[0]["stage"] | undefined;
+		fake.behave.fetch = async (input) => {
+			stash = input.stage;
+			const staged = await input.stage(new TextEncoder().encode("a,b"));
+			return {
+				changed: true,
+				fetch: {
+					at: AT,
+					status: 200,
+					sha256: staged.sha256,
+					bytes: staged.bytes,
+					uploadId: staged.uploadId,
+				},
+			};
+		};
+		await fetchSource(deps, "S1");
+		await expect(stash!(new Uint8Array([1]))).rejects.toThrow(
+			"stage() was called after fetch() settled",
+		);
+		expect(files()).toHaveLength(1);
+	});
+
+	it("refuses a provider whose parseConfig or fetch isn't a function", () => {
+		const { provider } = fakeProvider();
+		expect(() => providerRegistry([{ ...provider, kind: "x", parseConfig: 1 } as never])).toThrow(
+			'fluximporter: source provider "x" must have parseConfig and fetch functions',
+		);
+		expect(() => providerRegistry([{ ...provider, kind: "x", fetch: "no" } as never])).toThrow(
+			'fluximporter: source provider "x" must have parseConfig and fetch functions',
+		);
+	});
+
+	it("caps the sources/create and sources/update bodies at 256 KiB", () => {
+		const plugin = createPlugin({}, {});
+		expect(SOURCE_BODY_MAX_BYTES).toBe(256 * 1024);
+		for (const name of ["sources/create", "sources/update"]) {
+			expect(plugin.routes[name]!.request).toEqual({ body: "json", maxBytes: 256 * 1024 });
+		}
 	});
 });
 
