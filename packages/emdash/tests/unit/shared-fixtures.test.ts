@@ -16,8 +16,8 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 		expect(run.stdout).toMatch(/shared fixtures are up to date/);
 	}, 60_000);
 
-	it("keep the 512 JSONata cases of the spike", () => {
+	it("keep the 512 JSONata cases of the spike, plus the 37 missing-argument and key cases", () => {
 		const cases = JSON.parse(readFileSync(new URL("jsonata-cases.json", fixtures), "utf8"));
-		expect(cases).toHaveLength(512);
+		expect(cases).toHaveLength(549);
 	});
 });

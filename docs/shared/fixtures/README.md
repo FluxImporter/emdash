@@ -28,7 +28,7 @@ behaviour change the new outputs ask for.
 
 | File | Holds |
 | --- | --- |
-| `jsonata-cases.json` | 512 expressions, each with its input record and what the engine gives (`engine/expressions.ts`). |
+| `jsonata-cases.json` | 549 expressions, each with its input record and what the engine gives (`engine/expressions.ts`). |
 | `value-cases.json` | One mapping's conversion of one value (`fieldConverter`, `engine/template.ts`). |
 | `readers/<name>.<ext>`, `readers/<name>.expected.json` | A source file and the records the reader reads from it (`sources/readers.ts`). |
 | `templates/emdash-posts-csv.json`, `templates/posts.csv` | A template file exported by `exportTemplate` (`plugin/template-files.ts`), and a CSV it imports. |
@@ -44,6 +44,19 @@ page, or a language feature). `expected.status` is:
 - `"compile_error"` with `message`: the expression is refused when the template is saved.
 
 The messages are EmDash's. `spikes/jsonata/FINDINGS.md` in the WordPress repo lists where its engine differs.
+
+Where the two platforms still differ (the WordPress plugin lists each case as an `@expected-difference` in
+`tests/Unit/Expressions/SharedCasesTest.php`):
+
+- **Near a limit.** The step, depth and time limits have the same values on both platforms, but each engine counts
+  over its own syntax tree, so an expression that comes close to a limit (within about 10%) may finish on one platform
+  and stop with a limit on the other.
+- **Objects keyed `0`, `1`, ...** An object whose keys are exactly `"0"` to `"n-1"` is an object on EmDash but reads as
+  an array on WordPress, where PHP decodes it to a list (`$type`, `$count`, `$string` and `` o.`0` `` differ).
+- **A missing `$replace` pattern or replacement, or `$split` separator.** EmDash fails with a JavaScript TypeError; the
+  WordPress plugin gives no result. An EmDash fix is planned, after which these cases give no result on both.
+- **`$fromMillis` with a negative offset that isn't a whole hour** (`'-0530'`). jsonata-js is an hour out; the WordPress
+  plugin gives the right time.
 
 ### `value-cases.json`
 

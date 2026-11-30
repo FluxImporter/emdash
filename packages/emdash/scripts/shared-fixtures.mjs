@@ -631,6 +631,51 @@ for (const e of [
 ])
 	add("language", e, product);
 
+// A missing argument (`nope`): left out when optional, no result when it is the value worked on
+// (WordPress track Task 3 review). The `$replace`/`$split` cases with a missing pattern,
+// replacement or separator pin EmDash's current TypeError, which an EmDash fix will replace.
+for (const e of [
+	"$string(5, nope)",
+	"$string(nope, true)",
+	"$substring('abcdef', 1, nope)",
+	"$substring('abcdef', nope, 2)",
+	"$substring('abc', nope)",
+	"$substring('abcdef', 1.7, 2.9)",
+	"$substringBefore('abc', nope)",
+	"$substringAfter('abc', nope)",
+	"$pad('a', 5, nope)",
+	"$pad('a', nope)",
+	"$pad('a', nope, '-')",
+	"$contains('abc', nope)",
+	"$replace('abc', 'b', 'x', nope)",
+	"$replace('abc', nope, 'x')",
+	"$replace('abc', 'x', nope)",
+	"$split('a,b', ',', nope)",
+	"$split('a,b', nope)",
+	"$split('a,b', nope, 1)",
+	"$join(nope, ',')",
+	"$join(nope)",
+	"$round(1.55, nope)",
+	"$formatBase(255, nope)",
+	"$power(2, nope)",
+	"$boolean(nope)",
+	"$reduce([1, 2], function($a, $b) { $a + $b }, nope)",
+	"$toMillis('2024-01-01', nope)",
+	"$fromMillis(0, nope, '+0100')",
+	"$fromMillis(0, '[Y]', nope)",
+	"$lookup({'b': 1}, 'a')",
+	"$lookup({'a': null}, 'a')",
+	"$lookup(o, 'a')",
+	"$length('a\\ud800b')",
+	"$fromMillis(0, '[Y\\ud800,100000000]')",
+])
+	add("missing arguments", e, { o: { b: 1 } });
+
+// An object whose keys are 0, 1, ...: an object on EmDash; the WordPress plugin reads it as an
+// array (docs/shared/fixtures/README.md, jsonata-cases.json).
+for (const e of ["$type(o)", "$count(o)", "$string(o)", "o.`0`"])
+	add("keys 0..n-1", e, { o: { 0: "a", 1: "b" } });
+
 const jsonataCases = [];
 for (const [i, c] of cases.entries()) {
 	const id = `c${String(i + 1).padStart(3, "0")}`;
