@@ -1,5 +1,14 @@
 import { Banner, Button, Checkbox, Input, Loader, Select } from "@cloudflare/kumo";
-import { type ChangeEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+	type ChangeEvent,
+	type Dispatch,
+	type ReactNode,
+	type Ref,
+	type SetStateAction,
+	useEffect,
+	useId,
+	useRef,
+} from "react";
 import type { Remap, RemapNeeds } from "../../../engine/remap.js";
 import { describeError } from "../../errors.js";
 import { useT } from "../../i18n.js";
@@ -33,9 +42,18 @@ const chosen = (set: (value: string) => void) => (value: unknown) => {
 	if (typeof value === "string") set(value);
 };
 
-/** The answers so far; a missing key is unanswered. */
-interface Answers {
+/** Every entry of `record` but `key`. */
+const without = (record: Record<string, string>, key: string): Record<string, string> =>
+	Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+
+/**
+ * The answers so far; a missing key is unanswered. The dialog holds them, so they outlive the
+ * step: Back, and a name or owner clash on the file step, keep them.
+ */
+export interface RemapAnswers {
+	/** The collection chosen, when the step asks for one. */
 	collection: string | null;
+	/** The locale chosen, when the step asks for one; null shows the site's default. */
 	locale: string | null;
 	/** A field slug or `DROP`; for a `blocks` mapping `TEXT` or `DROP`. */
 	fields: Record<string, string>;
@@ -46,6 +64,19 @@ interface Answers {
 	taxonomies: Record<string, string>;
 	updateFields: string[];
 }
+
+/** No answer yet. */
+export const NO_ANSWERS: RemapAnswers = {
+	collection: null,
+	locale: null,
+	fields: {},
+	blockTo: {},
+	blockColumn: {},
+	taxonomies: {},
+	updateFields: [],
+};
+
+type Answers = RemapAnswers;
 
 /** The field slug a listed mapping writes to under `a`, or null (dropped or unanswered). */
 function writesTo(a: Answers, key: string, blocks: boolean): string | null {
@@ -80,29 +111,37 @@ function dropsEveryUpdateField(needs: RemapNeeds, a: Answers): boolean {
 export function RemapStep(props: {
 	needs: RemapNeeds;
 	template: Json;
+	answers: RemapAnswers;
+	onAnswers: Dispatch<SetStateAction<RemapAnswers>>;
 	busy: boolean;
 	error: unknown;
 	onSubmit(remap: Remap): void;
 	onBack(): void;
 }) {
 	const t = useT();
-	const { needs, template, busy } = props;
+	const { needs, template, busy, answers: a, onAnswers: setA } = props;
 	const site = useSite();
-	const [a, setA] = useState<Answers>(() => ({
-		collection: needs.collection ? null : text(template.collection),
-		locale: needs.locale ? null : text(template.locale),
-		fields: {},
-		blockTo: {},
-		blockColumn: {},
-		taxonomies: {},
-		updateFields: [],
-	}));
-	const fields = useFields(a.collection);
+	const info = site.data;
 	const idBase = useId();
 	const idOf = (part: string) => `${idBase}-${part}`;
 
-	const info = site.data;
-	const locale = a.locale ?? info?.defaultLocale ?? null;
+	// The collection is asked when the server asks, and also when the template's own is missing or
+	// isn't one of this site's: otherwise the step could never be completed. Nothing is read
+	// before the site's collections are known.
+	const onSite = (slug: string) =>
+		info !== undefined && info.collections.some((c) => c.slug === slug);
+	const ownCollection = needs.collection ? null : text(template.collection);
+	const asksCollection = ownCollection === null || !onSite(ownCollection);
+	const collection = asksCollection
+		? a.collection !== null && onSite(a.collection)
+			? a.collection
+			: null
+		: ownCollection;
+	const ownLocale = needs.locale ? null : text(template.locale);
+	const asksLocale = ownLocale === null;
+	const locale = asksLocale ? (a.locale ?? info?.defaultLocale ?? null) : ownLocale;
+	const fields = useFields(collection);
+
 	const set = (patch: Partial<Answers>) => setA((prev) => ({ ...prev, ...patch }));
 	const setIn = <K extends "fields" | "blockTo" | "blockColumn" | "taxonomies">(
 		part: K,
@@ -111,26 +150,34 @@ export function RemapStep(props: {
 	) => setA((prev) => ({ ...prev, [part]: { ...prev[part], [key]: value } }));
 
 	// Who holds each field slug and taxonomy name: what the template keeps, then the answers.
+	// Two names under one, which the import refuses, leave the step incomplete.
+	let clash = false;
+	const hold = (holders: Map<string, string>, to: string, by: string) => {
+		if (holders.has(to)) clash = true;
+		else holders.set(to, by);
+	};
 	const listedKeys = new Set(needs.fields.map((f) => f.key));
 	const fieldHolder = new Map<string, string>();
-	for (const key of keysOf(template, "fields")) if (!listedKeys.has(key)) fieldHolder.set(key, key);
+	for (const key of keysOf(template, "fields")) {
+		if (!listedKeys.has(key)) hold(fieldHolder, key, key);
+	}
 	for (const f of needs.fields) {
 		const to = writesTo(a, f.key, f.reason === "blocks");
-		if (to !== null && !fieldHolder.has(to)) fieldHolder.set(to, f.key);
+		if (to !== null) hold(fieldHolder, to, f.key);
 	}
 	const taxonomyHolder = new Map<string, string>();
 	for (const name of keysOf(template, "taxonomies")) {
-		if (!needs.taxonomies.includes(name)) taxonomyHolder.set(name, name);
+		if (!needs.taxonomies.includes(name)) hold(taxonomyHolder, name, name);
 	}
 	for (const name of needs.taxonomies) {
 		const to = get(a.taxonomies, name);
-		if (to !== undefined && to !== DROP && !taxonomyHolder.has(to)) taxonomyHolder.set(to, name);
+		if (to !== undefined && to !== DROP) hold(taxonomyHolder, to, name);
 	}
 
 	const schemaFields = fields.data ?? [];
 	const fieldLabel = new Map(schemaFields.map((f) => [f.slug, f.label]));
 	const siteTaxonomies = (info?.taxonomies ?? []).filter(
-		(x) => a.collection !== null && x.collections.includes(a.collection),
+		(x) => collection !== null && x.collections.includes(collection),
 	);
 	const taxonomyLabel = new Map((info?.taxonomies ?? []).map((x) => [x.name, x.label]));
 
@@ -157,7 +204,7 @@ export function RemapStep(props: {
 
 	/** The first choice still empty, in the order the step shows them. */
 	const firstEmpty = (() => {
-		if (a.collection === null) return idOf("collection");
+		if (collection === null) return idOf("collection");
 		for (const f of needs.fields) {
 			const answer = get(a.fields, f.key);
 			if (answer === undefined) return idOf(`field-${f.key}`);
@@ -171,15 +218,25 @@ export function RemapStep(props: {
 		return null;
 	})();
 
-	// Focus goes to the first empty choice once it shows: the Import button that had it is gone.
+	// Focus goes to the first empty choice once it shows, else to the first choice or Import: the
+	// button that had it is gone, and focus must stay in the dialog.
 	const rootRef = useRef<HTMLDivElement>(null);
+	const importRef = useRef<HTMLButtonElement>(null);
 	const focused = useRef(false);
+	const ready =
+		info !== undefined && (collection === null || fields.data !== undefined || fields.isError);
 	useEffect(() => {
-		if (focused.current || firstEmpty === null) return;
-		const holder = [...(rootRef.current?.querySelectorAll("[data-choice]") ?? [])].find(
-			(el) => el.getAttribute("data-choice") === firstEmpty,
-		);
-		const target = holder?.querySelector<HTMLElement>('[role="combobox"]');
+		if (focused.current) return;
+		const root = rootRef.current;
+		let target: HTMLElement | null | undefined;
+		if (firstEmpty !== null) {
+			const holder = [...(root?.querySelectorAll("[data-choice]") ?? [])].find(
+				(el) => el.getAttribute("data-choice") === firstEmpty,
+			);
+			target = holder?.querySelector<HTMLElement>('[role="combobox"]');
+		} else if (ready) {
+			target = root?.querySelector<HTMLElement>('[role="combobox"]') ?? importRef.current;
+		}
 		if (!target) return;
 		focused.current = true;
 		target.focus();
@@ -187,6 +244,7 @@ export function RemapStep(props: {
 
 	const complete =
 		firstEmpty === null &&
+		!clash &&
 		locale !== null &&
 		needs.fields.every(
 			(f) =>
@@ -197,7 +255,7 @@ export function RemapStep(props: {
 		(!asksUpdateFields || updateFields.length > 0);
 
 	const submit = () => {
-		if (!complete || a.collection === null || locale === null) return;
+		if (!complete || collection === null || locale === null) return;
 		// Entries, not assignments, so a `__proto__` key stays an own key.
 		const answers: Remap["fields"] = Object.fromEntries(
 			needs.fields.map((f) => {
@@ -215,7 +273,7 @@ export function RemapStep(props: {
 			}),
 		);
 		props.onSubmit({
-			collection: a.collection,
+			collection,
 			locale,
 			fields: answers,
 			...(needs.taxonomies.length > 0 ? { taxonomies } : {}),
@@ -274,10 +332,10 @@ export function RemapStep(props: {
 		where = <ReadError error={site.error} onRetry={() => void site.refetch()} />;
 	} else if (info === undefined) {
 		where = <Loader aria-label={t(M.remapLoading)} />;
-	} else if (!needs.collection && !needs.locale) {
+	} else if (!asksCollection && !asksLocale) {
 		where = (
 			<p className="text-sm">
-				{t(M.remapCollectionKnown, { collection: a.collection ?? "", locale: locale ?? "" })}
+				{t(M.remapCollectionKnown, { collection: collection ?? "", locale: locale ?? "" })}
 			</p>
 		);
 	} else {
@@ -287,13 +345,13 @@ export function RemapStep(props: {
 		}));
 		where = (
 			<div className="grid gap-4 sm:grid-cols-2">
-				{needs.collection ? (
+				{asksCollection ? (
 					<div data-choice={idOf("collection")}>
 						<Select
 							className="w-full"
 							label={t(TARGET.collection)}
 							placeholder={t(TARGET.collectionPlaceholder)}
-							value={a.collection}
+							value={collection}
 							disabled={busy}
 							// Another collection has other fields: the answers that name them start over.
 							onValueChange={chosen((collection) =>
@@ -301,6 +359,7 @@ export function RemapStep(props: {
 									collection,
 									fields: {},
 									blockTo: {},
+									blockColumn: {},
 									taxonomies: {},
 									updateFields: [],
 								}),
@@ -309,7 +368,7 @@ export function RemapStep(props: {
 						/>
 					</div>
 				) : null}
-				{needs.locale ? (
+				{asksLocale ? (
 					<Select
 						className="w-full"
 						label={t(TARGET.locale)}
@@ -325,7 +384,7 @@ export function RemapStep(props: {
 
 	let mappings: ReactNode = null;
 	if (needs.fields.length > 0 || needs.taxonomies.length > 0) {
-		if (a.collection === null) {
+		if (collection === null) {
 			mappings = <p className="text-sm text-kumo-subtle">{t(M.remapChooseCollection)}</p>;
 		} else if (fields.isError) {
 			mappings = <ReadError error={fields.error} onRetry={() => void fields.refetch()} />;
@@ -349,7 +408,16 @@ export function RemapStep(props: {
 													placeholder={t(M.replacePlaceholder)}
 													value={get(a.fields, f.key) ?? null}
 													disabled={busy}
-													onValueChange={chosen((v) => setIn("fields", f.key, v))}
+													// A new choice starts the field and column over, so an old field
+													// can't come back once another mapping has taken it.
+													onValueChange={chosen((v) =>
+														setA((prev) => ({
+															...prev,
+															fields: { ...prev.fields, [f.key]: v },
+															blockTo: without(prev.blockTo, f.key),
+															blockColumn: without(prev.blockColumn, f.key),
+														})),
+													)}
 													items={[
 														{ value: TEXT, label: t(M.textFromColumn) },
 														{ value: DROP, label: t(M.dropMapping) },
@@ -366,8 +434,8 @@ export function RemapStep(props: {
 														false,
 													)}
 													<Input
-														aria-label={t(M.columnFor, { key: f.key })}
-														placeholder={t(M.columnHint)}
+														label={t(M.columnFor, { key: f.key })}
+														description={t(M.columnHint)}
 														value={get(a.blockColumn, f.key) ?? ""}
 														disabled={busy}
 														onChange={(e: ChangeEvent<HTMLInputElement>) =>
@@ -481,18 +549,38 @@ export function RemapStep(props: {
 				<Button variant="secondary" disabled={busy} onClick={props.onBack}>
 					{t(M.back)}
 				</Button>
-				<Button
-					variant="primary"
-					loading={busy}
-					aria-label={t(M.import)}
-					aria-busy={busy || undefined}
-					disabled={busy || !complete}
-					onClick={submit}
-				>
-					{t(M.import)}
-				</Button>
+				<ImportButton ref={importRef} busy={busy} disabled={!complete} onClick={submit} />
 			</div>
 		</div>
+	);
+}
+
+/**
+ * Import: while `busy` it shows a spinner and ignores clicks but stays enabled, so the focus it
+ * holds stays in the dialog (a disabled button drops it).
+ */
+export function ImportButton(props: {
+	ref?: Ref<HTMLButtonElement>;
+	busy: boolean;
+	disabled: boolean;
+	onClick(): void;
+}) {
+	const t = useT();
+	return (
+		<Button
+			ref={props.ref}
+			variant="primary"
+			icon={props.busy ? <Loader size={14} /> : undefined}
+			aria-label={t(M.import)}
+			aria-busy={props.busy || undefined}
+			aria-disabled={props.busy || undefined}
+			disabled={!props.busy && props.disabled}
+			onClick={() => {
+				if (!props.busy) props.onClick();
+			}}
+		>
+			{t(M.import)}
+		</Button>
 	);
 }
 

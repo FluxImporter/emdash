@@ -466,13 +466,13 @@ work. The EmDash/Pro track plan owns and schedules them.
 
 1. **Accept and ignore `target`.** Done (2026-11-30, PR #59). `templateSchema` accepts an optional `target`, checks
    its shape (section 2) and ignores it.
-2. **A re-map step at template import.** Done (2026-11-30, PR #59 and its follow-up) in the engine and the
-   `templates/import` route; the admin dialog that asks the questions comes next. `templates/import` no longer
-   refuses a file without `collection` or `locale`, or with WordPress field targets (`meta:` keys, core field names)
-   or `blocks` mappings. It answers `409 REMAP_REQUIRED` with what to ask: `collection`, `locale`, a collection
-   field for each mapping, a replacement or drop for each `blocks` mapping, and an EmDash taxonomy for each name
-   EmDash's rule refuses (section 2). The caller sends the file again with the answers, and `rules.updateFields` is
-   rewritten with them (section 6).
+2. **A re-map step at template import.** Done (2026-11-30), shipping in 0.9.0: the engine and the `templates/import`
+   route (PR #59 and its follow-up), and the Import template dialog's re-map step that asks the questions (PR #69 and
+   its follow-up). `templates/import` no longer refuses a file without `collection` or `locale`, or with WordPress
+   field targets (`meta:` keys, core field names) or `blocks` mappings. It answers `409 REMAP_REQUIRED` with what to
+   ask: `collection`, `locale`, a collection field for each mapping, a replacement or drop for each `blocks` mapping,
+   and an EmDash taxonomy for each name EmDash's rule refuses (section 2). The caller sends the file again with the
+   answers, and `rules.updateFields` is rewritten with them (section 6).
 3. **Show Relay's error body.** A URL source reports only the HTTP status of a failed response today
    (`sources/fetcher.ts:248-255`). For a response with a JSON body `{ "error": { "code", "message" } }`, it shows the
    `code` and `message` (`docs/shared/connectors.md` §8.7).

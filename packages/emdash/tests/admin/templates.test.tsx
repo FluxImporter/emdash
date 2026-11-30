@@ -655,6 +655,7 @@ describe("The Import template dialog's re-map step", () => {
 		file: unknown,
 		needs: unknown,
 		routes: Record<string, RouteHandler> = {},
+		firstChoice = "Collection",
 	) {
 		const bodies: unknown[] = [];
 		const spy = vi.spyOn(api, "importTemplate");
@@ -683,7 +684,7 @@ describe("The Import template dialog's re-map step", () => {
 		await waitFor(() => expect(go).toBeEnabled());
 		await view.user.click(go);
 		await screen.findByRole("heading", { name: "Re-map this template" });
-		await screen.findByRole("combobox", { name: "Collection" });
+		await screen.findByRole("combobox", { name: firstChoice });
 		return { ...view, dialog, bodies, spy };
 	}
 
@@ -952,5 +953,158 @@ describe("The Import template dialog's re-map step", () => {
 				},
 			}),
 		);
+	});
+
+	/** `WP_FILE` with a `blocks` mapping for `post_content`, and what the import asks of it. */
+	const BLOCKS_FILE = {
+		...WP_FILE,
+		template: {
+			...WP_FILE.template,
+			fields: {
+				...WP_FILE.template.fields,
+				post_content: { type: "blocks", layout: { pattern: "42" } },
+			},
+		},
+	};
+	const BLOCKS_NEEDS = {
+		...WP_NEEDS,
+		fields: [...WP_NEEDS.fields, { key: "post_content", type: "blocks", reason: "blocks" }],
+	};
+
+	it("forgets a blocks mapping's field and column when its choice changes, so no field is chosen twice", async () => {
+		const { user } = await remapStep(BLOCKS_FILE, BLOCKS_NEEDS);
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for meta:price", "Price");
+		// 1. post_content: Text from a column, into Summary, from "blurb".
+		await choose(user, "Replace post_content", "Text from a column");
+		await choose(user, "Field for post_content", "Summary");
+		await user.type(screen.getByRole("textbox", { name: "Column for post_content" }), "blurb");
+		// 2. post_content: Drop, so Summary is free.
+		await choose(user, "Replace post_content", "Drop this mapping");
+		// 3. post_title: Summary.
+		await choose(user, "Field for post_title", "Summary");
+		// 4. post_content: Text from a column again. The old Summary and column don't come back.
+		await choose(user, "Replace post_content", "Text from a column");
+		const to = screen.getByRole("combobox", { name: "Field for post_content" });
+		expect(to).toHaveTextContent("Choose a field");
+		expect(screen.getByRole("textbox", { name: "Column for post_content" })).toHaveValue("");
+		expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+		await user.click(to);
+		const listbox = await screen.findByRole("listbox");
+		expect(within(listbox).getByRole("option", { name: "Summary" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	});
+
+	it("labels the Column box where it can be seen", async () => {
+		const { user } = await remapStep(BLOCKS_FILE, BLOCKS_NEEDS);
+		await choose(user, "Collection", "Books");
+		await choose(user, "Replace post_content", "Text from a column");
+		const column = screen.getByRole("textbox", { name: "Column for post_content" });
+		const label = document.querySelector(`label[for="${column.id}"]`);
+		expect(label).toHaveTextContent("Column for post_content");
+		expect(label).toBeVisible();
+	});
+
+	it("goes back to the name on a name clash after the re-map, then resends the same remap", async () => {
+		let n = 0;
+		const bodies: unknown[] = [];
+		const { user, dialog, spy } = await remapStep(WP_FILE, WP_NEEDS, {
+			"templates/import": (b) => {
+				bodies.push(b);
+				if ((b as { remap?: unknown }).remap === undefined) {
+					return fail("REMAP_REQUIRED", "x", 409, WP_NEEDS);
+				}
+				return ++n === 1
+					? fail("NAME_TAKEN", "A template named Books from WordPress exists", 409)
+					: saved({ name: "Books 2" });
+			},
+		});
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for post_title", "Title");
+		await choose(user, "Field for meta:price", "Price");
+		await user.click(screen.getByRole("button", { name: "Import" }));
+		// Back on the file step, with the error, the answers kept and the name focused.
+		const name = await within(dialog).findByLabelText("New name (optional)");
+		expect(within(dialog).getByRole("alert")).toHaveTextContent(/name/i);
+		expect(within(dialog).getByText("Your re-map answers are kept.")).toBeVisible();
+		await waitFor(() => expect(document.activeElement).toBe(name));
+		await user.type(name, "Books 2");
+		await user.click(within(dialog).getByRole("button", { name: "Import" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		const remap = {
+			collection: "books",
+			locale: "en",
+			fields: { post_title: "title", "meta:price": "price" },
+		};
+		expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Books 2", remap }));
+		expect(bodies.slice(1)).toEqual([
+			{ file: WP_FILE, remap },
+			{ file: WP_FILE, name: "Books 2", remap },
+		]);
+	});
+
+	it("keeps the answers across Back, and Edit the re-map shows them again", async () => {
+		const { user, dialog } = await remapStep(WP_FILE, WP_NEEDS);
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for post_title", "Title");
+		await user.click(screen.getByRole("button", { name: "Back" }));
+		await user.click(await within(dialog).findByRole("button", { name: "Edit the re-map" }));
+		expect(await screen.findByRole("combobox", { name: "Field for post_title" })).toHaveTextContent(
+			"Title",
+		);
+		expect(screen.getByRole("combobox", { name: "Collection" })).toHaveTextContent("Books");
+		// Import from the file step asks again, and the step comes back with the same answers.
+		await user.click(screen.getByRole("button", { name: "Back" }));
+		await user.click(within(dialog).getByRole("button", { name: "Import" }));
+		expect(await screen.findByRole("combobox", { name: "Field for post_title" })).toHaveTextContent(
+			"Title",
+		);
+	});
+
+	it("asks for the collection when the template's own doesn't exist on this site", async () => {
+		const file = {
+			...WP_FILE,
+			template: { ...WP_FILE.template, collection: "gone", locale: "en" },
+		};
+		const needs = { ...WP_NEEDS, collection: false, locale: false };
+		const { user } = await remapStep(file, needs);
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for post_title", "Title");
+		await choose(user, "Field for meta:price", "Price");
+		expect(screen.getByRole("button", { name: "Import" })).toBeEnabled();
+	});
+
+	it("focuses the first choice when none starts empty", async () => {
+		const file = { ...WP_FILE, template: { ...WP_FILE.template, collection: "books" } };
+		const needs = { ...WP_NEEDS, collection: false, locale: true, fields: [] };
+		const { dialog } = await remapStep(file, needs, {}, "Locale");
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Locale" })),
+		);
+		expect(dialog.contains(document.activeElement)).toBe(true);
+	});
+
+	it("keeps focus on Import while the re-map is sent", async () => {
+		let answer!: (value: unknown) => void;
+		const { user } = await remapStep(WP_FILE, WP_NEEDS, {
+			"templates/import": (b) =>
+				(b as { remap?: unknown }).remap === undefined
+					? fail("REMAP_REQUIRED", "x", 409, WP_NEEDS)
+					: new Promise((r) => {
+							answer = r;
+						}),
+		});
+		await choose(user, "Collection", "Books");
+		await choose(user, "Field for post_title", "Title");
+		await choose(user, "Field for meta:price", "Price");
+		const go = screen.getByRole("button", { name: "Import" });
+		await user.click(go);
+		await waitFor(() => expect(go).toHaveAttribute("aria-busy", "true"));
+		expect(document.activeElement).toBe(go);
+		expect(go).toHaveAttribute("aria-disabled", "true");
+		await act(async () => answer(saved({ name: "Books" })));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 });
