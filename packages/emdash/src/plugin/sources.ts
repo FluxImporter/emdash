@@ -19,12 +19,11 @@ import {
 } from "../sources/net.js";
 import {
 	isUrlKind,
-	ProviderError,
 	type ProviderFetchInput,
 	type SourceProvider,
 	type SourceProviders,
 } from "../sources/provider.js";
-import { type CredentialSettings, getCredential } from "./credentials.js";
+import { CREDENTIAL_NAME, type CredentialSettings, getCredential } from "./credentials.js";
 import { PAGE_SIZE, type Page, page, ServiceError, uploadInUse } from "./service.js";
 
 export interface SourceRow {
@@ -41,7 +40,10 @@ export interface SourceRow {
 	 * Absent on a provider's source.
 	 */
 	url?: string;
-	/** A URL source's credential name. A provider's source names its own in `config.credential`. */
+	/**
+	 * A URL source's credential name. A provider's source names its own in `config.credentials`
+	 * (secret name to credential name).
+	 */
 	credential?: string;
 	/** A provider's source only: its config, as the provider's `parseConfig` returned it. */
 	config?: Record<string, unknown>;
@@ -148,13 +150,36 @@ export function sourcesCollection(
 	return kvCollection<SourceRow>(storage.sources);
 }
 
-/** `providerStatus`: a `ProviderError`'s status when it gives none. */
-function toServiceError(e: unknown, providerStatus = 502): unknown {
+function toServiceError(e: unknown): unknown {
+	return e instanceof UrlSourceError ? new ServiceError(e.code, e.message, STATUS[e.code]) : e;
+}
+
+/**
+ * A `ProviderError` from any copy of the core, matched by name and a string `code` (as
+ * `toRouteError` matches `InvalidCursorError`): a provider package may bundle its own copy.
+ */
+function providerErrorOf(e: unknown): { code: string; httpStatus?: number } | null {
+	if (!(e instanceof Error) || e.name !== "ProviderError") return null;
+	const { code, httpStatus } = e as { code?: unknown; httpStatus?: unknown };
+	if (typeof code !== "string") return null;
+	const valid =
+		Number.isInteger(httpStatus) && Number(httpStatus) >= 400 && Number(httpStatus) <= 599;
+	return valid ? { code, httpStatus: Number(httpStatus) } : { code };
+}
+
+/**
+ * What a provider threw, as the core answers it: a `ProviderError` keeps its code and message
+ * (`status` when it gives none), a staging error its own code, and anything else is
+ * `PROVIDER_FAILED` with `failed` as its message: an arbitrary error's text could quote a secret.
+ */
+function fromProvider(e: unknown, status: number, failed: string): ServiceError {
+	if (e instanceof ServiceError) return e;
 	if (e instanceof UrlSourceError) return new ServiceError(e.code, e.message, STATUS[e.code]);
-	if (e instanceof ProviderError) {
-		return new ServiceError(e.code, e.message, e.httpStatus ?? providerStatus);
+	const provider = providerErrorOf(e);
+	if (provider) {
+		return new ServiceError(provider.code, (e as Error).message, provider.httpStatus ?? status);
 	}
-	return e;
+	return new ServiceError("PROVIDER_FAILED", failed, status);
 }
 
 const invalid = (message: string) => new ServiceError("VALIDATION_ERROR", message, 400);
@@ -172,18 +197,54 @@ function providerOf(deps: Pick<SourceDeps, "providers">, kind: string): SourcePr
 	return provider;
 }
 
+/**
+ * The provider's `parseConfig`. Whatever it throws is a 400 by default, a plain error included
+ * (`PROVIDER_FAILED`): the config is the caller's input.
+ */
 function parsedConfig(provider: SourceProvider, config: unknown): Record<string, unknown> {
 	try {
 		return provider.parseConfig(config);
 	} catch (e) {
-		throw toServiceError(e, 400);
+		throw fromProvider(e, 400, "The source provider could not read the config");
 	}
 }
 
-/** The credential a provider's config names (`config.credential`), if any. */
-function configCredential(config: Record<string, unknown> | undefined): string | undefined {
-	const name = config?.credential;
-	return typeof name === "string" ? name : undefined;
+/** A secret's name in `config.credentials`, such as `password` or `privateKey`. */
+const SECRET_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+
+const badConfig = (message: string) => new ServiceError("BAD_CONFIG", message, 400);
+
+/**
+ * The stored credentials a provider's config names: `config.credentials` maps each secret's name
+ * to a credential's name. `BAD_CONFIG` when it is not such a map.
+ */
+function namedCredentials(config: Record<string, unknown> | undefined): [string, string][] {
+	const map = config?.credentials;
+	if (map === undefined) return [];
+	if (typeof map !== "object" || map === null || Array.isArray(map)) {
+		throw badConfig("credentials must map secret names to credential names");
+	}
+	const entries = Object.entries(map);
+	for (const [secret, name] of entries) {
+		if (!SECRET_NAME.test(secret) || typeof name !== "string" || !CREDENTIAL_NAME.test(name)) {
+			throw badConfig(
+				"credentials must map secret names (a letter, then letters, digits, _ or -) to credential names",
+			);
+		}
+	}
+	return entries as [string, string][];
+}
+
+/** Every credential the config names exists; `BAD_CONFIG` otherwise. */
+async function assertConfigCredentials(
+	deps: SourceDeps,
+	config: Record<string, unknown>,
+): Promise<void> {
+	for (const [, name] of namedCredentials(config)) {
+		if (!(await getCredential(deps.settings, name))) {
+			throw badConfig(`Credential "${name}" not found`);
+		}
+	}
 }
 
 /** Whether two rows fetch the same thing: same URL, credential and config. */
@@ -271,8 +332,7 @@ async function createProviderSource(
 	}
 	const config = parsedConfig(provider, input.config ?? {});
 	await assertNameFree(deps, input.name);
-	const credential = configCredential(config);
-	if (credential !== undefined) await assertCredential(deps, credential);
+	await assertConfigCredentials(deps, config);
 	const at = iso(deps.now());
 	const row: SourceRow = {
 		id: deps.newId(),
@@ -312,10 +372,7 @@ export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): 
 	if (typeof input.credential === "string" && input.credential !== first.value.credential) {
 		await assertCredential(deps, input.credential);
 	}
-	const named = configCredential(config);
-	if (named !== undefined && named !== configCredential(first.value.config)) {
-		await assertCredential(deps, named);
-	}
+	if (config !== undefined) await assertConfigCredentials(deps, config);
 	// Each attempt rebuilds the row from the newest one, so a fetch or rename that landed meanwhile
 	// is kept, and a row deleted meanwhile stays deleted.
 	let current: Versioned = first;
@@ -450,8 +507,38 @@ async function fetchUrl(deps: SourceDeps, source: SourceRow, force: boolean) {
 }
 
 /**
+ * Checks a provider's result against what this fetch staged: changed, a file it staged with the
+ * SHA-256 and size `stage` measured; unchanged, the previous fetch's file, hash and size. Anything
+ * else could point the row at another source's file or skip new content as already imported.
+ */
+function checkResult(
+	result: unknown,
+	staged: ReadonlyMap<string, { sha256: string; bytes: number }>,
+	previous: LastFetch | undefined,
+): asserts result is DownloadResult {
+	const { changed, fetch } = (result ?? {}) as { changed?: unknown; fetch?: Partial<LastFetch> };
+	const id = fetch?.uploadId;
+	const expected =
+		typeof id !== "string"
+			? undefined
+			: changed === true
+				? staged.get(id)
+				: changed === false && id === previous?.uploadId
+					? previous
+					: undefined;
+	if (!expected || fetch?.sha256 !== expected.sha256 || fetch?.bytes !== expected.bytes) {
+		throw new ServiceError(
+			"PROVIDER_BAD_RESULT",
+			"The source provider returned a fetch result that does not match what it staged",
+			502,
+		);
+	}
+}
+
+/**
  * A provider's fetch. Its files are staged as a URL source's are (`stageWithinLimits`); every file
- * it staged but the one its result names is deleted, and all of them when it throws.
+ * it staged but the one its result names is deleted, and all of them when it throws or its result
+ * does not check out (`checkResult`).
  */
 async function fetchFromProvider(
 	deps: SourceDeps,
@@ -460,17 +547,16 @@ async function fetchFromProvider(
 ): Promise<DownloadResult> {
 	const provider = providerOf(deps, source.kind as string);
 	const config = source.config ?? {};
-	const credential = configCredential(config);
-	const secrets: Record<string, string> =
-		credential === undefined
-			? {}
-			: { [credential]: (await storedCredential(deps, credential)).value };
+	const secrets: Record<string, string> = {};
+	for (const [secret, name] of namedCredentials(config)) {
+		secrets[secret] = (await storedCredential(deps, name)).value;
+	}
 	const uploads = new EmDashUploads(deps.storage);
 	const previous =
 		source.lastFetch && !force && (await uploads.exists(source.lastFetch.uploadId))
 			? source.lastFetch
 			: undefined;
-	const staged: string[] = [];
+	const staged = new Map<string, { sha256: string; bytes: number }>();
 	const stage: ProviderFetchInput["stage"] = async (body, bytes) => {
 		const stream =
 			body instanceof Uint8Array
@@ -484,7 +570,7 @@ async function fetchFromProvider(
 		const length = body instanceof Uint8Array ? body.byteLength : bytes;
 		try {
 			const upload = await stageWithinLimits(deps, stream, length);
-			staged.push(upload.uploadId);
+			staged.set(upload.uploadId, { sha256: upload.sha256, bytes: upload.bytes });
 			return upload;
 		} catch (e) {
 			// A body refused before it was read is still open.
@@ -503,11 +589,12 @@ async function fetchFromProvider(
 			limits: deps.limits,
 			now: deps.now,
 		});
+		checkResult(result, staged, previous);
 	} catch (e) {
-		for (const uploadId of staged) await uploads.delete(uploadId).catch(() => {});
-		throw e;
+		for (const uploadId of staged.keys()) await uploads.delete(uploadId).catch(() => {});
+		throw fromProvider(e, 502, "The source provider failed");
 	}
-	for (const uploadId of staged) {
+	for (const uploadId of staged.keys()) {
 		if (uploadId !== result.fetch.uploadId) await uploads.delete(uploadId).catch(() => {});
 	}
 	return result;

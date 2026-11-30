@@ -47,6 +47,12 @@ function hostOfUrl(url: string | undefined): string {
 	}
 }
 
+/** Whether a provider's config names a credential (`config.credentials`); never which. */
+function namesCredentials(config: Record<string, unknown> | undefined): boolean {
+	const map = config?.credentials;
+	return typeof map === "object" && map !== null && Object.keys(map).length > 0;
+}
+
 export function sourceSummary(row: SourceRow): SourceSummary {
 	const url = isUrlKind(row.kind);
 	return {
@@ -54,7 +60,7 @@ export function sourceSummary(row: SourceRow): SourceSummary {
 		name: row.name,
 		...(url ? {} : { kind: row.kind as string }),
 		host: hostOfUrl(row.url),
-		credential: url ? row.credential !== undefined : typeof row.config?.credential === "string",
+		credential: url ? row.credential !== undefined : namesCredentials(row.config),
 		...(row.lastFetch === undefined
 			? {}
 			: {

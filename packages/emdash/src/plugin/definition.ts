@@ -71,8 +71,8 @@ export const STORAGE = {
 } satisfies PluginStorageConfig;
 
 /**
- * The plugin. `extensions` comes only from code: a package that wraps this one (Flux Pro) passes
- * its source providers here, as EmDash passes only the JSON-serialisable `options`.
+ * The plugin. `extensions` comes only from code: a package that wraps this one (Flux Importer
+ * Pro) passes its source providers here, as EmDash passes only the JSON-serialisable `options`.
  */
 export function createPlugin(
 	_options: FluxImporterOptions = {},
