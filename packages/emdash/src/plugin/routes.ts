@@ -793,17 +793,17 @@ export const routes: Record<string, PluginRoute> = {
 
 	"credentials/set": route(
 		z.union([
-			z.object({ name: credentialName, header: headerName, value: headerValue }),
 			z.object({ name: credentialName, kind: z.literal("secret"), value: secretValue }),
+			z.object({ name: credentialName, header: headerName, value: headerValue }),
 		]),
 		(ctx) =>
 			withServices(ctx, () =>
 				setCredential(
 					ctx.settings,
 					ctx.input.name,
-					"header" in ctx.input
-						? { kind: "header", header: ctx.input.header, value: ctx.input.value }
-						: { kind: "secret", value: ctx.input.value },
+					"kind" in ctx.input
+						? { kind: "secret", value: ctx.input.value }
+						: { kind: "header", header: ctx.input.header, value: ctx.input.value },
 				),
 			),
 	),

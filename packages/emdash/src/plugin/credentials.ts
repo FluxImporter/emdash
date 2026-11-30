@@ -5,7 +5,8 @@ import { ServiceError } from "./service.js";
 /**
  * Named credentials live as one JSON object in the `credentials` setting, declared
  * `type: "secret"` so EmDash stores it encrypted (AES-GCM, `EMDASH_ENCRYPTION_KEY`; Fact S1).
- * Nothing here returns a value to a caller outside the fetcher.
+ * An entry is a header credential (a URL source's header) or a secret (a multi-line value a
+ * provider's connector reads). Only `getCredential` returns a value, to the fetch paths.
  */
 
 export const CREDENTIALS_SETTING = "credentials";
@@ -63,15 +64,16 @@ function toStored(name: string, entry: Record<string, unknown>): StoredCredentia
 	if (kind === "secret") {
 		return SECRET_VALUE.test(entry.value) ? { kind, value: entry.value } : null;
 	}
-	const { header, value } = entry;
+	const { header } = entry;
+	const { value } = entry;
 	if (
 		kind === "header" &&
 		typeof header === "string" &&
 		HEADER_NAME.test(header) &&
 		!FORBIDDEN_HEADERS.has(header.toLowerCase()) &&
-		HEADER_VALUE.test(value as string)
+		HEADER_VALUE.test(value)
 	) {
-		return { kind, header, value: value as string };
+		return { kind, header, value };
 	}
 	return null;
 }
@@ -179,7 +181,7 @@ export async function listCredentials(settings: CredentialSettings): Promise<Cre
 		.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-/** The credential with its value, for the fetcher only; `null` when there is none. */
+/** The credential with its value, for the fetch paths only; `null` when there is none. */
 export async function getCredential(
 	settings: CredentialSettings,
 	name: string,

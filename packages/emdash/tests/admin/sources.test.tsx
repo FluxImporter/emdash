@@ -426,6 +426,56 @@ describe("SourcesTab", () => {
 		expect(row).not.toHaveTextContent("header");
 	});
 
+	it("replacing a credential keeps its kind: the choice is locked", async () => {
+		const { calls, user } = setup({
+			"credentials/list": () => [
+				{ name: "feed-token", kind: "header", header: "Authorization" },
+				{ name: "sftp-key", kind: "secret" },
+			],
+			"credentials/set": () => ({ name: "sftp-key", kind: "secret" }),
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Replace the credential sftp-key" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		expect(within(dialog).getByRole("radio", { name: "Secret" })).toBeChecked();
+		expect(within(dialog).getByRole("radio", { name: "Secret" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		expect(within(dialog).getByRole("radio", { name: "Sent as a header" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await user.type(within(dialog).getByLabelText("Value"), "new{Enter}key");
+		await user.click(within(dialog).getByRole("button", { name: "Save credential" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "credentials/set")).toEqual([
+			{ name: "sftp-key", kind: "secret", value: "new\nkey" },
+		]);
+		await user.click(screen.getByRole("button", { name: "Replace the credential feed-token" }));
+		const again = await screen.findByRole("dialog");
+		expect(within(again).getByRole("radio", { name: "Sent as a header" })).toBeChecked();
+		expect(within(again).getByRole("radio", { name: "Secret" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	});
+
+	it("the source dialog's credential picker hides secrets", async () => {
+		const { user } = setup({
+			"credentials/list": () => [
+				{ name: "feed-token", kind: "header", header: "Authorization" },
+				{ name: "sftp-key", kind: "secret" },
+			],
+		});
+		await user.click(await screen.findByRole("button", { name: "Add a source" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.click(within(dialog).getByRole("combobox", { name: "Credential" }));
+		expect(await screen.findByRole("option", { name: "feed-token" })).toBeVisible();
+		expect(screen.queryByRole("option", { name: "sftp-key" })).toBeNull();
+	});
+
 	it("saves a multi-line secret from a textarea", async () => {
 		const { calls, user } = setup({
 			"credentials/set": () => ({ name: "sftp-key", kind: "secret" }),
