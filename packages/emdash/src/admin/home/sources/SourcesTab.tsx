@@ -124,7 +124,9 @@ export function SourcesTab() {
 					{state.kind === "failed" ? (
 						<span className="text-kumo-danger">
 							{state.code === "HTTP_ERROR" && state.status !== undefined
-								? t(M.httpStatus, { status: state.status })
+								? state.remoteCode === undefined
+									? t(M.httpStatus, { status: state.status })
+									: t(M.httpStatusRemote, { status: state.status, code: state.remoteCode })
 								: t(codeSentence(state.code))}
 						</span>
 					) : state.kind === "fetched" ? (
