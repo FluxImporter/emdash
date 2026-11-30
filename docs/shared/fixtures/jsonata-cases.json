@@ -25918,5 +25918,145 @@
 			"status": "ok",
 			"value": "a"
 		}
+	},
+	{
+		"id": "c550",
+		"source": "rounding and recursion",
+		"expr": "$formatBase(255, 16.9)",
+		"input": {},
+		"expected": {
+			"status": "ok",
+			"value": "f0"
+		}
+	},
+	{
+		"id": "c551",
+		"source": "rounding and recursion",
+		"expr": "$formatBase(255, 16.5)",
+		"input": {},
+		"expected": {
+			"status": "ok",
+			"value": "ff"
+		}
+	},
+	{
+		"id": "c552",
+		"source": "rounding and recursion",
+		"expr": "$formatBase(2.5)",
+		"input": {},
+		"expected": {
+			"status": "ok",
+			"value": "2"
+		}
+	},
+	{
+		"id": "c553",
+		"source": "rounding and recursion",
+		"expr": "$formatBase(3.5)",
+		"input": {},
+		"expected": {
+			"status": "ok",
+			"value": "4"
+		}
+	},
+	{
+		"id": "c554",
+		"source": "rounding and recursion",
+		"expr": "($f := function($n) { $f($n) }; $f(1))",
+		"input": {},
+		"expected": {
+			"status": "error",
+			"message": "Expression exceeded 100000 evaluation steps"
+		}
+	},
+	{
+		"id": "c555",
+		"source": "rounding and recursion",
+		"expr": "($f := function($n) { ($f($n)) }; $f(1))",
+		"input": {},
+		"expected": {
+			"status": "error",
+			"message": "Expression exceeded 100000 evaluation steps"
+		}
+	},
+	{
+		"id": "c556",
+		"source": "rounding and recursion",
+		"expr": "($f := function() { $f() }; $f())",
+		"input": {},
+		"expected": {
+			"status": "error",
+			"message": "Expression exceeded 100000 evaluation steps"
+		}
+	},
+	{
+		"id": "c557",
+		"source": "rounding and recursion",
+		"expr": "($f := function($n) { $n > 0 ? $f($n - 1) : 0 }; $f(5000))",
+		"input": {},
+		"expected": {
+			"status": "ok",
+			"value": 0
+		}
+	},
+	{
+		"id": "c558",
+		"source": "rounding and recursion",
+		"expr": "($f := function($n) { $n > 0 ? $f($n - 1) : 0 }; $f(1000000))",
+		"input": {},
+		"expected": {
+			"status": "error",
+			"message": "Expression exceeded 100000 evaluation steps"
+		}
+	},
+	{
+		"id": "c559",
+		"source": "rounding and recursion",
+		"expr": "($f := function($n, $a) { $n > 0 ? $f($n - 1, $a + 1) : $a }; $f(4000, 0))",
+		"input": {},
+		"expected": {
+			"status": "ok",
+			"value": 4000
+		}
+	},
+	{
+		"id": "c560",
+		"source": "rounding and recursion",
+		"expr": "($f := function($n) { $n > 0 ? 1 + $f($n - 1) : 0 }; $f(50))",
+		"input": {},
+		"expected": {
+			"status": "ok",
+			"value": 50
+		}
+	},
+	{
+		"id": "c561",
+		"source": "rounding and recursion",
+		"expr": "($f := function($n) { $n > 0 ? 1 + $f($n - 1) : 0 }; $f(100))",
+		"input": {},
+		"expected": {
+			"status": "error",
+			"message": "JSONata D1011 at character 38: Stack overflow. Check for non-terminating recursive function.  Consider rewriting as tail-recursive"
+		}
+	},
+	{
+		"id": "c562",
+		"source": "rounding and recursion",
+		"expr": "(function() { ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) })()",
+		"input": {},
+		"expected": {
+			"status": "ok",
+			"value": 1
+		}
+	},
+	{
+		"id": "c563",
+		"source": "rounding and recursion",
+		"expr": "(function() { ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) })()",
+		"input": {},
+		"expected": {
+			"status": "error",
+			"message": "JSONata D1011 at character 619: Stack overflow. Check for non-terminating recursive function.  Consider rewriting as tail-recursive"
+		}
 	}
 ]

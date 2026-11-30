@@ -676,6 +676,28 @@ for (const e of [
 for (const e of ["$type(o)", "$count(o)", "$string(o)", "o.`0`"])
 	add("keys 0..n-1", e, { o: { 0: "a", 1: "b" } });
 
+// `$formatBase` rounds its value and radix half to even ($round's rounding); recursion, well
+// inside and well past the step and depth limits (a tail call is a loop, a nested block is a
+// level).
+const nested = (levels) => `(function() { ${"(".repeat(levels)}1${")".repeat(levels)} })()`;
+for (const e of [
+	"$formatBase(255, 16.9)",
+	"$formatBase(255, 16.5)",
+	"$formatBase(2.5)",
+	"$formatBase(3.5)",
+	"($f := function($n) { $f($n) }; $f(1))",
+	"($f := function($n) { ($f($n)) }; $f(1))",
+	"($f := function() { $f() }; $f())",
+	"($f := function($n) { $n > 0 ? $f($n - 1) : 0 }; $f(5000))",
+	"($f := function($n) { $n > 0 ? $f($n - 1) : 0 }; $f(1000000))",
+	"($f := function($n, $a) { $n > 0 ? $f($n - 1, $a + 1) : $a }; $f(4000, 0))",
+	"($f := function($n) { $n > 0 ? 1 + $f($n - 1) : 0 }; $f(50))",
+	"($f := function($n) { $n > 0 ? 1 + $f($n - 1) : 0 }; $f(100))",
+	nested(150),
+	nested(300),
+])
+	add("rounding and recursion", e, {});
+
 const jsonataCases = [];
 for (const [i, c] of cases.entries()) {
 	const id = `c${String(i + 1).padStart(3, "0")}`;
