@@ -65,6 +65,10 @@ Shared rules for the fields that appear in several connectors:
 
 Plain FTP sends the password and the file in clear text. The admin says so next to the connector's settings.
 
+`passive: false` (active mode) is supported on WordPress only. EmDash and Relay connect in passive mode only (their
+FTP client, basic-ftp, has no active mode): they accept `passive: true` or no `passive`, and refuse `false` with
+`BAD_CONFIG` before connecting. Their admin offers no active-mode setting. The same applies to FTPS.
+
 ```json
 {
   "kind": "ftp",
@@ -277,7 +281,7 @@ the provider gets back as `previous` (absent with `force`, or once its staged fi
 | `at` | the fetch time (`now()`) |
 | `status` | `200`, always (it is the HTTP status for URL sources) |
 | `sha256`, `bytes`, `uploadId` | from `stage`'s result for a changed fetch; `previous`'s for an unchanged one |
-| `state` | FTP, FTPS, SFTP: `{ "path": "<the chosen file's full path>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. SQL Server: none. |
+| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL Server: none. |
 | `etag`, `lastModified`, `records` | not set by connectors (`records` is the core's, kept from `previous`) |
 
 `state` is an optional object of strings and finite numbers; the core stores it, hands it back as `previous.state`,
