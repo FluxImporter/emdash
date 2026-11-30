@@ -18,9 +18,9 @@ deployed yet)" are the target behaviour that task builds; the tag is removed whe
   the `FLUX_LICENCE_URL` environment variable for EmDash Pro and Relay, and the `FLUX_IMPORTER_PRO_LICENCE_URL`
   constant in `wp-config.php` for the WordPress Pro add-on.
 - **Server to server.** Clients call from the site's server or from Relay, never from a browser: the plugin API sends
-  no CORS headers. Only `GET /v1/checkout/:transactionId` (section 4.5) and the download route (section 4.6.1, for the
-  checkout success page's download button) answer a browser. The download route is
-  (planned: EmDash/Pro track Task 12; not deployed yet).
+  no CORS headers. Only two routes answer a browser, both for the checkout success page:
+  `GET /v1/checkout/:transactionId` (section 4.5), and the download route for the page's download button
+  (section 4.6.1) (planned: EmDash/Pro track Task 12; not deployed yet).
 - **The key never goes in a URL.** `GET` routes take it in `Authorization: Bearer <key>`; `POST` routes take it in the
   JSON body. A key is `FLUX-` and four groups of five Crockford base32 characters (`FLUX-7K2QD-0M4XR-…`); the service
   accepts any string of 1 to 100 characters and answers `LICENCE_NOT_FOUND` for one it doesn't know. Clients never log
@@ -40,7 +40,7 @@ deployed yet)" are the target behaviour that task builds; the tag is removed whe
 | Code | Status | When |
 | --- | --- | --- |
 | `BAD_REQUEST` | 400 | Missing or invalid `key`, `domain`, `platform` or `version`; a `domain` with non-ASCII characters; a body that isn't a JSON object; an `Authorization` header that isn't `Bearer <key>`. |
-| `UNAUTHORIZED` | 401 | Downloads and updates (section 4.6) only: the request has no `Authorization` header. The answer carries `WWW-Authenticate: Bearer`. (planned: EmDash/Pro track Task 12; not deployed yet) |
+| `UNAUTHORIZED` | 401 | Downloads and updates (section 4.6) only: the request has no `Authorization` header, or `Bearer` with no key. The answer carries `WWW-Authenticate: Bearer`. (planned: EmDash/Pro track Task 12; not deployed yet) |
 | `LICENCE_NOT_FOUND` | 404 | No licence has this key. The answer says nothing more. |
 | `LICENCE_REVOKED` | 403 | The licence was refunded or charged back (except on `GET /v1/status`, which answers `200` with `status: "revoked"`). |
 | `LICENCE_LAPSED` | 403 on activate, 409 on deactivate | Activate: the licence has lapsed and this site isn't already activated on this platform. Deactivate: the licence has lapsed and the site is activated (section 4.2). |
@@ -214,14 +214,20 @@ All of section 4.6 is (planned: EmDash/Pro track Task 12; not deployed yet). Tod
 paths with a catch-all `200`.
 
 Both routes read the key only from `Authorization: Bearer <key>`. A `?key=` in the URL is never read: without the
-header the answer is `401 UNAUTHORIZED`, whatever the query holds. Neither route needs an activated site: both gate
-on the licence alone.
+header the answer is `401 UNAUTHORIZED`, whatever the query holds. A `Bearer` header with no key (pnpm sends one when
+the token's variable is empty) is also `401`; any other malformed `Authorization` header is `BAD_REQUEST`. Neither
+route needs an activated site: both gate on the licence alone.
+
+Both routes check the request itself first: a bad path or query is `BAD_REQUEST`, with or without a key. Then they
+check the key (`401`, then `LICENCE_NOT_FOUND`, then `LICENCE_REVOKED`), so an unknown key learns nothing about which
+versions exist.
 
 #### 4.6.1 `GET|HEAD /v1/download/<platform>/<version>`
 
 Serves a Pro package: `<platform>` is `emdash` (the `@fluximporter/emdash-pro` tarball) or `wordpress` (the Flux
-Importer Pro add-on zip), and `<version>` is a release's version (`1.0.0`, `1.1.0-rc.1`). Anything else in either
-segment is `BAD_REQUEST`.
+Importer Pro add-on zip), and `<version>` is a release's version (`1.0.0`, `1.1.0-rc.1`: three numbers and an
+optional pre-release suffix, at most 64 characters). Anything else in either segment is `BAD_REQUEST`. A pre-release
+downloads like any other version.
 
 **What downloads.** A version downloads when the licence isn't revoked and the version's release date is on or before
 `updatesUntil`. Today's date doesn't matter, so a lapsed licence still downloads every version released while it was
@@ -236,23 +242,27 @@ paid, and a reinstall (a CI run with a frozen lockfile, months later) keeps work
 | `Content-Length` | The byte count. |
 | `ETag` | The stored object's ETag. |
 | `Cache-Control` | `private, no-store` |
+| `Content-Disposition` | `attachment; filename="fluximporter-pro-<platform>-<version>.<tgz\|zip>"` |
 
-`HEAD` answers with the same status and headers and no body.
+`HEAD` answers with the same status and headers and no body. `Range` isn't supported: a `Range` header is ignored and
+the whole file comes back with `200`. Other methods get `405` with `Allow: GET, HEAD, OPTIONS`.
 
 | Status | Code | When |
 | --- | --- | --- |
 | 400 | `BAD_REQUEST` | An unknown platform, a version that isn't one, or an `Authorization` header that isn't `Bearer <key>`. |
-| 401 | `UNAUTHORIZED` | No `Authorization` header. The answer carries `WWW-Authenticate: Bearer`. |
+| 401 | `UNAUTHORIZED` | No `Authorization` header, or `Bearer` with no key. The answer carries `WWW-Authenticate: Bearer`. |
 | 404 | `LICENCE_NOT_FOUND` | No licence has this key. |
 | 403 | `LICENCE_REVOKED` | The licence is revoked. |
 | 404 | `VERSION_NOT_FOUND` | No release of this platform has this version. |
 | 403 | `UPDATES_ENDED` | The version was released after `updatesUntil` (or `updatesUntil` is `null`). |
 
-Error answers are JSON (section 1); a `HEAD` error has the status and no body.
+The checks run in this table's order. Error answers are JSON (section 1); a `HEAD` error has the status and no body.
 
-The checkout success page's download button calls this route from the browser, so it answers CORS requests (the
-`OPTIONS` preflight included, allowing the `Authorization` header) from the site's origin
-`https://www.fluximporter.com`, as section 4.5 does.
+The checkout success page's download button calls this route from the browser, so it answers CORS requests from the
+site's origin `https://www.fluximporter.com` (the sandbox service also allows `http://localhost:4321`, the site's dev
+server), as section 4.5 does. The `OPTIONS` preflight allows the `Authorization` header and `GET` and `HEAD`. No
+credentials are involved (the key is in the header), and `Content-Length`, `ETag` and `Content-Disposition` are
+exposed to the page. Any other origin gets no CORS headers.
 
 **Installing EmDash Pro.** The key goes in the package manager's auth token for the service's host, never in the
 URL. In `.npmrc`:
@@ -264,18 +274,20 @@ URL. In `.npmrc`:
 then `pnpm add https://licences.fluximporter.com/v1/download/emdash/<version>` (or `npm install` with the same URL).
 The key lives in the `FLUX_PRO_KEY` environment variable, locally and in CI. npm and pnpm send it as
 `Authorization: Bearer` for that host; the lockfile stores only the URL, and a frozen reinstall sends the header
-again. Without the variable the service answers `401` and the install fails. For a package manager that doesn't send
-the token: download the tarball once with `curl -H "Authorization: Bearer $FLUX_PRO_KEY" -o …`, commit it, and
-install `file:vendor/emdash-pro-<version>.tgz`.
+again. Without the variable, or with it empty, the service answers `401` and the install fails. For a package manager
+that doesn't send the token: download the tarball once with `curl -H "Authorization: Bearer $FLUX_PRO_KEY" -o …`,
+commit it, and install `file:vendor/emdash-pro-<version>.tgz`.
 
 #### 4.6.2 `GET /v1/update/wordpress`
 
 `GET /v1/update/wordpress?domain=<domain>&version=<version>` with `Authorization: Bearer <key>`. The WordPress Pro
-add-on's update check. `domain` is the site's host (section 1) and `version` the add-on's installed version; both are
-required (`BAD_REQUEST` otherwise).
+add-on's update check. `domain` is the site's host (section 1) and `version` the add-on's installed version (a version
+as in section 4.6.1); both are required (`BAD_REQUEST` otherwise). `domain` must be a valid host but isn't otherwise
+used: the route needs no activation and records nothing. Only `GET` (`405` with `Allow: GET` otherwise); no CORS.
 
 The service takes the newest `wordpress` release the licence may download (section 4.6.1: released on or before
-`updatesUntil`). When it is newer than `version`, `200` with the JSON WordPress's update checker expects:
+`updatesUntil`), by semver precedence, leaving out pre-releases. When it is newer than `version`, the answer is `200`
+with the JSON WordPress's update checker expects:
 
 ```json
 {
@@ -289,14 +301,18 @@ The service takes the newest `wordpress` release the licence may download (secti
 }
 ```
 
-- `package` is the plain download URL of section 4.6.1, with no key or token in it. WordPress core downloads update
-  packages without custom headers, so the add-on downloads it itself with the key in `Authorization: Bearer` (an
-  `upgrader_pre_download` filter).
+- `package` is the plain download URL of section 4.6.1 on the host that answered (the sandbox service gives sandbox
+  URLs), with no key or token in it. WordPress core downloads update packages without custom headers, so the add-on
+  downloads it itself with the key in `Authorization: Bearer` (an `upgrader_pre_download` filter).
 - `tested`, `requires` and `requires_php` are the release's WordPress and PHP versions; a value the release doesn't
-  record is left out. `sections.changelog` is the release's changelog as HTML.
+  record is left out. `sections.changelog` is the release's changelog as HTML; `sections` is `{}` when the release
+  has none.
 - `204` with no body when no release the licence may download is newer than `version`: the add-on is current, or the
   newer releases came after `updatesUntil` (a lapsed licence is offered nothing newer).
-- Errors: `BAD_REQUEST`, `UNAUTHORIZED` (no `Authorization` header), `LICENCE_NOT_FOUND`, `LICENCE_REVOKED`.
+- Pre-releases are never offered. A site running one is offered the stable release that follows it (`1.1.0` is newer
+  than `1.1.0-rc.1`).
+- Errors: `BAD_REQUEST`, `UNAUTHORIZED` (no `Authorization` header, or `Bearer` with no key), `LICENCE_NOT_FOUND`,
+  `LICENCE_REVOKED`.
 
 ## 5. Runtime gating (checks, caching, offline)
 
