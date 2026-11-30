@@ -1,0 +1,347 @@
+# Connectors and Flux Relay
+
+Date: 2026-11-30. Applies to `@fluximporter/connectors` (TypeScript, used by `@fluximporter/emdash-pro` and Flux
+Relay) and to the WordPress Pro add-on (PHP). Implements "Connectors" and "Flux Relay" in
+`docs/superpowers/specs/2026-11-30-flux-two-platforms-pro-design.md`; platform facts come from the connector spike
+(`spikes/connectors/FEASIBILITY.md`, 2026-11-25).
+
+## 1. What a connector does
+
+A connector produces one staged file that the existing readers parse. The import engines don't change.
+
+- **FTP, FTPS, SFTP** download the newest file matching a path or glob, byte for byte.
+- **SQL Server** runs a query and writes its rows as JSON Lines.
+
+The file's format comes from the template's `source.format`, else from the file's extension (`.csv`, `.json`,
+`.jsonl`, `.xml`, `.xlsx`). A SQL Server result is always JSON Lines, named `query.jsonl`.
+
+Where each connector runs:
+
+| Connector | `kind` | EmDash on Node | EmDash on Workers, sandboxed sites | WordPress |
+| --- | --- | --- | --- | --- |
+| FTP | `ftp` | direct | Relay | direct (PHP `ftp`) |
+| FTPS (explicit) | `ftps` | direct | Relay | direct (PHP `ftp_ssl_connect`) |
+| SFTP | `sftp` | direct | Relay | direct (phpseclib, bundled) |
+| SQL Server | `sqlserver` | direct | Relay | Relay |
+
+"Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
+with a credential, on WordPress as an API source with a header.
+
+## 2. Configuration
+
+A connector's configuration is a JSON object with the connector's `kind` and the fields below. Every object is strict:
+an unknown key or a value of the wrong type is refused (on EmDash, `BAD_CONFIG`). Fields marked **secret** are stored
+like URL-source credentials (EmDash: encrypted plugin settings, which need `EMDASH_ENCRYPTION_KEY`; WordPress:
+encrypted options). They are write-only: no API, export or log returns them, and error messages never include them.
+
+Shared rules for the fields that appear in several connectors:
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `host` | string | A host name or IP address, 1 to 253 characters, without scheme, port or path. |
+| `port` | integer | 1 to 65535. |
+| `user` | string | 1 to 256 characters. |
+| `password` | string, secret | 1 to 1,024 characters. |
+| `path` | string | 1 to 1,024 characters: a file path, or a glob in its last segment (section 3.1). Relative paths start in the login directory. |
+
+### 2.1 FTP
+
+| Field | Type | Required | Default |
+| --- | --- | --- | --- |
+| `kind` | `"ftp"` | yes | |
+| `host` | string | yes | |
+| `port` | integer | no | `21` |
+| `user` | string | yes | |
+| `password` | string, secret | yes | |
+| `path` | string | yes | |
+| `passive` | boolean | no | `true` |
+
+Plain FTP sends the password and the file in clear text. The admin says so next to the connector's settings.
+
+```json
+{
+  "kind": "ftp",
+  "host": "files.example.com",
+  "port": 21,
+  "user": "feeds",
+  "password": "example-password",
+  "path": "/exports/products-*.csv",
+  "passive": true
+}
+```
+
+### 2.2 FTPS (explicit)
+
+As FTP, over TLS started with `AUTH TLS` on the control connection; the data connection is protected too
+(`PROT P`). Implicit FTPS (port 990) is not supported.
+
+| Field | Type | Required | Default |
+| --- | --- | --- | --- |
+| `kind` | `"ftps"` | yes | |
+| `host`, `port`, `user`, `password`, `path`, `passive` | as FTP | as FTP | as FTP |
+| `verifyCertificate` | boolean | no | `true` |
+| `ca` | string | no | none |
+
+- `verifyCertificate: true` checks the server's certificate chain and that it names `host`. `false` accepts any
+  certificate (the admin warns that the connection can then be intercepted).
+- `ca` is one or more PEM certificates, at most 65,536 characters, trusted in addition to the system's CAs, for a
+  server with a private CA or a self-signed certificate.
+- A TLS failure (handshake, certificate) is `CONNECT_FAILED`.
+
+```json
+{
+  "kind": "ftps",
+  "host": "files.example.com",
+  "user": "feeds",
+  "password": "example-password",
+  "path": "/exports/products.xml",
+  "verifyCertificate": true
+}
+```
+
+### 2.3 SFTP
+
+| Field | Type | Required | Default |
+| --- | --- | --- | --- |
+| `kind` | `"sftp"` | yes | |
+| `host` | string | yes | |
+| `port` | integer | no | `22` |
+| `user` | string | yes | |
+| `password` | string, secret | one of `password` and `privateKey` | |
+| `privateKey` | string, secret | one of `password` and `privateKey` | |
+| `passphrase` | string, secret | no; only with `privateKey` | |
+| `path` | string | yes | |
+
+- Exactly one of `password` and `privateKey` is set.
+- `privateKey` is an OpenSSH or PEM private key (RSA, ECDSA or Ed25519), at most 16,384 characters. `passphrase`
+  decrypts it.
+
+```json
+{
+  "kind": "sftp",
+  "host": "sftp.example.com",
+  "port": 22,
+  "user": "feeds",
+  "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nexample\n-----END OPENSSH PRIVATE KEY-----\n",
+  "path": "outgoing/stock_*.jsonl"
+}
+```
+
+### 2.4 SQL Server
+
+| Field | Type | Required | Default |
+| --- | --- | --- | --- |
+| `kind` | `"sqlserver"` | yes | |
+| `host` | string | yes | |
+| `port` | integer | no | `1433` |
+| `database` | string | yes | |
+| `user` | string | yes | |
+| `password` | string, secret | yes | |
+| `encrypt` | boolean | no | `true` |
+| `trustServerCertificate` | boolean | no | `false` |
+| `query` | string | yes | |
+| `pageSize` | integer | no | `1000` |
+
+- `database` is 1 to 128 characters. Logins use SQL Server authentication.
+- `encrypt: true` requires TLS for the whole session. `false` sends the login, password included, in clear text, and
+  the admin says so. `trustServerCertificate: true` accepts a certificate the client can't verify (self-signed); it
+  has no effect without `encrypt`.
+- `query` is 1 to 65,536 characters of T-SQL, run as written, and must return exactly one result set. The connector
+  doesn't parse or rewrite it; the docs recommend a login that can only `SELECT`.
+- `pageSize`, 1 to 10,000, is how many rows the connector reads from the server before writing them out and reading
+  more. It bounds memory; it doesn't change the output.
+
+```json
+{
+  "kind": "sqlserver",
+  "host": "db.example.com",
+  "port": 1433,
+  "database": "shop",
+  "user": "flux_reader",
+  "password": "example-password",
+  "encrypt": true,
+  "trustServerCertificate": false,
+  "query": "SELECT sku, name, price, updated_at FROM dbo.products WHERE active = 1",
+  "pageSize": 1000
+}
+```
+
+## 3. Output
+
+### 3.1 Files (FTP, FTPS, SFTP)
+
+- A `path` without glob characters names one file. It must be a regular file; anything else is `NOT_FOUND`.
+- A glob may appear in the last segment only: `*` matches any run of characters, `?` one character, `[abc]` and
+  `[a-z]` one character of a set; `\` makes the next character literal. Matching is case-sensitive. The directory
+  part is a plain path.
+- Among the regular files that match, the connector takes the one with the newest modification time; on a tie, the
+  greatest name in code-point order. No match is `NOT_FOUND`, naming the directory and the pattern.
+- The file is staged byte for byte, under its own name (which the extension rule in section 1 reads).
+
+### 3.2 Query results (SQL Server)
+
+The rows become JSON Lines in UTF-8: one JSON object per row, in the order the server returns them, each followed by
+`\n` (the last one too). Keys are the column names; their order is the column order.
+
+- A column without a name, or two columns with the same name, fail with `QUERY_FAILED` naming them. Use `AS`.
+- A query that returns no rows produces an empty file (0 bytes): a valid source with no records.
+
+| SQL Server type | JSON value |
+| --- | --- |
+| `NULL` (any type) | `null` |
+| `bit` | `true` or `false` |
+| `tinyint`, `smallint`, `int` | number |
+| `bigint` | number when between -(2^53 - 1) and 2^53 - 1, else a string of its digits |
+| `real`, `float` | number |
+| `decimal`, `numeric`, `money`, `smallmoney` | string with the exact decimal value (`"1234.50"`), so no precision is lost; `number` mappings read it |
+| `char`, `varchar`, `nchar`, `nvarchar`, `text`, `ntext`, `xml` | string |
+| `uniqueidentifier` | string, uppercase, as SQL Server writes it |
+| `date` | ISO 8601 date: `"2026-03-01"` |
+| `time` | ISO 8601 time to milliseconds: `"09:30:00.000"` |
+| `datetime`, `datetime2`, `smalldatetime` | ISO 8601 date and time to milliseconds, without offset: `"2026-03-01T09:30:00.000"`. The template's `date` mapping `tz` says which timezone it is in. |
+| `datetimeoffset` | ISO 8601 in UTC: `"2026-03-01T08:30:00.000Z"` |
+| `binary`, `varbinary`, `image`, `timestamp`/`rowversion` | string, base64 (RFC 4648, with padding) |
+| any other type (`sql_variant`, `geography`, `geometry`, `hierarchyid`, CLR types) | `QUERY_FAILED` naming the column; `CAST` it in the query |
+
+Times finer than a millisecond are truncated. Example output:
+
+```json
+{"sku":"A-100","name":"Desk lamp","price":"24.90","updated_at":"2026-11-29T18:02:11.000"}
+```
+
+## 4. Change detection
+
+A schedule skips an unchanged source, as URL sources do with `ETag`. A run with `force` skips the checks and always
+fetches.
+
+- **Files.** The connector records the chosen file's path, size and modification time. Before downloading, it compares
+  them with the last successful fetch: all three equal means unchanged, and nothing is downloaded. After a download,
+  the SHA-256 of the bytes is compared with the last fetch's; equal means unchanged too. A server that reports no
+  modification time always downloads and relies on the hash.
+- **SQL Server.** The query runs every time. The connector computes the SHA-256 of the JSON Lines bytes (lowercase hex)
+  and compares it with the last fetch's: equal means unchanged.
+
+## 5. Limits
+
+- The limit is the site's upload limit: on EmDash `maxSourceBytes` (default 50 MiB), and `maxXlsxBytes` for an `.xlsx`
+  file, as for uploads; on WordPress `wp_max_upload_size()`. Relay has its own limit (section 8.5), and the site still
+  applies its own to what Relay returns.
+- A file whose listed size is over the limit is refused with `TOO_LARGE` before downloading. A download or a JSON Lines
+  result that grows past the limit is stopped and refused with `TOO_LARGE`.
+- A failed fetch leaves no staged file and doesn't change the last successful fetch, so nothing is imported from a
+  partial file.
+
+## 6. Timeouts
+
+The same as URL sources (`packages/emdash/src/sources/fetcher.ts`):
+
+- **Connect: 15 s**, covering DNS, TCP, TLS and login, until the connector can list or query.
+- **Total: 120 s** for the whole fetch, the transfer or the query included.
+
+Either one running out is `TIMEOUT`, and the connection is closed.
+
+## 7. Errors
+
+Every failure has one of these codes and a message for the admin: what was tried (`host:port`, the path or "the
+query") and the server's own message where there is one. Messages never contain a secret.
+
+| Code | When |
+| --- | --- |
+| `CONNECT_FAILED` | The host can't be resolved or reached, refuses the connection, or the TLS or SSH handshake fails (certificate, host key, no common cipher). |
+| `AUTH_FAILED` | The server refuses the login: wrong user, password or key, or (SQL Server) a database the login can't open. |
+| `NOT_FOUND` | The file or directory doesn't exist, isn't readable, or nothing matches the glob. |
+| `TOO_LARGE` | The file or result is over the limit (section 5). |
+| `QUERY_FAILED` | SQL Server reports an error for the query, the query returns no result set or more than one, or a column is unnamed, duplicated or of an unsupported type. |
+| `TIMEOUT` | A timeout in section 6 ran out. |
+
+On EmDash these are the source's `lastError` codes (`ProviderError` codes). Configuration problems are refused before
+any connection with `BAD_CONFIG`.
+
+## 8. Flux Relay
+
+Relay is a Node service, published as `ghcr.io/fluximporter/relay`, that runs the connectors next to the customer's
+servers and serves their output over HTTPS. Its configuration file names each connection; a connection is a connector
+configuration from section 2. Credentials stay in that file, on the customer's server. The rest of the file (tokens,
+licence key, TLS) is described in Relay's own documentation.
+
+### 8.1 Authentication and transport
+
+- Every request except `GET /health` needs `Authorization: Bearer <token>`, with a token from Relay's configuration.
+  Tokens are at least 32 random bytes, compared in constant time. A missing or wrong token gets `401` with
+  `WWW-Authenticate: Bearer` and the code `UNAUTHORIZED`.
+- Relay serves HTTPS, through its own certificate or the customer's reverse proxy. Plain HTTP is for `localhost` only.
+
+### 8.2 `GET /health`
+
+No authentication. `200` with:
+
+```json
+{ "status": "ok", "version": "1.0.0" }
+```
+
+When Relay refuses to serve because of its licence key, `/health` answers `503` with the error body and the code
+`LICENCE_INACTIVE`.
+
+### 8.3 `GET /v1/sources/<name>`
+
+`<name>` is a connection name: 1 to 64 characters of `a-z`, `0-9`, `_` and `-`, starting with a letter or digit.
+Relay fetches the connection (sections 3 to 7) and answers `200` with the staged-file bytes:
+
+| Header | Value |
+| --- | --- |
+| `Content-Type` | `application/jsonl` for SQL Server; for a file, by its extension (`text/csv`, `application/json`, `application/jsonl`, `application/xml`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), else `application/octet-stream` |
+| `Content-Length` | The byte count. |
+| `Content-Disposition` | `attachment; filename="<file name>"` (`query.jsonl` for SQL Server), for clients that read the format from the name. |
+| `ETag` | `"<sha256>"`: the SHA-256 of the body, lowercase hex, in quotes (a strong ETag). |
+| `Last-Modified` | The file's modification time, for file connectors that know it. Absent for SQL Server. |
+| `Cache-Control` | `no-store` |
+
+A request with `If-None-Match` equal to the current `ETag` gets `304` with no body. Relay may remember a file's path,
+size, modification time and hash, and answer from that without downloading when all three are unchanged (section 4).
+A SQL Server source always runs the query.
+
+### 8.4 `HEAD /v1/sources/<name>`
+
+As `GET`, with the same status and headers and no body. Clients use it to check for a change.
+
+### 8.5 Errors
+
+Errors are JSON (`Content-Type: application/json`), with the body:
+
+```json
+{ "error": { "code": "NOT_FOUND", "message": "No file matches /exports/products-*.csv on files.example.com:21" } }
+```
+
+| Code | Status |
+| --- | --- |
+| `UNAUTHORIZED` | `401` |
+| `UNKNOWN_SOURCE` (no connection by that name) | `404` |
+| `NOT_FOUND` | `404` |
+| `TOO_LARGE` | `413` |
+| `CONNECT_FAILED`, `AUTH_FAILED`, `QUERY_FAILED` | `502` |
+| `TIMEOUT` | `504` |
+| `LICENCE_INACTIVE` | `503` |
+
+A `HEAD` error has the status and no body. Relay's own size limit is `maxBytes` in its configuration (default
+50 MiB); over it, `TOO_LARGE`.
+
+### 8.6 Using Relay from the plugins
+
+- **EmDash:** a URL source with the URL `https://<relay>/v1/sources/<name>` and the credential header `Authorization`,
+  value `Bearer <token>`. The URL source's conditional requests, hash check, limits and timeouts apply unchanged.
+- **WordPress:** an API source with the same URL and header.
+- On an error, the plugin shows the body's `code` and `message` when the response has them, else the HTTP status. Nothing
+  is imported from a failed or incomplete response (a body shorter than `Content-Length` is a failure).
+
+## 9. Open points
+
+- **SFTP host keys.** The spec's configuration has no host key. Without one, the first connection can't tell a
+  man-in-the-middle from the server. The spike recommends pinning the host key's SHA-256 fingerprint on first use
+  (`hostKey`, stored with the source, shown to the admin, and a mismatch is `CONNECT_FAILED`). Recommended before Pro
+  ships.
+- **Private addresses.** EmDash's URL-source guard refuses private and loopback hosts in production; a customer's FTP
+  or SQL Server is often on one. Connector hosts are entered by an admin, not taken from a feed, so this spec allows
+  them. The owner confirms.
+- **WordPress time limits.** Shared hosting often stops a PHP request after about 30 s, under the 120 s total. The
+  WordPress add-on runs fetches in a background step and raises the limit where the host allows; on hosts that don't,
+  large transfers fail with `TIMEOUT` or are cut off by PHP.
