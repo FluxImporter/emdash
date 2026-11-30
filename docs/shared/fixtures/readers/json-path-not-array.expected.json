@@ -1,0 +1,9 @@
+{
+	"source": {
+		"format": "json",
+		"records": "data.products"
+	},
+	"error": {
+		"code": "invalid_source"
+	}
+}

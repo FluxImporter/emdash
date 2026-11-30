@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A feed: comments and processing instructions are ignored. -->
+<?xml-stylesheet href="feed.xsl"?>
+<feed xmlns:media="http://search.yahoo.com/mrss/">
+  <title>Not a record</title>
+  <item id="A-100">
+    <name>Desk lamp</name>
+    <price currency="EUR">39.50</price>
+    <tag>lighting</tag>
+    <tag>office</tag>
+    <media:content url="https://example.com/a.jpg"/>
+    <empty/>
+    <blank></blank>
+  </item>
+  <item id="A-101">
+    <name><![CDATA[Floor <b>lamp</b> & shade]]></name>
+    <price currency="EUR">89</price>
+    <tag>lighting</tag>
+    <note>Caf&#233; &amp; bar &lt;3 &#x1F600; &quot;q&quot; &apos;a&apos;</note>
+    <dims unit="cm"><w>30</w><h>140</h></dims>
+    <mixed lang="en">Text <i>with</i> markup</mixed>
+  </item>
+  <other><item id="decoy"><name>Not at feed/item</name></item></other>
+</feed>

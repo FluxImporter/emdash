@@ -1,0 +1,37 @@
+{
+	"source": {
+		"format": "csv"
+	},
+	"columns": [
+		"a",
+		"b"
+	],
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"a": "1",
+				"b": "2"
+			}
+		},
+		{
+			"seq": 1,
+			"error": {
+				"code": "column_count"
+			}
+		},
+		{
+			"seq": 2,
+			"error": {
+				"code": "column_count"
+			}
+		},
+		{
+			"seq": 3,
+			"value": {
+				"a": "7",
+				"b": "8"
+			}
+		}
+	]
+}

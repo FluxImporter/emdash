@@ -1,0 +1,51 @@
+{
+	"source": {
+		"format": "xml",
+		"records": "feed/item"
+	},
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"@id": "A-100",
+				"name": "Desk lamp",
+				"price": {
+					"@currency": "EUR",
+					"#text": "39.50"
+				},
+				"tag": [
+					"lighting",
+					"office"
+				],
+				"media:content": {
+					"@url": "https://example.com/a.jpg"
+				},
+				"empty": "",
+				"blank": ""
+			}
+		},
+		{
+			"seq": 1,
+			"value": {
+				"@id": "A-101",
+				"name": "Floor <b>lamp</b> & shade",
+				"price": {
+					"@currency": "EUR",
+					"#text": "89"
+				},
+				"tag": "lighting",
+				"note": "Café & bar <3 😀 \"q\" 'a'",
+				"dims": {
+					"@unit": "cm",
+					"w": "30",
+					"h": "140"
+				},
+				"mixed": {
+					"@lang": "en",
+					"i": "with",
+					"#text": "Text  markup"
+				}
+			}
+		}
+	]
+}

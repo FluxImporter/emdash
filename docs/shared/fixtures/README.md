@@ -1,0 +1,76 @@
+# Shared fixtures
+
+Expected outputs of the EmDash engine that the WordPress plugin is tested against (WordPress track plan, Decision
+P10). Both platforms implement `docs/shared/template-format.md`; these files pin the behaviour that document leaves to
+the EmDash engine, so the two platforms are tested against the same outputs rather than two readings of the docs.
+
+Every file here except this README is generated. Don't edit them by hand.
+
+## Regenerating
+
+From the repository root:
+
+```sh
+node packages/emdash/scripts/shared-fixtures.mjs           # writes the fixtures
+node packages/emdash/scripts/shared-fixtures.mjs --check   # exits 1 if one is stale
+```
+
+The script bundles the engine's TypeScript with the workspace's esbuild and runs it on the cases it defines. A second
+run gives no diff. The unit test `packages/emdash/tests/unit/shared-fixtures.test.ts` runs `--check`, so CI fails
+when an engine change alters a fixture and the fixtures weren't regenerated.
+
+**A changed fixture is a contract change.** The WordPress repo keeps a pinned copy in `tests/Fixtures/shared/`, with the
+emdash commit it came from in `tests/Fixtures/shared/SOURCE`, and its CI fails on any difference. A pull request that
+changes a file here needs a matching change in the WordPress repo: the new copy, the new commit in `SOURCE`, and the
+behaviour change the new outputs ask for.
+
+## Files
+
+| File | Holds |
+| --- | --- |
+| `jsonata-cases.json` | 512 expressions, each with its input record and what the engine gives (`engine/expressions.ts`). |
+| `value-cases.json` | One mapping's conversion of one value (`fieldConverter`, `engine/template.ts`). |
+| `readers/<name>.<ext>`, `readers/<name>.expected.json` | A source file and the records the reader reads from it (`sources/readers.ts`). |
+| `templates/emdash-posts-csv.json`, `templates/posts.csv` | A template file exported by `exportTemplate` (`plugin/template-files.ts`), and a CSV it imports. |
+
+### `jsonata-cases.json`
+
+An array of `{ id, source, expr, input, expected }`. `source` says where the case comes from (the unit tests, a docs
+page, or a language feature). `expected.status` is:
+
+- `"ok"` with `value`, or with `undefined: true` when the expression gives nothing;
+- `"error"` with `message`: evaluation failed;
+- `"compile_error"` with `message`: the expression is refused when the template is saved.
+
+The messages are EmDash's. `spikes/jsonata/FINDINGS.md` in the WordPress repo lists where its engine differs.
+
+### `value-cases.json`
+
+An array of cases:
+
+- `mapping`: the field mapping as a template writes it (`from` is always `"v"`);
+- `target` (optional): the field written to, its `type` and select `options`; without it, no field is known, so any
+  option is accepted and a date is written as a UTC ISO time;
+- `siteTimezone` (optional): the site's timezone for `tz: "site"`; `UTC` when absent;
+- `input`: the value read at `v`; a case without `input` reads a missing path;
+- `output`: the converted value (`null` is empty), or `error.code`: the record's error code.
+
+### `readers/`
+
+Each `<name>.expected.json` holds the `source` block the file is read with, and either:
+
+- `records`: each record's `seq` (from 0) and `value`, or its record-level `error.code` (`column_count`,
+  `invalid_record`), the other records going on; CSV also has `columns`, the header names as the reader gives them; or
+- `error.code`: the source is refused or stops (`csv_syntax`, `source_syntax`, `invalid_source`,
+  `unsupported_encoding`, `xml_dtd_not_allowed`). Records read before the error aren't pinned.
+
+These pin the record shapes of the Source formats reference page
+(`fluximporter-site/src/content/docs/emdash/reference/source-formats.md`), which is normative on both platforms
+(`template-format.md` §1). XLSX fixtures come with WordPress parity slice 2.
+
+### `templates/`
+
+`emdash-posts-csv.json` is a template saved as EmDash saves it (`templateForSave`, which fills defaults) and exported
+with `exportTemplate`. The script fixes the export's clock (`exportedAt` is `2026-11-30T12:00:00.000Z`) and its
+`generator.version` (`0.0.0-fixture`), so the file doesn't change with the date or a release. Every column the template
+reads is in `posts.csv`.

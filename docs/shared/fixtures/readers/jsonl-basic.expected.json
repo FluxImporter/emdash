@@ -1,0 +1,45 @@
+{
+	"source": {
+		"format": "jsonl"
+	},
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"sku": "A-100",
+				"price": {
+					"amount": 39.5
+				}
+			}
+		},
+		{
+			"seq": 1,
+			"value": {
+				"id": "12345678901234567890"
+			}
+		},
+		{
+			"seq": 2,
+			"error": {
+				"code": "invalid_record"
+			}
+		},
+		{
+			"seq": 3,
+			"value": [
+				1,
+				2
+			]
+		},
+		{
+			"seq": 4,
+			"value": "text"
+		},
+		{
+			"seq": 5,
+			"value": {
+				"last": true
+			}
+		}
+	]
+}

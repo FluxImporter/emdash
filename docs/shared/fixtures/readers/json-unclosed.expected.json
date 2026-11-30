@@ -1,0 +1,8 @@
+{
+	"source": {
+		"format": "json"
+	},
+	"error": {
+		"code": "source_syntax"
+	}
+}

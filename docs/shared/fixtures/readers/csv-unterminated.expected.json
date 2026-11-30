@@ -1,0 +1,8 @@
+{
+	"source": {
+		"format": "csv"
+	},
+	"error": {
+		"code": "csv_syntax"
+	}
+}

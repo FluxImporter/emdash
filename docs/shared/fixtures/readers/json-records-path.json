@@ -1,0 +1,11 @@
+{
+  "meta": { "data": { "products": "decoy" } },
+  "data": {
+    "products": [
+      { "sku": "A-100", "name": "Desk lamp", "price": { "amount": 39.5, "currency": "EUR" } },
+      { "sku": "A-101", "name": "Floor lamp", "price": { "amount": 89, "currency": "EUR" } },
+      { "id": 12345678901234567890, "small": 9007199254740991, "f": 1.5e3, "ok": true, "none": null, "tags": ["a", "b"], "esc": "\u00e9\n\\" }
+    ]
+  },
+  "after": [1, 2]
+}
