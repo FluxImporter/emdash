@@ -5,7 +5,14 @@ import {
 	type UploadStorage,
 	UploadTooLargeError,
 } from "../emdash/uploads.js";
-import { fetchError, guardedFetch, type NetOptions, UrlSourceError, whenAborted } from "./net.js";
+import {
+	fetchError,
+	guardedFetch,
+	type NetOptions,
+	type RemoteError,
+	UrlSourceError,
+	whenAborted,
+} from "./net.js";
 
 export const MIB = 1024 * 1024;
 
@@ -272,11 +279,12 @@ export async function downloadSource(
 			};
 		}
 		if (response.status < 200 || response.status > 299) {
-			await response.body?.cancel().catch(() => {});
+			const remote = await readRemoteError(response);
 			throw new UrlSourceError(
 				"HTTP_ERROR",
-				`The server answered HTTP ${response.status}`,
+				`The server answered HTTP ${response.status}${remote ? `: ${remote.code}: ${remote.message}` : ""}`,
 				response.status,
+				remote,
 			);
 		}
 
@@ -317,5 +325,61 @@ export async function downloadSource(
 	} finally {
 		clearTimeout(totalTimer);
 		clearTimeout(headersTimer);
+	}
+}
+
+/** The most of a failed reply's body that is read for the error it names. */
+export const REMOTE_ERROR_MAX_BYTES = 8192;
+const REMOTE_MESSAGE_MAX_CHARS = 500;
+const REMOTE_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
+
+/**
+ * The `{ error: { code, message } }` a JSON error reply carries, or undefined for any other
+ * reply. Reads at most `REMOTE_ERROR_MAX_BYTES` and cancels the rest; the body is released either way.
+ */
+async function readRemoteError(response: Response): Promise<RemoteError | undefined> {
+	const body = response.body;
+	if (!body) return undefined;
+	if (!(response.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
+		await body.cancel().catch(() => {});
+		return undefined;
+	}
+	const reader = body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			size += value.byteLength;
+			if (size > REMOTE_ERROR_MAX_BYTES) return undefined;
+			chunks.push(value);
+		}
+	} catch {
+		return undefined;
+	} finally {
+		await reader.cancel().catch(() => {});
+	}
+	const bytes = new Uint8Array(size);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	try {
+		const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+		const error = (parsed as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+		if (typeof error?.code !== "string" || !REMOTE_CODE.test(error.code)) return undefined;
+		if (typeof error.message !== "string") return undefined;
+		const message = [...error.message]
+			.filter((c) => {
+				const n = c.codePointAt(0) ?? 0;
+				return n > 0x1f && (n < 0x7f || n > 0x9f);
+			})
+			.join("")
+			.slice(0, REMOTE_MESSAGE_MAX_CHARS);
+		return { code: error.code, message };
+	} catch {
+		return undefined;
 	}
 }

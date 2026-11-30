@@ -7,6 +7,7 @@ import {
 	type FetcherDeps,
 	type FetchLimits,
 	type LastFetch,
+	REMOTE_ERROR_MAX_BYTES,
 } from "../../src/sources/fetcher.js";
 import { UrlSourceError } from "../../src/sources/net.js";
 import { FakeStorage, WrappingStorage } from "./fakes.js";
@@ -205,6 +206,63 @@ describe("downloadSource", () => {
 		);
 		expect(cancelled).toBe(true);
 		expect(staged()).toEqual([]);
+	});
+
+	describe("a failed fetch with a Relay error body", () => {
+		const json = { "content-type": "application/json" };
+		const failWith = async (status: number, headers: Record<string, string>, body: string) => {
+			const { deps } = setup(() => new Response(body, { status, headers }));
+			return failure(run(deps));
+		};
+		const withMessage = (message: string) => JSON.stringify({ error: { code: "BAD", message } });
+
+		it("shows Relay's code and message", async () => {
+			const e = await failWith(
+				502,
+				json,
+				'{"error":{"code":"CONNECT_FAILED","message":"Could not reach files.example.com:21"}}',
+			);
+			expect(e).toMatchObject({
+				code: "HTTP_ERROR",
+				httpStatus: 502,
+				remote: { code: "CONNECT_FAILED", message: "Could not reach files.example.com:21" },
+			});
+			expect(e.message).toBe(
+				"The server answered HTTP 502: CONNECT_FAILED: Could not reach files.example.com:21",
+			);
+		});
+
+		it("ignores a body that isn't JSON", async () => {
+			const e = await failWith(500, { "content-type": "text/html" }, "<h1>x</h1>");
+			expect(e.remote).toBeUndefined();
+			expect(e.message).toBe("The server answered HTTP 500");
+		});
+
+		it("reads at most 8 KiB of the body", async () => {
+			let pulled = 0;
+			const body = new ReadableStream<Uint8Array>({
+				pull(controller) {
+					pulled += 1024;
+					controller.enqueue(new Uint8Array(1024).fill(32));
+				},
+			});
+			const { deps } = setup(() => new Response(body, { status: 502, headers: json }));
+			expect((await failure(run(deps))).remote).toBeUndefined();
+			expect(pulled).toBeLessThanOrEqual(REMOTE_ERROR_MAX_BYTES + 2048);
+			const big = await failWith(502, json, " ".repeat(1_000_000) + withMessage("late"));
+			expect(big.remote).toBeUndefined();
+		});
+
+		it("strips control characters and cuts the message at 500 characters", async () => {
+			const e = await failWith(502, json, withMessage("a\u0007".repeat(600)));
+			expect(e.remote?.message).toHaveLength(500);
+			expect(e.remote?.message).not.toContain("\u0007");
+		});
+
+		it("refuses a code that isn't UPPER_SNAKE", async () => {
+			const e = await failWith(502, json, '{"error":{"code":"x y","message":"m"}}');
+			expect(e.remote).toBeUndefined();
+		});
 	});
 
 	it("refuses a Content-Length over the limit before reading the body", async () => {

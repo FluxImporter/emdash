@@ -23,6 +23,12 @@ export type UrlSourceErrorCode =
 	| "TOO_LARGE"
 	| "LENGTH_REQUIRED";
 
+/** The error a server named in the body of a failed reply. */
+export interface RemoteError {
+	code: string;
+	message: string;
+}
+
 /**
  * A fetch failure with its route error code, and for `HTTP_ERROR` the status the server answered.
  * Messages never contain header values.
@@ -32,6 +38,8 @@ export class UrlSourceError extends Error {
 		readonly code: UrlSourceErrorCode,
 		message: string,
 		readonly httpStatus?: number,
+		/** The `{ error: { code, message } }` a server (Flux Relay) answered a failure with. */
+		readonly remote?: RemoteError,
 	) {
 		super(message);
 		this.name = "UrlSourceError";

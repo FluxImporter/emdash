@@ -31,6 +31,11 @@ export const M = {
 		id: "fluximporter.home-sources.http-status",
 		message: "HTTP {status} from the server",
 	},
+	/** As above, when the server also named its own error code (Flux Relay does). */
+	httpStatusRemote: {
+		id: "fluximporter.home-sources.http-status-remote",
+		message: "HTTP {status} · {code}",
+	},
 	/** Under a fetch: `{records}` is the record count's own message (`N.records`). */
 	recordsAndSize: {
 		id: "fluximporter.home-sources.records-and-size",

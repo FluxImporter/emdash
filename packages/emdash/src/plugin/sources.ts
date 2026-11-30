@@ -49,7 +49,14 @@ export interface SourceRow {
 	config?: Record<string, unknown>;
 	lastFetch?: LastFetch;
 	/** `status`: the HTTP status the server answered, for `HTTP_ERROR` (absent on older rows). */
-	lastError?: { at: string; code: string; message: string; status?: number };
+	lastError?: {
+		at: string;
+		code: string;
+		message: string;
+		status?: number;
+		/** The error the server named in its reply body, for `HTTP_ERROR`. */
+		remote?: { code: string; message: string };
+	};
 	/** The content of the last job created (not a dry run) from a fetch of this source. */
 	lastImport?: LastImport;
 	createdAt: string;
@@ -652,11 +659,13 @@ export async function fetchSource(
 		const error = toServiceError(e);
 		if (error instanceof ServiceError) {
 			const status = e instanceof UrlSourceError ? e.httpStatus : undefined;
+			const remote = e instanceof UrlSourceError ? e.remote : undefined;
 			const lastError = {
 				at: iso(deps.now()),
 				code: error.code,
 				message: error.message,
 				...(status === undefined ? {} : { status }),
+				...(remote === undefined ? {} : { remote }),
 			};
 			await saveFetchResult(deps, read, (row) => ({ ...row, lastError })).catch(() => null);
 		}

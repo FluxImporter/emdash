@@ -150,6 +150,25 @@ describe("SourcesTab", () => {
 		expect(document.body.textContent).not.toContain("s3cret");
 	});
 
+	it("lists the remote code next to the status", async () => {
+		setup({
+			"sources/list": () =>
+				page([
+					sourceRow({
+						lastError: {
+							at: "2026-11-22T10:00:00.000Z",
+							code: "HTTP_ERROR",
+							message: "The server answered HTTP 502: CONNECT_FAILED: Could not reach it",
+							status: 502,
+							remote: { code: "CONNECT_FAILED", message: "Could not reach it" },
+						},
+					}),
+				]),
+		});
+		const row = (await screen.findByText("Feed")).closest("tr")!;
+		expect(row).toHaveTextContent("HTTP 502 · CONNECT_FAILED");
+	});
+
 	it("adds a source with name, URL and credential", async () => {
 		const { calls, user } = setup({
 			"credentials/list": () => [{ name: "feed-token", header: "Authorization" }],
