@@ -234,7 +234,7 @@ its description as escaped text.
 | WordPress field targets (`post_title`, `meta:<key>`, `acf:<field>`, …) | Invalid: `fields` keys must be collection field slugs (`Invalid field name`) or fields of the collection. | Section 3. |
 | Collection field slugs | Section "Field mappings" of the EmDash page. | Invalid unless the name is a core field of the entity. |
 | `"type": "blocks"` | Refused: not a mapping type EmDash has. | Section 4. |
-| `"type": "portableText"` | Supported. | Open: D2 (section 9). |
+| `"type": "portableText"` | Supported. | Written as sanitised HTML: D2 (section 9). |
 
 "Ignored and kept" means the key is validated as the EmDash page defines it, has no effect, and is written back
 unchanged on save and export.
@@ -319,7 +319,7 @@ migration warns on each rule they can affect.
 | `is_not_empty` | `$exists(P) and $boolean(P) and P != "0"` | |
 | `in_list` | `S in ["a", "b"]` | Each list item as a string literal. A `value` that isn't an array becomes `false`. |
 | `not_in_list` | `$not(S in ["a", "b"])` | A `value` that isn't an array becomes `true`. |
-| `regex` | No equivalent yet. | Open: D1 (section 9). Until it is decided, the migration converts nothing from an importer that has a `regex` rule: it keeps the old rules and asks the user to rewrite the filter. Dropping the rule would import records it used to filter out. |
+| `regex` | No equivalent. | Unconvertible: D1 (section 9). The migration converts nothing from an importer that has a `regex` rule: it keeps the old rules and asks the user to rewrite the filter. Dropping the rule would import records it used to filter out. |
 
 **Comparison**, with `OP` the operator, when `value` is numeric (`N` above):
 
@@ -407,29 +407,26 @@ work. The EmDash/Pro track plan owns and schedules them.
 
 ## 9. Decisions
 
-Open, for the owner:
-
-- **D1 `regex`.** Template v1 refuses regular expressions ("Regular expressions are not supported in templates"),
-  because a JavaScript regular expression can backtrack for minutes inside one call and the step budget can't stop
-  it. The owner picks one: (a) both subsets accept a regular-expression literal as the second argument of `$contains`
-  in `source.filter` only, with a length cap and a time limit both platforms can enforce, and `regex` becomes
-  `$contains(S, /pattern/flags)`; or (b) `regex` stays unconvertible and the migration keeps asking the user to rewrite
-  it. Until then, (b).
-- **D2 `portableText` on WordPress.** It converts to Portable Text, which WordPress doesn't store. Proposed: WordPress
-  reads the same options and writes HTML (sanitised with `wp_kses_post`) for `"html"`, converted HTML for
-  `"markdown"`, and paragraphs for `"text"`. Needs the owner's call before slice 1 ships.
-- **D3 Missing entries on WordPress.** The spec's parity slice 8 lists trash, unpublish and delete; template v1's
-  `rules.missing.action` has only `"trash"` and `"unpublish"`. Adding `"delete"` needs EmDash to accept it (it would
-  otherwise refuse such a template).
-- **D4 A page as a layout.** The "Gutenberg block layouts" decision also allows "an existing page" as a layout; the
-  format in the same decision names only `pattern`. A page needs its own key (such as `layout.page`), to be added when
-  the WordPress slice reaches it.
-- **D5 HTML in block placeholders.** Every placeholder is escaped. A value holding HTML (a product description) shows
-  its markup as text; a later context (such as a paragraph whose only content is the placeholder, filled with
-  sanitised HTML) can be added without breaking this format.
+Open, for the owner: none (D1 to D5 decided 2026-11-30).
 
 Settled:
 
+- **D1 `regex` (owner, 2026-11-30): (b).** `regex` stays unconvertible, and the migration keeps asking the user to
+  rewrite the filter (section 7.2). Template v1 refuses regular expressions ("Regular expressions are not supported in
+  templates"), because a JavaScript regular expression can backtrack for minutes inside one call and the step budget
+  can't stop it. The rejected option (a) was a regular-expression literal as the second argument of `$contains` in
+  `source.filter` only, with a length cap and a time limit both platforms enforce.
+- **D2 `portableText` on WordPress (owner, 2026-11-30).** WordPress doesn't store Portable Text, so it reads the same
+  options and writes sanitised HTML (`wp_kses_post`): the HTML for `"html"`, converted HTML for `"markdown"`, and
+  paragraphs for `"text"`.
+- **D3 Missing entries (owner, 2026-11-30).** No `delete` action at launch: missing entries are trashed or
+  unpublished, the two actions template v1's `rules.missing.action` has. The spec's parity slice 8 lists delete too;
+  adding `"delete"` later needs EmDash to accept it (it would otherwise refuse such a template).
+- **D4 A page as a layout (owner, 2026-11-30).** Block layouts come from patterns only at launch (`layout.pattern`,
+  section 4). An existing page as a layout is out for launch; it would need its own key (such as `layout.page`).
+- **D5 HTML in block placeholders (owner, 2026-11-30).** Every placeholder is escaped. A value holding HTML (a product
+  description) shows its markup as text; a later context (such as a paragraph whose only content is the placeholder,
+  filled with sanitised HTML) can be added without breaking this format.
 - **D9 (controller call, accepted as written).** WordPress ignores and keeps `bylines` and `translationOf`, with a
   warning when a job is created (section 5).
 - **D10 (settled).** The EmDash import changes are listed in section 8, owned by the EmDash/Pro track plan.
