@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it } from "vitest";
+import { runBatch } from "../../src/engine/batch.js";
+import { createJob } from "../../src/engine/jobs.js";
+import type { Remap } from "../../src/engine/remap.js";
+import type { Job, RecordRow } from "../../src/engine/types.js";
 import { FLUX_IMPORTER_VERSION } from "../../src/meta.js";
 import {
 	exportTemplate,
@@ -12,7 +17,15 @@ import {
 	TEMPLATE_NAME_RULE,
 } from "../../src/plugin/templates.js";
 import { paddedTemplate } from "../fixtures/templates.js";
-import { failure, ownedLink, productTemplate, templateSetup } from "./templates-fixture.js";
+import { makeDeps } from "./fakes.js";
+import {
+	BOOKS,
+	failure,
+	ownedLink,
+	productTemplate,
+	templateSetup,
+	wpBookTemplate,
+} from "./templates-fixture.js";
 
 const missing = (owner = "shop") =>
 	productTemplate({ rules: { owner, missing: { action: "unpublish", maxPercent: 10 } } });
@@ -342,5 +355,209 @@ describe("templates/import owner checks (spec Ruling 30)", () => {
 				importTemplate(deps, "u1", { file: file({ template: full }), name: "Bigger", owner: "o" }),
 			),
 		).toMatchObject({ code: "TEMPLATE_TOO_LARGE" });
+	});
+});
+
+describe("templates/import of a template made on WordPress (template-format.md §2, §6)", () => {
+	let setup: ReturnType<typeof templateSetup>;
+	let wpFile: Record<string, unknown>;
+	let remap: Remap;
+	beforeEach(() => {
+		setup = templateSetup({ collections: { books: BOOKS, products: [] } });
+		setup.lookups.defs.push(
+			{ name: "genre", hierarchical: false, collections: ["books"], locale: "en" },
+			{ name: "format", hierarchical: false, collections: ["books"], locale: "en" },
+		);
+		wpFile = {
+			format: TEMPLATE_FILE_FORMAT,
+			formatVersion: 1,
+			generator: { plugin: "flux-importer", version: "1.0.0" },
+			name: "Books",
+			template: wpBookTemplate(),
+		};
+		remap = {
+			collection: "books",
+			locale: "en",
+			fields: { post_title: "title", "meta:price": "price" },
+		};
+	});
+
+	const importError = (input: Record<string, unknown>) =>
+		failure(importTemplate(setup.deps, "u1", { file: input }));
+
+	it("keeps target on save and export", async () => {
+		const target = { entity: "post", postType: "book" };
+		const { template: saved } = await createTemplate(setup.deps, "u1", {
+			name: "Targeted",
+			template: productTemplate({ target }),
+		});
+		expect(saved.template.target).toEqual(target);
+		expect((await exportTemplate(setup.deps, saved.id)).file.template).toMatchObject({ target });
+		const { file: exported } = await exportTemplate(setup.deps, saved.id);
+		const copy = await importTemplate(setup.deps, "u2", { file: exported, name: "Copy" });
+		expect(copy.template.template.target).toEqual(target);
+	});
+
+	it("import answers REMAP_REQUIRED with the needs", async () => {
+		expect(await importError(wpFile)).toMatchObject({
+			code: "REMAP_REQUIRED",
+			status: 409,
+			message: "This template needs a collection, a locale and a collection field for each mapping",
+			details: {
+				collection: true,
+				locale: true,
+				fields: [
+					{ key: "post_title", type: "text", reason: "remap" },
+					{ key: "meta:price", type: "number", reason: "remap" },
+				],
+				taxonomies: [],
+				updateFields: ["meta:price"],
+			},
+		});
+		expect((await setup.templates.query({ limit: 100 })).items).toEqual([]);
+	});
+
+	it("import with remap creates the template", async () => {
+		const { template: saved, check } = await importTemplate(setup.deps, "u1", {
+			file: wpFile,
+			remap,
+		});
+		expect(saved.template.collection).toBe("books");
+		expect(saved).toMatchObject({ collection: "books", locale: "en", name: "Books" });
+		expect(saved.template).toMatchObject({
+			target: { entity: "post", postType: "book" },
+			fields: { title: { type: "text", from: "title" }, price: { type: "number", from: "price" } },
+			rules: { mode: "upsert", updateFields: ["price"] },
+		});
+		expect(check).toEqual({ problems: [], warnings: [] });
+	});
+
+	it("import refuses a remap that empties updateFields, and takes the chosen ones", async () => {
+		const dropped = { ...remap, fields: { post_title: "title", "meta:price": null } };
+		expect(
+			await failure(importTemplate(setup.deps, "u1", { file: wpFile, remap: dropped })),
+		).toMatchObject({ code: "REMAP_UPDATE_FIELDS", status: 400 });
+		const chosen = await importTemplate(setup.deps, "u1", {
+			file: wpFile,
+			remap: { ...dropped, updateFields: ["title"] },
+		});
+		expect(chosen.template.template.rules).toEqual({ mode: "upsert", updateFields: ["title"] });
+	});
+
+	it("import refuses a remap whose result is not a valid template", async () => {
+		const bad = { ...remap, fields: { post_title: "Title", "meta:price": "price" } };
+		const error = await failure(importTemplate(setup.deps, "u1", { file: wpFile, remap: bad }));
+		expect(error).toMatchObject({ code: "INVALID_TEMPLATE", status: 400 });
+		expect(error.details?.problems).toContain('fields.Title: Invalid field name "Title"');
+		const twice = { ...remap, fields: { post_title: "title", "meta:price": "title" } };
+		expect(
+			await failure(importTemplate(setup.deps, "u1", { file: wpFile, remap: twice })),
+		).toMatchObject({
+			code: "INVALID_TEMPLATE",
+			status: 400,
+			details: { problems: ['fields.title: the re-map maps "post_title" and "meta:price" here'] },
+		});
+	});
+
+	it("import asks to re-map a hyphenated WordPress taxonomy", async () => {
+		const template = {
+			...productTemplate(),
+			collection: "books",
+			fields: { title: { type: "text", from: "title" } },
+			taxonomies: { "book-format": { from: "format" } },
+			rules: { mode: "upsert", updateFields: ["taxonomies.book-format"] },
+		};
+		const hyphenated = { ...wpFile, template };
+		expect(await importError(hyphenated)).toMatchObject({
+			code: "REMAP_REQUIRED",
+			status: 409,
+			details: {
+				collection: false,
+				locale: false,
+				fields: [],
+				taxonomies: ["book-format"],
+				updateFields: ["taxonomies.book-format"],
+			},
+		});
+		const { template: saved, check } = await importTemplate(setup.deps, "u1", {
+			file: hyphenated,
+			remap: {
+				collection: "books",
+				locale: "en",
+				fields: {},
+				taxonomies: { "book-format": "format" },
+			},
+		});
+		expect(saved.template.taxonomies).toEqual({ format: { from: "format" } });
+		expect(saved.template.rules?.updateFields).toEqual(["taxonomies.format"]);
+		expect(check.problems).toEqual([]);
+	});
+
+	it("imports the WordPress fixture through the re-map and runs it into EmDash", async () => {
+		const fixtures = new URL("../../../../docs/shared/fixtures/templates/", import.meta.url);
+		const read = (name: string) => readFileSync(new URL(name, fixtures), "utf8");
+		const file = JSON.parse(read("wordpress-books-csv.json"));
+		const pinned = JSON.parse(read("wordpress-books-csv.remap.json"));
+		expect(file).toMatchObject({ generator: { plugin: "flux-importer" } });
+		expect(file.template).not.toHaveProperty("collection");
+
+		// The re-map step asks what the pinned fixture says, and takes its answers.
+		const asked = await importError(file);
+		expect(asked).toMatchObject({ code: "REMAP_REQUIRED", details: pinned.needs });
+		const { template: saved, check } = await importTemplate(setup.deps, "u1", {
+			file,
+			remap: pinned.remap,
+		});
+		expect(check).toEqual({ problems: [], warnings: [] });
+		expect(saved.template).toEqual(pinned.template);
+		expect(saved.template).toMatchObject({
+			collection: "books",
+			target: { entity: "post", postType: "book" },
+			rules: { updateFields: ["price", "taxonomies.format"] },
+		});
+		expect(Object.keys(saved.template.fields)).toEqual(["title", "price"]);
+		expect(Object.keys(saved.template.taxonomies ?? {})).toEqual(["genre", "format"]);
+
+		// The saved template imports the fixture's CSV into the books collection.
+		const { deps } = makeDeps();
+		deps.lookups.defs.push(...setup.lookups.defs);
+		const run = async (csv: string) => {
+			const upload = `u${deps.source.uploads.size + 1}`;
+			deps.source.add(upload, csv);
+			let job: Job = await createJob(deps, {
+				uploadId: upload,
+				template: saved.template,
+				schemaFields: BOOKS,
+				linkSchema: { taxonomies: deps.lookups.defs },
+			});
+			for (let i = 0; i < 100 && job.status !== "completed"; i++) {
+				job = await runBatch(deps, job.id, "driver");
+			}
+			const page = await deps.records.query({
+				where: { jobId: job.id },
+				orderBy: { seq: "asc" },
+				limit: 100,
+			});
+			return { job, rows: page.items.map((i) => i.data as RecordRow) };
+		};
+		const csv = read("books.csv");
+		const first = await run(csv);
+		expect(first.job.counters).toMatchObject({ created: 2, failed: 0 });
+		const entries = first.rows.map((r) => deps.content.entries.get(r.entryId!)!);
+		expect(entries.map((e) => [e.slug, e.data.title, e.data.price, e.taxonomies])).toEqual([
+			[
+				"the-first-book",
+				"The First Book",
+				12.5,
+				{ genre: ["fiction", "classics"], format: ["hardback"] },
+			],
+			["second-revised", "Second, Revised", 9, { genre: ["non-fiction"], format: ["paperback"] }],
+		]);
+
+		// rules.updateFields, re-mapped to "price": a new title is not written, a new price is.
+		const second = await run(csv.replace("The First Book,12.50", "A New Title,14"));
+		expect(second.job.counters).toMatchObject({ updated: 1, unchanged: 1, failed: 0 });
+		const updated = deps.content.entries.get(first.rows[0]!.entryId!)!;
+		expect([updated.data.title, updated.data.price]).toEqual(["The First Book", 14]);
 	});
 });

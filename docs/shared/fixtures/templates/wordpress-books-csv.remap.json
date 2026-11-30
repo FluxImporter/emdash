@@ -1,0 +1,90 @@
+{
+	"needs": {
+		"collection": true,
+		"locale": true,
+		"fields": [
+			{
+				"key": "post_title",
+				"type": "text",
+				"reason": "remap"
+			},
+			{
+				"key": "meta:price",
+				"type": "number",
+				"reason": "remap"
+			},
+			{
+				"key": "post_excerpt",
+				"type": "text",
+				"reason": "remap"
+			}
+		],
+		"taxonomies": [
+			"book-format"
+		],
+		"updateFields": [
+			"meta:price",
+			"taxonomies.book-format"
+		]
+	},
+	"remap": {
+		"collection": "books",
+		"locale": "en",
+		"fields": {
+			"post_title": "title",
+			"meta:price": "price",
+			"post_excerpt": null
+		},
+		"taxonomies": {
+			"book-format": "format"
+		}
+	},
+	"template": {
+		"version": 1,
+		"source": {
+			"format": "csv"
+		},
+		"target": {
+			"entity": "post",
+			"postType": "book"
+		},
+		"collection": "books",
+		"locale": "en",
+		"key": {
+			"from": "isbn"
+		},
+		"slug": {
+			"from": "title"
+		},
+		"fields": {
+			"title": {
+				"from": "title",
+				"type": "text"
+			},
+			"price": {
+				"from": "price",
+				"type": "number"
+			}
+		},
+		"taxonomies": {
+			"genre": {
+				"from": "genres",
+				"match": "label",
+				"separator": ";",
+				"create": true
+			},
+			"format": {
+				"from": "format",
+				"match": "label",
+				"create": true
+			}
+		},
+		"rules": {
+			"mode": "upsert",
+			"updateFields": [
+				"price",
+				"taxonomies.format"
+			]
+		}
+	}
+}

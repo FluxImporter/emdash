@@ -35,6 +35,31 @@ export const productTemplate = (extra: Record<string, unknown> = {}) => ({
 	...extra,
 });
 
+/**
+ * The `book` template of template-format.md §2, made on WordPress, with `meta:price` mapped in
+ * place of `post_excerpt` and `rules.updateFields` naming it.
+ */
+export const wpBookTemplate = () => ({
+	version: 1,
+	source: { format: "csv" },
+	target: { entity: "post", postType: "book" },
+	key: { from: "isbn" },
+	slug: { from: "title" },
+	fields: {
+		post_title: { type: "text", from: "title" },
+		"meta:price": { type: "number", from: "price" },
+	},
+	taxonomies: { genre: { from: "genres", separator: ";", create: true } },
+	rules: { mode: "upsert", updateFields: ["meta:price"] },
+});
+
+/** The fields of a `books` collection that `wpBookTemplate` re-maps to. */
+export const BOOKS: SchemaField[] = [
+	{ slug: "title", type: "string" },
+	{ slug: "price", type: "number" },
+	{ slug: "body", type: "text" },
+];
+
 const i18n = { defaultLocale: "en", locales: ["en", "fr"] };
 
 export function templateSetup(opts: { collections?: Record<string, SchemaField[]> } = {}) {

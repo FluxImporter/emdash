@@ -28,6 +28,7 @@ export { checkSource, readerFor } from "./src/sources/readers.ts";
 export { dropBytes } from "./src/sources/csv.ts";
 export { exportTemplate } from "./src/plugin/template-files.ts";
 export { templateForSave } from "./src/plugin/templates.ts";
+export { applyRemap, remapNeeds } from "./src/engine/remap.ts";
 `;
 
 async function loadEngine() {
@@ -983,6 +984,65 @@ const exported = await engine.exportTemplate(
 exported.file.generator.version = FIXED_GENERATOR_VERSION;
 files.set("templates/emdash-posts-csv.json", json(exported.file));
 files.set("templates/posts.csv", POSTS_CSV);
+
+// templates/wordpress-books-csv.json: a template file as the WordPress plugin writes it (generator
+// "flux-importer"; template-format.md §2 and §3), written here by hand, and books.csv, which it
+// reads. wordpress-books-csv.remap.json pins its import into EmDash (§6): what the re-map step
+// asks (remapNeeds), the answers given, and the template EmDash saves (applyRemap, then
+// templateForSave).
+
+const BOOKS_CSV = `isbn,title,price,summary,genres,format
+978-0-00-000001-1,The First Book,12.50,An opening.,Fiction;Classics,Hardback
+978-0-00-000002-8,"Second, Revised",9,,Non-fiction,Paperback
+`;
+
+const WORDPRESS_BOOKS_FILE = {
+	format: "fluximporter.template",
+	formatVersion: 1,
+	exportedAt: new Date(FIXED_NOW).toISOString(),
+	generator: { plugin: "flux-importer", version: FIXED_GENERATOR_VERSION },
+	name: "Books from WordPress",
+	description: "Book posts with meta, an excerpt and two taxonomies, one with a hyphen.",
+	template: {
+		version: 1,
+		source: { format: "csv" },
+		target: { entity: "post", postType: "book" },
+		key: { from: "isbn" },
+		slug: { from: "title" },
+		fields: {
+			post_title: { type: "text", from: "title" },
+			"meta:price": { type: "number", from: "price" },
+			post_excerpt: { type: "text", from: "summary" },
+		},
+		taxonomies: {
+			genre: { from: "genres", separator: ";", match: "label", create: true },
+			"book-format": { from: "format", match: "label", create: true },
+		},
+		rules: { mode: "upsert", updateFields: ["meta:price", "taxonomies.book-format"] },
+	},
+};
+
+const BOOKS_REMAP = {
+	collection: "books",
+	locale: "en",
+	fields: { post_title: "title", "meta:price": "price", post_excerpt: null },
+	taxonomies: { "book-format": "format" },
+};
+
+const booksHeader = BOOKS_CSV.slice(0, BOOKS_CSV.indexOf("\n")).split(",");
+const wordpressNeeds = engine.remapNeeds(WORDPRESS_BOOKS_FILE.template);
+const remappedBooks = engine.templateForSave(
+	engine.applyRemap(WORDPRESS_BOOKS_FILE.template, BOOKS_REMAP),
+);
+for (const path of engine.templatePaths(remappedBooks)) {
+	if (!booksHeader.includes(path)) throw new Error(`books.csv has no column "${path}"`);
+}
+files.set("templates/wordpress-books-csv.json", json(WORDPRESS_BOOKS_FILE));
+files.set(
+	"templates/wordpress-books-csv.remap.json",
+	json({ needs: wordpressNeeds, remap: BOOKS_REMAP, template: remappedBooks }),
+);
+files.set("templates/books.csv", BOOKS_CSV);
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md is written by hand.

@@ -1,0 +1,61 @@
+{
+	"format": "fluximporter.template",
+	"formatVersion": 1,
+	"exportedAt": "2026-11-30T12:00:00.000Z",
+	"generator": {
+		"plugin": "flux-importer",
+		"version": "0.0.0-fixture"
+	},
+	"name": "Books from WordPress",
+	"description": "Book posts with meta, an excerpt and two taxonomies, one with a hyphen.",
+	"template": {
+		"version": 1,
+		"source": {
+			"format": "csv"
+		},
+		"target": {
+			"entity": "post",
+			"postType": "book"
+		},
+		"key": {
+			"from": "isbn"
+		},
+		"slug": {
+			"from": "title"
+		},
+		"fields": {
+			"post_title": {
+				"type": "text",
+				"from": "title"
+			},
+			"meta:price": {
+				"type": "number",
+				"from": "price"
+			},
+			"post_excerpt": {
+				"type": "text",
+				"from": "summary"
+			}
+		},
+		"taxonomies": {
+			"genre": {
+				"from": "genres",
+				"separator": ";",
+				"match": "label",
+				"create": true
+			},
+			"book-format": {
+				"from": "format",
+				"match": "label",
+				"create": true
+			}
+		},
+		"rules": {
+			"mode": "upsert",
+			"updateFields": [
+				"meta:price",
+				"taxonomies.book-format"
+			]
+		}
+	}
+}

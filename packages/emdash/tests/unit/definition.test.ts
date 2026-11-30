@@ -614,6 +614,28 @@ describe("createPlugin", () => {
 		expect(imp.safeParse({ file: {}, owner: "shop-2" }).success).toBe(true);
 		expect(imp.safeParse({ file: {}, owner: "shop feed" }).success).toBe(false);
 		expect(imp.safeParse({ file: {}, name: "Feed " }).success).toBe(false);
+		const remap = { collection: "books", locale: "en", fields: { post_title: "title" } };
+		expect(imp.safeParse({ file: {}, remap }).success).toBe(true);
+		expect(
+			imp.safeParse({
+				file: {},
+				remap: {
+					...remap,
+					fields: { a: null, b: { to: "body", mapping: { type: "text", from: "x" } } },
+					taxonomies: { "book-format": "format", old: null },
+					updateFields: ["title"],
+				},
+			}).success,
+		).toBe(true);
+		for (const bad of [
+			{ locale: "en", fields: {} },
+			{ ...remap, fields: { a: 5 } },
+			{ ...remap, fields: { a: { to: "body" } } },
+			{ ...remap, taxonomies: { a: { to: "b" } } },
+			{ ...remap, updateFields: [] },
+		]) {
+			expect(imp.safeParse({ file: {}, remap: bad }).success, JSON.stringify(bad)).toBe(false);
+		}
 		expect(input("templates/list").safeParse({ collection: "products" }).success).toBe(true);
 	});
 

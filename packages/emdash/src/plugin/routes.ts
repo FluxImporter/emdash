@@ -9,7 +9,7 @@ import { readSiteTimezone } from "../emdash/timezone.js";
 import { isUploadId } from "../emdash/uploads.js";
 import { JobError, withoutPlannedTerms } from "../engine/jobs.js";
 import { createRollback } from "../engine/rollback.js";
-import { OWNER_PATTERN, OWNER_RULE } from "../engine/template.js";
+import { MAX_UPDATE_FIELDS, OWNER_PATTERN, OWNER_RULE } from "../engine/template.js";
 import type { JobStatus, RecordStatus } from "../engine/types.js";
 import { SOURCE_KIND } from "../sources/provider.js";
 import { SOURCE_FORMATS, XLSX_MAX_ROWS } from "../sources/reader.js";
@@ -174,6 +174,26 @@ const templateDescription = z.string().max(TEMPLATE_DESCRIPTION_MAX);
 const templateRevision = z.number().int().min(1);
 /** The import route's `owner` override: the rule of `rules.owner` (spec "Export file format"). */
 const templateOwner = z.string().regex(OWNER_PATTERN, OWNER_RULE);
+/**
+ * The import route's `remap`: the answers of the re-map step (engine/remap.ts, template-format.md
+ * §6). Names are checked when the re-mapped template is, so a bad one is an `INVALID_TEMPLATE`
+ * problem at its path.
+ */
+const remapName = z.string().min(1).max(200);
+const templateRemap = z.object({
+	collection: remapName,
+	locale: remapName,
+	fields: z.record(
+		z.string(),
+		z.union([
+			remapName,
+			z.null(),
+			z.object({ to: remapName, mapping: z.record(z.string(), z.unknown()) }),
+		]),
+	),
+	taxonomies: z.record(z.string(), z.union([remapName, z.null()])).optional(),
+	updateFields: z.array(remapName).min(1).max(MAX_UPDATE_FIELDS).optional(),
+});
 /**
  * The template's `sourceSchema` (engine/template.ts) rebuilt with astro/zod, a different Zod
  * than the engine's; definition.test.ts checks both accept and reject the same blocks.
@@ -1135,14 +1155,16 @@ export const routes: Record<string, PluginRoute> = {
 				file: z.unknown(),
 				name: templateName.optional(),
 				owner: templateOwner.optional(),
+				remap: templateRemap.optional(),
 			}),
 			(ctx) =>
 				withServices(ctx, (services) => {
-					const { file, name, owner } = ctx.input;
+					const { file, name, owner, remap } = ctx.input;
 					return importTemplate(templateDeps(ctx, services), services.actor.id, {
 						file,
 						...(name === undefined ? {} : { name }),
 						...(owner === undefined ? {} : { owner }),
+						...(remap === undefined ? {} : { remap }),
 					});
 				}),
 		),
