@@ -22,8 +22,8 @@ Where each connector runs:
 
 | Connector | `kind` | EmDash on Node | EmDash on Workers, sandboxed sites | WordPress |
 | --- | --- | --- | --- | --- |
-| FTP | `ftp` | direct | Relay | direct (PHP `ftp`) |
-| FTPS (explicit) | `ftps` | direct | Relay | direct, with a client that verifies certificates (section 2.2) |
+| FTP | `ftp` | direct | Relay | direct (cURL, one client for FTP and FTPS) |
+| FTPS (explicit) | `ftps` | direct | Relay | direct (cURL, the same client as FTP, verifying certificates, section 2.2) |
 | SFTP | `sftp` | direct | Relay | direct (phpseclib, bundled) |
 | SQL Server | `sqlserver` | direct | Relay | Relay |
 
@@ -97,7 +97,7 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
 - A TLS failure (handshake, certificate) is `CONNECT_FAILED`.
 - **WordPress:** PHP's `ftp_ssl_connect(string $hostname, int $port = 21, int $timeout = 90)` takes no CA and no stream
   context, so it can't meet these rules. The WordPress build needs a library or approach that verifies the
-  certificate and accepts `ca` (for example cURL's FTPS support with `CURLOPT_CAINFO`). The WordPress plan picks it.
+  certificate and accepts `ca`: it uses cURL (`CURLOPT_CAINFO` for `ca`), one client for FTP and FTPS.
 
 ```json
 {
@@ -123,10 +123,20 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
 | `privateKey` | string, secret | one of `password` and `privateKey` | |
 | `passphrase` | string, secret | no; only with `privateKey` | |
 | `path` | string | yes | |
+| `hostKey` | string | no | none |
 
 - Exactly one of `password` and `privateKey` is set.
 - `privateKey` is an OpenSSH or PEM private key (RSA, ECDSA or Ed25519), at most 16,384 characters. `passphrase`
   decrypts it.
+- `hostKey` is the server's host key fingerprint in OpenSSH's form: `SHA256:` followed by 43 base64 characters, the
+  unpadded base64 of the SHA-256 of the raw public key (as `ssh-keygen -lf` prints it). It isn't a secret and is
+  shown to the admin.
+- **Host key pinning** (trust on first use, owner decision D6). Without `hostKey`, the first successful connection
+  pins the key the server offers: it is stored with the source (on EmDash in `config.hostKey`; on Relay in
+  `<dataDir>/pins.json`) and used as `hostKey` from then on. A server that offers a different key than `hostKey` is
+  refused with `CONNECT_FAILED`, naming the expected and the offered fingerprints: nothing is downloaded and the last
+  successful fetch is unchanged. When a server was rekeyed, the admin clears the stored key and the next connection
+  pins the new one.
 
 ```json
 {
@@ -136,6 +146,7 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
     "port": 22,
     "user": "feeds",
     "path": "outgoing/stock_*.jsonl",
+    "hostKey": "SHA256:ht+qb8ckV14AvQbgJldN09NwZ23vdwTiRnXHtaFRcEY",
     "credentials": { "privateKey": "sftp-feeds-key", "passphrase": "sftp-feeds-key-passphrase" }
   }
 }
@@ -251,7 +262,8 @@ fetches.
 - **Files.** The connector records the chosen file's path, size and modification time. Before downloading, it compares
   them with the last successful fetch: all three equal means unchanged, and nothing is downloaded. After a download,
   the SHA-256 of the bytes is compared with the last fetch's; equal means unchanged too. A server that reports no
-  modification time always downloads and relies on the hash.
+  modification time always downloads and relies on the hash. FTP and FTPS take the modification time from the `MLSD`
+  listing when the server supports it, else from `MDTM` for each matching file, else the server reports none.
 - **SQL Server.** The query runs every time. The connector computes the SHA-256 of the JSON Lines bytes (lowercase hex)
   and compares it with the last fetch's: equal means unchanged.
 
@@ -301,7 +313,7 @@ query") and the server's own message where there is one. Messages never contain 
 
 | Code | When |
 | --- | --- |
-| `CONNECT_FAILED` | The host can't be resolved or reached, refuses the connection, or the TLS or SSH handshake fails (certificate, host key, no common cipher). |
+| `CONNECT_FAILED` | The host can't be resolved or reached, refuses the connection, or the TLS or SSH handshake fails (certificate, a host key that doesn't match `hostKey` (section 2.3), no common cipher). |
 | `AUTH_FAILED` | The server refuses the login: wrong user, password or key, or (SQL Server) a database the login can't open. |
 | `NOT_FOUND` | The file or directory doesn't exist, isn't readable, or nothing matches the glob. |
 | `TOO_LARGE` | The file or result is over the limit (section 5). |
@@ -333,7 +345,7 @@ No authentication. `200` with:
 { "status": "ok", "version": "1.0.0" }
 ```
 
-When Relay refuses to serve because of its licence key, `/health` answers `503` with the error body and the code
+While Relay's licence is inactive (section 8.6), `/health` answers `503` with the error body and the code
 `LICENCE_INACTIVE`.
 
 ### 8.3 Staging
@@ -341,7 +353,9 @@ When Relay refuses to serve because of its licence key, `/health` answers `503` 
 Relay never makes a request wait on an upstream fetch. It fetches each connection (sections 3 to 7) on its own and
 keeps the result as a staged file, which the endpoints below serve.
 
-- **Schedule.** Each connection is fetched when Relay starts and then on the refresh interval its configuration sets.
+- **Schedule.** Each connection is fetched when Relay starts and then every `refreshMinutes` minutes. `refreshMinutes`
+  is a top-level setting in Relay's configuration, an integer from 1 to 1440, default 60; a connection may set its
+  own `refreshMinutes`, which overrides it for that connection.
 - **Refresh trigger.** `POST /v1/sources/<name>/refresh` (authenticated, no body) starts a fetch and answers `202` at
   once with `{ "status": "started" }`, or `{ "status": "running" }` when a fetch of that connection is already
   running. A connection runs at most one fetch at a time.
@@ -366,9 +380,22 @@ Relay answers at once with the last staged file: `200` and its bytes.
 | `Last-Modified` | The file's modification time, for file connectors that know it. Absent for SQL Server. |
 | `Flux-Fetched-At` | When the staged file was last fetched or confirmed unchanged, ISO 8601 in UTC. |
 | `Flux-Last-Error` | The code of the latest fetch when it failed (the staged file is then older); absent when it succeeded. |
+| `Accept-Ranges` | `bytes` |
 | `Cache-Control` | `no-store` |
 
-A request with `If-None-Match` equal to the staged file's `ETag` gets `304` with no body.
+Conditional and range requests:
+
+- **`If-None-Match`.** A request whose `If-None-Match` equals the staged file's `ETag` gets `304` with no body and
+  the `ETag`. Relay checks it before `Range`.
+- **`If-Modified-Since`** is ignored: the answer is as without it. The `ETag` is the validator.
+- **`Range`.** A request for one byte range (`Range: bytes=<first>-<last>`, `bytes=<first>-` or `bytes=-<suffix>`)
+  gets `206` with those bytes, `Content-Range: bytes <first>-<last>/<total>`, the part's `Content-Length`, and the
+  other headers above, the same `ETag` included. A range that starts at or past the end of the file gets `416` with
+  `Content-Range: bytes */<total>` and the code `RANGE_NOT_SATISFIABLE`. A `Range` with several ranges, or one Relay
+  can't parse, is ignored: the whole file with `200`.
+- **`If-Range`.** With `If-Range` equal to the staged file's `ETag`, `Range` applies; with any other value (an older
+  `ETag`, or a date), `Range` is ignored and the answer is the whole file with `200`. A client resuming a download
+  sends both, so a file that changed between its requests comes back whole.
 
 Before the first successful fetch there is no staged file:
 
@@ -377,7 +404,8 @@ Before the first successful fetch there is no staged file:
 
 ### 8.5 `HEAD /v1/sources/<name>`
 
-As `GET`, with the same status and headers and no body. Clients use it to check for a change.
+As `GET`, with the same status and headers and no body (`If-None-Match` applies; `Range` is ignored). Clients use it to
+check for a change.
 
 ### 8.6 Errors
 
@@ -395,11 +423,18 @@ Errors are JSON (`Content-Type: application/json`), with the body:
 | `TOO_LARGE` | `413` |
 | `CONNECT_FAILED`, `AUTH_FAILED`, `QUERY_FAILED` | `502` |
 | `TIMEOUT` | `504` |
+| `RANGE_NOT_SATISFIABLE` | `416` |
 | `NOT_STAGED` | `503` |
 | `LICENCE_INACTIVE` | `503` |
 
 A `HEAD` error has the status and no body. Relay's own size limit is `maxBytes` in its configuration (default
 50 MiB); a fetch over it fails with `TOO_LARGE`.
+
+**Licence.** Relay checks its licence key as `docs/shared/licence-api.md` §6.3 says. An inactive licence at start
+makes Relay exit with a non-zero status, so it serves nothing. While Relay runs, a check that finds the licence
+inactive stops it serving: `/health` and every `/v1/sources*` route (after the token check of section 8.1) answer
+`503 LICENCE_INACTIVE`, nothing is fetched, and Relay checks the licence again every hour. A check that answers `ok`
+resumes serving and the schedule.
 
 ### 8.7 Using Relay from the plugins
 
@@ -418,22 +453,22 @@ A `HEAD` error has the status and no body. Relay's own size limit is `maxBytes` 
 
 ## 9. Decisions
 
-Open, for the owner:
-
-- **D6 SFTP host keys.** The spec's configuration has no host key. Without one, the first connection can't tell a
-  man-in-the-middle from the server. The spike recommends pinning the host key's SHA-256 fingerprint on first use
-  (`hostKey`, stored with the source, shown to the admin, and a mismatch is `CONNECT_FAILED`). Recommended before Pro
-  ships.
-- **D7 Private addresses.** EmDash's URL-source guard refuses private and loopback hosts in production; a customer's
-  FTP or SQL Server is often on one. Connector hosts are entered by an admin, not taken from a feed, so this spec
-  allows them. The owner confirms.
-- **D8 WordPress time limits.** Shared hosting often stops a PHP request after about 30 s, under the 120 s total. The
-  WordPress add-on runs fetches in a background step and raises the limit where the host allows; on hosts that don't,
-  large transfers fail with `TIMEOUT` or are cut off by PHP.
+Open, for the owner: none (D6 to D8 decided 2026-11-30).
 
 Settled:
 
+- **D6 SFTP host keys (owner, 2026-11-30).** The host key is pinned on first connect (trust on first use), and a
+  changed key is refused with `CONNECT_FAILED` naming both fingerprints. `hostKey` is optional in the configuration;
+  the first successful connection stores the offered key (section 2.3).
+- **D7 Private addresses (owner, 2026-11-30).** Connector hosts may be private or loopback addresses on both
+  platforms: an admin enters them, they aren't taken from a feed. EmDash's URL-source guard is unchanged, so Relay
+  still needs a public address (section 8.7).
+- **D8 WordPress time limits (owner, 2026-11-30).** Handled per platform. WordPress runs a fetch in steps that fit the
+  host's time limit and resumes downloads by offset (FTP and FTPS `REST`, an SFTP offset read, Relay's `Range` with
+  `If-Range`, section 8.4), with the 120 s total summed over the steps (WordPress track plan, Decision P5). EmDash on
+  Node runs a fetch within the limits of section 6; Workers and sandboxed sites read from Relay, whose requests never
+  wait on a fetch (section 8.3).
 - **D9 (controller call, accepted as written).** Implicit FTPS isn't supported (section 2.2); Relay's `GET /health` is
   unauthenticated and returns the version (section 8.2); Relay's `maxBytes` defaults to 50 MiB (section 8.6).
 - **D12 (settled).** FTPS always verifies the server certificate, on both platforms. WordPress needs a verifying
-  client instead of `ftp_ssl_connect`; the WordPress plan picks it (section 2.2).
+  client instead of `ftp_ssl_connect`: cURL, one client for FTP and FTPS (section 2.2).

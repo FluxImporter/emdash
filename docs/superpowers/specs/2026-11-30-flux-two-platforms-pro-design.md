@@ -78,7 +78,7 @@ month, with both platforms worked on at the same time, so promotion can start.
 | --- | --- |
 | WordPress codebase | Continue the rewrite in `FluxImporter/fluximporter` (slices A to R, last merged 2026-09-21). The older `FluxImporter/flux-importer` repo is retired once the rewrite ships. |
 | WordPress distribution | Free core on wordpress.org. Pro is a separate add-on plugin ("Flux Importer Pro"), downloaded from fluximporter.com after purchase; the licence key activates it on a site (see "Runtime gating") and unlocks updates through the plugin update API. The add-on isn't hosted on wordpress.org, so its guidelines apply only to the free plugin. |
-| EmDash distribution | Core stays `@fluximporter/emdash` on npm (MIT). Pro is `@fluximporter/emdash-pro`, installed from a licence-bound tarball URL served by the licence service (`npm install https://…/emdash-pro-<version>.tgz?key=…` or equivalent the builder verifies with pnpm and npm). |
+| EmDash distribution | Core stays `@fluximporter/emdash` on npm (MIT). Pro is `@fluximporter/emdash-pro`, installed from a licence-bound tarball URL served by the licence service, with the key in `Authorization: Bearer` from the package manager's auth token, never in the URL (`//licences.fluximporter.com/:_authToken=${FLUX_PRO_KEY}` in `.npmrc`, then `pnpm add https://licences.fluximporter.com/v1/download/emdash/<version>`; verified with pnpm and npm) (updated 2026-11-30, see docs/shared/licence-api.md §4.6). |
 | Production site | A site's domain (host without `www.`). Not counted: `localhost`, IP addresses, `*.local`, `*.test`, `*.localhost`, `*.example`, hosts starting `staging.`, `stage.`, `dev.`, `preview.`, and preview domains `*.pages.dev`, `*.workers.dev`, `*.vercel.app`, `*.netlify.app`, nor single-label hosts without a dot such as `wordpress` (updated 2026-11-30, see docs/shared/licence-api.md). Activating Pro on a counted domain uses one of the licence's sites (Site 1, Studio 5, Agency unlimited). Deactivating frees it. |
 | Lapsed licence | Installed Pro code keeps working. Updates, new Relay images and support stop. Activation of new sites needs an active licence. |
 | Template format | EmDash template v1 (documented at fluximporter.com/emdash/reference/template-format/) is the shared format. WordPress adds a `target` block for what EmDash calls `collection` (see "Shared template format"). |
@@ -91,7 +91,7 @@ month, with both platforms worked on at the same time, so promotion can start.
 | Licences of the parts (designer's call) | Core: MIT (unchanged). WordPress Pro add-on: GPL-2.0-or-later, as WordPress requires; the key gates updates and support. `@fluximporter/emdash-pro`, `@fluximporter/connectors` and Relay: commercial licence (the Flux Importer Pro licence on /licence/); `connectors` is private and bundled into the Pro tarball and the Relay image, never published publicly. The Licence page explains both. |
 | Existing WordPress users (checked) | None: no Flux Importer plugin is on wordpress.org (slugs `flux-importer`, `fluximporter`, `flux-import` checked 2026-11-30) and both WordPress repos are private. The rewrite's hooks, `$config` shapes and REST API are free to change; the migration is a schema change, not an upgrade path for live sites. |
 | WordPress admin design (owner) | The admin follows the design handoff in `docs/flux-design-handoff/admin/` (Imports home with Jobs, Templates, Sources and Schedules tabs; the New import wizard: Source, Map, Preview, Run; Rollback and Run log dialogs; the copy in `Copy.dc.html`), rebuilt with `@wordpress/components` so it looks native in wp-admin. The rewrite's existing wizard screens are reshaped to it, not kept alongside. |
-| Gutenberg block layouts (owner) | WordPress can fill a block layout per record: in the Map step, `post_content` can be "a block layout" chosen from synced patterns (`wp_block`), registered or theme patterns, or an existing page. Placeholders `{{source.path}}` in rich text and in image, button and link attributes are replaced with the record's values (escaped for their context; images go through the media pipeline and the block gets the attachment's id and URL). The result is serialized blocks in `post_content`, editable like any page. Template format: `"post_content": { "type": "blocks", "layout": { "pattern": "<slug or wp_block id>" } }` (WordPress only; EmDash's wizard asks to re-map it). EmDash's counterpart, a Portable Text layout, comes after this month. |
+| Gutenberg block layouts (owner) | WordPress can fill a block layout per record: in the Map step, `post_content` can be "a block layout" chosen from synced patterns (`wp_block`), registered or theme patterns, or an existing page (updated 2026-11-30: patterns only at launch; an existing page as a layout is out for launch, owner decision D4 in docs/shared/template-format.md). Placeholders `{{source.path}}` in rich text and in image, button and link attributes are replaced with the record's values (escaped for their context; images go through the media pipeline and the block gets the attachment's id and URL). The result is serialized blocks in `post_content`, editable like any page. Template format: `"post_content": { "type": "blocks", "layout": { "pattern": "<slug or wp_block id>" } }` (WordPress only; EmDash's wizard asks to re-map it). EmDash's counterpart, a Portable Text layout, comes after this month. |
 | WordPress-only and EmDash-only features (owner) | Exempt from the parity anti-goal this month: users and terms as import targets and block layouts (WordPress has no EmDash equivalent yet); the rewrite's API pagination, XPath record selection, AI chat, guided onboarding and live progress, which EmDash gains after this month. |
 | Launch (owner) | Launch day is the first day Pro is on sale. EmDash Pro and checkout launch as soon as they are ready. The free WordPress plugin is submitted to wordpress.org as soon as it is complete; WordPress Pro goes on sale once the free plugin is downloadable, from fluximporter.com if wordpress.org's review is still pending. `FLUXFOUNDER` expires launch day + 60 days. |
 | Terms (owner, with designer's defaults) | Romanian law, courts of Iași. Liability capped at what the customer paid in the previous 12 months. Support for Pro customers by email, first reply within 2 business days. A refund ends the licence. A lawyer's review before checkout opens is recommended, not blocking. |
@@ -123,8 +123,8 @@ Each connector is described once, in a `connectors/` spec shared by both platfor
 
 | Connector | Config | Produces | EmDash Node | EmDash Workers / sandbox | WordPress |
 | --- | --- | --- | --- | --- | --- |
-| FTP | host, port, user, password, path or glob, passive | the newest matching file | direct | Relay | direct (PHP `ftp`) |
-| FTPS (explicit) | as FTP plus TLS options | as FTP | direct | Relay | direct, with a client that verifies the server certificate and accepts a CA; PHP's `ftp_ssl_connect` can't, so the WordPress plan picks the client (updated 2026-11-30, see docs/shared/connectors.md) |
+| FTP | host, port, user, password, path or glob, passive | the newest matching file | direct | Relay | direct (cURL, one client for FTP and FTPS) (updated 2026-11-30, see docs/shared/connectors.md) |
+| FTPS (explicit) | as FTP plus TLS options | as FTP | direct | Relay | direct (cURL, the same client as FTP), verifying the server certificate and accepting a CA; PHP's `ftp_ssl_connect` can't (updated 2026-11-30, see docs/shared/connectors.md) |
 | SFTP | host, port, user, password or private key, path or glob | as FTP | direct | Relay | direct (phpseclib, bundled) |
 | SQL Server | host, port, database, user, password, encrypt, trust cert, query, page size | JSON Lines of the query's rows | direct | Relay | Relay (sqlsrv is rarely installed) |
 
@@ -158,8 +158,9 @@ Each connector is described once, in a `connectors/` spec shared by both platfor
   `subscription.past_due`, `subscription.canceled` update status; `adjustment.*` (refunds) revoke.
 - **Plugin API:** `POST /v1/activate {key, domain, platform}`, `POST /v1/deactivate`, `GET /v1/status?domain=&platform=`
   (key in `Authorization: Bearer`), `GET /v1/activations` (updated 2026-11-30, see docs/shared/licence-api.md),
-  `GET /v1/download/<platform>/<version>?key=` (tarball or zip from R2), `GET /v1/update/wordpress?key=&domain=&version=`
-  (the JSON WordPress's update checker expects).
+  `GET /v1/download/<platform>/<version>` (tarball or zip from R2) and `GET /v1/update/wordpress?domain=&version=`
+  (the JSON WordPress's update checker expects), both with the key in `Authorization: Bearer`, never in the URL
+  (updated 2026-11-30, see docs/shared/licence-api.md §4.6).
 - **Key delivery:** shown on the checkout success page (looked up by transaction ID) and emailed. Sending email needs
   a provider; Cloudflare's Email Service is preferred if available on the account, else the builder proposes one.
 - **Founder offer:** discount `FLUXFOUNDER` (40%, first-year prices only); its expiry is set to launch day + 60.
@@ -183,7 +184,8 @@ Ordered as EmDash built them; each is a slice with its own spec and plan in the 
 6. Dry run with a per-record diff, before every real run.
 7. Run journal and rollback.
 8. Record rules: create-only, update-only, fields to update, protect edited fields, missing entries (trash,
-   unpublish, delete).
+   unpublish, delete) (updated 2026-11-30: no `delete` at launch, owner decision D3 in
+   docs/shared/template-format.md).
 9. Media from URLs (dedupe by hash), images inside HTML.
 10. Gutenberg block layouts (see Decisions), after media because image blocks use it.
 11. Taxonomies, references (post relationships), authors.
