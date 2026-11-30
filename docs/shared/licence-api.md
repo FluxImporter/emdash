@@ -73,9 +73,8 @@ deactivated.
 
 **`updatesUntil`** is the end of the paid period, as an ISO date, or `null` when the service doesn't know it or the
 licence is revoked. It is the subscription's next billing date, kept after a cancellation at the end of the period;
-after an immediate cancel it is the time of the cancel. Pro
-updates gate on it by release date: a Pro package version downloads, and is offered as a WordPress update, when it was
-released on or before `updatesUntil` (section 4.6) (planned: EmDash/Pro track Task 12; not deployed yet), and a Relay
+after an immediate cancel it is the time of the cancel. Pro updates gate on it by release date: a Pro package version
+downloads, and is offered as a WordPress update, when it was released on or before `updatesUntil` (section 4.6) (planned: EmDash/Pro track Task 12; not deployed yet), and a Relay
 image refuses a key whose `updatesUntil` is before the image's release (section 6.3). It doesn't affect whether
 installed code runs.
 
