@@ -1,0 +1,9 @@
+{
+	"source": {
+		"format": "xml",
+		"records": "feed/item"
+	},
+	"error": {
+		"code": "unsupported_encoding"
+	}
+}

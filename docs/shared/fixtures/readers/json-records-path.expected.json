@@ -1,0 +1,45 @@
+{
+	"source": {
+		"format": "json",
+		"records": "data.products"
+	},
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"sku": "A-100",
+				"name": "Desk lamp",
+				"price": {
+					"amount": 39.5,
+					"currency": "EUR"
+				}
+			}
+		},
+		{
+			"seq": 1,
+			"value": {
+				"sku": "A-101",
+				"name": "Floor lamp",
+				"price": {
+					"amount": 89,
+					"currency": "EUR"
+				}
+			}
+		},
+		{
+			"seq": 2,
+			"value": {
+				"id": "12345678901234567890",
+				"small": 9007199254740991,
+				"f": 1500,
+				"ok": true,
+				"none": null,
+				"tags": [
+					"a",
+					"b"
+				],
+				"esc": "é\n\\"
+			}
+		}
+	]
+}

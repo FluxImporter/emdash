@@ -1,0 +1,8 @@
+{
+	"source": {
+		"format": "json"
+	},
+	"error": {
+		"code": "unsupported_encoding"
+	}
+}

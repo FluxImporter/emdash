@@ -1,0 +1,44 @@
+{
+	"source": {
+		"format": "csv"
+	},
+	"columns": [
+		"id",
+		"title",
+		"column_3",
+		"Unit price",
+		"column_5"
+	],
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"id": "1",
+				"title": "Hello, \"World\"",
+				"column_3": "x",
+				"Unit price": "3.50",
+				"column_5": ""
+			}
+		},
+		{
+			"seq": 1,
+			"value": {
+				"id": "2",
+				"title": "Two\r\nlines",
+				"column_3": "",
+				"Unit price": "4",
+				"column_5": "é 😀"
+			}
+		},
+		{
+			"seq": 2,
+			"value": {
+				"id": "3",
+				"title": "",
+				"column_3": "",
+				"Unit price": "",
+				"column_5": ""
+			}
+		}
+	]
+}

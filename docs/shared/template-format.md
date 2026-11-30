@@ -19,6 +19,14 @@ what WordPress needs and says how each platform treats the keys the other one ha
   `records`, `sheet`, `headerRow`, `filter`); `key`; `slug`; `fields` with their mapping types and options; `from`
   paths and `expr` (JSONata, with the same function list and limits); `taxonomies`; `publishAt`; `rules` (`mode`,
   `updateFields`, `protectEdited`, `owner`, `missing`).
+- The record shapes are shared too. The Source formats page
+  (<https://www.fluximporter.com/emdash/reference/source-formats/>, source:
+  `fluximporter-site/src/content/docs/emdash/reference/source-formats.md`) is normative on both platforms for CSV,
+  JSON, JSON Lines, XML and XLSX: how a file is split into records, the value each record holds, and how a path names a
+  value in it. The reader fixtures in `docs/shared/fixtures/readers/` pin those shapes.
+- The fixtures in `docs/shared/fixtures/` (see its README) are generated from the EmDash engine and pin, for both
+  platforms, the expression results, each mapping type's conversions, the reader records and an exported template
+  file.
 - Objects stay strict on both platforms: a key that neither the EmDash page nor this document defines makes the
   template invalid. Section 5 lists the keys one platform accepts and ignores.
 - `source.format` decides how a source is read, on both platforms, and defaults to `"csv"` as on the EmDash page
@@ -57,6 +65,11 @@ Rules:
 - **EmDash** accepts `target`, checks its shape with the rules above, and otherwise ignores it. Today's
   `templateSchema` is strict and refuses `target`, so this is required work (section 8).
 - The top-level `taxonomies` key applies only to `"post"`, and only to taxonomies registered for that post type.
+- **Taxonomy names.** WordPress applies the rule of `target.taxonomy` to the keys of `taxonomies`:
+  `^[a-z0-9_-]{1,32}$`. EmDash's rule is `^[a-z][a-z0-9_]{0,62}$` (`engine/template.ts`, from EmDash's taxonomy
+  definitions), so a name only WordPress accepts (`product-brand`, `2024_tags`) is re-mapped when the template is
+  imported into EmDash (section 6). In the other direction, a name over 32 characters, which only EmDash accepts, is
+  re-mapped when the template is imported into WordPress.
 - The top-level `slug` writes `post_name` for posts, the term's `slug` for terms and `user_nicename` for users. A
   template that also maps that core field in `fields` is invalid.
 
@@ -91,7 +104,7 @@ On EmDash the keys of `fields` are collection field slugs. On WordPress they nam
 | A core field name | post | `post_title`, `post_content`, `post_excerpt`, `post_status`, `post_date`, `post_author`, `post_parent`, `menu_order` (`post_name` comes from the top-level `slug`) |
 | A core field name | user | `user_login`, `user_email`, `user_pass`, `display_name`, `first_name`, `last_name`, `description`, `user_url`, `role` (`user_nicename` comes from the top-level `slug`) |
 | A core field name | term | `name`, `description`, `parent` (`slug` comes from the top-level `slug`) |
-| `meta:<key>` | all | The post's, user's or term's meta field `<key>`: 1 to 255 characters after `meta:`. |
+| `meta:<key>` | all | The post's, user's or term's meta field `<key>`: 1 to 195 characters after `meta:`. |
 | `acf:<field>` | all | An Advanced Custom Fields field, by ACF selector (field name or `field_…` key), written with ACF's `update_field()`. Valid only when ACF is active. |
 | `<prefix>:<name>` | as registered | A field of another destination registered in the WordPress plugin's destination registry under that prefix (for example WooCommerce). The prefix is 1 to 32 characters of `a-z`, `0-9` and `_`. |
 
@@ -102,13 +115,23 @@ Rules:
   entity is invalid: meta keys always take the `meta:` prefix.
 - `meta`, `acf` and every registered prefix are matched before the colon; the rest of the key is passed to the
   destination unchanged.
+- **Key length.** A whole key (`meta:<key>`, `acf:<field>`, `<prefix>:<name>`) is at most 200 characters, so that it
+  fits a `rules.updateFields` entry (at most `MAX_UPDATE_FIELDS` entries of 1 to 200 characters,
+  `engine/template.ts`). In practice `meta:` leaves 1 to 195 characters for the meta key and `acf:` 1 to 196 for the
+  field.
 - The mapping types keep the conversions the EmDash page gives them (`text`, `number`, `date`, `boolean`, and so on).
   The converted value is what the destination receives.
-- `publishAt` writes `post_date` (and the `future` status for a time in the future), so a template with `publishAt`
-  can't also map `post_date`.
+- **`publishAt`** writes `post_date`, with the `future` status for a time in the future; a past or empty time
+  publishes the post now, as on EmDash. A template with `publishAt` can't also map `post_date` or `post_status`:
+  either one is a problem at the path `publishAt`.
+- **The job option `publish`** (default `true`, as on EmDash, `engine/jobs.ts:290`) applies on WordPress too: `false`
+  writes new posts as `draft`. A mapped `post_status` overrides the option for each record. `publishAt` needs
+  `publish: true`, as on EmDash (`engine/jobs.ts:175`): a job with `publishAt` and `publish: false` is refused with
+  `invalid_options`.
 - `blocks` (section 4) is valid only for `post_content` with `"entity": "post"`.
 
-A complete WordPress template writing core fields, meta and an ACF field:
+A complete WordPress template writing core fields, meta and an ACF field. It maps `post_status`, so it has no
+`publishAt`:
 
 ```json
 {
@@ -123,7 +146,6 @@ A complete WordPress template writing core fields, meta and an ACF field:
     "meta:_external_url": { "type": "text", "from": "url" },
     "acf:release_date": { "type": "date", "from": "released", "format": "dd/MM/yyyy", "output": "yyyyMMdd" }
   },
-  "publishAt": { "from": "go_live", "tz": "site" },
   "rules": { "mode": "upsert", "updateFields": ["meta:price"] }
 }
 ```
@@ -234,7 +256,7 @@ its description as escaped text.
 | WordPress field targets (`post_title`, `meta:<key>`, `acf:<field>`, …) | Invalid: `fields` keys must be collection field slugs (`Invalid field name`) or fields of the collection. | Section 3. |
 | Collection field slugs | Section "Field mappings" of the EmDash page. | Invalid unless the name is a core field of the entity. |
 | `"type": "blocks"` | Refused: not a mapping type EmDash has. | Section 4. |
-| `"type": "portableText"` | Supported. | Written as sanitised HTML: D2 (section 9). |
+| `"type": "portableText"` | Supported. | Written as sanitised HTML (D2, section 9; WordPress track plan, Decision P8): `"html"` through `wp_kses_post`; `"markdown"` converted with CommonMark (`league/commonmark`), then `wp_kses_post`; `"text"` as paragraphs split on blank lines, with single line breaks as `<br>` and every value escaped. When kses removes markup the record gets the warning `removed_markup`, or with `unknownMarkup: "fail"` fails with `unknown_markup`. `baseUrl`, `images` and `imageErrors` keep their EmDash meaning. |
 
 "Ignored and kept" means the key is validated as the EmDash page defines it, has no effect, and is written back
 unchanged on save and export.
@@ -248,7 +270,8 @@ re-map each one:
 
 - **EmDash to WordPress:** the wizard asks for `target` and a WordPress target for each field. `collection` and
   `locale` stay in the template, unused.
-- **WordPress to EmDash:** the re-map step asks for `collection`, `locale` and a collection field for each mapping. A
+- **WordPress to EmDash:** the re-map step asks for `collection`, `locale`, a collection field for each mapping, and
+  an EmDash taxonomy for each key of `taxonomies` that EmDash's name rule refuses (section 2). A
   `blocks` mapping has no EmDash target yet (a Portable Text layout comes later); the step asks to re-map it as
   another type or drop it. `target` stays in the template, ignored. EmDash has no re-map step today; it is required
   work (section 8).
@@ -258,9 +281,11 @@ The re-map step rewrites `rules.updateFields` together with the field mappings:
 - an entry naming a re-mapped field takes the field's new key;
 - an entry naming a dropped mapping is removed; if no entry is left, the step asks which fields to update instead of
   removing `updateFields`, which would widen updates to every field;
-- `slug`, `taxonomies.<name>` and `bylines` entries carry over as written.
+- an entry `taxonomies.<name>` of a re-mapped taxonomy takes the taxonomy's new name;
+- `slug`, `bylines` and the other `taxonomies.<name>` entries carry over as written.
 
-Taxonomy names and `rules.owner` carry over as written and are checked against the site when a job is created.
+Taxonomy names that both platforms' rules accept, and `rules.owner`, carry over as written and are checked against the
+site when a job is created.
 
 ## 7. Filter operators from the WordPress rewrite
 
@@ -275,14 +300,17 @@ migration warns on each rule they can affect.
 
 ### 7.1 Building the expression
 
-- **Path `P`.** The rule's `field` is split on `.`. A segment of digits only, after the first, becomes an index (`[0]`).
-  A segment matching `^[A-Za-z_][A-Za-z0-9_]*$` that isn't `and`, `or`, `in`, `true`, `false` or `null` is written as
-  it is; any other segment is wrapped in backticks. Segments are joined with `.`. A segment containing a backtick
+- **Path `P`.** The rule's `field` is split on `.`. A segment of digits only, after the first, becomes an index,
+  appended to the path without a dot: `items.0.name` becomes `items[0].name`. A segment matching
+  `^[A-Za-z_][A-Za-z0-9_]*$` that isn't `and`, `or`, `in`, `true`, `false` or `null` is written as it is; any other
+  segment is wrapped in backticks. The other segments are joined with `.`. A segment containing a backtick
   can't be written, so the migration drops that rule and reports it. An empty `field` reads no value in
   `RecordFilter`, so the migration runs the rule on `null` with `RecordFilter`'s own operator and writes the result as
   `true` or `false`.
 - **Text `S`.** The value as PHP's `(string)` gives it: missing and `null` are `""`, `true` is `"1"`, `false` is `""`,
-  numbers are their text, and strings are unchanged, padding included:
+  numbers are their text as `(string)` writes them, floats included (`1.5`, `0.1`), and strings are unchanged, padding
+  included. The expression writes a number as JSONata does, which differs from PHP for some floats (section 7.3,
+  item 4):
 
   ```text
   ($type(P) = "null" ? "" : $type(P) = "boolean" ? (P ? "1" : "") : P & "")
@@ -315,7 +343,7 @@ migration warns on each rule they can affect.
 | `less_than` | Comparison with `<` | |
 | `greater_or_equal` | Comparison with `>=` | |
 | `less_or_equal` | Comparison with `<=` | |
-| `is_empty` | `$not($exists(P) and $boolean(P)) or P = "0"` | True for missing, `null`, `""`, `"0"`, `0`, `false`, `[]` and `{}`, as PHP's `empty()`. |
+| `is_empty` | `$not($exists(P) and $boolean(P)) or P = "0"` | True for missing, `null`, `""`, `"0"`, `0`, `false`, `[]` and `{}`, as PHP's `empty()`. Other arrays: section 7.3, item 3. |
 | `is_not_empty` | `$exists(P) and $boolean(P) and P != "0"` | |
 | `in_list` | `S in ["a", "b"]` | Each list item as a string literal. A `value` that isn't an array becomes `false`. |
 | `not_in_list` | `$not(S in ["a", "b"])` | A `value` that isn't an array becomes `true`. |
@@ -376,8 +404,11 @@ the rule and the difference.
    maps over its items, where `RecordFilter` reads nothing. An array holding only empty items (`["", 0]`) is empty for
    `$boolean` but not for PHP's `empty()`. Warned on: every rule whose path has more than one segment, and every
    `is_empty` and `is_not_empty` rule.
-4. **Floats as text.** PHP and JSONata write very large and very small floats differently (`1.0E+21` against
-   `1e+21`), so `S` differs for them. Only JSON sources carry such numbers. Warned on: every rule using `S` (all
+4. **Floats as text.** PHP's `(string)` writes a float with 14 significant digits (the `precision` setting) and in
+   exponent form from 1e15 and below 1e-4 (`1.0E+15`, `1.0E-5`). JSONata writes 15 significant digits and uses
+   exponent form from 1e21 and below 1e-6 (`1e+21`). So `S` differs for a float with more than 14 significant digits
+   (`0.333…` from `1/3`: `0.33333333333333` against `0.333333333333333`) and for one in those ranges. Checked with
+   PHP 8.1 and the EmDash engine on 2026-11-30. Only JSON sources carry such numbers. Warned on: every rule using `S` (all
    operators except the comparisons, `is_empty` and `is_not_empty`) in an importer whose source is JSON (`api`, or
    `file` with `file_type` `json`).
 5. **Text order.** A text comparison orders UTF-16 code units where PHP orders bytes. The order is the same except
@@ -400,7 +431,8 @@ work. The EmDash/Pro track plan owns and schedules them.
 2. **A re-map step at template import.** Today `templates/import` refuses with `INVALID_FILE` a file without
    `collection` or `locale`, or with WordPress field targets (`meta:` keys, core field names) or `blocks` mappings. It
    instead keeps such a file in a re-map state, where the wizard asks for `collection`, `locale` and a collection field
-   for each mapping, re-maps or drops `blocks` mappings, and rewrites `rules.updateFields` (section 6).
+   for each mapping, re-maps or drops `blocks` mappings, re-maps each taxonomy name EmDash's rule refuses (section 2),
+   and rewrites `rules.updateFields` (section 6).
 3. **Show Relay's error body.** A URL source reports only the HTTP status of a failed response today
    (`sources/fetcher.ts:248-255`). For a response with a JSON body `{ "error": { "code", "message" } }`, it shows the
    `code` and `message` (`docs/shared/connectors.md` §8.7).

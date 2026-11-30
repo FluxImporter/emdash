@@ -1,0 +1,1034 @@
+// Writes the shared fixtures in docs/shared/fixtures/ from the EmDash engine, for the WordPress
+// plugin's tests (docs/shared/fixtures/README.md). From the repository root:
+//
+//   node packages/emdash/scripts/shared-fixtures.mjs           writes the fixtures
+//   node packages/emdash/scripts/shared-fixtures.mjs --check   exits 1 if a fixture is stale
+//
+// The engine's TypeScript is bundled with the workspace's esbuild (Astro's dependency); its npm
+// dependencies stay external and resolve from packages/emdash/node_modules.
+import { Buffer } from "node:buffer";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const pkg = join(dirname(fileURLToPath(import.meta.url)), "..");
+const repo = join(pkg, "..", "..");
+const outDir = join(repo, "docs", "shared", "fixtures");
+const check = process.argv.includes("--check");
+
+/** The clock and generator version of the exported template file, so a second run is unchanged. */
+const FIXED_NOW = Date.UTC(2026, 10, 30, 12, 0, 0);
+const FIXED_GENERATOR_VERSION = "0.0.0-fixture";
+
+const ENTRY = `
+export { compileExpression, EXPRESSION_LIMITS } from "./src/engine/expressions.ts";
+export { fieldConverter, templatePaths, templateSchema } from "./src/engine/template.ts";
+export { checkSource, readerFor } from "./src/sources/readers.ts";
+export { dropBytes } from "./src/sources/csv.ts";
+export { exportTemplate } from "./src/plugin/template-files.ts";
+export { templateForSave } from "./src/plugin/templates.ts";
+`;
+
+async function loadEngine() {
+	const astro = createRequire(join(pkg, "package.json")).resolve("astro/package.json");
+	const esbuild = await import(pathToFileURL(createRequire(astro).resolve("esbuild")).href);
+	const cache = join(pkg, "node_modules", ".cache");
+	mkdirSync(cache, { recursive: true });
+	const dir = mkdtempSync(join(cache, "shared-fixtures-"));
+	try {
+		const outfile = join(dir, "engine.mjs");
+		await esbuild.build({
+			stdin: { contents: ENTRY, resolveDir: pkg, loader: "ts" },
+			bundle: true,
+			platform: "node",
+			format: "esm",
+			packages: "external",
+			outfile,
+			logLevel: "error",
+		});
+		return await import(pathToFileURL(outfile).href);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+const engine = await loadEngine();
+
+/** Every fixture, by its path under docs/shared/fixtures/. */
+const files = new Map();
+const json = (value) => `${JSON.stringify(value, null, "\t")}\n`;
+
+// ---------------------------------------------------------------------------------------------
+// jsonata-cases.json: each expression compiled and evaluated by engine/expressions.ts.
+// ---------------------------------------------------------------------------------------------
+
+const record = {
+	s: "Hello, World",
+	n: 3.7,
+	xs: [3, 1, 2],
+	words: ["a", "b"],
+	o: { a: 1, b: 2 },
+	d: "2024-01-01T00:00:00Z",
+	u: "a b&c",
+};
+const product = {
+	name: "Blue Widget",
+	sku: "BW-001",
+	first: "Ada",
+	last: "Lovelace",
+	price: "10.555",
+	title: "Hello Big World",
+	"Unit Price": "3",
+	ImageFile: "widget.jpg",
+	"@sku": "A1",
+	"#text": "x",
+	qty: "5",
+	stock: "0",
+	tags: " red , green ,blue ",
+	items: [
+		{ n: 1, x: 1, tag: "a" },
+		{ n: 2, x: 7, tag: "b" },
+		{ n: 3, x: 9, tag: "c" },
+	],
+	nested: { a: { b: { c: "deep" } } },
+	empty: "",
+	nul: null,
+	flag: true,
+	// 12345678901234567890 in the spike; the same double.
+	big: 12345678901234567000,
+	tiny: 0.1,
+	uni: "Ünïcödé 😀 é",
+};
+
+const cases = [];
+const add = (source, expr, input) => cases.push({ source, expr, input });
+
+// Allowed built-ins, from packages/emdash/tests/unit/expressions.test.ts (ALLOWED_CASES)
+for (const e of [
+	"$string(o)",
+	"$substring(s, -5, 3)",
+	"$substringBefore(s, ',')",
+	"$substringAfter(s, ', ')",
+	"$lowercase(s)",
+	"$uppercase(s)",
+	"$length(s)",
+	"$trim('  a \n b ')",
+	"$pad('7', -3, '0')",
+	"$contains(s, 'World')",
+	"$replace(s, 'l', 'L', 2)",
+	"$split(s, ', ')",
+	"$join(words, '-')",
+	"$encodeUrlComponent(u)",
+	"$encodeUrl('https://x.test/a b')",
+	"$decodeUrlComponent('a%20b%26c')",
+	"$decodeUrl('https://x.test/a%20b')",
+	"$number('4.5')",
+	"$floor(n)",
+	"$ceil(n)",
+	"$round(n)",
+	"$abs(-2)",
+	"$sqrt(16)",
+	"$power(2, 10)",
+	"$formatBase(255, 16)",
+	"$sum(xs)",
+	"$max(xs)",
+	"$min(xs)",
+	"$average(xs)",
+	"$boolean(s)",
+	"$not(true)",
+	"$exists(nope)",
+	"$type(o)",
+	"$count(xs)",
+	"$map(xs, function($v) { $v * 2 })",
+	"$filter(xs, function($v) { $v > 1 })",
+	"$single(xs, function($v) { $v = 1 })",
+	"$reduce(xs, function($a, $v) { $a + $v })",
+	"$append(xs, 4)",
+	"$reverse(xs)",
+	"$lookup(o, 'b')",
+	"$keys(o)",
+	"$toMillis(d)",
+	"$fromMillis(0, '[Y0001]-[M01]-[D01]')",
+])
+	add("tests: built-in", e, record);
+
+// Other cases from the unit tests
+add("tests: record", "first & ' ' & last", product);
+add("tests: record", "$round($number(price) * 1.2, 2)", product);
+add("tests: record", "`Unit Price`", product);
+add("tests: record", "`@sku` & '/' & `#text`", product);
+add("tests: missing", "nope", { a: 1 });
+add("tests: missing", "items[x > 5]", { items: [{ x: 1 }] });
+add("tests: string", "'$now() and $random()'", {});
+add("tests: string", "now & random", { now: "a", random: "b" });
+add("tests: plain pattern", "$contains(name, 'a.c')", { name: "abc" });
+add("tests: plain pattern", "$split(name, '.')", { name: "a.b.c" });
+add("tests: plain pattern", "$replace(name, '(a+)+$', '-')", { name: "aaaa(a+)+$" });
+add("tests: plain pattern", "'/a+/'", {});
+add("tests: compare", "price > 0", { price: "3" });
+add("tests: pad", "$pad('x', 5, fill)", { fill: "ab" });
+add("tests: pad", "$pad('x', -5, '😀é')", {});
+add("tests: pad", "$pad(name, 4)", { name: "ab" });
+add("tests: pad", "name ~> $pad(3)", { name: "ab" });
+add("tests: toMillis", "$toMillis('2024-01-01T10:00:00Z')", {});
+add("tests: toMillis", "$toMillis(d)", { d: "2024-01-01T10:00:00.250+02:00" });
+add("tests: toMillis", "d.$toMillis()", { d: "2024-01-01T00:00:00Z" });
+add("tests: toMillis", "$toMillis(nope)", {});
+add("tests: toMillis", "$toMillis('soon')", {});
+add("tests: toMillis", "$toMillis('2024-01-01', '[Y]-[M]-[D]')", {});
+add("tests: sum", "$sum($map([1..1000], function($v) { $v }))", {});
+add("tests: count", "$count([1..40000])", {});
+add("tests: calls", "s ~> $substring(7)", record);
+add("tests: calls", "words.$uppercase()", record);
+add("tests: calls", "($double := function($v) { $v * 2 }; $map(xs, $double))", record);
+add("tests: calls", "($f := function($a, $b) { $a & $b }; $map(words, $f('-', ?)))", record);
+add("tests: calls", "($t := $trim(s); $c := function() { $count(xs) }; $t & $c())", record);
+add("tests: object", '{"a": price, "b": {"c": 1}}', { price: 3 });
+add("tests: object", "items.{'n': n}", { items: [{ n: 1 }, { n: 2 }] });
+add("tests: unicode", "$length(s)", { s: "a😀é" });
+add("tests: unicode", "$substring(s, 1, 1)", { s: "a😀é" });
+add("tests: string", "$string(o, true)", record);
+add("tests: string", "$string(o, false)", record);
+add("tests: fromMillis", "$fromMillis(0, '[Y,4]')", {});
+add("tests: syntax error", "price >", {});
+add("tests: syntax error", "$substring(name, 0", {});
+
+// Docs: template-format.md "Expressions", the field example, the filter, media and wizard guides
+add("docs: template-format", "name & ' (' & sku & ')'", product);
+add("docs: template-format", "$lowercase(name & ' ' & sku)", product);
+add("docs: template-format", "$round($number(price) * 1.2, 2)", product);
+add("docs: template-format", "first & ' ' & last", product);
+add("docs: template-format", "$lowercase($replace(title, ' ', '-'))", product);
+add("docs: template-format", "$map(tags, function($t) { $trim($t) })", { tags: [" a ", "b "] });
+add("docs: template-format", "$map($split(tags, ','), function($t) { $trim($t) })", product);
+add("docs: template-format", "name & ' photo'", product);
+add("docs: media guide", "'https://cdn.example.com/products/' & ImageFile", product);
+add("docs: filter", "$number(stock) > 0", product);
+add("docs: filter", "$number(stock) > 0", { ...product, stock: "12" });
+add("docs: filter", "flag = true", product);
+add("docs: filter", "sku = 'BW-001' and $number(qty) >= 5", product);
+
+// Language features the templates can use (order-by, object constructors, paths, operators)
+for (const e of [
+	"items^(>n).n",
+	"items^(<tag).tag",
+	"items[x > 5].tag",
+	"items[0].tag",
+	"items[-1].tag",
+	"items.n",
+	"$sum(items.x)",
+	"$count(items)",
+	"items.{'k': tag, 'v': x}",
+	"{'a': 1, 'b': [1, 2]}",
+	"nested.a.b.c",
+	"nested.a.zzz",
+	"nul",
+	"$exists(nul)",
+	"empty",
+	"$boolean(empty)",
+	"$not(empty)",
+	"flag ? 'yes' : 'no'",
+	"qty > 3 ? 'many' : 'few'",
+	"$number(qty) + 1",
+	"qty + 1",
+	"$number(qty) * 2 - 1",
+	"7 / 2",
+	"7 % 2",
+	"-7 % 3",
+	"10 / 4",
+	"1 / 3",
+	"0.1 + 0.2",
+	"1e21",
+	"1e21 + 1",
+	"big",
+	"tiny * 3",
+	"1 / 0",
+	"$sqrt(-1)",
+	"'a' < 'b'",
+	"1 = 1.0",
+	"'1' = 1",
+	"null = null",
+	"nope = nope",
+	"[1..5]",
+	"[1..5][$ > 2]",
+	"$ in [1, 2]",
+	"3 in [1, 2, 3]",
+	"'b' in ['a', 'b']",
+	"qty and stock",
+	"stock or nope",
+	"'a' & 1 & true & null",
+	"$string(1.0)",
+	"$string(0.1 + 0.2)",
+	"$string(1e21)",
+	"$string(123456789012345678)",
+	"$string(1/3)",
+	"$string(true)",
+	"$string(null)",
+	"$string([1, 'a'])",
+	"$string({'a': [1, {'b': null}]})",
+	"$string(items)",
+	"$round(2.5)",
+	"$round(3.5)",
+	"$round(-2.5)",
+	"$round(2.675, 2)",
+	"$round(1234.5678, -2)",
+	"$round(0.5)",
+	"$floor(-3.2)",
+	"$ceil(-3.2)",
+	"$abs(-0)",
+	"$power(2, 0.5)",
+	"$power(-8, 1/3)",
+	"$number('0x1F')",
+	"$number('1e3')",
+	"$number(' 5 ')",
+	"$number('')",
+	"$number('abc')",
+	"$number(true)",
+	"$number(null)",
+	"$number(nope)",
+	"$number('1,5')",
+	"$number('007')",
+	"$number('-.5')",
+	"$formatBase(10, 2)",
+	"$formatBase(-255, 16)",
+	"$formatBase(3.7, 2)",
+	"$substring(uni, 2, 3)",
+	"$length(uni)",
+	"$uppercase(uni)",
+	"$lowercase(uni)",
+	"$substring('hello', 1)",
+	"$substring('hello', -3)",
+	"$substring('hello', 10)",
+	"$substring('hello', 1, 0)",
+	"$substring('hello', 1, -2)",
+	"$substringBefore('a-b-c', '-')",
+	"$substringAfter('a-b-c', '-')",
+	"$substringAfter('abc', 'z')",
+	"$substringBefore('abc', 'z')",
+	"$trim('  a   b  ')",
+	"$trim(nope)",
+	"$trim('\t x \n')",
+	"$pad('abc', 2)",
+	"$pad('abc', -6, '12')",
+	"$pad('5', 3, '0')",
+	"$contains('abc', 'b')",
+	"$contains('abc', 'z')",
+	"$contains(nope, 'a')",
+	"$contains('', '')",
+	"$replace('aaa', 'a', 'b')",
+	"$replace('aaa', 'a', 'b', 2)",
+	"$replace('abc', '', '-')",
+	"$replace('a.b', '.', '-')",
+	"$split('a,b,,c', ',')",
+	"$split('abc', '')",
+	"$split('a,b,c', ',', 2)",
+	"$split(nope, ',')",
+	"$split('', ',')",
+	"$join(['a', 'b', 'c'])",
+	"$join(['a'], ',')",
+	"$join([], ',')",
+	"$join('x', ',')",
+	"$encodeUrlComponent('é ü/?')",
+	"$encodeUrl('a b/é?x=1&y=ü#h')",
+	"$decodeUrlComponent('%C3%A9%20')",
+	"$decodeUrlComponent('%zz')",
+	"$decodeUrl('%E2%82%AC')",
+	"$sum([])",
+	"$sum(nope)",
+	"$sum(['a'])",
+	"$max([])",
+	"$min([1, 2, 3])",
+	"$average([1, 2])",
+	"$average([])",
+	"$count([])",
+	"$count(nope)",
+	"$count(1)",
+	"$count(items.tag)",
+	"$boolean('false')",
+	"$boolean(0)",
+	"$boolean([])",
+	"$boolean([0])",
+	"$boolean({})",
+	"$boolean([1, 0])",
+	"$not(nope)",
+	"$not('a')",
+	"$exists(items)",
+	"$exists(empty)",
+	"$type(1)",
+	"$type('a')",
+	"$type(null)",
+	"$type([])",
+	"$type(nope)",
+	"$type(true)",
+	"$type(function(){1})",
+	"$append(1, 2)",
+	"$append([1], [2, 3])",
+	"$append(nope, 1)",
+	"$reverse([1, 2, 3])",
+	"$reverse(nope)",
+	"$reverse('a')",
+	"$lookup(o, 'z')",
+	"$lookup(items, 'n')",
+	"$keys({'a': 1, 'b': 2})",
+	"$keys(items)",
+	"$keys(nope)",
+	"$keys('a')",
+	"$map([1, 2, 3], function($v, $i) { $v * $i })",
+	"$map(nope, function($v) { $v })",
+	"$map([1, 2], function($v, $i, $a) { $count($a) })",
+	"$map('a', function($v) { $v & '!' })",
+	"$filter([1, 2, 3, 4], function($v, $i) { $v % 2 = 0 })",
+	"$filter(items, function($v) { $v.x > 5 }).tag",
+	"$single([1, 2, 3], function($v) { $v > 5 })",
+	"$single([1, 2, 3], function($v) { $v > 1 })",
+	"$reduce([1, 2, 3, 4], function($a, $v) { $a * $v }, 10)",
+	"$reduce([], function($a, $v) { $a + $v })",
+	"$reduce(['a', 'b'], function($a, $v) { $a & $v })",
+	"$toMillis('2024-02-29T12:30:45.123Z')",
+	"$toMillis('2024-02-29')",
+	"$toMillis('2024-02-29T12:30:45+05:30')",
+	"$toMillis('2024-02-30')",
+	"$toMillis('2024')",
+	"$toMillis('2024-03')",
+	"$toMillis('20240229T123045Z')",
+	"$fromMillis(1709209845123)",
+	"$fromMillis(0)",
+	"$fromMillis(-86400000)",
+	"$fromMillis(1709209845123, '[Y]-[M01]-[D01] [H01]:[m01]:[s01]')",
+	"$fromMillis(1709209845123, '[FNn] [D1o] [MNn] [Y]')",
+	"$fromMillis(1709209845123, '[h]:[m01] [P]')",
+	"$fromMillis(1709209845123, '[Y0001]-[M01]-[D01]T[H01]:[m01]:[s01].[f001]Z')",
+	"$fromMillis(1709209845123, '[D01]/[M01]/[Y]', '+0200')",
+	"$fromMillis(1709209845123, '[H01]:[m01]', '-0530')",
+	"$fromMillis(1709209845123, '[Z]')",
+	"$fromMillis(1709209845123, '[W]')",
+	"$fromMillis(1709209845123, '[d]')",
+	"$fromMillis(nope)",
+	"$fromMillis(1.5)",
+	"$toMillis('3/1/2024', '[D]/[M]/[Y]')",
+	"$toMillis('1 March 2024', '[D] [MNn] [Y]')",
+	"$toMillis('2024-03-01 09:30', '[Y]-[M01]-[D01] [H01]:[m01]')",
+	"($x := 5; $y := $x * 2; $x + $y)",
+	"($f := function($n) { $n <= 1 ? 1 : $n * $f($n - 1) }; $f(10))",
+	"$map([1,2,3], function($v) { $v })[1]",
+	"(1 + 2) * 3",
+	"1 + 2 * 3",
+	"-(3)",
+	"- 3 + 5",
+	"'abc' ~> $uppercase()",
+	"'  x ' ~> $trim ~> $uppercase()",
+	"qty ~> $number() ~> $string()",
+	"sku ~> $substringBefore('-')",
+	"items.tag ~> $join(',')",
+	"$.sku",
+	"$$.sku",
+	"items.($$.sku & tag)",
+	"items.(n * 2)",
+	"items[n > 1].(n * 2)",
+	"items[tag = 'b']",
+	"items.tag[0]",
+	"items[[0, 2]].tag",
+	"items[0..1].tag",
+	"tags ~> $split(',') ~> $map(function($t) { $trim($t) }) ~> $join('|')",
+	"'a' & ('b' & 'c')",
+	"\"double\" & 'single'",
+	"'it''s'",
+	"'tab\\there'",
+	"'uni\\u00e9'",
+	"'\\\\'",
+	"'\\n'",
+	"/* comment */ 1 + 1",
+	"1 + /* c */ 1",
+	"[]",
+	"{}",
+	"[[1, 2], [3]]",
+	"[[1, 2], [3]][0]",
+	"[1, [2, 3]].$",
+	"[1, 2, 3].($ * 2)",
+	"[1, 2, 3][$ > 1]",
+	"[1, 2, 3][1]",
+	"[1, 2, 3][-1]",
+	"[1,2,3][2]",
+	"[[1,2],[3,4]].$[0]",
+	"{'a': 1}.a",
+	"{'a': nope}",
+	"{'a': [1]}",
+	"{'a': [1, 2]}.a",
+	"[{'a': 1}, {'a': 2}].a",
+	"items{tag: n}",
+	"items.{'a': n}.a",
+	"{'x': $sum(items.n), 'y': $count(items)}",
+	"true ? 1",
+	"nope ? 1 : 2",
+	"$exists(nope) ? 'a' : 'b'",
+	"nope ?: 'dflt'",
+	"'x' ?: 'dflt'",
+	"nope ?? 'dflt'",
+	"'x' ?? 'dflt'",
+	"nul ?? 'dflt'",
+	"empty ?: 'dflt'",
+	"'5' + 1",
+	"true + 1",
+	"'a' + 1",
+	"[1] + 1",
+	"[1, 2] + 1",
+	"null + 1",
+	"nope + 1",
+	"'a' - 1",
+	"-'a'",
+	"'a' = 'a'",
+	"[1] = 1",
+	"[1, 2] = [1, 2]",
+	"{'a': 1} = {'a': 1}",
+	"'a' != 'b'",
+	"1 < 'a'",
+	"'a' < 1",
+	"nope < 1",
+	"1 <= 1",
+	"true and false",
+	"true or false",
+	"nope and true",
+	"nope or true",
+	"'a' and 'b'",
+	"0 or 0",
+	"[] or {}",
+	"$string(1) = '1'",
+	"$string(-0)",
+	"$string(1e-7)",
+	"$string(1.5e300)",
+	"$string(100)",
+	"$string(1.10)",
+	"$string('é')",
+	"$string(function(){1})",
+	"$string([1,2,3], true)",
+	"$string({'a': 1}, true)",
+	"$string(12345678.9)",
+	"$string(0.000001)",
+	"$string(1e-6)",
+	"$string(123456789012345680000)",
+	"$string(-1.5)",
+	"$string(3.0)",
+	"$string(100000000000000000000)",
+	"$string(1000000000000000000000)",
+	"$string(5 / 2)",
+	"$string(9007199254740993)",
+	"$number('9007199254740993')",
+	"$number('1e400')",
+	"$number('Infinity')",
+	"$number('NaN')",
+	"$number('.')",
+	"$number('+5')",
+	"$number('1_000')",
+	"$number('٣')",
+	"$number([1])",
+	"$number({})",
+	"$round(1.005, 2)",
+	"$round(-1.5)",
+	"$round(1.5)",
+	"$round(0.285, 2)",
+	"$round(5.5)",
+	"$round(6.5)",
+	"$round(123.456, 1)",
+	"$round(123.456, 0)",
+	"$round(-0.4)",
+	"$round(1e21)",
+	"$round(nope)",
+	"$round('a')",
+	"$abs(nope)",
+	"$abs('a')",
+	"$floor('a')",
+	"$sqrt('a')",
+	"$power(0, 0)",
+	"$power(2, -1)",
+	"$power(10, 21)",
+	"$sum(1, 2)",
+	"$max(1)",
+	"$max(['a'])",
+	"$max([1, 'a'])",
+	"$length(5)",
+	"$length(nope)",
+	"$length([1])",
+	"$uppercase(5)",
+	"$uppercase(nope)",
+	"$lowercase(null)",
+	"$substring(nope, 1)",
+	"$substring(12345, 1, 2)",
+	"$substring('abc', 1.5)",
+	"$substring('abc', 0, 2.5)",
+	"$join(['a', 1], ',')",
+	"$join(['a', 'b'], nope)",
+	"$split(nul, ',')",
+	"$replace(nope, 'a', 'b')",
+	"$replace('abc', 'b', nope)",
+	"$replace('abc', 'b', 5)",
+	"$replace('abc', 'b', 'x', -1)",
+	"$replace('aXbXc', 'X', '$1')",
+	"$replace('abc', 'b', '$&')",
+	"$contains('abc', 5)",
+	"$contains(123, 2)",
+	"$trim(123)",
+	"$trim(' a ' & nope)",
+	"$pad(5, 3)",
+	"$pad('a', 0)",
+	"$pad('a', 3, '')",
+	"$encodeUrlComponent(nope)",
+	"$encodeUrlComponent(5)",
+	"$encodeUrlComponent('\\ud800')",
+	"$append([1], nope)",
+	"$append(nope, nope)",
+	"$lookup(nope, 'a')",
+	"$lookup(o, nope)",
+	"$exists(0)",
+	"$exists(null)",
+	"$exists([])",
+	"$type(1.5)",
+	"$type(1e21)",
+	"$fromMillis('a')",
+	"$toMillis(5)",
+	"$toMillis('')",
+	"$toMillis(' 2024-01-01 ')",
+	"$unknownFunction(1)",
+	"$substring()",
+	"$substring(1, 2, 3, 4)",
+	"1 +",
+	"(1",
+	"'unterminated",
+	"1 2",
+	"a.",
+	"a..b",
+	"$",
+	"$count([1,2,3],4)",
+	"[1,2,3].$count()",
+	"$sum(items.n) / $count(items)",
+	"$map(items, function($i) { $i.tag & $i.n })",
+	"items.tag & 'x'",
+	"items.n & 'x'",
+	"[1,2] & 'x'",
+	"(items.tag)[0]",
+	"(items.tag)[1]",
+	"items.nested",
+	"$exists(items.nope)",
+	"items.tag.nope",
+	"*",
+	"**",
+	"items.*",
+	"/regex/",
+	"$replace(sku, /B/, 'x')",
+	"items|n|{'z': 1}|",
+	"$sort([3, 1, 2])",
+	"$now()",
+	"$eval('1+1')",
+	"$distinct([1, 1, 2])",
+	"items^(n)",
+	"items^(>x, <n).tag",
+	"$sum(items^(>x).x)",
+	"[1,2,3]^($)",
+	"[3,1,2]^(>$)",
+	"['b', 'a', 'C']^($)",
+	"[5, 10, 9]^($)",
+])
+	add("language", e, product);
+
+const jsonataCases = [];
+for (const [i, c] of cases.entries()) {
+	const id = `c${String(i + 1).padStart(3, "0")}`;
+	const compiled = engine.compileExpression(c.expr, { ...engine.EXPRESSION_LIMITS });
+	let expected;
+	if (!compiled.ok) {
+		expected = { status: "compile_error", message: compiled.problem };
+	} else {
+		const r = await compiled.expression.evaluate(c.input);
+		if (!r.ok) expected = { status: "error", message: r.message };
+		else {
+			let v = r.value;
+			if (Array.isArray(v)) v = [...v];
+			expected = v === undefined ? { status: "ok", undefined: true } : { status: "ok", value: v };
+		}
+	}
+	jsonataCases.push({ id, source: c.source, expr: c.expr, input: c.input, expected });
+}
+files.set("jsonata-cases.json", json(jsonataCases));
+
+// ---------------------------------------------------------------------------------------------
+// value-cases.json: one mapping's conversion (fieldConverter, engine/template.ts) of one value.
+// A case without `input` reads a missing path. `target` is the field the value is written to
+// (its type and select options); `siteTimezone` is the site's setting for `tz: "site"`.
+// ---------------------------------------------------------------------------------------------
+
+const MISSING = Symbol("missing");
+const STATUS = { type: "select", options: ["Draft", "Published", "Archived"] };
+const COLOURS = { type: "multiSelect", options: ["red", "green", "blue"] };
+
+/** [mapping options (merged into `{ type, from: "v" }`), inputs, target?, siteTimezone?] */
+const valueGroups = {
+	text: [
+		[{}, ["Hello", "  padded  ", "Ünïcödé 😀", "", "   ", null, MISSING]],
+		[{}, [42, 1.5, 1e21, 0.30000000000000004, true, false]],
+		[{}, [{ a: 1 }, [1], []]],
+	],
+	number: [
+		[{}, ["42", " 3.5 ", "-0.5e2", ".5", "5.", "+5", "007", "1e400", "", " ", null, MISSING]],
+		[{}, ["abc", "0x1F", "1,5", "1 000", "NaN", "Infinity", "٣", 7, -2.25, true, [1], { a: 1 }]],
+		[{ decimal: ",", thousands: "." }, ["1.234,5", "1.23,4", "1234,5", "1.234.567", "1.5"]],
+		[{ thousands: "," }, ["1,234,567.89", "12,34", "1,234e2", "-1,000"]],
+		[{ thousands: " " }, ["1 234", "1 234", "1 234,5", "12 34"]],
+		[{ thousands: "'" }, ["1'234'567"]],
+		[{ thousands: "_" }, ["1_000"]],
+	],
+	date: [
+		[
+			{},
+			[
+				"2024-03-01",
+				"2024-03-01T10:00:00+02:00",
+				"2024-03-01T10:00:00.250Z",
+				"2024-03-01T10:00",
+				"20240301T100000Z",
+				"2024-02-30",
+				"March 1, 2024",
+				"2025",
+				20240301,
+				true,
+				"",
+				null,
+				MISSING,
+				["2024-03-01"],
+			],
+		],
+		[{ tz: "Europe/Bucharest" }, ["2024-03-01T10:00", "2024-03-31T03:30", "2024-10-27T03:30"]],
+		[{ format: "dd/MM/yyyy" }, ["01/03/2024", "1/3/2024", "31/02/2024", "2024-03-01"]],
+		[{ format: "dd/MM/yyyy HH:mm", tz: "America/New_York" }, ["01/03/2024 09:30"]],
+		[{ format: "unix" }, [1709251200, "1709251200", 1709251200.5, "-86400", "abc", true]],
+		[{ format: "unixMs" }, [1709251200123, "1709251200123"]],
+		[{ format: "dd/MM/yyyy", output: "yyyyMMdd" }, ["01/03/2024"], { type: "string" }],
+		[
+			{ tz: "Europe/Bucharest", output: "dd.MM.yyyy HH:mm" },
+			["2024-03-01T23:30:00Z"],
+			{ type: "text" },
+		],
+		[{}, ["2024-03-01T10:00:00+02:00"], { type: "string" }],
+		[{}, ["2024-03-01T10:00:00+02:00"], { type: "datetime" }],
+		[{ tz: "site" }, ["2024-07-01T12:00"], null, "America/New_York"],
+	],
+	boolean: [
+		[{}, ["yes", " Y ", "OFF", "true", "1", "0", "on", "No", 1, 0, 2, true, false]],
+		[{}, ["maybe", "", "  ", null, MISSING, [true], { a: true }]],
+		[{ true: ["Ja"], false: ["Nein"] }, ["ja", "NEIN", "yes"]],
+	],
+	select: [
+		[{}, ["Published", "published", " Draft ", "Other", "", null, MISSING, ["Draft"]], STATUS],
+		[{ ignoreCase: false }, ["Published", "published"], STATUS],
+		[{ map: { live: "Published", 1: "Draft" } }, ["live", "LIVE", "1", 1, "draft"], STATUS],
+		[{}, ["anything", 5, true]],
+	],
+	multiSelect: [
+		[{}, ["red, green", "red,,red", " , ", "", null, MISSING], COLOURS],
+		[{}, [["Red", "blue"], ["red", 5], [], "red, pink", [{ a: 1 }], { a: 1 }], COLOURS],
+		[{ separator: ";" }, ["red; blue", "red, blue"], COLOURS],
+		[{ ignoreCase: false }, ["Red"], COLOURS],
+		[{ map: { R: "red" } }, ["R, b"], COLOURS],
+		[{}, ["x, y", [1, true]]],
+	],
+	json: [
+		[{}, ['{"a": 1}', "[1, 2]", '"text"', '"{x"', '"007"', "42", "not json", "1e999"]],
+		[{}, [{ a: [1] }, [1, "a"], 3.5, true, "", "  ", null, MISSING]],
+		[{ parse: false }, ["plain text", "{x", "12", " 12 "]],
+	],
+	slug: [
+		[{}, ["Hello, World!", "Ünïcödé Café", "---", "__a__b__", "", null, MISSING, 42, true]],
+		[{}, ["日本語", "a ".repeat(150), { a: 1 }]],
+	],
+};
+
+const valueCases = [];
+for (const [type, groups] of Object.entries(valueGroups)) {
+	for (const [options, inputs, target = null, siteTimezone = "UTC"] of groups) {
+		const mapping = { type, from: "v", ...options };
+		const parsed = engine.templateSchema.parse({
+			version: 1,
+			collection: "posts",
+			locale: "en",
+			key: { from: "k" },
+			fields: { f: mapping },
+		}).fields.f;
+		const convert = engine.fieldConverter(
+			parsed,
+			target === null ? null : { required: false, ...target },
+			siteTimezone,
+		);
+		for (const input of inputs) {
+			const r = convert(input === MISSING ? undefined : input);
+			valueCases.push({
+				mapping,
+				...(target === null ? {} : { target }),
+				...(siteTimezone === "UTC" ? {} : { siteTimezone }),
+				...(input === MISSING ? {} : { input }),
+				...(r.ok ? { output: r.value } : { error: { code: r.code } }),
+			});
+		}
+	}
+}
+files.set("value-cases.json", json(valueCases));
+
+// ---------------------------------------------------------------------------------------------
+// readers/: a source file and the records engine/sources/readers.ts reads from it.
+// ---------------------------------------------------------------------------------------------
+
+const BOM = "﻿";
+const utf16le = (text) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]);
+
+const XML_FEED = `<?xml version="1.0" encoding="UTF-8"?>
+<!-- A feed: comments and processing instructions are ignored. -->
+<?xml-stylesheet href="feed.xsl"?>
+<feed xmlns:media="http://search.yahoo.com/mrss/">
+  <title>Not a record</title>
+  <item id="A-100">
+    <name>Desk lamp</name>
+    <price currency="EUR">39.50</price>
+    <tag>lighting</tag>
+    <tag>office</tag>
+    <media:content url="https://example.com/a.jpg"/>
+    <empty/>
+    <blank></blank>
+  </item>
+  <item id="A-101">
+    <name><![CDATA[Floor <b>lamp</b> & shade]]></name>
+    <price currency="EUR">89</price>
+    <tag>lighting</tag>
+    <note>Caf&#233; &amp; bar &lt;3 &#x1F600; &quot;q&quot; &apos;a&apos;</note>
+    <dims unit="cm"><w>30</w><h>140</h></dims>
+    <mixed lang="en">Text <i>with</i> markup</mixed>
+  </item>
+  <other><item id="decoy"><name>Not at feed/item</name></item></other>
+</feed>
+`;
+
+const readerFixtures = [
+	{
+		name: "csv-basic",
+		ext: "csv",
+		source: { format: "csv" },
+		input: `${BOM} id , title ,,Unit price,\r\n1,"Hello, ""World""",x,3.50,\r\n\r\n2,"Two\r\nlines",,4,é 😀\n3,,,,\n`,
+	},
+	{
+		name: "csv-column-count",
+		ext: "csv",
+		source: { format: "csv" },
+		input: "a,b\n1,2\n3\n4,5,6\n7,8",
+	},
+	{ name: "csv-duplicate-header", ext: "csv", source: { format: "csv" }, input: "a,b,a\n1,2,3\n" },
+	{ name: "csv-unterminated", ext: "csv", source: { format: "csv" }, input: 'a,b\n1,"open\n2,3\n' },
+	{
+		name: "json-records-path",
+		ext: "json",
+		source: { format: "json", records: "data.products" },
+		input: `{
+  "meta": { "data": { "products": "decoy" } },
+  "data": {
+    "products": [
+      { "sku": "A-100", "name": "Desk lamp", "price": { "amount": 39.5, "currency": "EUR" } },
+      { "sku": "A-101", "name": "Floor lamp", "price": { "amount": 89, "currency": "EUR" } },
+      { "id": 12345678901234567890, "small": 9007199254740991, "f": 1.5e3, "ok": true, "none": null, "tags": ["a", "b"], "esc": "\\u00e9\\n\\\\" }
+    ]
+  },
+  "after": [1, 2]
+}
+`,
+	},
+	{
+		name: "json-top-level",
+		ext: "json",
+		source: { format: "json" },
+		input: `${BOM}[ {"a": 1}, "text", 42, null, true, [1, 2], {"Unit price": "3", "a.b": 1} ]`,
+	},
+	{
+		name: "json-invalid-record",
+		ext: "json",
+		source: { format: "json" },
+		input: '[{"a": 1}, {"a": tru}, {"a": 2}]',
+	},
+	{ name: "json-not-array", ext: "json", source: { format: "json" }, input: '{"a": 1}' },
+	{
+		name: "json-path-not-array",
+		ext: "json",
+		source: { format: "json", records: "data.products" },
+		input: '{"data": {"products": {"a": 1}}}',
+	},
+	{ name: "json-unclosed", ext: "json", source: { format: "json" }, input: '[{"a": 1}, {"a": 2}' },
+	{ name: "json-utf16", ext: "json", source: { format: "json" }, input: utf16le('[{"a": 1}]') },
+	{
+		name: "jsonl-basic",
+		ext: "jsonl",
+		source: { format: "jsonl" },
+		input: `${BOM}{"sku": "A-100", "price": {"amount": 39.5}}\r\n\n{"id": 12345678901234567890}\nnot json\n[1, 2]\n"text"\n  \n{"last": true}`,
+	},
+	{
+		name: "xml-basic",
+		ext: "xml",
+		source: { format: "xml", records: "feed/item" },
+		input: XML_FEED,
+	},
+	{
+		name: "xml-dtd",
+		ext: "xml",
+		source: { format: "xml", records: "feed/item" },
+		input:
+			'<?xml version="1.0"?>\n<!DOCTYPE feed [<!ENTITY x "y">]>\n<feed><item>&x;</item></feed>\n',
+	},
+	{
+		name: "xml-latin1",
+		ext: "xml",
+		source: { format: "xml", records: "feed/item" },
+		input: '<?xml version="1.0" encoding="ISO-8859-1"?>\n<feed><item>a</item></feed>\n',
+	},
+];
+
+function streamOf(bytes) {
+	let done = false;
+	return new ReadableStream({
+		pull(controller) {
+			if (done) controller.close();
+			else controller.enqueue(bytes);
+			done = true;
+		},
+	});
+}
+
+/** The records of a source file, or the code of the error that refuses or stops the source. */
+async function readSource(source, bytes) {
+	const problems = engine.checkSource(source);
+	if (problems.length > 0) throw new Error(problems.join("; "));
+	try {
+		const located = await engine.readerFor(source).locate(streamOf(bytes));
+		const reader = engine.readerFor(source, located.columns ?? []);
+		const records = [];
+		const stream = engine.dropBytes(streamOf(bytes), located.bodyOffset);
+		for await (const r of reader.read(stream, { startOffset: located.bodyOffset, startSeq: 0 })) {
+			records.push(
+				r.error === undefined
+					? { seq: r.seq, value: r.value }
+					: { seq: r.seq, error: { code: r.error.code } },
+			);
+		}
+		return { ...(located.columns === undefined ? {} : { columns: located.columns }), records };
+	} catch (e) {
+		if (e?.name !== "SourceError") throw e;
+		return { error: { code: e.code } };
+	}
+}
+
+for (const fixture of readerFixtures) {
+	const bytes =
+		typeof fixture.input === "string" ? new TextEncoder().encode(fixture.input) : fixture.input;
+	files.set(`readers/${fixture.name}.${fixture.ext}`, Buffer.from(bytes));
+	const read = await readSource(fixture.source, bytes);
+	files.set(`readers/${fixture.name}.expected.json`, json({ source: fixture.source, ...read }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// templates/: a template file as exportTemplate (plugin/template-files.ts) writes it, and a CSV
+// it reads. The template is saved as templates/create saves it (templateForSave).
+// ---------------------------------------------------------------------------------------------
+
+const POSTS_CSV = `id,title,summary,minutes,featured,categories,tags,published,body
+101,Hello world,  The first post. ,3,yes,News>World;Notes,"intro, welcome",2026-03-01 09:30,"# Hello
+
+The **first** post."
+102,Second post,,12,no,News>Local,,2026-12-24 18:00,Plain text.
+103,"Quotes, ""commas"" and é",A summary,,,Notes,welcome,,
+`;
+
+const POSTS_TEMPLATE = {
+	version: 1,
+	source: { format: "csv", filter: "$trim(title) != ''" },
+	collection: "posts",
+	locale: "en",
+	key: { from: "id" },
+	slug: { from: "title" },
+	fields: {
+		title: { type: "text", from: "title" },
+		excerpt: { type: "text", expr: "$trim(summary)" },
+		reading_minutes: { type: "number", from: "minutes" },
+		featured: { type: "boolean", from: "featured" },
+		content: { type: "portableText", from: "body", format: "markdown" },
+	},
+	taxonomies: {
+		category: { from: "categories", separator: ";", hierarchy: ">", create: true },
+		tag: { from: "tags", match: "label", create: true },
+	},
+	publishAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "site" },
+	rules: {
+		mode: "upsert",
+		updateFields: ["title", "excerpt", "reading_minutes", "taxonomies.category"],
+		protectEdited: true,
+	},
+};
+
+const saved = engine.templateForSave(POSTS_TEMPLATE);
+const header = POSTS_CSV.slice(0, POSTS_CSV.indexOf("\n")).split(",");
+for (const path of engine.templatePaths(saved)) {
+	if (!header.includes(path)) throw new Error(`posts.csv has no column "${path}"`);
+}
+const row = {
+	id: "fixture",
+	name: "Posts from CSV",
+	description: "Posts with categories, tags and publish times.",
+	template: saved,
+};
+const exported = await engine.exportTemplate(
+	{ templates: { get: async (id) => (id === row.id ? row : null) }, now: () => FIXED_NOW },
+	row.id,
+);
+exported.file.generator.version = FIXED_GENERATOR_VERSION;
+files.set("templates/emdash-posts-csv.json", json(exported.file));
+files.set("templates/posts.csv", POSTS_CSV);
+
+// ---------------------------------------------------------------------------------------------
+// Write the fixtures, or with --check compare them. README.md is written by hand.
+// ---------------------------------------------------------------------------------------------
+
+function existing(dir) {
+	let entries;
+	try {
+		entries = readdirSync(dir, { withFileTypes: true });
+	} catch {
+		return [];
+	}
+	return entries.flatMap((e) =>
+		e.isDirectory()
+			? existing(join(dir, e.name))
+			: [relative(outDir, join(dir, e.name)).split(sep).join("/")],
+	);
+}
+
+const stale = existing(outDir).filter((p) => p !== "README.md" && !files.has(p));
+const changed = [...files].filter(([p, content]) => {
+	try {
+		return !readFileSync(join(outDir, p)).equals(Buffer.from(content));
+	} catch {
+		return true;
+	}
+});
+
+if (check) {
+	for (const p of stale) console.error(`not generated: docs/shared/fixtures/${p}`);
+	for (const [p] of changed) console.error(`stale: docs/shared/fixtures/${p}`);
+	if (stale.length > 0 || changed.length > 0) {
+		console.error("Run: node packages/emdash/scripts/shared-fixtures.mjs");
+		process.exit(1);
+	}
+	console.log(`${files.size} shared fixtures are up to date`);
+} else {
+	for (const p of stale) rmSync(join(outDir, p));
+	for (const [p, content] of changed) {
+		mkdirSync(dirname(join(outDir, p)), { recursive: true });
+		writeFileSync(join(outDir, p), content);
+	}
+	const tally = {};
+	for (const c of jsonataCases) tally[c.expected.status] = (tally[c.expected.status] ?? 0) + 1;
+	console.log(
+		`${files.size} fixtures (${changed.length} written, ${stale.length} removed); jsonata cases: ${jsonataCases.length}`,
+		tally,
+	);
+}
