@@ -448,6 +448,16 @@ describe("createPlugin", () => {
 		expect(set.safeParse({ ...ok, value: "a".repeat(4096) }).success).toBe(true);
 	});
 
+	it("parses the secret shape first, so a stray header cannot make it a header", () => {
+		const set = plugin.routes["credentials/set"]!.input!;
+		const parsed = set.parse({ name: "sftp-key", kind: "secret", header: "X-Key", value: "abc" });
+		expect(parsed).toEqual({ name: "sftp-key", kind: "secret", value: "abc" });
+		expect(set.safeParse({ name: "k", kind: "secret", value: "a\u0000b" }).success).toBe(false);
+		expect(set.safeParse({ name: "k", kind: "secret", value: "a".repeat(16_385) }).success).toBe(
+			false,
+		);
+	});
+
 	it("never echoes a credential value in a validation error", () => {
 		const set = plugin.routes["credentials/set"]!.input!;
 		const result = set.safeParse({

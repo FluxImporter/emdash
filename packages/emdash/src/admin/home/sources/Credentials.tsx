@@ -18,9 +18,10 @@ import { M, N } from "./messages.js";
 type Editing = { name: string; header: string; secret: boolean; replacing: boolean };
 
 /**
- * The credentials below the sources (Sources.dc.html): names, header names and a masked value
- * only, with Replace and Delete. "Add a credential" and Replace open a dialog; a value is typed
- * into a password input, sent once and cleared, and never read back (the list route has no value).
+ * The credentials below the sources (Sources.dc.html): names, kinds (a header's name, or Secret)
+ * and a masked value only, with Replace and Delete. "Add a credential" and Replace open a dialog;
+ * a value is typed into a password input (a textarea for a secret), sent once and cleared, and
+ * never read back (the list route has no value). Replace keeps the credential's kind.
  */
 export function Credentials(props: {
 	rows: readonly CredentialInfo[];
@@ -272,8 +273,8 @@ function CredentialForm(props: {
 				value={secret ? "secret" : "header"}
 				onValueChange={(kind: "header" | "secret") => setSecret(kind === "secret")}
 			>
-				<Radio.Item label={t(M.credKindHeader)} value="header" disabled={busy} />
-				<Radio.Item label={t(M.credKindSecret)} value="secret" disabled={busy} />
+				<Radio.Item label={t(M.credKindHeader)} value="header" disabled={busy || replacing} />
+				<Radio.Item label={t(M.credKindSecret)} value="secret" disabled={busy || replacing} />
 			</Radio.Group>
 			{secret ? (
 				<Textarea

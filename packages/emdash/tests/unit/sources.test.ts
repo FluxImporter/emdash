@@ -105,7 +105,8 @@ describe("source records", () => {
 		await updateSource(deps, { id: "S1", credential: "supplier" });
 		await setCredential(deps.settings, "supplier", { kind: "secret", value: "line1\nline2" });
 		const error = await fetchSource(deps, "S1").catch((e: unknown) => e);
-		expect(error).toMatchObject(refused);
+		// CREDENTIAL_MISSING is the code a schedule pauses on at once.
+		expect(error).toMatchObject({ code: "CREDENTIAL_MISSING", status: 409 });
 		expect((error as Error).message).not.toContain("line1");
 	});
 

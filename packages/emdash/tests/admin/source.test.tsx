@@ -306,6 +306,20 @@ describe("the Source step", () => {
 		expect(screen.getByRole("combobox", { name: "Credential" })).toBe(select);
 	});
 
+	it("the From a URL credential picker hides secrets", async () => {
+		routes({
+			"credentials/list": () => [
+				{ name: "feed-token", kind: "header", header: "Authorization" },
+				{ name: "sftp-key", kind: "secret" },
+			],
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "From a URL" }));
+		await user.click(screen.getByRole("combobox", { name: "Credential" }));
+		expect(await screen.findByRole("option", { name: "feed-token" })).toBeVisible();
+		expect(screen.queryByRole("option", { name: "sftp-key" })).toBeNull();
+	});
+
 	it("creates and fetches a URL source, then samples the fetched upload", async () => {
 		const { calls } = routes({
 			"credentials/list": () => [{ name: "feed-token", header: "Authorization" }],

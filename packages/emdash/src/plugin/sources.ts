@@ -502,7 +502,15 @@ async function storedCredential(deps: SourceDeps, name: string): Promise<StoredC
 async function fetchUrl(deps: SourceDeps, source: SourceRow, force: boolean) {
 	const stored =
 		source.credential === undefined ? undefined : await storedCredential(deps, source.credential);
-	if (stored?.kind === "secret") throw invalid(SECRET_NOT_HEADER(source.credential as string));
+	// A secret now behind a URL source's name counts as a missing credential, which pauses a
+	// schedule at once (launch.ts PAUSES) instead of retrying.
+	if (stored?.kind === "secret") {
+		throw new ServiceError(
+			"CREDENTIAL_MISSING",
+			`Credential "${source.credential}" is a secret, not a header credential`,
+			409,
+		);
+	}
 	const credential = stored && { header: stored.header, value: stored.value };
 	return downloadSource(
 		{
