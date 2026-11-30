@@ -65,7 +65,7 @@ function TakenOffer({
 		return <Banner variant="alert" description={t(M.nameTakenGone, { name })} />;
 	}
 	if (row.url !== href) {
-		const address = hostAndPath(row.url);
+		const address = hostAndPath(row.url ?? "");
 		return <Banner variant="alert" description={t(M.nameTakenOther, { name, address })} />;
 	}
 	// Its credential's name only, when it is not the one chosen here (never a value).
@@ -90,7 +90,10 @@ function TakenOffer({
 					onClick={() =>
 						run(async () => {
 							const { uploadId, bytes } = await api.fetchSource({ id: row.id });
-							await pick({ kind: "saved", uploadId, label: row.name, bytes }, formatOfUrl(row.url));
+							await pick(
+								{ kind: "saved", uploadId, label: row.name, bytes },
+								formatOfUrl(row.url ?? ""),
+							);
 						})
 					}
 				>
@@ -143,7 +146,7 @@ export function UrlTab(props: TabProps) {
 			}
 			void queryClient.invalidateQueries({ queryKey: queryKeys.sources });
 			const { uploadId, bytes } = await api.fetchSource({ id: row.id });
-			await pick({ kind: "url", uploadId, label: row.name, bytes }, formatOfUrl(row.url));
+			await pick({ kind: "url", uploadId, label: row.name, bytes }, formatOfUrl(row.url ?? ""));
 		});
 
 	const names = credentials.data?.map((c) => c.name) ?? [];

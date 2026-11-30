@@ -70,7 +70,8 @@ export function savedTemplate(id: string, template: object = PLAIN, revision = 1
 	};
 }
 
-export function sourceRow(id: string, extra: Partial<SourceRow> = {}): SourceRow {
+/** A URL source's row: its `url` is set. */
+export function sourceRow(id: string, extra: Partial<SourceRow> = {}): SourceRow & { url: string } {
 	return {
 		id,
 		name: id,

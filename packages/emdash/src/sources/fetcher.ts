@@ -164,6 +164,26 @@ async function stageBuffered(
 	return stageUpload(storage, buffered, limits.maxBytes, total);
 }
 
+/**
+ * Stages `body` under a new upload ID within `limits`: more than `maxBytes` is `TOO_LARGE`. On
+ * Workers a body of unknown `length` is buffered first (`stageBuffered`). URL sources and source
+ * providers stage through this.
+ */
+export async function stageWithinLimits(
+	deps: Pick<FetcherDeps, "storage" | "limits" | "workers">,
+	body: ReadableStream<Uint8Array>,
+	length: number | undefined,
+): Promise<StagedUpload> {
+	try {
+		return deps.workers && length === undefined
+			? await stageBuffered(deps.storage, body, deps.limits)
+			: await stageUpload(deps.storage, body, deps.limits.maxBytes, length);
+	} catch (e) {
+		if (e instanceof UploadTooLargeError) throw tooLarge(deps.limits.maxBytes);
+		throw e;
+	}
+}
+
 function validators(
 	headers: Headers,
 	previous?: LastFetch,
@@ -263,14 +283,10 @@ export async function downloadSource(
 		const body = guardBody(response.body ?? new Blob([]).stream(), total.signal, failure);
 		let staged: StagedUpload;
 		try {
-			staged =
-				deps.workers && length === undefined
-					? await stageBuffered(deps.storage, body, limits)
-					: await stageUpload(deps.storage, body, limits.maxBytes, length);
+			staged = await stageWithinLimits(deps, body, length);
 		} catch (e) {
 			if (failure.error) throw failure.error;
 			if (e instanceof Error && e.cause instanceof UrlSourceError) throw e.cause;
-			if (e instanceof UploadTooLargeError) throw tooLarge(limits.maxBytes);
 			throw e;
 		}
 

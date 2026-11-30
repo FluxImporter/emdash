@@ -1,0 +1,101 @@
+/**
+ * Source providers: source kinds other than the built-in URL source, added by another package
+ * (Flux Pro) through `createPlugin(options, { sourceProviders })`. Providers are code, so they come
+ * only through that second argument: EmDash passes the descriptor's options through
+ * `JSON.stringify`.
+ */
+import type { FetchLimits, LastFetch } from "./fetcher.js";
+
+/** The built-in URL source's kind. A stored row without `kind` is a URL source. */
+export const URL_KIND = "url";
+/** A source kind: 1-64 characters from a-z, 0-9 and -. */
+export const SOURCE_KIND = /^[a-z0-9-]{1,64}$/;
+
+export interface SourceProvider {
+	/** Stored on the source row as `kind`; `"url"` is reserved for the built-in URL source. */
+	kind: string;
+	/**
+	 * Validates and normalises a source's config; throws ProviderError("BAD_CONFIG", …). A string
+	 * `credential` in the config it returns names a stored credential: `fetch` gets that
+	 * credential's value as `secrets[name]`.
+	 */
+	parseConfig(config: unknown): Record<string, unknown>;
+	/** Writes the source's current content into a staged upload and returns what fetchSource stores. */
+	fetch(input: ProviderFetchInput): Promise<ProviderFetchResult>;
+}
+
+export interface ProviderFetchInput {
+	config: Record<string, unknown>;
+	/** The value of the credential the config names, keyed by its name. */
+	secrets: Record<string, string>;
+	/** The last successful fetch, while its staged file exists; never with `force`. */
+	previous?: LastFetch;
+	force: boolean;
+	/**
+	 * Stages a body within `limits` (TOO_LARGE past `maxBytes`). Pass `bytes` with a stream when
+	 * its length is known: on Workers a stream of unknown length is buffered, at most
+	 * `limits.bufferBytes`. A staged file the result does not name is deleted, as is every one when
+	 * `fetch` throws.
+	 */
+	stage: (
+		body: ReadableStream<Uint8Array> | Uint8Array,
+		bytes?: number,
+	) => Promise<{ uploadId: string; sha256: string; bytes: number }>;
+	limits: FetchLimits;
+	now: () => number;
+}
+
+/** Unchanged: `fetch` names the previous staged file. Changed: a file staged by this fetch. */
+export type ProviderFetchResult =
+	| { changed: false; fetch: LastFetch }
+	| { changed: true; fetch: LastFetch };
+
+/**
+ * A provider's expected failure. Its code and message are saved as the source's `lastError` and
+ * answered with `httpStatus`: by default 400 from `parseConfig`, 502 from `fetch`.
+ */
+export class ProviderError extends Error {
+	constructor(
+		readonly code: string,
+		message: string,
+		readonly httpStatus?: number,
+	) {
+		super(message);
+		this.name = "ProviderError";
+	}
+}
+
+/** `createPlugin`'s second argument: what other packages add to the core, in code. */
+export interface FluxImporterExtensions {
+	sourceProviders?: readonly SourceProvider[];
+}
+
+export type SourceProviders = ReadonlyMap<string, SourceProvider>;
+
+/** Whether `kind` is the built-in URL source's: absent (rows saved before providers) or `"url"`. */
+export function isUrlKind(kind: string | undefined): boolean {
+	return kind === undefined || kind === URL_KIND;
+}
+
+/** The providers by kind. Throws on the kind `"url"`, an invalid kind or a kind given twice. */
+export function providerRegistry(providers: readonly SourceProvider[] = []): SourceProviders {
+	const registry = new Map<string, SourceProvider>();
+	for (const provider of providers) {
+		const { kind } = provider;
+		if (kind === URL_KIND) {
+			throw new Error(
+				'fluximporter: a source provider cannot use the kind "url", the built-in URL source\'s',
+			);
+		}
+		if (typeof kind !== "string" || !SOURCE_KIND.test(kind)) {
+			throw new Error(
+				`fluximporter: source provider kind ${JSON.stringify(kind)} is not 1-64 characters from a-z, 0-9 and -`,
+			);
+		}
+		if (registry.has(kind)) {
+			throw new Error(`fluximporter: the source provider kind "${kind}" was given twice`);
+		}
+		registry.set(kind, provider);
+	}
+	return registry;
+}

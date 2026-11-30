@@ -179,7 +179,7 @@ export function SourcesTab() {
 		source: (
 			<div className="flex min-w-0 flex-col gap-0.5">
 				<span className="break-words font-semibold text-kumo-default">{row.name}</span>
-				<span className="truncate font-mono text-sm">{urlLabel(row.url)}</span>
+				<span className="truncate font-mono text-sm">{urlLabel(row.url ?? "")}</span>
 			</div>
 		),
 		credential: <div className="text-sm">{credentialOf(row)}</div>,

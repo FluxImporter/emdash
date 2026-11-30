@@ -4,6 +4,7 @@
  * later never reaches a tool without a change here.
  */
 import { hostOf } from "../sources/net.js";
+import { isUrlKind } from "../sources/provider.js";
 import {
 	listSchedules,
 	type PauseReason,
@@ -21,9 +22,14 @@ export const RUNS_SHOWN = 5;
 export interface SourceSummary {
 	id: string;
 	name: string;
-	/** The URL's host only: no scheme, port, path, query or fragment (a URL can carry a secret). */
+	/** A provider's source only: its kind. Its config is never shown. */
+	kind?: string;
+	/**
+	 * The URL's host only: no scheme, port, path, query or fragment (a URL can carry a secret).
+	 * Empty for a provider's source.
+	 */
 	host: string;
-	/** A credential is set; never its name or value. */
+	/** A credential is set (a provider's source: its config names one); never its name or value. */
 	credential: boolean;
 	lastFetch?: { at: string; status: number; bytes: number };
 	/** The code only, never the message. */
@@ -32,7 +38,8 @@ export interface SourceSummary {
 	updatedAt: string;
 }
 
-function hostOfUrl(url: string): string {
+function hostOfUrl(url: string | undefined): string {
+	if (url === undefined) return "";
 	try {
 		return hostOf(new URL(url));
 	} catch {
@@ -41,11 +48,13 @@ function hostOfUrl(url: string): string {
 }
 
 export function sourceSummary(row: SourceRow): SourceSummary {
+	const url = isUrlKind(row.kind);
 	return {
 		id: row.id,
 		name: row.name,
+		...(url ? {} : { kind: row.kind as string }),
 		host: hostOfUrl(row.url),
-		credential: row.credential !== undefined,
+		credential: url ? row.credential !== undefined : typeof row.config?.credential === "string",
 		...(row.lastFetch === undefined
 			? {}
 			: {

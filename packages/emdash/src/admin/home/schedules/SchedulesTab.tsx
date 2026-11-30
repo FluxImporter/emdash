@@ -281,7 +281,7 @@ export function SchedulesTab() {
 						<span className="break-words font-medium">{source?.name ?? t(M.deletedSource)}</span>
 						{source === undefined ? null : (
 							<span className="truncate font-mono text-xs text-kumo-subtle">
-								{urlLabel(source.url)}
+								{urlLabel(source.url ?? "")}
 							</span>
 						)}
 					</div>

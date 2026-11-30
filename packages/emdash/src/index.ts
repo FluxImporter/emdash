@@ -4,6 +4,14 @@ import { createPlugin, type FluxImporterOptions } from "./plugin/definition.js";
 
 export { type FluxImporterRoutesOptions, fluxImporterRoutes } from "./astro/integration.js";
 export { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "./meta.js";
+export type { FetchLimits, LastFetch } from "./sources/fetcher.js";
+export {
+	type FluxImporterExtensions,
+	ProviderError,
+	type ProviderFetchInput,
+	type ProviderFetchResult,
+	type SourceProvider,
+} from "./sources/provider.js";
 export { createPlugin, type FluxImporterOptions };
 
 export function fluxImporter(
