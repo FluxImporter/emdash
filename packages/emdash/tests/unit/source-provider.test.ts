@@ -61,7 +61,7 @@ interface Call {
 }
 
 /**
- * A provider of kind `fake`: its config is `{ body: string, credential?: string }`, and a fetch
+ * A provider of kind `fake`: its config is `{ body: string, credentials?: object }`, and a fetch
  * stages `body`. `behave` changes what a fetch does.
  */
 function fakeProvider() {
@@ -70,9 +70,9 @@ function fakeProvider() {
 	const provider: SourceProvider = {
 		kind: "fake",
 		parseConfig(config) {
-			const { body, credential } = (config ?? {}) as Record<string, unknown>;
+			const { body, credentials } = (config ?? {}) as Record<string, unknown>;
 			if (typeof body !== "string") throw new ProviderError("BAD_CONFIG", "body must be text");
-			return { body: body.trim(), ...(typeof credential === "string" ? { credential } : {}) };
+			return { body: body.trim(), ...(credentials === undefined ? {} : { credentials }) };
 		},
 		async fetch(input) {
 			calls.push({
@@ -204,31 +204,59 @@ describe("source providers", () => {
 		expect(files()).toEqual([uploadKey(again.uploadId)]);
 	});
 
-	it("resolves a credential the config names into secrets, and never stores its value", async () => {
+	it("resolves each credential the config names into secrets, and never stores a value", async () => {
 		const { deps, fake } = setup();
-		await setCredential(deps.settings, "sheet-key", { header: "X-Key", value: "s3cret" });
-		await expect(
-			createSource(deps, { name: "A", kind: "fake", config: { body: "x", credential: "nope" } }),
-		).rejects.toEqual(new ServiceError("NOT_FOUND", 'Credential "nope" not found', 404));
+		await setCredential(deps.settings, "sftp-pass", { header: "X-Key", value: "s3cret-pass" });
+		await setCredential(deps.settings, "sftp-phrase", { header: "X-Key", value: "s3cret-phrase" });
 		const row = await createSource(deps, {
 			name: "A",
 			kind: "fake",
-			config: { body: "x", credential: "sheet-key" },
+			config: { body: "x", credentials: { password: "sftp-pass", passphrase: "sftp-phrase" } },
 		});
 		await fetchSource(deps, row.id);
-		expect(fake.calls[0]?.secrets).toEqual({ "sheet-key": "s3cret" });
+		expect(fake.calls[0]?.secrets).toEqual({
+			password: "s3cret-pass",
+			passphrase: "s3cret-phrase",
+		});
 		const stored = await getSource(deps, row.id);
-		expect(JSON.stringify(stored)).not.toContain("s3cret");
-		expect(JSON.stringify(sourceSummary(stored))).not.toContain("s3cret");
+		for (const text of [JSON.stringify(stored), JSON.stringify(sourceSummary(stored))]) {
+			expect(text).not.toContain("s3cret");
+		}
+		expect(sourceSummary(stored).credential).toBe(true);
 	});
 
-	it("fails with CREDENTIAL_MISSING once the credential the config names is gone", async () => {
+	it("refuses an unknown credential or a malformed credentials map with BAD_CONFIG", async () => {
+		const { deps } = setup();
+		await setCredential(deps.settings, "sftp-pass", { header: "X-Key", value: "s3cret" });
+		const create = (credentials: unknown) =>
+			createSource(deps, { name: "A", kind: "fake", config: { body: "x", credentials } });
+		await expect(create({ password: "nope" })).rejects.toEqual(
+			new ServiceError("BAD_CONFIG", 'Credential "nope" not found', 400),
+		);
+		for (const bad of ["sftp-pass", ["sftp-pass"], { password: 1 }, { "": "sftp-pass" }, null]) {
+			await expect(create(bad), JSON.stringify(bad)).rejects.toMatchObject({
+				code: "BAD_CONFIG",
+				status: 400,
+			});
+		}
+		await createSource(deps, {
+			name: "A",
+			kind: "fake",
+			config: { body: "x", credentials: { password: "sftp-pass" } },
+		});
+		await expect(
+			updateSource(deps, { id: "S1", config: { body: "x", credentials: { password: "gone" } } }),
+		).rejects.toEqual(new ServiceError("BAD_CONFIG", 'Credential "gone" not found', 400));
+		expect((await deps.sources.query({ limit: 10 })).items).toHaveLength(1);
+	});
+
+	it("fails with CREDENTIAL_MISSING once a credential the config names is gone", async () => {
 		const { deps, fake } = setup();
 		await setCredential(deps.settings, "sheet-key", { header: "X-Key", value: "s3cret" });
 		await createSource(deps, {
 			name: "A",
 			kind: "fake",
-			config: { body: "x", credential: "sheet-key" },
+			config: { body: "x", credentials: { token: "sheet-key" } },
 		});
 		(deps.settings as MemorySettings).put("credentials", "{}");
 		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({
@@ -325,6 +353,120 @@ describe("source providers", () => {
 		expect(await fetchSource(deps, "S1")).toMatchObject({ bytes: 7, sha256: sha("a,b\n1,2") });
 	});
 
+	it("refuses a result naming a file this fetch did not stage, and keeps none it staged", async () => {
+		const { deps, fake, files } = setup();
+		await createSource(deps, { name: "Other", kind: "fake", config: { body: "other" } });
+		const other = await fetchSource(deps, "S1");
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		const first = await fetchSource(deps, "S2");
+		const bad = new ServiceError(
+			"PROVIDER_BAD_RESULT",
+			"The source provider returned a fetch result that does not match what it staged",
+			502,
+		);
+
+		// Another source's file, reported as changed.
+		fake.behave.fetch = async (input) => {
+			await input.stage(new TextEncoder().encode("new"));
+			const { uploadId, sha256, bytes } = other;
+			return { changed: true, fetch: { at: AT, status: 200, uploadId, sha256, bytes } };
+		};
+		await expect(fetchSource(deps, "S2")).rejects.toEqual(bad);
+		// A fresh file reported as unchanged.
+		fake.behave.fetch = async (input) => {
+			const staged = await input.stage(new TextEncoder().encode("x"));
+			return { changed: false, fetch: { at: AT, status: 200, ...staged } };
+		};
+		await expect(fetchSource(deps, "S2")).rejects.toEqual(bad);
+
+		const row = await getSource(deps, "S2");
+		expect(row.lastError?.code).toBe("PROVIDER_BAD_RESULT");
+		expect(row.lastFetch?.uploadId).toBe(first.uploadId);
+		expect(files()).toEqual([uploadKey(other.uploadId), uploadKey(first.uploadId)].sort());
+	});
+
+	it("refuses a result whose sha256 or bytes differ from what stage measured", async () => {
+		const { deps, fake, files } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		for (const change of [{ sha256: sha("something else") }, { bytes: 999 }]) {
+			fake.behave.fetch = async (input) => {
+				const staged = await input.stage(new TextEncoder().encode("a,b\n1,2"));
+				return { changed: true, fetch: { at: AT, status: 200, ...staged, ...change } };
+			};
+			await expect(fetchSource(deps, "S1"), JSON.stringify(change)).rejects.toMatchObject({
+				code: "PROVIDER_BAD_RESULT",
+				status: 502,
+			});
+			expect(files()).toEqual([]);
+		}
+		expect((await getSource(deps, "S1")).lastError?.code).toBe("PROVIDER_BAD_RESULT");
+		// Unchanged must keep the previous fetch's hash and size.
+		delete fake.behave.fetch;
+		const first = await fetchSource(deps, "S1");
+		fake.behave.fetch = async (input) => ({
+			changed: false,
+			fetch: { ...input.previous!, sha256: sha("other") },
+		});
+		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({ code: "PROVIDER_BAD_RESULT" });
+		expect(files()).toEqual([uploadKey(first.uploadId)]);
+	});
+
+	it("stores PROVIDER_FAILED for a plain error from fetch, without its text, and no staged file", async () => {
+		const { deps, fake, files } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		fake.behave.fetch = async (input) => {
+			await input.stage(new TextEncoder().encode("partial"));
+			throw new Error("ECONNRESET talking to user:hunter2@ftp.example");
+		};
+		const failed = new ServiceError("PROVIDER_FAILED", "The source provider failed", 502);
+		await expect(fetchSource(deps, "S1")).rejects.toEqual(failed);
+		const row = await getSource(deps, "S1");
+		expect(row.lastError).toEqual({ at: AT, code: "PROVIDER_FAILED", message: failed.message });
+		expect(JSON.stringify(row)).not.toContain("hunter2");
+		expect(files()).toEqual([]);
+	});
+
+	it("keeps the code of a ProviderError from another copy of the core", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		// Another copy's class: same name and fields, not the same constructor.
+		class ProviderError extends Error {
+			constructor(
+				readonly code: string,
+				message: string,
+				readonly httpStatus?: number,
+			) {
+				super(message);
+				this.name = "ProviderError";
+			}
+		}
+		fake.behave.fetch = async () => {
+			throw new ProviderError("AUTH_FAILED", "The server refused the login", 401);
+		};
+		await expect(fetchSource(deps, "S1")).rejects.toEqual(
+			new ServiceError("AUTH_FAILED", "The server refused the login", 401),
+		);
+		expect((await getSource(deps, "S1")).lastError?.code).toBe("AUTH_FAILED");
+	});
+
+	it("answers PROVIDER_FAILED (400) for a plain error from parseConfig, like BAD_CONFIG", async () => {
+		const broken: SourceProvider = {
+			...fakeProvider().provider,
+			kind: "broken",
+			parseConfig: (config) => {
+				(config as { host: { trim(): string } }).host.trim();
+				return {};
+			},
+		};
+		const { deps } = setup({ providers: [broken] });
+		const error = await createSource(deps, { name: "A", kind: "broken", config: {} }).catch(
+			(e: unknown) => e,
+		);
+		expect(error).toEqual(
+			new ServiceError("PROVIDER_FAILED", "The source provider could not read the config", 400),
+		);
+	});
+
 	it("fails with PROVIDER_MISSING (409) for a kind no provider registered", async () => {
 		const { deps } = setup();
 		const missing = new ServiceError(
@@ -374,7 +516,7 @@ describe("source providers", () => {
 		const row = await createSource(deps, {
 			name: "Sheet",
 			kind: "fake",
-			config: { body: "secret-sheet-id", credential: "sheet-key" },
+			config: { body: "secret-sheet-id", credentials: { token: "sheet-key" } },
 		});
 		expect(sourceSummary(row)).toEqual({
 			id: "S1",

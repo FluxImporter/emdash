@@ -1,7 +1,7 @@
 /**
  * Source providers: source kinds other than the built-in URL source, added by another package
- * (Flux Pro) through `createPlugin(options, { sourceProviders })`. Providers are code, so they come
- * only through that second argument: EmDash passes the descriptor's options through
+ * (Flux Importer Pro) through `createPlugin(options, { sourceProviders })`. Providers are code, so
+ * they come only through that second argument: EmDash passes the descriptor's options through
  * `JSON.stringify`.
  */
 import type { FetchLimits, LastFetch } from "./fetcher.js";
@@ -15,18 +15,26 @@ export interface SourceProvider {
 	/** Stored on the source row as `kind`; `"url"` is reserved for the built-in URL source. */
 	kind: string;
 	/**
-	 * Validates and normalises a source's config; throws ProviderError("BAD_CONFIG", …). A string
-	 * `credential` in the config it returns names a stored credential: `fetch` gets that
-	 * credential's value as `secrets[name]`.
+	 * Validates and normalises a source's config; throws ProviderError("BAD_CONFIG", …). Its result
+	 * keeps `credentials`, an object mapping each secret's name (such as `password` or
+	 * `privateKey`) to a stored credential's name; the core checks the map and that each credential
+	 * exists (`BAD_CONFIG` otherwise), and `fetch` gets each value as `secrets[secretName]`. Any
+	 * other error it throws is `PROVIDER_FAILED` (400).
 	 */
 	parseConfig(config: unknown): Record<string, unknown>;
-	/** Writes the source's current content into a staged upload and returns what fetchSource stores. */
+	/**
+	 * Writes the source's current content into a staged upload and returns what fetchSource stores.
+	 * The result is checked (`PROVIDER_BAD_RESULT` otherwise): changed, it names a file this fetch
+	 * staged, with the `sha256` and `bytes` that `stage` returned; unchanged, it names `previous`'s
+	 * file with its `sha256` and `bytes`. Any error but a `ProviderError` is `PROVIDER_FAILED`
+	 * (502), its message not kept.
+	 */
 	fetch(input: ProviderFetchInput): Promise<ProviderFetchResult>;
 }
 
 export interface ProviderFetchInput {
 	config: Record<string, unknown>;
-	/** The value of the credential the config names, keyed by its name. */
+	/** Each stored credential's value that `config.credentials` names, keyed by its secret's name. */
 	secrets: Record<string, string>;
 	/** The last successful fetch, while its staged file exists; never with `force`. */
 	previous?: LastFetch;
@@ -52,7 +60,9 @@ export type ProviderFetchResult =
 
 /**
  * A provider's expected failure. Its code and message are saved as the source's `lastError` and
- * answered with `httpStatus`: by default 400 from `parseConfig`, 502 from `fetch`.
+ * answered with `httpStatus`: by default 400 from `parseConfig`, 502 from `fetch`. The core
+ * recognises it by `name` and a string `code`, so one from another bundled copy of the core counts.
+ * Its message must not quote a secret.
  */
 export class ProviderError extends Error {
 	constructor(
