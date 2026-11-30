@@ -28,7 +28,7 @@ behaviour change the new outputs ask for.
 
 | File | Holds |
 | --- | --- |
-| `jsonata-cases.json` | 563 expressions, each with its input record and what the engine gives (`engine/expressions.ts`). |
+| `jsonata-cases.json` | 588 expressions, each with its input record and what the engine gives (`engine/expressions.ts`). |
 | `value-cases.json` | One mapping's conversion of one value (`fieldConverter`, `engine/template.ts`). |
 | `readers/<name>.<ext>`, `readers/<name>.expected.json` | A source file and the records the reader reads from it (`sources/readers.ts`). |
 | `templates/emdash-posts-csv.json`, `templates/posts.csv` | A template file exported by `exportTemplate` (`plugin/template-files.ts`), and a CSV it imports. |
@@ -51,7 +51,7 @@ Where the two platforms still differ (the WordPress plugin lists each case as an
 - **Near a limit.** The step, depth and time limits have the same values on both platforms, but each engine counts
   steps over its own syntax tree. On the shared cases the WordPress count equals EmDash's for about 60% of expressions;
   the rest range from about half of it (an array passed straight to a built-in, such as `$sum(xs)`) to about 2.4 times
-  it (a path into an array, such as `items[0].tag`). A loop repeats its body's difference, so an expression within that
+  it (an object path, such as `nested.a.b.c`). A loop repeats its body's difference, so an expression within that
   margin of a limit may finish on one platform and stop with a limit on the other. Recursion costs the same on both:
   a tail-recursive loop such as `$f($n - 1)` stops at the same iteration, and the depth limit stops nested blocks and
   non-tail recursion at the same level. Time depends on the machine.

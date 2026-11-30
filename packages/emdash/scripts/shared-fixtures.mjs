@@ -698,6 +698,38 @@ for (const e of [
 ])
 	add("rounding and recursion", e, {});
 
+// `?:` and `??` are conditions in JSONata (`a ? a : b`, `$exists(a) ? a : b`): the right side is
+// evaluated only when needed, is in a lambda's tail position, and takes everything after the
+// operator (`1 ?: 0 ? 'yes' : 'no'` is 1).
+for (const e of [
+	"1 ?: $pad('a', 100000000)",
+	"1 ?? $pad('a', 100000000)",
+	"0 ?: $pad('a', 100000000)",
+	"nope ?? $pad('a', 100000000)",
+	"($f := function($n) { $n ?: $f($n) }; $f(1))",
+	"($f := function($n) { $n ?? $f($n) }; $f(1))",
+	"($f := function($n) { $n > 1000 ?: $f($n + 1) }; $f(1))",
+	"($f := function($n) { $lookup({'1000': $n}, $string($n)) ?? $f($n + 1) }; $f(1))",
+	"nope ?? 'x'",
+	"null ?? 'x'",
+	"false ?? 'x'",
+	"o.b ?? 'x'",
+	"'' ?: 'x'",
+	"0 ?: 'x'",
+	"[] ?: 'x'",
+	"{} ?: 'x'",
+	"o ?: 'x'",
+	"nope ?? missing ?? 'z'",
+	"nope ?: '' ?: 'z'",
+	"(nope ?: 0) ?: 'z'",
+	"'a' ?: nope ?? 'b'",
+	"nope ?? '' ?: 'c'",
+	"1 ?: 0 ? 'yes' : 'no'",
+	"$string(nope ?? 'd')",
+	"items.(tag ?: 'none')",
+])
+	add("defaults", e, { o: { b: 1 }, items: [{ tag: "a" }, { tag: "" }, {}] });
+
 const jsonataCases = [];
 for (const [i, c] of cases.entries()) {
 	const id = `c${String(i + 1).padStart(3, "0")}`;
