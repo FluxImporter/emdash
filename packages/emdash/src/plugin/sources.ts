@@ -18,6 +18,7 @@ import {
 	type UrlSourceErrorCode,
 } from "../sources/net.js";
 import {
+	extensionKv,
 	isUrlKind,
 	type ProviderContext,
 	type ProviderFetchInput,
@@ -53,6 +54,11 @@ export interface SourceRow {
 	credential?: string;
 	/** A provider's source only: its config, as the provider's `parseConfig` returned it. */
 	config?: Record<string, unknown>;
+	/**
+	 * The config keys a fetch pinned (`SourceProvider` pins) and no user has edited since; a
+	 * schedule's source pin leaves them out. Absent when none.
+	 */
+	pinnedKeys?: string[];
 	lastFetch?: LastFetch;
 	/** `status`: the HTTP status the server answered, for `HTTP_ERROR` (absent on older rows). */
 	lastError?: {
@@ -407,10 +413,24 @@ export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): 
 	let current: Versioned = first;
 	for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
 		const row = current.value;
-		const { credential: _credential, lastFetch, lastError, lastImport, ...base } = row;
+		const {
+			credential: _credential,
+			lastFetch,
+			lastError,
+			lastImport,
+			pinnedKeys: _pinned,
+			...base
+		} = row;
 		const nextUrl = url ?? row.url;
 		const credential = input.credential === undefined ? row.credential : input.credential;
 		const nextConfig = config ?? row.config;
+		// A pinned key stays pinned while the user's config keeps its value.
+		const pinnedKeys = (row.pinnedKeys ?? []).filter(
+			(key) =>
+				nextConfig !== undefined &&
+				Object.hasOwn(nextConfig, key) &&
+				JSON.stringify(nextConfig[key]) === JSON.stringify(row.config?.[key]),
+		);
 		const reconfigured =
 			nextUrl !== row.url ||
 			(credential ?? undefined) !== row.credential ||
@@ -420,6 +440,7 @@ export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): 
 			name: input.name ?? row.name,
 			...(nextUrl === undefined ? {} : { url: nextUrl }),
 			...(nextConfig === undefined ? {} : { config: nextConfig }),
+			...(pinnedKeys.length === 0 ? {} : { pinnedKeys }),
 			...(credential === null || credential === undefined ? {} : { credential }),
 			...(reconfigured || !lastFetch ? {} : { lastFetch }),
 			...(reconfigured || !lastError ? {} : { lastError }),
@@ -601,38 +622,14 @@ function checkResult(
 	}
 }
 
-type KvAccess = PluginContext["kv"];
-
 /**
- * `kv` with every key under `prefix`, which `list` strips again: a provider sees only its own
- * keys, never the core's nor KV's `settings:` alias.
- */
-function scopedKv(kv: KvAccess, prefix: string): KvAccess {
-	const key = (k: string) => `${prefix}${k}`;
-	return Object.freeze({
-		get: <T>(k: string) => kv.get<T>(key(k)),
-		getVersioned: <T>(k: string) => kv.getVersioned<T>(key(k)),
-		compareAndSet: (k: string, revision: string | null, value: unknown) =>
-			kv.compareAndSet(key(k), revision, value),
-		compareAndDelete: (k: string, revision: string) => kv.compareAndDelete(key(k), revision),
-		set: (k: string, value: unknown) => kv.set(key(k), value),
-		delete: (k: string) => kv.delete(key(k)),
-		list: async (p = "") =>
-			(await kv.list(key(p))).map((item) => ({
-				key: item.key.slice(prefix.length),
-				value: item.value,
-			})),
-	});
-}
-
-/**
- * A provider's context: its kind's KV namespace (`provider:<kind>:`) and only the settings an
+ * A provider's context: the extension's KV namespace (`extensionKv`) and only the settings an
  * extension declared; any other key rejects. Narrow wrappers, so the provider never holds `ctx`.
  */
-function providerContext(source: ProviderContextSource, kind: string): ProviderContext {
+function providerContext(source: ProviderContextSource): ProviderContext {
 	const { settings, settingKeys } = source;
 	return Object.freeze({
-		kv: scopedKv(source.kv, `provider:${kind}:`),
+		kv: extensionKv(source),
 		settings: Object.freeze({
 			get: <T>(key: string) =>
 				settingKeys.has(key)
@@ -672,11 +669,19 @@ function withPin(
 	const config = row.config ?? {};
 	const added = Object.entries(pin).filter(([key]) => !Object.hasOwn(config, key));
 	if (added.length === 0) return row;
+	let parsed: Record<string, unknown>;
 	try {
-		return { ...row, config: provider.parseConfig({ ...config, ...Object.fromEntries(added) }) };
+		parsed = provider.parseConfig({ ...config, ...Object.fromEntries(added) });
 	} catch {
 		return row;
 	}
+	const pinnedKeys = new Set(row.pinnedKeys ?? []);
+	for (const [key] of added) if (Object.hasOwn(parsed, key)) pinnedKeys.add(key);
+	return {
+		...row,
+		config: parsed,
+		...(pinnedKeys.size === 0 ? {} : { pinnedKeys: [...pinnedKeys].sort() }),
+	};
 }
 
 /** The pin a provider's thrown error carried, kept with the error it became. */
@@ -756,7 +761,7 @@ async function fetchFromProvider(
 		stage,
 		limits: frozenCopy(deps.limits),
 		now: deps.now,
-		context: providerContext(deps.context, provider.kind),
+		context: providerContext(deps.context),
 	};
 	let result: DownloadResult & { pin?: unknown };
 	try {

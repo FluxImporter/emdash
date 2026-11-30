@@ -774,6 +774,21 @@ describe("createPlugin's extensions", () => {
 		expect(result).toEqual({ providers: ["sftp"] });
 	});
 
+	it("refuses a public extension route", () => {
+		expect(() =>
+			createPlugin({}, { routes: { "pro/hook": { ...route(), public: true } } }),
+		).toThrow('fluximporter: the route "pro/hook" may not be public');
+	});
+
+	it("allows an extension route only import:execute or plugins:manage", () => {
+		for (const permission of ["content:read", "settings:manage"] as const) {
+			expect(() => createPlugin({}, { routes: { "pro/x": route(permission) } })).toThrow(
+				`fluximporter: the route "pro/x" may require only import:execute or plugins:manage, not "${permission}"`,
+			);
+		}
+		expect(() => createPlugin({}, { routes: { "pro/x": route("import:execute") } })).not.toThrow();
+	});
+
 	it("throws on an extension route the core has", () => {
 		expect(() => createPlugin({}, { routes: { "sources/list": route() } })).toThrow(
 			'fluximporter: the route "sources/list" is the core\'s',

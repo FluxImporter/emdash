@@ -131,6 +131,20 @@ const ADMIN_PAGES = [
 	{ path: "/import", label: "New import", icon: "upload-simple", group: "Imports" },
 ];
 
+/** The permissions an extension route may require: both Admin-only in @emdash-cms/auth. */
+const EXTENSION_PERMISSIONS: readonly string[] = [PERMISSION, "plugins:manage"];
+
+/** Throws on a public extension route or one that requires anything but an Admin permission. */
+function assertAdminRoute(name: string, route: PluginRoute): void {
+	if (route.public) throw new Error(`fluximporter: the route "${name}" may not be public`);
+	const { permission } = route;
+	if (permission !== undefined && !EXTENSION_PERMISSIONS.includes(permission)) {
+		throw new Error(
+			`fluximporter: the route "${name}" may require only import:execute or plugins:manage, not "${permission}"`,
+		);
+	}
+}
+
 /** Throws when an extension names something the core already has. */
 function assertFree(what: string, names: Iterable<string>, core: Iterable<string>): void {
 	const taken = new Set(core);
@@ -153,6 +167,7 @@ export function createPlugin(
 	const extraPages = extensions.admin?.pages ?? [];
 	const extraSettings = extensions.admin?.settings ?? {};
 	assertFree("route", Object.keys(extraRoutes), Object.keys(routes));
+	for (const [name, route] of Object.entries(extraRoutes)) assertAdminRoute(name, route);
 	assertFree(
 		"admin page",
 		extraPages.map((p) => p.path),

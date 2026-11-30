@@ -4,11 +4,11 @@
  * argument: EmDash passes the descriptor's options through `JSON.stringify`.
  *
  * - `sourceProviders`: source kinds other than the built-in URL source. Each `fetch` gets a
- *   `context` (`ProviderContext`): the site's URL, a KV store namespaced to the provider's kind
- *   (keys are stored under `provider:<kind>:`, so a provider never reaches the core's keys or
- *   KV's `settings:` alias), and `settings.get`, which answers only the keys
- *   `extensions.admin.settings` declares and rejects any other. A provider's `form` describes its
- *   config for the admin (`sources/kinds`).
+ *   `context` (`ProviderContext`): the site's URL, the extension's KV namespace (`extensionKv`:
+ *   keys are stored under `ext:`, so a provider never reaches the core's keys or KV's `settings:`
+ *   alias; every provider and the extension's routes share it, as a licence cache must), and
+ *   `settings.get`, which answers only the keys `extensions.admin.settings` declares and rejects
+ *   any other. A provider's `form` describes its config for the admin (`sources/kinds`).
  * - Pins: a fetch may report values to remember in the source's config, such as an SFTP host key
  *   from the first successful key exchange, as `pin` on its result or on the error it throws
  *   (any thrown object with a `pin` property; `ProviderError` takes one). A pin's keys are added
@@ -16,12 +16,47 @@
  *   pinned), the merged config is re-parsed with `parseConfig`, and a pin it refuses is dropped
  *   without failing the fetch. A thrown pin is stored with `lastError`; `lastFetch` stays as it
  *   was. The admin's "Forget" (a `readOnly` form field) clears a pin through `sources/update`.
+ *   The row's `pinnedKeys` lists the keys the core pinned, which a schedule's source pin leaves
+ *   out, so a pin never pauses a schedule; a user's edit of such a key makes it the user's again.
  * - `routes`: added to the core's routes, with the core's permission (`import:execute`) unless a
- *   route sets its own, such as `plugins:manage` for licence routes that spend seats.
+ *   route sets `plugins:manage` (licence routes that spend seats); no other permission and no
+ *   public route. They reach the providers' KV through `extensionKv(ctx)`.
  * - `admin`: replaces the admin entry, appends pages and adds settings fields.
+ *
+ * This scoping contains a buggy or confused provider, not a hostile package: providers are
+ * native code in the site's process, which can import EmDash's runtime directly, and an
+ * extension's own routes get the full `ctx`. Install a wrapper only from a trusted publisher.
  */
 import type { definePlugin, PluginContext, PluginRoute } from "emdash";
 import type { FetchLimits, LastFetch } from "./fetcher.js";
+
+/** Where an extension's KV keys are stored in the plugin's KV. */
+export const EXTENSION_KV_PREFIX = "ext:";
+
+/**
+ * The extension's namespace of the plugin's KV: every key is stored under `ext:`, which `list`
+ * strips again. Providers get it as `context.kv`; an extension's routes reach the same keys with
+ * `extensionKv(ctx)`. It never reaches the core's keys nor KV's `settings:` alias.
+ */
+export function extensionKv(ctx: { kv: PluginContext["kv"] }): PluginContext["kv"] {
+	const { kv } = ctx;
+	const prefix = EXTENSION_KV_PREFIX;
+	const key = (k: string) => `${prefix}${k}`;
+	return Object.freeze({
+		get: <T>(k: string) => kv.get<T>(key(k)),
+		getVersioned: <T>(k: string) => kv.getVersioned<T>(key(k)),
+		compareAndSet: (k: string, revision: string | null, value: unknown) =>
+			kv.compareAndSet(key(k), revision, value),
+		compareAndDelete: (k: string, revision: string) => kv.compareAndDelete(key(k), revision),
+		set: (k: string, value: unknown) => kv.set(key(k), value),
+		delete: (k: string) => kv.delete(key(k)),
+		list: async (p = "") =>
+			(await kv.list(key(p))).map((item) => ({
+				key: item.key.slice(prefix.length),
+				value: item.value,
+			})),
+	});
+}
 
 /** The built-in URL source's kind. A stored row without `kind` is a URL source. */
 export const URL_KIND = "url";
@@ -56,7 +91,7 @@ export interface SourceProvider {
 
 /** What a provider's `fetch` may use of the plugin's context, scoped to its kind. */
 export interface ProviderContext {
-	/** The plugin's KV, namespaced to the provider's kind. */
+	/** The extension's KV namespace (`extensionKv`), shared with its routes and other providers. */
 	kv: PluginContext["kv"];
 	/** Only the settings `extensions.admin.settings` declares; any other key rejects. */
 	settings: Pick<PluginContext["settings"], "get">;
@@ -146,7 +181,7 @@ export interface FluxImporterExtensions {
 	sourceProviders?: readonly SourceProvider[];
 	/**
 	 * Added to the plugin's routes with the core's permission (`import:execute`) unless a route
-	 * sets its own; a name the core uses throws.
+	 * sets `plugins:manage`. A name the core uses, a public route or any other permission throws.
 	 */
 	routes?: Readonly<Record<string, PluginRoute>>;
 	/**
