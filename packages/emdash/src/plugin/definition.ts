@@ -1,10 +1,12 @@
-import type { PluginStorageConfig } from "emdash";
+import type { PluginRoute, PluginStorageConfig } from "emdash";
 import { definePlugin } from "emdash";
 import { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "../meta.js";
+import { type FluxImporterExtensions, providerRegistry } from "../sources/provider.js";
 import { MCP_TOOLS } from "./mcp.js";
 import { RETENTION_DAYS_DEFAULT } from "./retention.js";
 import { routes } from "./routes.js";
 import { activate, CRON_HOOK_TIMEOUT_MS, cronHook } from "./scheduler.js";
+import { bindSourceProviders } from "./services.js";
 
 export type FluxImporterOptions = Record<string, never>;
 
@@ -68,7 +70,23 @@ export const STORAGE = {
 	schedules: { indexes: ["name", "templateId", "sourceId"] },
 } satisfies PluginStorageConfig;
 
-export function createPlugin(_options: FluxImporterOptions = {}) {
+/**
+ * The plugin. `extensions` comes only from code: a package that wraps this one (Flux Pro) passes
+ * its source providers here, as EmDash passes only the JSON-serialisable `options`.
+ */
+export function createPlugin(
+	_options: FluxImporterOptions = {},
+	extensions: FluxImporterExtensions = {},
+) {
+	const providers = providerRegistry(extensions.sourceProviders);
+	// Each route and cron call reaches the services with this plugin's providers.
+	const bound: Record<string, PluginRoute> = {};
+	for (const [name, route] of Object.entries(routes)) {
+		bound[name] = {
+			...route,
+			handler: (ctx) => route.handler(bindSourceProviders(ctx, providers)),
+		};
+	}
 	return definePlugin({
 		id: FLUX_IMPORTER_ID,
 		version: FLUX_IMPORTER_VERSION,
@@ -106,7 +124,7 @@ export function createPlugin(_options: FluxImporterOptions = {}) {
 			"network:request:unrestricted",
 		],
 		storage: STORAGE,
-		routes,
+		routes: bound,
 		// Eight routes as MCP tools: M6c's six and M6d's list_sources and list_schedules. An
 		// Administrator enables them once ("Agent access"); tokens need mcp:tools:fluximporter or
 		// mcp:tools, and the routes still need Admin.
@@ -177,7 +195,7 @@ export function createPlugin(_options: FluxImporterOptions = {}) {
 			},
 			cron: {
 				timeout: CRON_HOOK_TIMEOUT_MS,
-				handler: (event, ctx) => cronHook(event, ctx),
+				handler: (event, ctx) => cronHook(event, bindSourceProviders(ctx, providers)),
 			},
 		},
 	});

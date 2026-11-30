@@ -5,6 +5,7 @@ import { fingerprint } from "../engine/fingerprints.js";
 import type { KvCollection } from "../engine/ports.js";
 import type { Template } from "../engine/template.js";
 import { type Job, type JobStatus, MISSING_MAX_PERCENT_DEFAULT } from "../engine/types.js";
+import { isUrlKind } from "../sources/provider.js";
 import { CRON_RULE, cronProblem } from "./cron-syntax.js";
 import { syncRetentionTask } from "./retention.js";
 import { type Page, page, ServiceError } from "./service.js";
@@ -189,8 +190,16 @@ export function armPump(cron: CronPort): Promise<void> {
 	return cron.schedule(PUMP_TASK, { schedule: PUMP_SCHEDULE });
 }
 
-/** The pin of a source: its URL and credential name (spec Ruling 40). */
-export function sourcePinOf(source: Pick<SourceRow, "url" | "credential">): Promise<string> {
+/**
+ * The pin of a source: its URL and credential name (spec Ruling 40); a provider's source: its
+ * kind and config.
+ */
+export function sourcePinOf(
+	source: Pick<SourceRow, "url" | "credential" | "kind" | "config">,
+): Promise<string> {
+	if (!isUrlKind(source.kind)) {
+		return fingerprint({ kind: source.kind, config: source.config ?? {} });
+	}
 	return fingerprint({ url: source.url, credential: source.credential ?? null });
 }
 

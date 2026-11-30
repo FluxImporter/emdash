@@ -32,7 +32,9 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 						<p className="truncate font-semibold" title={row.name}>
 							{row.name}
 						</p>
-						<p className="truncate font-mono text-sm text-kumo-subtle">{hostAndPath(row.url)}</p>
+						<p className="truncate font-mono text-sm text-kumo-subtle">
+							{hostAndPath(row.url ?? "")}
+						</p>
 						{row.lastError !== undefined ? (
 							<p className="text-sm text-kumo-danger">{t(M.lastFetchFailed)}</p>
 						) : row.lastFetch === undefined ? (
@@ -48,7 +50,7 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 								const { uploadId, bytes } = await api.fetchSource({ id: row.id });
 								await pick(
 									{ kind: "saved", uploadId, label: row.name, bytes },
-									formatOfUrl(row.url),
+									formatOfUrl(row.url ?? ""),
 								);
 							})
 						}

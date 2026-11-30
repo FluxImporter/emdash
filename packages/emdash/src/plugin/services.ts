@@ -15,6 +15,7 @@ import type { EngineDeps, Job } from "../engine/types.js";
 import { FETCH_LIMITS } from "../sources/fetcher.js";
 import { createMediaFetcher } from "../sources/media-fetch.js";
 import { defaultResolver, type NetOptions } from "../sources/net.js";
+import type { SourceProviders } from "../sources/provider.js";
 import {
 	type JobRequest,
 	jobTemplateRef,
@@ -52,6 +53,19 @@ export interface Services {
 }
 
 /**
+ * The source providers of the plugin a route or hook context belongs to. The routes are one
+ * module-level table and EmDash builds a context per call, so `createPlugin` binds its providers
+ * to each context it hands on (`bindSourceProviders`), and `buildServices` reads them here.
+ */
+const boundProviders = new WeakMap<object, SourceProviders>();
+
+/** Binds `providers` to `ctx` for `buildServices`; returns `ctx`. */
+export function bindSourceProviders<C extends object>(ctx: C, providers: SourceProviders): C {
+	boundProviders.set(ctx, providers);
+	return ctx;
+}
+
+/**
  * The engine's dependencies over the trusted runtime, for one route call or one cron task (spec
  * "Cron tasks and the hook"). With `actor` null the content and media writes carry no user and
  * the lock reader treats every live lease as foreign (`NO_USER`).
@@ -82,6 +96,7 @@ export function buildServices(
 		workers: onWorkers(),
 		now: Date.now,
 		newId: () => ulid(),
+		providers: boundProviders.get(ctx) ?? new Map(),
 	};
 	const keep: UploadKeeper = async (uploadId) =>
 		(await latestSourceUploads(collection)).has(uploadId);

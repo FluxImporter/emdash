@@ -11,6 +11,7 @@ import { JobError, withoutPlannedTerms } from "../engine/jobs.js";
 import { createRollback } from "../engine/rollback.js";
 import { OWNER_PATTERN, OWNER_RULE } from "../engine/template.js";
 import type { JobStatus, RecordStatus } from "../engine/types.js";
+import { SOURCE_KIND } from "../sources/provider.js";
 import { SOURCE_FORMATS, XLSX_MAX_ROWS } from "../sources/reader.js";
 import {
 	type AgentDeps,
@@ -132,6 +133,11 @@ const jobId = z.string().regex(/^[0-9A-Za-z_-]{1,64}$/, "Invalid job ID");
 const sourceId = z.string().regex(/^[0-9A-Za-z_-]{1,64}$/, "Invalid source ID");
 const sourceName = z.string().min(1).max(100);
 const sourceUrl = z.string().min(1).max(2048);
+const sourceKind = z
+	.string()
+	.regex(SOURCE_KIND, "Source kinds are 1-64 characters from a-z, 0-9 and -");
+/** A provider's source config; its provider's `parseConfig` checks it. */
+const sourceConfig = z.record(z.string(), z.unknown());
 const credentialName = z
 	.string()
 	.regex(CREDENTIAL_NAME, "Credential names are 1-64 characters from a-z, 0-9 and -");
@@ -777,8 +783,16 @@ export const routes: Record<string, PluginRoute> = {
 		withServices(ctx, () => listCredentials(ctx.settings)),
 	),
 
+	// A URL source takes `url` and `credential`; a provider's source `kind` and `config`
+	// (`createSource` checks which).
 	"sources/create": route(
-		z.object({ name: sourceName, url: sourceUrl, credential: credentialName.optional() }),
+		z.object({
+			name: sourceName,
+			url: sourceUrl.optional(),
+			credential: credentialName.optional(),
+			kind: sourceKind.optional(),
+			config: sourceConfig.optional(),
+		}),
 		(ctx) => withServices(ctx, ({ sources }) => createSource(sources, ctx.input)),
 	),
 
@@ -788,6 +802,7 @@ export const routes: Record<string, PluginRoute> = {
 			name: sourceName.optional(),
 			url: sourceUrl.optional(),
 			credential: credentialName.nullable().optional(),
+			config: sourceConfig.optional(),
 		}),
 		(ctx) =>
 			withServices(ctx, async ({ sources }) => {

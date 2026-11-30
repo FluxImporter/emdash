@@ -8,6 +8,7 @@ import {
 	downloadSource,
 	type FetchLimits,
 	type LastFetch,
+	stageWithinLimits,
 } from "../sources/fetcher.js";
 import {
 	checkHost,
@@ -16,6 +17,13 @@ import {
 	UrlSourceError,
 	type UrlSourceErrorCode,
 } from "../sources/net.js";
+import {
+	isUrlKind,
+	ProviderError,
+	type ProviderFetchInput,
+	type SourceProvider,
+	type SourceProviders,
+} from "../sources/provider.js";
 import { type CredentialSettings, getCredential } from "./credentials.js";
 import { PAGE_SIZE, type Page, page, ServiceError, uploadInUse } from "./service.js";
 
@@ -23,10 +31,20 @@ export interface SourceRow {
 	id: string;
 	/** 1-100 characters, unique. */
 	name: string;
-	/** http(s), no userinfo, at most 2,048 characters, stored as `URL.href`. */
-	url: string;
-	/** A credential name. */
+	/**
+	 * A source provider's kind (`SourceProvider.kind`). Absent on a URL source, the built-in kind
+	 * `"url"`: rows saved before providers have none, and new URL sources still omit it.
+	 */
+	kind?: string;
+	/**
+	 * A URL source's URL: http(s), no userinfo, at most 2,048 characters, stored as `URL.href`.
+	 * Absent on a provider's source.
+	 */
+	url?: string;
+	/** A URL source's credential name. A provider's source names its own in `config.credential`. */
 	credential?: string;
+	/** A provider's source only: its config, as the provider's `parseConfig` returned it. */
+	config?: Record<string, unknown>;
 	lastFetch?: LastFetch;
 	/** `status`: the HTTP status the server answered, for `HTTP_ERROR` (absent on older rows). */
 	lastError?: { at: string; code: string; message: string; status?: number };
@@ -74,12 +92,17 @@ export interface SourceDeps {
 	workers: boolean;
 	now: () => number;
 	newId: () => string;
+	/** The source providers `createPlugin` was given, by kind; none when absent. */
+	providers?: SourceProviders;
 }
 
+/** A URL source takes `url` and `credential`; a provider's source (`kind`) takes `config`. */
 export interface CreateSourceInput {
 	name: string;
-	url: string;
+	url?: string | undefined;
 	credential?: string | undefined;
+	kind?: string | undefined;
+	config?: Record<string, unknown> | undefined;
 }
 
 export interface UpdateSourceInput {
@@ -88,6 +111,8 @@ export interface UpdateSourceInput {
 	url?: string | undefined;
 	/** `null` removes the credential. */
 	credential?: string | null | undefined;
+	/** A provider's source only: the new config, parsed by its provider. */
+	config?: Record<string, unknown> | undefined;
 }
 
 export interface FetchOutcome {
@@ -123,8 +148,51 @@ export function sourcesCollection(
 	return kvCollection<SourceRow>(storage.sources);
 }
 
-function toServiceError(e: unknown): unknown {
-	return e instanceof UrlSourceError ? new ServiceError(e.code, e.message, STATUS[e.code]) : e;
+/** `providerStatus`: a `ProviderError`'s status when it gives none. */
+function toServiceError(e: unknown, providerStatus = 502): unknown {
+	if (e instanceof UrlSourceError) return new ServiceError(e.code, e.message, STATUS[e.code]);
+	if (e instanceof ProviderError) {
+		return new ServiceError(e.code, e.message, e.httpStatus ?? providerStatus);
+	}
+	return e;
+}
+
+const invalid = (message: string) => new ServiceError("VALIDATION_ERROR", message, 400);
+
+/** The provider of a source's kind; `PROVIDER_MISSING` when none was registered. */
+function providerOf(deps: Pick<SourceDeps, "providers">, kind: string): SourceProvider {
+	const provider = deps.providers?.get(kind);
+	if (!provider) {
+		throw new ServiceError(
+			"PROVIDER_MISSING",
+			`No source provider is registered for kind "${kind}"`,
+			409,
+		);
+	}
+	return provider;
+}
+
+function parsedConfig(provider: SourceProvider, config: unknown): Record<string, unknown> {
+	try {
+		return provider.parseConfig(config);
+	} catch (e) {
+		throw toServiceError(e, 400);
+	}
+}
+
+/** The credential a provider's config names (`config.credential`), if any. */
+function configCredential(config: Record<string, unknown> | undefined): string | undefined {
+	const name = config?.credential;
+	return typeof name === "string" ? name : undefined;
+}
+
+/** Whether two rows fetch the same thing: same URL, credential and config. */
+function sameSetup(a: SourceRow, b: SourceRow): boolean {
+	return (
+		a.url === b.url &&
+		a.credential === b.credential &&
+		JSON.stringify(a.config) === JSON.stringify(b.config)
+	);
 }
 
 /** Normalises and checks a URL without DNS; the fetch checks the addresses. */
@@ -173,6 +241,9 @@ export async function listSources(
 }
 
 export async function createSource(deps: SourceDeps, input: CreateSourceInput): Promise<SourceRow> {
+	if (!isUrlKind(input.kind)) return createProviderSource(deps, input, input.kind as string);
+	if (input.config !== undefined) throw invalid("A URL source takes no config");
+	if (input.url === undefined) throw invalid("A URL source needs a url");
 	const url = checkedUrl(input.url, deps.net.allowPrivateNetwork);
 	await assertNameFree(deps, input.name);
 	if (input.credential !== undefined) await assertCredential(deps, input.credential);
@@ -189,13 +260,50 @@ export async function createSource(deps: SourceDeps, input: CreateSourceInput): 
 	return row;
 }
 
+async function createProviderSource(
+	deps: SourceDeps,
+	input: CreateSourceInput,
+	kind: string,
+): Promise<SourceRow> {
+	const provider = providerOf(deps, kind);
+	if (input.url !== undefined || input.credential !== undefined) {
+		throw invalid(`A source of kind "${kind}" takes config, not url or credential`);
+	}
+	const config = parsedConfig(provider, input.config ?? {});
+	await assertNameFree(deps, input.name);
+	const credential = configCredential(config);
+	if (credential !== undefined) await assertCredential(deps, credential);
+	const at = iso(deps.now());
+	const row: SourceRow = {
+		id: deps.newId(),
+		name: input.name,
+		kind,
+		config,
+		createdAt: at,
+		updatedAt: at,
+	};
+	await deps.sources.put(row.id, row);
+	return row;
+}
+
 /**
- * Changing the URL or the credential clears `lastFetch`, `lastError` and `lastImport`: the next
- * fetch is full and its content counts as new.
+ * Changing the URL or the credential (a provider's source: its config) clears `lastFetch`,
+ * `lastError` and `lastImport`: the next fetch is full and its content counts as new.
  */
 export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): Promise<SourceRow> {
 	const first = await deps.sources.getVersioned(input.id);
 	if (!first) throw new ServiceError("NOT_FOUND", `Source ${input.id} not found`, 404);
+	const { kind } = first.value;
+	let config: Record<string, unknown> | undefined;
+	if (isUrlKind(kind)) {
+		if (input.config !== undefined) throw invalid("A URL source takes no config");
+	} else {
+		const provider = providerOf(deps, kind as string);
+		if (input.url !== undefined || input.credential !== undefined) {
+			throw invalid(`A source of kind "${kind}" takes config, not url or credential`);
+		}
+		if (input.config !== undefined) config = parsedConfig(provider, input.config);
+	}
 	if (input.name !== undefined && input.name !== first.value.name) {
 		await assertNameFree(deps, input.name, input.id);
 	}
@@ -203,6 +311,10 @@ export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): 
 		input.url === undefined ? undefined : checkedUrl(input.url, deps.net.allowPrivateNetwork);
 	if (typeof input.credential === "string" && input.credential !== first.value.credential) {
 		await assertCredential(deps, input.credential);
+	}
+	const named = configCredential(config);
+	if (named !== undefined && named !== configCredential(first.value.config)) {
+		await assertCredential(deps, named);
 	}
 	// Each attempt rebuilds the row from the newest one, so a fetch or rename that landed meanwhile
 	// is kept, and a row deleted meanwhile stays deleted.
@@ -212,11 +324,16 @@ export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): 
 		const { credential: _credential, lastFetch, lastError, lastImport, ...base } = row;
 		const nextUrl = url ?? row.url;
 		const credential = input.credential === undefined ? row.credential : input.credential;
-		const reconfigured = nextUrl !== row.url || (credential ?? undefined) !== row.credential;
+		const nextConfig = config ?? row.config;
+		const reconfigured =
+			nextUrl !== row.url ||
+			(credential ?? undefined) !== row.credential ||
+			JSON.stringify(nextConfig) !== JSON.stringify(row.config);
 		const next: SourceRow = {
 			...base,
 			name: input.name ?? row.name,
-			url: nextUrl,
+			...(nextUrl === undefined ? {} : { url: nextUrl }),
+			...(nextConfig === undefined ? {} : { config: nextConfig }),
 			...(credential === null || credential === undefined ? {} : { credential }),
 			...(reconfigured || !lastFetch ? {} : { lastFetch }),
 			...(reconfigured || !lastError ? {} : { lastError }),
@@ -272,7 +389,7 @@ type Versioned = { value: SourceRow; revision: string };
 /**
  * Writes a fetch result onto the row read before the fetch. A concurrent fetch only moves the
  * revision, so the write is retried on the newer row; a row that was deleted or given another
- * URL or credential meanwhile is left alone (`null`).
+ * URL, credential or config meanwhile is left alone (`null`).
  */
 async function saveFetchResult(
 	deps: SourceDeps,
@@ -288,13 +405,7 @@ async function saveFetchResult(
 		);
 		if (result.applied) return current.value;
 		const again = await deps.sources.getVersioned(read.value.id);
-		if (
-			!again ||
-			again.value.url !== read.value.url ||
-			again.value.credential !== read.value.credential
-		) {
-			return null;
-		}
+		if (!again || !sameSetup(again.value, read.value)) return null;
 		current = again;
 	}
 	throw new ServiceError("CONFLICT", "The source kept changing during the fetch; try again", 409);
@@ -305,10 +416,107 @@ function withoutError(row: SourceRow): SourceRow {
 	return rest;
 }
 
+/** The named credential for a fetch; `CREDENTIAL_MISSING` once it is gone. */
+async function storedCredential(
+	deps: SourceDeps,
+	name: string,
+): Promise<{ header: string; value: string }> {
+	const credential = await getCredential(deps.settings, name);
+	if (!credential) {
+		throw new ServiceError("CREDENTIAL_MISSING", `Credential "${name}" does not exist`, 409);
+	}
+	return credential;
+}
+
+/** A URL source's fetch: `downloadSource` with its credential. */
+async function fetchUrl(deps: SourceDeps, source: SourceRow, force: boolean) {
+	const credential =
+		source.credential === undefined ? undefined : await storedCredential(deps, source.credential);
+	return downloadSource(
+		{
+			storage: deps.storage,
+			net: deps.net,
+			limits: deps.limits,
+			workers: deps.workers,
+			now: deps.now,
+		},
+		{
+			url: source.url as string,
+			force,
+			...(credential ? { credential } : {}),
+			...(source.lastFetch ? { previous: source.lastFetch } : {}),
+		},
+	);
+}
+
 /**
- * Fetches a source into a staged upload (see `downloadSource`), saves the result as `lastFetch`
- * or the failure as `lastError`, and deletes the previous staged file when a changed fetch
- * replaced it and no job reads it.
+ * A provider's fetch. Its files are staged as a URL source's are (`stageWithinLimits`); every file
+ * it staged but the one its result names is deleted, and all of them when it throws.
+ */
+async function fetchFromProvider(
+	deps: SourceDeps,
+	source: SourceRow,
+	force: boolean,
+): Promise<DownloadResult> {
+	const provider = providerOf(deps, source.kind as string);
+	const config = source.config ?? {};
+	const credential = configCredential(config);
+	const secrets: Record<string, string> =
+		credential === undefined
+			? {}
+			: { [credential]: (await storedCredential(deps, credential)).value };
+	const uploads = new EmDashUploads(deps.storage);
+	const previous =
+		source.lastFetch && !force && (await uploads.exists(source.lastFetch.uploadId))
+			? source.lastFetch
+			: undefined;
+	const staged: string[] = [];
+	const stage: ProviderFetchInput["stage"] = async (body, bytes) => {
+		const stream =
+			body instanceof Uint8Array
+				? new ReadableStream<Uint8Array>({
+						start(controller) {
+							controller.enqueue(body);
+							controller.close();
+						},
+					})
+				: body;
+		const length = body instanceof Uint8Array ? body.byteLength : bytes;
+		try {
+			const upload = await stageWithinLimits(deps, stream, length);
+			staged.push(upload.uploadId);
+			return upload;
+		} catch (e) {
+			// A body refused before it was read is still open.
+			await stream.cancel().catch(() => {});
+			throw e;
+		}
+	};
+	let result: DownloadResult;
+	try {
+		result = await provider.fetch({
+			config,
+			secrets,
+			...(previous ? { previous } : {}),
+			force,
+			stage,
+			limits: deps.limits,
+			now: deps.now,
+		});
+	} catch (e) {
+		for (const uploadId of staged) await uploads.delete(uploadId).catch(() => {});
+		throw e;
+	}
+	for (const uploadId of staged) {
+		if (uploadId !== result.fetch.uploadId) await uploads.delete(uploadId).catch(() => {});
+	}
+	return result;
+}
+
+/**
+ * Fetches a source into a staged upload (a URL source through `downloadSource`, another kind
+ * through its provider), saves the result as `lastFetch` or the failure as `lastError`, and
+ * deletes the previous staged file when a changed fetch replaced it and no job reads it.
  */
 export async function fetchSource(
 	deps: SourceDeps,
@@ -320,32 +528,9 @@ export async function fetchSource(
 	const source = read.value;
 	let result: DownloadResult;
 	try {
-		let credential: { header: string; value: string } | undefined;
-		if (source.credential !== undefined) {
-			credential = (await getCredential(deps.settings, source.credential)) ?? undefined;
-			if (!credential) {
-				throw new ServiceError(
-					"CREDENTIAL_MISSING",
-					`Credential "${source.credential}" does not exist`,
-					409,
-				);
-			}
-		}
-		result = await downloadSource(
-			{
-				storage: deps.storage,
-				net: deps.net,
-				limits: deps.limits,
-				workers: deps.workers,
-				now: deps.now,
-			},
-			{
-				url: source.url,
-				force,
-				...(credential ? { credential } : {}),
-				...(source.lastFetch ? { previous: source.lastFetch } : {}),
-			},
-		);
+		result = isUrlKind(source.kind)
+			? await fetchUrl(deps, source, force)
+			: await fetchFromProvider(deps, source, force);
 	} catch (e) {
 		const error = toServiceError(e);
 		if (error instanceof ServiceError) {
@@ -412,13 +597,7 @@ async function recordImport(
 ): Promise<void> {
 	for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
 		const current = await deps.sources.getVersioned(read.id);
-		if (
-			!current ||
-			current.value.url !== read.url ||
-			current.value.credential !== read.credential
-		) {
-			return;
-		}
+		if (!current || !sameSetup(current.value, read)) return;
 		const result = await deps.sources.compareAndSet(read.id, current.revision, {
 			...current.value,
 			lastImport,
