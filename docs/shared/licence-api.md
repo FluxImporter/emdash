@@ -324,11 +324,17 @@ From the spec's "Runtime gating" decision:
 - **Cache.** The client stores, per site: the key's activation result (`status`, `licence`, `updatesUntil`), when it
   last succeeded, and `checkAgainAfter`. The key itself is stored as a secret (EmDash: encrypted plugin settings;
   WordPress: an encrypted option; Relay: its config file).
-- **Unreachable: 30 days.** When a check fails because the service can't be reached (network error, timeout, `5xx`),
-  a cached `ok` keeps working for 30 days after the last successful check, and the client keeps retrying on later use.
-  After 30 days without a successful check, Pro features stop until one succeeds.
-- **Answers are final.** A `4xx` is not "unreachable": `LICENCE_NOT_FOUND`, `status: "not_activated"` and
-  `status: "revoked"` stop Pro features at once and clear the cached `ok`.
+- **Unreachable: 30 days.** When a check fails because the service can't be reached, a cached `ok` keeps working
+  for 30 days after the last successful check, and the client keeps retrying on later use. After 30 days without a
+  successful check, Pro features stop until one succeeds. "Can't be reached" is: a network error, a timeout, a
+  redirect (clients don't follow one, so the key goes nowhere else), `429`, `5xx`, and any other answer that isn't
+  the service's own: a body that isn't JSON (a proxy's or firewall's HTML page, of any status), or a JSON error
+  whose `code` isn't one of the service's codes for these routes.
+- **Answers are final.** The service's own answers are not "unreachable": a `4xx` with the JSON error body and one of
+  the codes `BAD_REQUEST`, `UNAUTHORIZED`, `LICENCE_NOT_FOUND`, `LICENCE_REVOKED`, `LICENCE_LAPSED` or `SITE_LIMIT`,
+  and `status: "not_activated"` or `status: "revoked"`. `LICENCE_NOT_FOUND`, `not_activated` and `revoked` stop Pro
+  features at once and clear the cached `ok`. The shared client `@fluximporter/licence-client` (FluxImporter/pro)
+  implements this section.
 - **Lapsed** keeps every already-activated site working forever (`status: "ok"`, `licence: "lapsed"`); only updates
   (after `updatesUntil`), new activations, new Relay images and support stop.
 - **Tier limits** are enforced only at activation (`SITE_LIMIT`), never by a status check.
@@ -372,7 +378,8 @@ From the spec's "Runtime gating" decision:
 - **While running**, a check that finds the licence inactive doesn't stop the process: `/health` and every
   `/v1/sources*` route answer `503 LICENCE_INACTIVE`, nothing is fetched, and Relay checks again every hour. A check
   that answers `ok` resumes serving and fetching (`docs/shared/connectors.md` §8.6).
-- **Images:** a Relay image refuses a key whose `updatesUntil` is before that image's release date (spec "Relay
-  gating": newer images refuse a key whose updates have ended).
-- **Deactivate** when the admin releases the key from that Relay (Relay's own documentation names how); **list** isn't
-  needed.
+- **Images:** a Relay image refuses a key whose `updatesUntil` is before that image's release date, or is `null`, as
+  downloads do (section 4.6.1) (spec "Relay gating": newer images refuse a key whose updates have ended). The release
+  date is compiled into the image when it is built; nothing at run time changes it.
+- **Deactivate** when the admin releases the key from that Relay: Relay's command `deactivate` (its own
+  documentation shows how to run it). **List** isn't needed.
