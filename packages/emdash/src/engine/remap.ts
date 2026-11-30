@@ -1,8 +1,10 @@
 /**
  * The re-map step of template import (template-format.md §6, §8): a template made on another
  * platform names WordPress targets (`post_title`, `meta:price`), `blocks` layouts and taxonomy
- * names EmDash refuses, and has no `collection` or `locale`. `remapNeeds` says what to ask;
- * `applyRemap` rewrites the body with the answers, `rules.updateFields` included.
+ * names EmDash refuses, and may have no `collection` or `locale`. `remapNeeds` says what to ask;
+ * `applyRemap` rewrites the body with the answers, `rules.updateFields` included. The step is
+ * stateless: the import answers `409 REMAP_REQUIRED` with the needs, and the caller sends the
+ * file again with the answers.
  */
 import { SLUG_RE, TAXONOMY_NAME_RE } from "./template.js";
 
@@ -29,7 +31,7 @@ export interface Remap {
 	updateFields?: string[] | undefined;
 }
 
-export type RemapErrorCode = "REMAP_UPDATE_FIELDS" | "INVALID_TEMPLATE";
+export type RemapErrorCode = "REMAP_UPDATE_FIELDS" | "INVALID_TEMPLATE" | "VALIDATION_ERROR";
 
 /** A re-map that can't be applied; the import answers it as a 400 with this code. */
 export class RemapError extends Error {
@@ -65,11 +67,20 @@ function mappingType(mapping: unknown): string {
  * field key is a collection field slug, no mapping is `blocks` and every taxonomy name passes
  * EmDash's rule. Without `collection`, every field is listed (`remap`); a `blocks` mapping is
  * always listed as `blocks`. Anything that isn't an object is left to the template checks.
+ *
+ * `collectionFields`, for a file made on another platform, is the field slugs of the body's
+ * collection on this site, or null when this site has no such collection. Then `collection` is
+ * asked when the collection doesn't exist, and every field the collection lacks is listed: a
+ * template that went to WordPress and back keeps `collection` but maps `post_title`.
  */
-export function remapNeeds(body: unknown): RemapNeeds | null {
+export function remapNeeds(
+	body: unknown,
+	collectionFields?: readonly string[] | null,
+): RemapNeeds | null {
 	if (!isObject(body)) return null;
-	const collection = !Object.hasOwn(body, "collection");
+	const collection = !Object.hasOwn(body, "collection") || collectionFields === null;
 	const locale = !Object.hasOwn(body, "locale");
+	const known = collectionFields ? new Set(collectionFields) : null;
 	const fields: RemapNeeds["fields"] = [];
 	const mappings = own(body, "fields");
 	for (const [key, mapping] of Object.entries(isObject(mappings) ? mappings : {})) {
@@ -79,9 +90,11 @@ export function remapNeeds(body: unknown): RemapNeeds | null {
 				? "blocks"
 				: collection
 					? "remap"
-					: SLUG_RE.test(key)
-						? null
-						: "invalid-name";
+					: !SLUG_RE.test(key)
+						? "invalid-name"
+						: known !== null && !known.has(key)
+							? "remap"
+							: null;
 		if (reason !== null) fields.push({ key, type, reason });
 	}
 	const named = own(body, "taxonomies");
@@ -101,6 +114,61 @@ export function remapNeeds(body: unknown): RemapNeeds | null {
 				? updateFields
 				: null,
 	};
+}
+
+/** `a, b and c`: at most five names, then how many more. */
+function someOf(names: readonly string[]): string {
+	const shown = names.slice(0, 5);
+	const last = names.length > 5 ? `${names.length - 5} more` : shown.pop();
+	return shown.length > 0 ? `${shown.join(", ")} and ${last}` : (last ?? "");
+}
+
+/** The `REMAP_REQUIRED` message: only what `needs` asks for. */
+export function remapMessage(needs: RemapNeeds): string {
+	const fieldKeys = needs.fields.filter((f) => f.reason !== "blocks").map((f) => f.key);
+	const blocks = needs.fields.filter((f) => f.reason === "blocks").map((f) => f.key);
+	const parts = [
+		...(needs.collection ? ["a collection"] : []),
+		...(needs.locale ? ["a locale"] : []),
+		...(fieldKeys.length > 0 ? [`a collection field for ${someOf(fieldKeys)}`] : []),
+		...(blocks.length > 0
+			? [`another mapping type for the block layout of ${someOf(blocks)}`]
+			: []),
+		...(needs.taxonomies.length > 0 ? [`an EmDash taxonomy for ${someOf(needs.taxonomies)}`] : []),
+	];
+	const last = parts.pop();
+	return `This template needs ${parts.length > 0 ? `${parts.join(", ")} and ` : ""}${last ?? "re-mapping"}`;
+}
+
+/**
+ * Answers that don't fit `body`: an answer for a field or taxonomy the body doesn't map, and,
+ * with `needs`, a mapping or taxonomy the step asks about and the re-map leaves unanswered.
+ */
+function answerProblems(body: Json, remap: Remap, needs: RemapNeeds | null): string[] {
+	const problems: string[] = [];
+	const mapped = own(body, "fields");
+	const named = own(body, "taxonomies");
+	for (const key of Object.keys(remap.fields)) {
+		if (!isObject(mapped) || !Object.hasOwn(mapped, key)) {
+			problems.push(`remap.fields.${key}: the template maps no field "${key}"`);
+		}
+	}
+	for (const name of Object.keys(remap.taxonomies ?? {})) {
+		if (!isObject(named) || !Object.hasOwn(named, name)) {
+			problems.push(`remap.taxonomies.${name}: the template maps no taxonomy "${name}"`);
+		}
+	}
+	for (const field of needs?.fields ?? []) {
+		if (Object.hasOwn(remap.fields, field.key)) continue;
+		const answer =
+			field.reason === "blocks" ? "a replacement mapping" : "the collection field it writes to";
+		problems.push(`remap.fields.${field.key}: answer with ${answer}, or null to drop it`);
+	}
+	for (const name of needs?.taxonomies ?? []) {
+		if (Object.hasOwn(remap.taxonomies ?? {}, name)) continue;
+		problems.push(`remap.taxonomies.${name}: answer with an EmDash taxonomy, or null to drop it`);
+	}
+	return problems;
 }
 
 /**
@@ -140,10 +208,23 @@ function renamed(
  * field and taxonomy renamed, replaced or dropped, and `rules.updateFields` rewritten to match.
  * `slug`, `bylines` and the entries of taxonomies the re-map doesn't name carry over. A rewrite
  * that leaves no `updateFields` entry is refused (`REMAP_UPDATE_FIELDS`) unless the re-map
- * chooses them, since removing the list would widen updates to every field. `body` is unchanged;
- * the result still has to pass the template checks.
+ * chooses them, since removing the list would widen updates to every field. An answer for a key
+ * the body doesn't map, or, with `needs`, a need left unanswered, is refused `VALIDATION_ERROR`.
+ * `body` is unchanged; the result still has to pass the template checks.
  */
-export function applyRemap(body: Record<string, unknown>, remap: Remap): Record<string, unknown> {
+export function applyRemap(
+	body: Record<string, unknown>,
+	remap: Remap,
+	needs: RemapNeeds | null = null,
+): Record<string, unknown> {
+	const problems = answerProblems(body, remap, needs);
+	if (problems.length > 0) {
+		throw new RemapError(
+			"VALIDATION_ERROR",
+			`The re-map doesn't fit this template: ${problems.join("; ")}`,
+			problems,
+		);
+	}
 	const fieldAnswers = remap.fields;
 	const fields = renamed("fields", own(body, "fields"), (key, mapping) => {
 		if (!Object.hasOwn(fieldAnswers, key)) return [key, mapping];

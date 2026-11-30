@@ -1,6 +1,6 @@
 /** Saved templates as versioned JSON files: export and import (spec "Export file format"). */
-import { applyRemap, type Remap, RemapError, remapNeeds } from "../engine/remap.js";
-import { slugify, type Template } from "../engine/template.js";
+import { applyRemap, type Remap, RemapError, remapMessage, remapNeeds } from "../engine/remap.js";
+import { SLUG_RE, slugify, type Template } from "../engine/template.js";
 import { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "../meta.js";
 import { ServiceError } from "./service.js";
 import {
@@ -99,25 +99,45 @@ function ownerInUse(collection: string, use: OwnerUse): ServiceError {
 }
 
 /**
- * The template body with the re-map's answers (template-format.md §6, §8). Without them, a body
- * that needs re-mapping is refused `REMAP_REQUIRED` with what to ask; the caller asks and calls
- * again with `remap`. The re-mapped body is then checked like any other.
+ * For a file another platform wrote (`generator.plugin` other than this plugin's), the field
+ * slugs of its template's collection on this site, or null when the site has no such collection;
+ * otherwise undefined. An EmDash file is imported as before, its unknown fields left to the site
+ * check, so a template can be imported before `schema/apply` adds its fields.
  */
-function remapped(body: unknown, remap: Remap | undefined): unknown {
+async function foreignCollectionFields(
+	deps: TemplateDeps,
+	file: object,
+	body: object,
+): Promise<string[] | null | undefined> {
+	const plugin = own(own(file, "generator"), "plugin");
+	if (typeof plugin !== "string" || plugin === FLUX_IMPORTER_ID) return undefined;
+	const collection = own(body, "collection");
+	if (typeof collection !== "string" || !SLUG_RE.test(collection)) return undefined;
+	const fields = await deps.lookupFields(collection);
+	return fields === null ? null : fields.map((f) => f.slug);
+}
+
+/**
+ * The template body with the re-map's answers (template-format.md §6, §8). The step is
+ * stateless: without answers, a body that needs re-mapping is refused `REMAP_REQUIRED` with what
+ * to ask, and the caller asks and sends the file again with `remap`. The re-mapped body is then
+ * checked like any other.
+ */
+async function remapped(
+	deps: TemplateDeps,
+	file: object,
+	body: unknown,
+	remap: Remap | undefined,
+): Promise<unknown> {
 	assertTemplateVersion(body);
-	if (remap === undefined) {
-		const needs = remapNeeds(body);
-		if (needs === null) return body;
-		throw new ServiceError(
-			"REMAP_REQUIRED",
-			"This template needs a collection, a locale and a collection field for each mapping",
-			409,
-			{ ...needs },
-		);
-	}
 	if (typeof body !== "object" || body === null || Array.isArray(body)) return body;
+	const needs = remapNeeds(body, await foreignCollectionFields(deps, file, body));
+	if (remap === undefined) {
+		if (needs === null) return body;
+		throw new ServiceError("REMAP_REQUIRED", remapMessage(needs), 409, { ...needs });
+	}
 	try {
-		return applyRemap(body as Record<string, unknown>, remap);
+		return applyRemap(body as Record<string, unknown>, remap, needs);
 	} catch (e) {
 		if (!(e instanceof RemapError)) throw e;
 		const details = e.problems.length > 0 ? { problems: e.problems } : undefined;
@@ -180,7 +200,7 @@ export async function importTemplate(
 	}
 	name = name.normalize("NFC");
 
-	let template: Template = templateForSave(remapped(body, input.remap));
+	let template: Template = templateForSave(await remapped(deps, file, body, input.remap));
 	if (input.owner !== undefined) {
 		template = { ...template, rules: { ...template.rules, owner: input.owner } };
 		assertTemplateSize(template);

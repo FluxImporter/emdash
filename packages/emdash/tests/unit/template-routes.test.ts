@@ -181,7 +181,13 @@ describe("template routes (M6a)", () => {
 			status: 409,
 			details: { collection: true, locale: true, fields: [{ key: "title", reason: "remap" }] },
 		});
-		const remap = { collection: "products", locale: "en", fields: {} };
+		await expect(
+			call("templates/import", {
+				file,
+				remap: { collection: "products", locale: "en", fields: {} },
+			}),
+		).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
+		const remap = { collection: "products", locale: "en", fields: { title: "title" } };
 		const copy = await call<SavedResult>("templates/import", { file, remap });
 		expect(copy.template).toMatchObject({ name: "Bare", collection: "products", locale: "en" });
 	});
