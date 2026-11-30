@@ -108,7 +108,7 @@ Week 1 ([plan](2026-11-30-week1-foundations.md)) is complete. This note keeps wh
 
 ## Owner actions
 
-1. Create a Paddle **sandbox** API key with customer read and subscription read/write. Set it with `wrangler secret put PADDLE_API_KEY` in the licence-service repo. Until then, licence creation from a webhook and the renewal switch aren't proven live.
+1. ~~Create a Paddle sandbox API key~~ Done 2026-11-30. A live end-to-end run on an invoice-paid sandbox purchase confirmed: `subscription.created` created the licence; the subscription switched to the $99 renewal price with `next_billed_at` unchanged; the checkout lookup returned the key; activate, `SITE_LIMIT`, staging and Relay without a seat, status and the activations list all worked; a cancellation lapsed the licence, kept the site `ok` and refused new sites and deactivation. Small finding: after an immediate cancel, `updatesUntil` still shows the paid period's end, not the cancel date.
 2. Make one sandbox card purchase once a Flux checkout page exists. This proves V3 on a card-paid subscription.
 3. Decide on email: Workers Paid and onboarding the domain, which includes a strict `_dmarc` record.
 4. Add fluximporter.com as an approved checkout domain in the live Paddle account, and request the `digital-goods` tax category.
