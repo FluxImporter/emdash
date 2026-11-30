@@ -56,6 +56,11 @@ export const M = {
 		id: "fluximporter.home-sources.fetch-failed",
 		message: "Couldn't fetch {name}: {reason}",
 	},
+	/** `{detail}` is the specifics the server named (a Flux Relay error's code and message). */
+	fetchFailedDetail: {
+		id: "fluximporter.home-sources.fetch-failed-detail",
+		message: "Couldn't fetch {name}: {reason} ({detail})",
+	},
 	// The dialog
 	addTitle: { id: "fluximporter.home-sources.add-title", message: "Add a source" },
 	editTitle: { id: "fluximporter.home-sources.edit-title", message: "Edit {name}" },

@@ -129,6 +129,9 @@ export function SourcesTab() {
 									: t(M.httpStatusRemote, { status: state.status, code: state.remoteCode })
 								: t(codeSentence(state.code))}
 						</span>
+					) : null}
+					{state.kind === "failed" && state.remoteMessage !== undefined ? (
+						<span className="break-words text-kumo-subtle">{state.remoteMessage}</span>
 					) : state.kind === "fetched" ? (
 						<span className="text-kumo-subtle">
 							{state.records === undefined
@@ -151,8 +154,13 @@ export function SourcesTab() {
 			const outcome = await api.fetchSource({ id: row.id });
 			announce(outcome.changed ? t(M.fetchedNew) : t(M.fetchedSame));
 		} catch (e) {
-			const { msg, values } = describeError(e);
-			setFetchError(t(M.fetchFailed, { name: row.name, reason: t(msg, values) }));
+			const { msg, values, detail } = describeError(e);
+			const reason = t(msg, values);
+			setFetchError(
+				detail === undefined
+					? t(M.fetchFailed, { name: row.name, reason })
+					: t(M.fetchFailedDetail, { name: row.name, reason, detail }),
+			);
 		} finally {
 			// The fetch saved its result (or its failure) on the row either way.
 			void queryClient.invalidateQueries({ queryKey: queryKeys.sources });

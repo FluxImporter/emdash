@@ -167,6 +167,24 @@ describe("SourcesTab", () => {
 		});
 		const row = (await screen.findByText("Feed")).closest("tr")!;
 		expect(row).toHaveTextContent("HTTP 502 · CONNECT_FAILED");
+		expect(within(row).getByText("Could not reach it")).toBeVisible();
+	});
+
+	it("shows the server's message in the banner after a failed Fetch now", async () => {
+		const { user } = setup({
+			"sources/fetch": () =>
+				fail(
+					"HTTP_ERROR",
+					"The server answered HTTP 502: CONNECT_FAILED: Could not reach files.example.com:21",
+					502,
+				),
+		});
+		await user.click(await screen.findByRole("button", { name: "Fetch now Feed" }));
+		expect(
+			await screen.findByText(
+				/The server answered HTTP 502: CONNECT_FAILED: Could not reach files\.example\.com:21/,
+			),
+		).toBeVisible();
 	});
 
 	it("adds a source with name, URL and credential", async () => {
