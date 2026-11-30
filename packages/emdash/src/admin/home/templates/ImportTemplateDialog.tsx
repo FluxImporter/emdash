@@ -13,7 +13,7 @@ import { M as SOURCE } from "../../wizard/source/messages.js";
 import { useHome } from "../Home.js";
 import { M as SHARED } from "../shared/messages.js";
 import { M } from "./messages.js";
-import { RemapStep } from "./RemapStep.js";
+import { ImportButton, NO_ANSWERS, type RemapAnswers, RemapStep } from "./RemapStep.js";
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
@@ -43,13 +43,15 @@ function remapNeedsOf(e: unknown): RemapNeeds | null {
  * Imports a template file. The browser refuses a file over 2 MiB or not JSON before any request
  * (plan Ruling 17); the server checks the rest. A template made on another platform is refused
  * `REMAP_REQUIRED`: the re-map step then asks where each mapping goes, and the same file is sent
- * again with the answers (template-format.md §6).
+ * again with the answers (template-format.md §6). The server checks the name and owner only after
+ * the re-map, so a clash there returns to this step with the answers kept, and Import resends them.
  */
 export function ImportTemplateDialog(props: { onClose(): void }) {
 	const t = useT();
 	const { announce } = useHome();
 	const client = useQueryClient();
 	const ownerRef = useRef<HTMLInputElement>(null);
+	const nameRef = useRef<HTMLInputElement>(null);
 	const fileRef = useRef<HTMLInputElement>(null);
 	const labelId = useId();
 	const buttonId = useId();
@@ -60,23 +62,30 @@ export function ImportTemplateDialog(props: { onClose(): void }) {
 	const [owner, setOwner] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<unknown>(null);
+	// What the re-map step asks, and its answers: kept while the file is, across Back and a name
+	// or owner clash. `resend` is the re-map a clash refused, sent again by the next Import.
 	const [needs, setNeeds] = useState<RemapNeeds | null>(null);
+	const [answers, setAnswers] = useState<RemapAnswers>(NO_ANSWERS);
+	const [remapping, setRemapping] = useState(false);
+	const [resend, setResend] = useState<Remap | null>(null);
 	const importRef = useRef<HTMLButtonElement>(null);
 	const backed = useRef(false);
 
 	// Back from the re-map step: the Import button that opened it takes focus again.
 	useEffect(() => {
-		if (needs === null && backed.current) {
+		if (!remapping && backed.current) {
 			backed.current = false;
 			importRef.current?.focus();
 		}
-	}, [needs]);
+	}, [remapping]);
 
-	// The owner field is disabled while the call runs, so it takes focus once the call is over.
-	const ownerTaken = error instanceof ApiError && error.code === "OWNER_IN_USE";
+	// The name and owner fields are disabled while the call runs, so a clash focuses them after.
+	const code = error instanceof ApiError ? error.code : null;
 	useEffect(() => {
-		if (ownerTaken && !busy) ownerRef.current?.focus();
-	}, [ownerTaken, busy]);
+		if (busy || remapping) return;
+		if (code === "OWNER_IN_USE") ownerRef.current?.focus();
+		else if (code === "NAME_TAKEN") nameRef.current?.focus();
+	}, [code, busy, remapping]);
 
 	const ownerOk = owner === "" || OWNER_PATTERN.test(owner);
 
@@ -86,6 +95,9 @@ export function ImportTemplateDialog(props: { onClose(): void }) {
 		setFile(undefined);
 		setFileProblem(null);
 		setError(null);
+		setNeeds(null);
+		setAnswers(NO_ANSWERS);
+		setResend(null);
 		setFileName(chosen?.name ?? null);
 		if (chosen === undefined) return;
 		if (chosen.size > TEMPLATE_BODY_MAX_BYTES) {
@@ -115,14 +127,26 @@ export function ImportTemplateDialog(props: { onClose(): void }) {
 			props.onClose();
 		} catch (e) {
 			const asked = remap === undefined ? remapNeedsOf(e) : null;
-			if (asked !== null) setNeeds(asked);
-			else setError(e);
+			const clash = e instanceof ApiError && (e.code === "NAME_TAKEN" || e.code === "OWNER_IN_USE");
+			if (asked !== null) {
+				// The same questions keep their answers; other ones start over.
+				if (JSON.stringify(asked) !== JSON.stringify(needs)) setAnswers(NO_ANSWERS);
+				setNeeds(asked);
+				setRemapping(true);
+			} else if (remap !== undefined && clash) {
+				setResend(remap);
+				setRemapping(false);
+				setError(e);
+			} else {
+				setError(e);
+			}
 		} finally {
 			setBusy(false);
 		}
 	};
 
 	const described = error === null ? null : describeError(error);
+	const step = remapping ? needs : null;
 	const template = isObject(file) && isObject(file.template) ? file.template : {};
 
 	return (
@@ -134,22 +158,24 @@ export function ImportTemplateDialog(props: { onClose(): void }) {
 		>
 			<Dialog size="lg" className="space-y-4 p-6">
 				<Dialog.Title className="text-lg font-semibold">
-					{t(needs === null ? M.importTitle : M.remapTitle)}
+					{t(step === null ? M.importTitle : M.remapTitle)}
 				</Dialog.Title>
 				<Dialog.Description className="text-sm text-kumo-subtle">
-					{t(needs === null ? M.importSentence : M.remapIntro)}
+					{t(step === null ? M.importSentence : M.remapIntro)}
 				</Dialog.Description>
-				{needs !== null ? (
+				{step !== null ? (
 					<RemapStep
-						needs={needs}
+						needs={step}
 						template={template}
+						answers={answers}
+						onAnswers={setAnswers}
 						busy={busy}
 						error={error}
 						onSubmit={(remap) => void submit(remap)}
 						onBack={() => {
 							backed.current = true;
 							setError(null);
-							setNeeds(null);
+							setRemapping(false);
 						}}
 					/>
 				) : (
@@ -198,6 +224,7 @@ export function ImportTemplateDialog(props: { onClose(): void }) {
 							)}
 						</div>
 						<Input
+							ref={nameRef}
 							label={t(M.newNameLabel)}
 							value={name}
 							disabled={busy}
@@ -218,21 +245,30 @@ export function ImportTemplateDialog(props: { onClose(): void }) {
 								{described.detail === undefined ? "" : ` ${described.detail}`}
 							</p>
 						)}
-						<div className="flex justify-end gap-3">
+						{needs === null ? null : <p className="text-sm">{t(M.remapKept)}</p>}
+						<div className="flex flex-wrap justify-end gap-3">
 							<Button variant="secondary" disabled={busy} onClick={props.onClose}>
 								{t(SHARED.cancel)}
 							</Button>
-							<Button
+							{needs === null ? null : (
+								<Button
+									variant="secondary"
+									disabled={busy}
+									onClick={() => {
+										setError(null);
+										setResend(null);
+										setRemapping(true);
+									}}
+								>
+									{t(M.editRemap)}
+								</Button>
+							)}
+							<ImportButton
 								ref={importRef}
-								variant="primary"
-								loading={busy}
-								aria-label={t(M.import)}
-								aria-busy={busy || undefined}
-								disabled={busy || file === undefined || !ownerOk}
-								onClick={() => void submit()}
-							>
-								{t(M.import)}
-							</Button>
+								busy={busy}
+								disabled={file === undefined || !ownerOk}
+								onClick={() => void submit(resend ?? undefined)}
+							/>
 						</div>
 					</>
 				)}

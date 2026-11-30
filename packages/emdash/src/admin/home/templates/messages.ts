@@ -181,7 +181,6 @@ export const M = {
 		id: "fluximporter.home-templates.column-hint",
 		message: "The source column, or path, whose value becomes the text.",
 	},
-	remapTaxonomies: { id: "fluximporter.home-templates.remap-taxonomies", message: "Taxonomies" },
 	taxonomyFor: { id: "fluximporter.home-templates.taxonomy-for", message: "Taxonomy for {name}" },
 	taxonomyPlaceholder: {
 		id: "fluximporter.home-templates.taxonomy-placeholder",
@@ -202,6 +201,11 @@ export const M = {
 			"Every field this template updated is dropped. Choose the fields an update may change.",
 	},
 	back: { id: "fluximporter.home-templates.back", message: "Back" },
+	editRemap: { id: "fluximporter.home-templates.edit-remap", message: "Edit the re-map" },
+	remapKept: {
+		id: "fluximporter.home-templates.remap-kept",
+		message: "Your re-map answers are kept.",
+	},
 } satisfies Record<string, Msg>;
 
 /** Counts in words, with plural forms. */
