@@ -145,7 +145,9 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
   nothing. A server that offers a different key than `hostKey` is refused with `CONNECT_FAILED`, naming the expected
   and the offered fingerprints, before any login: nothing is downloaded, the last successful fetch is unchanged, and
   the offered key is never stored. When a server was rekeyed, the admin clears the stored key and the next connection
-  pins the new one.
+  pins the new one. On EmDash the admin clears it in the source's settings. On Relay the command
+  `forget-host-key <name>` removes the connection's entry from `pins.json`; Relay reads `pins.json` again before each
+  SFTP fetch, so this works while Relay runs.
 - The pinned key is the one of the type the client negotiates with the server, Ed25519 when the server has one, then
   ECDSA, then RSA. A server that later adds a key of a preferred type therefore looks changed until the admin clears
   the stored key. A fingerprint entered by hand must be of that key; the refusal names the one the server offered.
@@ -448,6 +450,15 @@ Errors are JSON (`Content-Type: application/json`), with the body:
 | `RANGE_NOT_SATISFIABLE` | `416` |
 | `NOT_STAGED` | `503` |
 | `LICENCE_INACTIVE` | `503` |
+| `ROUTE_NOT_FOUND` (a path Relay doesn't have; distinct from a connector's `NOT_FOUND`) | `404` |
+| `METHOD_NOT_ALLOWED` (with an `Allow` header) | `405` |
+| `INTERNAL` (Relay failed to answer) | `500` |
+
+A connector's `BAD_CONFIG` at fetch time (an SFTP private key that can't be read or decrypted, section 2.3) has no
+status of its own here: Relay serves it as `CONNECT_FAILED`, with the connector's message.
+
+On `/health`, which needs no token, the `LICENCE_INACTIVE` message doesn't say why the licence is inactive; Relay's
+log does.
 
 A `HEAD` error has the status and no body. Relay's own size limit is `maxBytes` in its configuration (default
 50 MiB); a fetch over it fails with `TOO_LARGE`.
