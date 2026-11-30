@@ -259,6 +259,37 @@ describe("downloadSource", () => {
 			expect(e.remote?.message).not.toContain("\u0007");
 		});
 
+		it("cuts by code point, so it never leaves half a surrogate pair", async () => {
+			const e = await failWith(502, json, withMessage("\u{1F600}".repeat(600)));
+			expect([...(e.remote?.message ?? "")]).toHaveLength(500);
+			expect(e.remote?.message).toBe("\u{1F600}".repeat(500));
+		});
+
+		it("strips bidi and other format characters", async () => {
+			const e = await failWith(502, json, withMessage("a\u200Eb\u202Ec\u2066d\u2069e\u200F"));
+			expect(e.remote?.message).toBe("abcde");
+		});
+
+		it("drops remote, and the trailing separator, when the message is empty after stripping", async () => {
+			const e = await failWith(502, json, withMessage("\u0007\u202E"));
+			expect(e.remote).toBeUndefined();
+			expect(e.message).toBe("The server answered HTTP 502");
+		});
+
+		it("ignores a message that isn't a string", async () => {
+			const e = await failWith(502, json, '{"error":{"code":"BAD","message":42}}');
+			expect(e.remote).toBeUndefined();
+		});
+
+		it("accepts application/json with a charset", async () => {
+			const e = await failWith(
+				502,
+				{ "content-type": "application/json; charset=utf-8" },
+				withMessage("m"),
+			);
+			expect(e.remote).toEqual({ code: "BAD", message: "m" });
+		});
+
 		it("refuses a code that isn't UPPER_SNAKE", async () => {
 			const e = await failWith(502, json, '{"error":{"code":"x y","message":"m"}}');
 			expect(e.remote).toBeUndefined();

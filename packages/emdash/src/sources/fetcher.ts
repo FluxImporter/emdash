@@ -331,6 +331,8 @@ export async function downloadSource(
 /** The most of a failed reply's body that is read for the error it names. */
 export const REMOTE_ERROR_MAX_BYTES = 8192;
 const REMOTE_MESSAGE_MAX_CHARS = 500;
+/** Control, bidi and other format characters (Unicode Cc and Cf), which can reorder or hide text. */
+const UNSAFE_CHAR = /^[\p{Cc}\p{Cf}]$/u;
 const REMOTE_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 /**
@@ -372,12 +374,10 @@ async function readRemoteError(response: Response): Promise<RemoteError | undefi
 		if (typeof error?.code !== "string" || !REMOTE_CODE.test(error.code)) return undefined;
 		if (typeof error.message !== "string") return undefined;
 		const message = [...error.message]
-			.filter((c) => {
-				const n = c.codePointAt(0) ?? 0;
-				return n > 0x1f && (n < 0x7f || n > 0x9f);
-			})
-			.join("")
-			.slice(0, REMOTE_MESSAGE_MAX_CHARS);
+			.filter((c) => !UNSAFE_CHAR.test(c))
+			.slice(0, REMOTE_MESSAGE_MAX_CHARS)
+			.join("");
+		if (message === "") return undefined;
 		return { code: error.code, message };
 	} catch {
 		return undefined;

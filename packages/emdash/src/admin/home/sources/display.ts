@@ -15,16 +15,22 @@ export function urlLabel(url: string): string {
 
 /**
  * Where a source's last fetch stands: the newer of `lastFetch` and `lastError`. A failure carries
- * its code, the HTTP status the server answered and the code it named, when saved, never the message (which can
- * quote the address with its query). A fetch carries its size, and its record count once a
+ * its code, the HTTP status the server answered and the error the server itself named (its code
+ * and message, bounded and cleaned when saved), never `lastError.message` (which can quote the
+ * address with its query). A fetch carries its size, and its record count once a
  * completed job has read it.
  */
-export function lastFetchState(
-	row: Pick<SourceRow, "lastFetch" | "lastError">,
-):
+export function lastFetchState(row: Pick<SourceRow, "lastFetch" | "lastError">):
 	| { kind: "never" }
 	| { kind: "fetched"; at: string; bytes: number; records?: number }
-	| { kind: "failed"; at: string; code: string; status?: number; remoteCode?: string } {
+	| {
+			kind: "failed";
+			at: string;
+			code: string;
+			status?: number;
+			remoteCode?: string;
+			remoteMessage?: string;
+	  } {
 	const { lastFetch, lastError } = row;
 	if (lastError && (!lastFetch || Date.parse(lastError.at) > Date.parse(lastFetch.at))) {
 		const { at, code, status, remote } = lastError;
@@ -34,6 +40,9 @@ export function lastFetchState(
 			code,
 			...(typeof status === "number" ? { status } : {}),
 			...(typeof remote?.code === "string" ? { remoteCode: remote.code } : {}),
+			...(typeof remote?.message === "string" && remote.message !== ""
+				? { remoteMessage: remote.message }
+				: {}),
 		};
 	}
 	if (lastFetch) {
