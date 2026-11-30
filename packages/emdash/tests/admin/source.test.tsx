@@ -970,6 +970,78 @@ describe("the Source step", () => {
 		});
 	});
 
+	it("lists provider sources in the wizard's saved sources with their kind", async () => {
+		const sftp = {
+			id: "01JZ00000000000000000SRC03",
+			name: "Nightly stock",
+			kind: "sftp",
+			config: { host: "sftp.example.com", path: "outgoing/stock_*.jsonl" },
+			createdAt: "2026-11-23T12:00:00.000Z",
+			updatedAt: "2026-11-23T12:00:00.000Z",
+		};
+		const db = { ...sftp, id: "01JZ00000000000000000SRC04", name: "Shop db", kind: "sqlserver" };
+		const { calls } = routes({
+			"sources/list": () => ({ items: [SOURCE_ROW, sftp, db], hasMore: false }),
+			"sources/kinds": () => ({
+				kinds: [
+					{ kind: "sftp", label: "SFTP", form: { label: "SFTP", fields: [] } },
+					{ kind: "sqlserver", label: "SQL Server", form: { label: "SQL Server", fields: [] } },
+				],
+			}),
+			"sources/fetch": () => ({ changed: true, uploadId: FETCHED_ID, bytes: 10, sha256: "x" }),
+			"sources/sample": () => ({ records: [{ sku: "A" }], paths: ["sku"] }),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "Saved source" }));
+		const option = (await screen.findByText(/^Nightly stock/)).closest("li")!;
+		await waitFor(() => expect(option).toHaveTextContent("Nightly stock (SFTP)"));
+		expect(option).toHaveTextContent("sftp.example.com");
+		expect(screen.getByText("Shop db (SQL Server)")).toBeVisible();
+		// The URL source reads as before.
+		expect(
+			screen.getByText("example.com/feeds/products.json", { selector: "p.font-mono" }),
+		).toBeVisible();
+		await user.click(within(option).getByRole("button", { name: "Use Nightly stock" }));
+		await waitFor(() => expect(readState().keys).toEqual(["sku"]));
+		// A file connector's format comes from its path.
+		expect(calls.filter((c) => c.route === "sources/sample").map((c) => c.body)).toEqual([
+			{ uploadId: FETCHED_ID, n: SAMPLE_MAX, source: { format: "jsonl" } },
+		]);
+		expect(readState().source).toEqual({
+			kind: "saved",
+			uploadId: FETCHED_ID,
+			label: "Nightly stock",
+			bytes: 10,
+		});
+	});
+
+	it("reads a SQL Server source as JSON Lines", async () => {
+		const db = {
+			id: "01JZ00000000000000000SRC04",
+			name: "Shop db",
+			kind: "sqlserver",
+			config: { host: "db.example.com" },
+			createdAt: "2026-11-23T12:00:00.000Z",
+			updatedAt: "2026-11-23T12:00:00.000Z",
+		};
+		const { calls } = routes({
+			"sources/list": () => ({ items: [db], hasMore: false }),
+			"sources/kinds": () => ({ kinds: [] }),
+			"sources/fetch": () => ({ changed: true, uploadId: FETCHED_ID, bytes: 10, sha256: "x" }),
+			"sources/sample": () => ({ records: [{ sku: "A" }], paths: ["sku"] }),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "Saved source" }));
+		// No provider answers for the kind: its raw name stands in.
+		const option = (await screen.findByText(/^Shop db/)).closest("li")!;
+		await waitFor(() => expect(option).toHaveTextContent("Shop db (sqlserver)"));
+		await user.click(within(option).getByRole("button", { name: "Use Shop db" }));
+		await waitFor(() => expect(readState().keys).toEqual(["sku"]));
+		expect(calls.filter((c) => c.route === "sources/sample").map((c) => c.body)).toEqual([
+			{ uploadId: FETCHED_ID, n: SAMPLE_MAX, source: { format: "jsonl" } },
+		]);
+	});
+
 	it("never shows the upload ID", async () => {
 		routes({});
 		renderSource();

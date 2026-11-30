@@ -1,19 +1,19 @@
 import type { Msg, PluralMsg } from "../../i18n.js";
 
-/** The Sources tab's messages: URL sources and the credentials below them. */
+/** The Sources tab's messages: URL and provider sources, and the credentials below them. */
 export const M = {
 	loading: { id: "fluximporter.home-sources.loading", message: "Loading sources" },
 	loadFailed: {
 		id: "fluximporter.home-sources.load-failed",
 		message: "Sources could not be loaded.",
 	},
-	sourcesTitle: { id: "fluximporter.home-sources.sources-title", message: "URL sources" },
+	sourcesTitle: { id: "fluximporter.home-sources.sources-title", message: "Saved sources" },
 	sourcesHint: {
 		id: "fluximporter.home-sources.sources-hint",
-		message: "Feeds that imports and schedules fetch.",
+		message: "Feeds and servers that imports and schedules fetch.",
 	},
 	add: { id: "fluximporter.home-sources.add", message: "Add a source" },
-	empty: { id: "fluximporter.home-sources.empty", message: "No URL sources yet" },
+	empty: { id: "fluximporter.home-sources.empty", message: "No sources yet" },
 	colSource: { id: "fluximporter.home-sources.col-source", message: "Source" },
 	colCredential: { id: "fluximporter.home-sources.col-credential", message: "Credential" },
 	colLastFetch: { id: "fluximporter.home-sources.col-last-fetch", message: "Last fetch" },
@@ -71,6 +71,33 @@ export const M = {
 	fieldName: { id: "fluximporter.home-sources.field-name", message: "Name" },
 	fieldUrl: { id: "fluximporter.home-sources.field-url", message: "Address" },
 	fieldCredential: { id: "fluximporter.home-sources.field-credential", message: "Credential" },
+	fieldKind: { id: "fluximporter.home-sources.field-kind", message: "Kind" },
+	/** The built-in kind in the Kind list. */
+	kindUrl: { id: "fluximporter.home-sources.kind-url", message: "URL" },
+	/** Under a provider's source's name: its kind's label and the host it reads. */
+	kindAndHost: { id: "fluximporter.home-sources.kind-and-host", message: "{kind} · {host}" },
+	// A provider's form
+	secretStored: {
+		id: "fluximporter.home-sources.secret-stored",
+		message: "Stored. Leave blank to keep it.",
+	},
+	secretRemoved: {
+		id: "fluximporter.home-sources.secret-removed",
+		message: "Removed when you save.",
+	},
+	remove: { id: "fluximporter.home-sources.remove", message: "Remove" },
+	removeSecret: {
+		id: "fluximporter.home-sources.remove-secret",
+		message: "Remove the stored {label}",
+	},
+	keepSecret: { id: "fluximporter.home-sources.keep-secret", message: "Keep the stored {label}" },
+	/** A read-only value a fetch stores, such as SFTP's host key, before the first fetch. */
+	pinNone: { id: "fluximporter.home-sources.pin-none", message: "None yet." },
+	pinCleared: { id: "fluximporter.home-sources.pin-cleared", message: "Cleared when you save." },
+	forget: { id: "fluximporter.home-sources.forget", message: "Forget" },
+	forgetField: { id: "fluximporter.home-sources.forget-field", message: "Forget {label}" },
+	keep: { id: "fluximporter.home-sources.keep", message: "Keep" },
+	keepField: { id: "fluximporter.home-sources.keep-field", message: "Keep {label}" },
 	save: { id: "fluximporter.home-sources.save", message: "Save" },
 	close: { id: "fluximporter.home-sources.close", message: "Close" },
 	nameTaken: {
@@ -194,8 +221,8 @@ export const M = {
 export const N = {
 	sources: {
 		id: "fluximporter.home-sources.count-sources",
-		one: "{count} URL source",
-		other: "{count} URL sources",
+		one: "{count} source",
+		other: "{count} sources",
 	},
 	credentials: {
 		id: "fluximporter.home-sources.count-credentials",

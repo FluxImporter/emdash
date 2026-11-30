@@ -1,5 +1,6 @@
 import {
 	type InfiniteData,
+	type QueryClient,
 	skipToken,
 	type UseInfiniteQueryResult,
 	type UseQueryResult,
@@ -16,7 +17,7 @@ import type { JobSummariesPage, Page } from "../plugin/service.js";
 import type { SourceRow } from "../plugin/sources.js";
 import type { JobListItem } from "../plugin/summaries.js";
 import type { SavedTemplate, TemplateSummary } from "../plugin/templates.js";
-import { api } from "./api.js";
+import { api, type SourceKindInfo } from "./api.js";
 import { isRetryable } from "./api-error.js";
 import type { SchemaField, SiteInfo } from "./types.js";
 
@@ -26,6 +27,8 @@ export const queryKeys = {
 	fields: (collection: string | null) => ["fluximporter", "fields", collection],
 	credentials: ["fluximporter", "credentials"],
 	sources: ["fluximporter", "sources"],
+	/** The source kinds the site's providers add; fixed until the site is rebuilt. */
+	sourceKinds: ["fluximporter", "source-kinds"],
 	templates: (collection?: string) => ["fluximporter", "templates", collection ?? null],
 	/** Every `templates` key, whatever its collection: what a template save makes stale. */
 	allTemplates: ["fluximporter", "templates"],
@@ -94,6 +97,10 @@ async function allPages<T>(read: (cursor: string | undefined) => Promise<Page<T>
 	return items;
 }
 
+/** Every saved source, page after page. */
+const allSources = (signal?: AbortSignal) =>
+	allPages((cursor) => api.listSources(cursor === undefined ? {} : { cursor }, signal));
+
 export function useSite(): UseQueryResult<SiteInfo> {
 	return useQuery({ queryKey: queryKeys.site, queryFn: () => api.site(), retry });
 }
@@ -133,10 +140,44 @@ export function useCredentials(): UseQueryResult<CredentialInfo[]> {
 export function useAllSources(): UseQueryResult<SourceRow[]> {
 	return useQuery({
 		queryKey: queryKeys.sources,
-		queryFn: ({ signal }) =>
-			allPages((cursor) => api.listSources(cursor === undefined ? {} : { cursor }, signal)),
+		queryFn: ({ signal }) => allSources(signal),
 		retry,
 	});
+}
+
+/**
+ * The source kinds that providers add (`sources/kinds`), sorted by kind; no request while
+ * `enabled` is false, so a site with only URL sources never asks.
+ */
+export function useSourceKinds(enabled = true): UseQueryResult<SourceKindInfo[]> {
+	return useQuery({
+		queryKey: queryKeys.sourceKinds,
+		queryFn: async () => (await api.sourceKinds()).kinds,
+		enabled,
+		retry,
+	});
+}
+
+/**
+ * The credentials and the sources as the server holds them now, read again whatever the cache
+ * holds: a save that names new credentials must not take a name another tab just used.
+ */
+export async function freshCredentialsAndSources(
+	client: QueryClient,
+): Promise<{ credentials: CredentialInfo[]; sources: SourceRow[] }> {
+	const [credentials, sources] = await Promise.all([
+		client.fetchQuery({
+			queryKey: queryKeys.credentials,
+			queryFn: () => api.credentials(),
+			staleTime: 0,
+		}),
+		client.fetchQuery({
+			queryKey: queryKeys.sources,
+			queryFn: ({ signal }) => allSources(signal),
+			staleTime: 0,
+		}),
+	]);
+	return { credentials, sources };
 }
 
 /** Every saved template, or those of one collection. */

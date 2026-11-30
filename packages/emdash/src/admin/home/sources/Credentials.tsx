@@ -12,6 +12,7 @@ import { KeyIcon, PlusIcon } from "../../ui/icons.js";
 import { useHome } from "../Home.js";
 import { ConfirmDialog } from "../shared/ConfirmDialog.js";
 import { M as SHARED } from "../shared/messages.js";
+import { credentialsOf } from "./display.js";
 import { M, N } from "./messages.js";
 
 /** What the credential dialog opens with: empty to add one, a row's name and header to replace it. */
@@ -43,7 +44,7 @@ export function Credentials(props: {
 	const [busy, setBusy] = useState(false);
 
 	const usedBy = (credential: string) =>
-		props.sources.filter((s) => s.credential === credential).map((s) => s.name);
+		props.sources.filter((s) => credentialsOf(s).includes(credential)).map((s) => s.name);
 
 	const remove = async () => {
 		if (deleting === null) return;

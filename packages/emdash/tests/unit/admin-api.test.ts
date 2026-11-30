@@ -75,6 +75,7 @@ const ROUTE_INPUTS: Record<string, [method: keyof typeof api, call: () => Promis
 		"createSource",
 		() => api.createSource({ name: "Feed", url: "https://example.com/feed.json", credential: "c" }),
 	],
+	"sources/kinds": ["sourceKinds", () => api.sourceKinds()],
 	"sources/fetch": ["fetchSource", () => api.fetchSource({ id: "S1", force: true })],
 	"sources/list": ["listSources", () => api.listSources({ cursor: "c1" })],
 	"templates/list": [
