@@ -46,7 +46,8 @@ The messages are EmDash's. `spikes/jsonata/FINDINGS.md` in the WordPress repo li
 
 ### `value-cases.json`
 
-An array of cases:
+The conversions are the EmDash engine's, value-to-text included: numbers as JavaScript writes them (`1e21` is
+`"1e+21"`) and booleans as `"true"` and `"false"`, not PHP's `(string)` (`template-format.md` §3). An array of cases:
 
 - `mapping`: the field mapping as a template writes it (`from` is always `"v"`);
 - `target` (optional): the field written to, its `type` and select `options`; without it, no field is known, so any
@@ -66,7 +67,7 @@ Each `<name>.expected.json` holds the `source` block the file is read with, and 
 
 These pin the record shapes of the Source formats reference page
 (`fluximporter-site/src/content/docs/emdash/reference/source-formats.md`), which is normative on both platforms
-(`template-format.md` §1). XLSX fixtures come with WordPress parity slice 2.
+(`template-format.md` §1). Task 5 of the WordPress track plan adds the XLSX fixtures.
 
 ### `templates/`
 
