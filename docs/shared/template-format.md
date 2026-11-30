@@ -21,6 +21,9 @@ what WordPress needs and says how each platform treats the keys the other one ha
   `updateFields`, `protectEdited`, `owner`, `missing`).
 - Objects stay strict on both platforms: a key that neither the EmDash page nor this document defines makes the
   template invalid. Section 5 lists the keys one platform accepts and ignores.
+- `source.format` decides how a source is read, on both platforms, and defaults to `"csv"` as on the EmDash page
+  (`engine/template.ts:321`). Neither platform guesses the format from a file name or extension. A connector's source
+  sets `source.format` explicitly (`docs/shared/connectors.md` §1).
 
 What this document adds:
 
@@ -30,6 +33,8 @@ What this document adds:
 | WordPress field targets (`post_title`, `meta:<key>`, `acf:<field>`, …) | keys of `fields` | [3](#3-field-targets-on-wordpress) |
 | Mapping type `blocks` | a value in `fields` | [4](#4-the-blocks-mapping-type) |
 | Filter operators of the WordPress rewrite as `source.filter` | `source.filter` | [7](#7-filter-operators-from-the-wordpress-rewrite) |
+
+The EmDash changes these additions need are listed in [8](#8-required-work).
 
 ## 2. The `target` block
 
@@ -49,8 +54,8 @@ Rules:
 - **WordPress** requires `target`. A template without it is incomplete there: template import and the wizard ask for
   it, and creating a job from it is refused with a problem at the path `target`. The post type or taxonomy must exist
   on the site when a job is created.
-- **EmDash** accepts `target`, checks its shape with the rules above, and otherwise ignores it. (Today's
-  `templateSchema` is strict and refuses `target`; EmDash needs this change before WordPress-made templates import.)
+- **EmDash** accepts `target`, checks its shape with the rules above, and otherwise ignores it. Today's
+  `templateSchema` is strict and refuses `target`, so this is required work (section 8).
 - The top-level `taxonomies` key applies only to `"post"`, and only to taxonomies registered for that post type.
 - The top-level `slug` writes `post_name` for posts, the term's `slug` for terms and `user_nicename` for users. A
   template that also maps that core field in `fields` is invalid.
@@ -155,24 +160,33 @@ A placeholder is `{{`, optional spaces, a path, optional spaces, `}}`. As a regu
 header has it (`{{Unit price}}`), in JSON and JSON Lines a dot path (`{{price.amount}}`), in XML a `/` path
 (`{{price/@currency}}`).
 
-- A missing path, `null` or blank text inserts nothing: the placeholder disappears and the block stays, empty if the
-  placeholder was all it held. A placeholder is never left in the saved post.
-- Numbers and booleans insert their text, as the `text` mapping converts them. An object or array fails the record with
+- **Single pass.** The layout is scanned once, and each placeholder found is replaced by its value. Inserted values are
+  never scanned again: a value containing `{{x}}` is inserted as text, escaped like any value, and is not a
+  placeholder.
+- **Supported contexts** (the table below): every placeholder is replaced, so none remains in the saved post. A missing
+  path, `null` or blank text inserts nothing, and the block stays, empty if the placeholder was all it held. Numbers
+  and booleans insert their text, as the `text` mapping converts them. An object or array fails the record with
   `not_scalar`.
-- There is no escape for a literal `{{`: every `{{…}}` in the layout is a placeholder.
+- **Unsupported contexts** (everything the table doesn't list): the text is left exactly as written, placeholders
+  included. When a template is saved, the template editor reads the layout and warns about each placeholder in an
+  unsupported context.
+- There is no escape for a literal `{{` in the layout: in a supported context every `{{…}}` is a placeholder.
 
 ### Contexts
 
 Replacement happens in the parsed block tree (`parse_blocks()`), in block attributes and in the blocks' HTML, never in
-the serialized text. The post is then written with `serialize_blocks()`.
+the serialized text. The post is then written with `serialize_blocks()`. The supported contexts are these, by core block
+name and attribute as WordPress 6.7 defines them in each block's `block.json` (checked against WordPress 6.7.1):
 
-| Where the placeholder is | What is inserted |
-| --- | --- |
-| Rich text: the text of a block (paragraph, heading, list item, quote, table cell, button label, image caption) | The value as text, HTML-escaped (`&`, `<`, `>`, `"`, `'`). HTML in a value shows as text. |
-| A link: `href` in a block's HTML, or the `url` attribute of a button | The value when it is an absolute `http`, `https` or `mailto` URL, escaped as WordPress escapes URLs (`esc_url`). Any other value inserts nothing, with a warning. |
-| `alt` of an image | The value as text, trimmed, attribute-escaped, at most 1,000 characters (`alt_too_long`), as an `image` mapping's `alt`. |
-| `src` or the `url` attribute of an image block (`core/image`; `core/cover` `url`; `core/media-text` `mediaUrl`) | The value is an image URL. It goes through the media pipeline (download, dedupe by hash, reuse) under the rules of an `image` mapping. The block gets the attachment's ID (`id`, or `mediaId`) and URL, and the `<img>` its `src` and `wp-image-<id>` class. An image that can't be imported leaves the block without an image, with a warning. |
-| Anywhere else (other attributes, `className`, block comments) | Nothing is replaced. The placeholder is left as written and the dry run warns about it. |
+| Context | Blocks and attributes | What is inserted |
+| --- | --- | --- |
+| Rich text | `core/paragraph` `content`; `core/heading` `content`; `core/list-item` `content`; `core/quote` `value` and `citation`; `core/pullquote` `value` and `citation`; `core/verse` `content`; `core/preformatted` `content`; `core/code` `content`; `core/details` `summary`; `core/table` `caption` and the `content` of each cell in `head`, `body` and `foot`; `core/button` `text`; `core/image` `caption` | The value as text, HTML-escaped (`&`, `<`, `>`, `"`, `'`). HTML in a value shows as text. |
+| Link | `href` of an `<a>` inside the rich text above; `core/button` `url`; `core/image` `href`; `core/media-text` `href` | The value when it is an absolute `http`, `https` or `mailto` URL, escaped as WordPress escapes URLs (`esc_url`). Any other value inserts nothing, with a warning. |
+| Alt text | `core/image` `alt`; `core/cover` `alt`; `core/media-text` `mediaAlt` | The value as text, trimmed, attribute-escaped, at most 1,000 characters (`alt_too_long`), as an `image` mapping's `alt`. |
+| Image | `core/image` `url` (the `<img>` `src`); `core/cover` `url`; `core/media-text` `mediaUrl` | The value is an image URL. It goes through the media pipeline (download, dedupe by hash, reuse) under the rules of an `image` mapping. The block gets the attachment's ID (`id`, or `mediaId`) and URL, and the `<img>` its `src` and `wp-image-<id>` class. An image that can't be imported leaves the block without an image, with a warning. |
+
+Any other block (including `core/html`, `core/freeform` and third-party blocks) and any other attribute, `className` and
+block comment is an unsupported context.
 
 Values written into block attributes are JSON-encoded by `serialize_blocks()`, which escapes `--`, `<`, `>`, `&` and
 `"`, and values in HTML are escaped as above, so a value containing `-->` or markup can't end a block comment or add
@@ -220,7 +234,7 @@ its description as escaped text.
 | WordPress field targets (`post_title`, `meta:<key>`, `acf:<field>`, …) | Invalid: `fields` keys must be collection field slugs (`Invalid field name`) or fields of the collection. | Section 3. |
 | Collection field slugs | Section "Field mappings" of the EmDash page. | Invalid unless the name is a core field of the entity. |
 | `"type": "blocks"` | Refused: not a mapping type EmDash has. | Section 4. |
-| `"type": "portableText"` | Supported. | Open point (section 8). |
+| `"type": "portableText"` | Supported. | Open: D2 (section 9). |
 
 "Ignored and kept" means the key is validated as the EmDash page defines it, has no effect, and is written back
 unchanged on save and export.
@@ -229,23 +243,35 @@ unchanged on save and export.
 
 A template exported on one platform and imported on the other keeps everything both platforms have: `source`
 (including `filter`), `key`, `slug`, each mapping's `type`, `from` or `expr` and options, `taxonomies`, `publishAt` and
-`rules`. The field targets (the keys of `fields`) don't carry over, so the importing wizard asks to re-map each one:
+`rules`. The field targets (the keys of `fields`) don't carry over, so the importing platform's re-map step asks to
+re-map each one:
 
 - **EmDash to WordPress:** the wizard asks for `target` and a WordPress target for each field. `collection` and
   `locale` stay in the template, unused.
-- **WordPress to EmDash:** the wizard asks for `collection`, `locale` and a collection field for each mapping. A
-  `blocks` mapping has no EmDash target yet (a Portable Text layout comes later); the wizard asks to re-map it as another
-  type or drop it. `target` stays in the template, ignored.
+- **WordPress to EmDash:** the re-map step asks for `collection`, `locale` and a collection field for each mapping. A
+  `blocks` mapping has no EmDash target yet (a Portable Text layout comes later); the step asks to re-map it as
+  another type or drop it. `target` stays in the template, ignored. EmDash has no re-map step today; it is required
+  work (section 8).
 
-Taxonomy names, `rules.updateFields` entries and `rules.owner` carry over as written and are checked against the site
-when a job is created.
+The re-map step rewrites `rules.updateFields` together with the field mappings:
+
+- an entry naming a re-mapped field takes the field's new key;
+- an entry naming a dropped mapping is removed; if no entry is left, the step asks which fields to update instead of
+  removing `updateFields`, which would widen updates to every field;
+- `slug`, `taxonomies.<name>` and `bylines` entries carry over as written.
+
+Taxonomy names and `rules.owner` carry over as written and are checked against the site when a job is created.
 
 ## 7. Filter operators from the WordPress rewrite
 
 The rewrite stores filters in `field_mapping` (`RECREATE_PROMPT.md` §10 and §11; `src/Api/Services/RecordFilter.php`):
 a list of `{ "field", "operator", "value" }` rules and `filter_logic`, `"AND"` (the default, and the value for anything
-that isn't `"OR"`) or `"OR"`. The migration to this format turns them into one `source.filter` expression. The
-expression gives the same result as `RecordFilter` for text and number values; section 7.3 lists where it differs.
+that isn't `"OR"`) or `"OR"`. The migration to this format turns them into one `source.filter` expression. It runs
+once, in the WordPress plugin (PHP), when the rewrite's columns are converted.
+
+The expression reproduces `RecordFilter`'s result, PHP 8 semantics included, for missing, `null`, blank and padded
+values and wherever else the expression language can express it. Section 7.3 lists the cases it can't, and the
+migration warns on each rule they can affect.
 
 ### 7.1 Building the expression
 
@@ -255,16 +281,25 @@ expression gives the same result as `RecordFilter` for text and number values; s
   can't be written, so the migration drops that rule and reports it. An empty `field` reads no value in
   `RecordFilter`, so the migration runs the rule on `null` with `RecordFilter`'s own operator and writes the result as
   `true` or `false`.
-- **Text `S`.** `(P & "")`: the value as text. JSONata's `&` turns a missing value into `""` and a number into its
-  text.
-- **String literal `"v"`.** The rule's `value` as text, written as a JSON string (`JSON.stringify` in TypeScript,
-  `json_encode` with `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE` in PHP). JSONata reads JSON string escapes.
-- **Number literal `N`.** For the comparison operators: when `value` is a JSON number, or a string that is a JSON number
-  literal (`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`), written as that number. Otherwise the comparison uses
-  the string form.
+- **Text `S`.** The value as PHP's `(string)` gives it: missing and `null` are `""`, `true` is `"1"`, `false` is `""`,
+  numbers are their text, and strings are unchanged, padding included:
+
+  ```text
+  ($type(P) = "null" ? "" : $type(P) = "boolean" ? (P ? "1" : "") : P & "")
+  ```
+
+- **String literal `"v"`.** The rule's `value` converted with PHP's `(string)`, written as a JSON string (`json_encode`
+  with `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE`). JSONata reads JSON string escapes.
+- **Number literal `N`.** For the comparison operators, when `is_numeric(value)` is true (PHP 8: an optionally signed
+  decimal or exponent number, leading and trailing whitespace allowed): `0 + trim(value)`, written as a JSON number.
+- **PHP constants `KN`, `KT`, `KF`, `KA`.** For the comparison operators, the migration computes `RecordFilter`'s
+  result (`$a <=> value`, read through the operator) for `$a` = `null`, `true`, `false` and an array, and writes each as
+  `true` or `false`. They give missing and `null` values, booleans, and arrays and objects exactly PHP's result.
 - **Combining.** Each converted rule is wrapped in parentheses and the rules are joined with ` and ` (`"AND"`) or
   ` or ` (`"OR"`). Rules with an unknown operator are dropped, as `RecordFilter` drops them. With no rule left there is
   no `source.filter`. If the template already has a `source.filter`, the two are joined as `(old) and (new)`.
+- **Size.** An expression over 4,096 bytes (the template limit) can't be saved, so the migration converts nothing from
+  that importer, keeps its old rules and asks the user to rewrite the filter, as for `regex`.
 
 ### 7.2 Operator table
 
@@ -276,18 +311,32 @@ expression gives the same result as `RecordFilter` for text and number values; s
 | `not_contains` | `$not($contains(S, "v"))` | |
 | `starts_with` | `$substring(S, 0, $length("v")) = "v"` | |
 | `ends_with` | `$substring(S, $length(S) - $length("v")) = "v"` | |
-| `greater_than` | number: `$type(P) = "number" ? P > N : ($type(P) = "string" and P != "" ? $number(P) > N : false)`; otherwise `S > "v"` | |
-| `less_than` | as `greater_than` with `<` | |
-| `greater_or_equal` | as `greater_than` with `>=` | |
-| `less_or_equal` | as `greater_than` with `<=` | |
+| `greater_than` | Comparison (below) with `>` | |
+| `less_than` | Comparison with `<` | |
+| `greater_or_equal` | Comparison with `>=` | |
+| `less_or_equal` | Comparison with `<=` | |
 | `is_empty` | `$not($exists(P) and $boolean(P)) or P = "0"` | True for missing, `null`, `""`, `"0"`, `0`, `false`, `[]` and `{}`, as PHP's `empty()`. |
 | `is_not_empty` | `$exists(P) and $boolean(P) and P != "0"` | |
 | `in_list` | `S in ["a", "b"]` | Each list item as a string literal. A `value` that isn't an array becomes `false`. |
 | `not_in_list` | `$not(S in ["a", "b"])` | A `value` that isn't an array becomes `true`. |
-| `regex` | No equivalent yet. | Open point (section 8). Until it is decided, the migration converts nothing from an importer that has a `regex` rule: it keeps the old rules and asks the user to rewrite the filter. Dropping the rule would import records it used to filter out. |
+| `regex` | No equivalent yet. | Open: D1 (section 9). Until it is decided, the migration converts nothing from an importer that has a `regex` rule: it keeps the old rules and asks the user to rewrite the filter. Dropping the rule would import records it used to filter out. |
 
-Every expression above uses only functions and operators the EmDash expression subset allows; each was compiled and run
-with `packages/emdash/src/engine/expressions.ts` on 2026-11-30.
+**Comparison**, with `OP` the operator, when `value` is numeric (`N` above):
+
+```text
+$type(P) = "number" ? P OP N : $type(P) = "string" ? ($trim(P) != "" and $count($filter($split($trim(P), ""), function($c) { $not($contains("0123456789.+-eE", $c)) })) = 0 ? $number($trim(P)) OP N : P OP "v") : $type(P) = "boolean" ? (P ? KT : KF) : $type(P) in ["array", "object"] ? KA : KN
+```
+
+A number compares as a number. Text that, trimmed, is non-empty and made only of `0-9 . + - e E` compares as a number,
+so `" 5"` and `"5 "` read as 5, as in PHP. Other text (`""`, `" "`, `"N/A"`, `"0x1A"`) compares as text with `"v"`,
+as PHP compares a non-numeric string: a blank cell is less than `"10"`. Booleans, arrays and objects, and missing
+and `null` values take the PHP constants.
+
+When `value` isn't numeric:
+
+```text
+$type(P) = "number" or $type(P) = "string" ? (P & "") OP "v" : $type(P) = "boolean" ? (P ? KT : KF) : $type(P) in ["array", "object"] ? KA : KN
+```
 
 Example. The rewrite's
 
@@ -295,7 +344,7 @@ Example. The rewrite's
 {
   "filters": [
     { "field": "status", "operator": "equals", "value": "published" },
-    { "field": "price.amount", "operator": "greater_than", "value": "10" },
+    { "field": "price.amount", "operator": "less_than", "value": "10" },
     { "field": "tags", "operator": "is_not_empty", "value": "" }
   ],
   "filter_logic": "AND"
@@ -308,39 +357,81 @@ becomes
 {
   "source": {
     "format": "json",
-    "filter": "((status & \"\") = \"published\") and ($type(price.amount) = \"number\" ? price.amount > 10 : ($type(price.amount) = \"string\" and price.amount != \"\" ? $number(price.amount) > 10 : false)) and ($exists(tags) and $boolean(tags) and tags != \"0\")"
+    "filter": "(($type(status) = \"null\" ? \"\" : $type(status) = \"boolean\" ? (status ? \"1\" : \"\") : status & \"\") = \"published\") and ($type(price.amount) = \"number\" ? price.amount < 10 : $type(price.amount) = \"string\" ? ($trim(price.amount) != \"\" and $count($filter($split($trim(price.amount), \"\"), function($c) { $not($contains(\"0123456789.+-eE\", $c)) })) = 0 ? $number($trim(price.amount)) < 10 : price.amount < \"10\") : $type(price.amount) = \"boolean\" ? (price.amount ? false : true) : $type(price.amount) in [\"array\", \"object\"] ? false : true) and ($exists(tags) and $boolean(tags) and tags != \"0\")"
   }
 }
 ```
 
 ### 7.3 Where the result differs from `RecordFilter`
 
-- **Text of non-text values.** PHP's `(string)` gives `""` for `null`, `"1"` and `""` for `true` and `false`, and
-  `"Array"` for an array. JSONata's `&` gives `"null"`, `"true"`, `"false"` and the array's JSON. A JSONata path
-  through an array also maps over its items, where `RecordFilter` reads nothing. Only JSON and XML sources carry such
-  values; CSV and XLSX values are text or numbers.
-- **A number comparison on text that isn't a number.** PHP compares such values as text. The expression fails the
-  record with `filter_error` (JSONata `D3030`), so the problem shows in the run log instead of passing silently.
-- **Character counts.** `$length` and `$substring` count characters; PHP's `str_starts_with` and `str_ends_with`
-  compare bytes. The results are the same for valid UTF-8.
+These differences remain. The migration adds a warning to the migrated template for each rule they can affect, naming
+the rule and the difference.
 
-## 8. Open points
+1. **Number-like text JSONata can't read.** Text made only of `0-9 . + - e E` that isn't a JSONata number (`"+5"`,
+   `".5"`, `"5."`, `"1-2"`, `"e"`) fails the record with `filter_error` (JSONata `D3030`), where PHP compares `"+5"`,
+   `".5"` and `"5."` as numbers and `"1-2"` and `"e"` as text. Warned on: every comparison rule with a numeric `value`.
+2. **Vertical tab and form feed padding.** PHP reads `"5\v"` as the number 5; `$trim` doesn't remove `\v` or `\f`, so
+   the expression compares it as text. Warned on: every comparison rule with a numeric `value`.
+3. **Arrays.** PHP's `(string)` gives `"Array"` for an array, where `S` gives its JSON. A JSONata path through an array
+   maps over its items, where `RecordFilter` reads nothing. An array holding only empty items (`["", 0]`) is empty for
+   `$boolean` but not for PHP's `empty()`. Warned on: every rule whose path has more than one segment, and every
+   `is_empty` and `is_not_empty` rule.
+4. **Floats as text.** PHP and JSONata write very large and very small floats differently (`1.0E+21` against
+   `1e+21`), so `S` differs for them. Only JSON sources carry such numbers. Warned on: every rule using `S` (all
+   operators except the comparisons, `is_empty` and `is_not_empty`) in an importer whose source is JSON (`api`, or
+   `file` with `file_type` `json`).
+5. **Text order.** A text comparison orders UTF-16 code units where PHP orders bytes. The order is the same except
+   between characters above U+FFFF and characters from U+E000 to U+FFFF. Warned on: every comparison rule whose
+   `value` isn't numeric. (`$length` and `$substring` count characters where PHP's `str_starts_with` and
+   `str_ends_with` compare bytes; for valid UTF-8 the results are the same.)
 
-- **`regex`.** Template v1 refuses regular expressions ("Regular expressions are not supported in templates"), because
-  a JavaScript regular expression can backtrack for minutes inside one call and the step budget can't stop it. The owner
-  picks one: (a) both subsets accept a regular-expression literal as the second argument of `$contains` in
-  `source.filter` only, with a length cap and a time limit both platforms can enforce, and `regex` becomes
+Checked on 2026-11-30 with a reference migration in PHP 8.1 (the rules above) and the EmDash engine
+(`packages/emdash/src/engine/expressions.ts`): 30 rules across all 14 operators, each on 38 values (missing, `null`,
+blank, padded, numeric and non-numeric text, numbers, booleans, arrays and objects). The expression gave
+`RecordFilter`'s result in 1,094 of 1,140 cases; the 46 others are exactly differences 1, 2 and 3.
+
+## 8. Required work
+
+These EmDash changes are needed before the cross-platform paths in this document and in `docs/shared/connectors.md`
+work. The EmDash/Pro track plan owns and schedules them.
+
+1. **Accept and ignore `target`.** `templateSchema` accepts an optional `target`, checks its shape (section 2) and
+   ignores it.
+2. **A re-map step at template import.** Today `templates/import` refuses with `INVALID_FILE` a file without
+   `collection` or `locale`, or with WordPress field targets (`meta:` keys, core field names) or `blocks` mappings. It
+   instead keeps such a file in a re-map state, where the wizard asks for `collection`, `locale` and a collection field
+   for each mapping, re-maps or drops `blocks` mappings, and rewrites `rules.updateFields` (section 6).
+3. **Show Relay's error body.** A URL source reports only the HTTP status of a failed response today
+   (`sources/fetcher.ts:248-255`). For a response with a JSON body `{ "error": { "code", "message" } }`, it shows the
+   `code` and `message` (`docs/shared/connectors.md` §8.7).
+
+## 9. Decisions
+
+Open, for the owner:
+
+- **D1 `regex`.** Template v1 refuses regular expressions ("Regular expressions are not supported in templates"),
+  because a JavaScript regular expression can backtrack for minutes inside one call and the step budget can't stop
+  it. The owner picks one: (a) both subsets accept a regular-expression literal as the second argument of `$contains`
+  in `source.filter` only, with a length cap and a time limit both platforms can enforce, and `regex` becomes
   `$contains(S, /pattern/flags)`; or (b) `regex` stays unconvertible and the migration keeps asking the user to rewrite
   it. Until then, (b).
-- **`portableText` on WordPress.** It converts to Portable Text, which WordPress doesn't store. Proposed: WordPress
+- **D2 `portableText` on WordPress.** It converts to Portable Text, which WordPress doesn't store. Proposed: WordPress
   reads the same options and writes HTML (sanitised with `wp_kses_post`) for `"html"`, converted HTML for
   `"markdown"`, and paragraphs for `"text"`. Needs the owner's call before slice 1 ships.
-- **Missing entries on WordPress.** The spec's parity slice 8 lists trash, unpublish and delete; template v1's
+- **D3 Missing entries on WordPress.** The spec's parity slice 8 lists trash, unpublish and delete; template v1's
   `rules.missing.action` has only `"trash"` and `"unpublish"`. Adding `"delete"` needs EmDash to accept it (it would
   otherwise refuse such a template).
-- **A page as a layout.** The "Gutenberg block layouts" decision also allows "an existing page" as a layout; the format
-  in the same decision names only `pattern`. A page needs its own key (such as `layout.page`), to be added when the
-  WordPress slice reaches it.
-- **HTML in block placeholders.** Every placeholder is escaped. A value holding HTML (a product description) shows its
-  markup as text; a later context (such as a paragraph whose only content is the placeholder, filled with sanitised
-  HTML) can be added without breaking this format.
+- **D4 A page as a layout.** The "Gutenberg block layouts" decision also allows "an existing page" as a layout; the
+  format in the same decision names only `pattern`. A page needs its own key (such as `layout.page`), to be added when
+  the WordPress slice reaches it.
+- **D5 HTML in block placeholders.** Every placeholder is escaped. A value holding HTML (a product description) shows
+  its markup as text; a later context (such as a paragraph whose only content is the placeholder, filled with
+  sanitised HTML) can be added without breaking this format.
+
+Settled:
+
+- **D9 (controller call, accepted as written).** WordPress ignores and keeps `bylines` and `translationOf`, with a
+  warning when a job is created (section 5).
+- **D10 (settled).** The EmDash import changes are listed in section 8, owned by the EmDash/Pro track plan.
+- **D11 (settled).** The filter migration reproduces PHP's results for missing, `null`, blank and padded values where
+  the expression language can express it, and warns on each rule a remaining difference can affect (section 7).

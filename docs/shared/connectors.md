@@ -12,20 +12,23 @@ A connector produces one staged file that the existing readers parse. The import
 - **FTP, FTPS, SFTP** download the newest file matching a path or glob, byte for byte.
 - **SQL Server** runs a query and writes its rows as JSON Lines.
 
-The file's format comes from the template's `source.format`, else from the file's extension (`.csv`, `.json`,
-`.jsonl`, `.xml`, `.xlsx`). A SQL Server result is always JSON Lines, named `query.jsonl`.
+The file is read in the format the template's `source.format` names, which defaults to `"csv"` as in template v1
+(`docs/shared/template-format.md` §1). Neither platform reads the format from a file name or extension. So a template
+used with a connector always sets `source.format` explicitly: the wizard writes `"jsonl"` for SQL Server, whose
+output is always JSON Lines (named `query.jsonl`), and for a file connector the format the admin confirms when setting
+up the source (the wizard proposes it from the file's extension).
 
 Where each connector runs:
 
 | Connector | `kind` | EmDash on Node | EmDash on Workers, sandboxed sites | WordPress |
 | --- | --- | --- | --- | --- |
 | FTP | `ftp` | direct | Relay | direct (PHP `ftp`) |
-| FTPS (explicit) | `ftps` | direct | Relay | direct (PHP `ftp_ssl_connect`) |
+| FTPS (explicit) | `ftps` | direct | Relay | direct, with a client that verifies certificates (section 2.2) |
 | SFTP | `sftp` | direct | Relay | direct (phpseclib, bundled) |
 | SQL Server | `sqlserver` | direct | Relay | Relay |
 
 "Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
-with a credential, on WordPress as an API source with a header.
+with a credential, on WordPress as the staged-file URL source of parity slice 3 with a credential header (section 8.7).
 
 ## 2. Configuration
 
@@ -79,14 +82,16 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
 | --- | --- | --- | --- |
 | `kind` | `"ftps"` | yes | |
 | `host`, `port`, `user`, `password`, `path`, `passive` | as FTP | as FTP | as FTP |
-| `verifyCertificate` | boolean | no | `true` |
 | `ca` | string | no | none |
 
-- `verifyCertificate: true` checks the server's certificate chain and that it names `host`. `false` accepts any
-  certificate (the admin warns that the connection can then be intercepted).
+- FTPS always verifies the server's certificate: its chain must lead to a trusted CA and it must name `host`. There is
+  no setting that turns verification off.
 - `ca` is one or more PEM certificates, at most 65,536 characters, trusted in addition to the system's CAs, for a
   server with a private CA or a self-signed certificate.
 - A TLS failure (handshake, certificate) is `CONNECT_FAILED`.
+- **WordPress:** PHP's `ftp_ssl_connect(string $hostname, int $port = 21, int $timeout = 90)` takes no CA and no stream
+  context, so it can't meet these rules. The WordPress build needs a library or approach that verifies the
+  certificate and accepts `ca` (for example cURL's FTPS support with `CURLOPT_CAINFO`). The WordPress plan picks it.
 
 ```json
 {
@@ -94,8 +99,7 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
   "host": "files.example.com",
   "user": "feeds",
   "password": "example-password",
-  "path": "/exports/products.xml",
-  "verifyCertificate": true
+  "path": "/exports/products.xml"
 }
 ```
 
@@ -176,7 +180,7 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
   part is a plain path.
 - Among the regular files that match, the connector takes the one with the newest modification time; on a tie, the
   greatest name in code-point order. No match is `NOT_FOUND`, naming the directory and the pattern.
-- The file is staged byte for byte, under its own name (which the extension rule in section 1 reads).
+- The file is staged byte for byte, under its own name.
 
 ### 3.2 Query results (SQL Server)
 
@@ -224,7 +228,7 @@ fetches.
 ## 5. Limits
 
 - The limit is the site's upload limit: on EmDash `maxSourceBytes` (default 50 MiB), and `maxXlsxBytes` for an `.xlsx`
-  file, as for uploads; on WordPress `wp_max_upload_size()`. Relay has its own limit (section 8.5), and the site still
+  file, as for uploads; on WordPress `wp_max_upload_size()`. Relay has its own limit (section 8.6), and the site still
   applies its own to what Relay returns.
 - A file whose listed size is over the limit is refused with `TOO_LARGE` before downloading. A download or a JSON Lines
   result that grows past the limit is stopped and refused with `TOO_LARGE`.
@@ -282,29 +286,50 @@ No authentication. `200` with:
 When Relay refuses to serve because of its licence key, `/health` answers `503` with the error body and the code
 `LICENCE_INACTIVE`.
 
-### 8.3 `GET /v1/sources/<name>`
+### 8.3 Staging
+
+Relay never makes a request wait on an upstream fetch. It fetches each connection (sections 3 to 7) on its own and
+keeps the result as a staged file, which the endpoints below serve.
+
+- **Schedule.** Each connection is fetched when Relay starts and then on the refresh interval its configuration sets.
+- **Refresh trigger.** `POST /v1/sources/<name>/refresh` (authenticated, no body) starts a fetch and answers `202` at
+  once with `{ "status": "started" }`, or `{ "status": "running" }` when a fetch of that connection is already
+  running. A connection runs at most one fetch at a time.
+- **Staged file.** A successful fetch replaces the staged file; an unchanged one (section 4) keeps it. A failed fetch
+  keeps the last staged file and records the failure's code.
+
+`GET` and `HEAD` read only the staged file, so they answer within milliseconds. That keeps every Relay response well
+inside EmDash's 15 s limit for response headers (`FETCH_LIMITS.headersMs`, `packages/emdash/src/sources/fetcher.ts:24`),
+which a fetch done during the request (up to 120 s, section 6) would break.
+
+### 8.4 `GET /v1/sources/<name>`
 
 `<name>` is a connection name: 1 to 64 characters of `a-z`, `0-9`, `_` and `-`, starting with a letter or digit.
-Relay fetches the connection (sections 3 to 7) and answers `200` with the staged-file bytes:
+Relay answers at once with the last staged file: `200` and its bytes.
 
 | Header | Value |
 | --- | --- |
-| `Content-Type` | `application/jsonl` for SQL Server; for a file, by its extension (`text/csv`, `application/json`, `application/jsonl`, `application/xml`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), else `application/octet-stream` |
+| `Content-Type` | `application/jsonl` for SQL Server; for a file, by its extension (`text/csv`, `application/json`, `application/jsonl`, `application/xml`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), else `application/octet-stream`. Informational: the template's `source.format` decides how it is read. |
 | `Content-Length` | The byte count. |
-| `Content-Disposition` | `attachment; filename="<file name>"` (`query.jsonl` for SQL Server), for clients that read the format from the name. |
+| `Content-Disposition` | `attachment; filename="<file name>"` (`query.jsonl` for SQL Server). |
 | `ETag` | `"<sha256>"`: the SHA-256 of the body, lowercase hex, in quotes (a strong ETag). |
 | `Last-Modified` | The file's modification time, for file connectors that know it. Absent for SQL Server. |
+| `Flux-Fetched-At` | When the staged file was last fetched or confirmed unchanged, ISO 8601 in UTC. |
+| `Flux-Last-Error` | The code of the latest fetch when it failed (the staged file is then older); absent when it succeeded. |
 | `Cache-Control` | `no-store` |
 
-A request with `If-None-Match` equal to the current `ETag` gets `304` with no body. Relay may remember a file's path,
-size, modification time and hash, and answer from that without downloading when all three are unchanged (section 4).
-A SQL Server source always runs the query.
+A request with `If-None-Match` equal to the staged file's `ETag` gets `304` with no body.
 
-### 8.4 `HEAD /v1/sources/<name>`
+Before the first successful fetch there is no staged file:
+
+- while the first fetch is running or hasn't run, `503` with the code `NOT_STAGED` and `Retry-After: 30`;
+- after the first fetch failed, the status and code of that failure (section 8.6).
+
+### 8.5 `HEAD /v1/sources/<name>`
 
 As `GET`, with the same status and headers and no body. Clients use it to check for a change.
 
-### 8.5 Errors
+### 8.6 Errors
 
 Errors are JSON (`Content-Type: application/json`), with the body:
 
@@ -320,28 +345,45 @@ Errors are JSON (`Content-Type: application/json`), with the body:
 | `TOO_LARGE` | `413` |
 | `CONNECT_FAILED`, `AUTH_FAILED`, `QUERY_FAILED` | `502` |
 | `TIMEOUT` | `504` |
+| `NOT_STAGED` | `503` |
 | `LICENCE_INACTIVE` | `503` |
 
 A `HEAD` error has the status and no body. Relay's own size limit is `maxBytes` in its configuration (default
-50 MiB); over it, `TOO_LARGE`.
+50 MiB); a fetch over it fails with `TOO_LARGE`.
 
-### 8.6 Using Relay from the plugins
+### 8.7 Using Relay from the plugins
 
 - **EmDash:** a URL source with the URL `https://<relay>/v1/sources/<name>` and the credential header `Authorization`,
   value `Bearer <token>`. The URL source's conditional requests, hash check, limits and timeouts apply unchanged.
-- **WordPress:** an API source with the same URL and header.
-- On an error, the plugin shows the body's `code` and `message` when the response has them, else the HTTP status. Nothing
-  is imported from a failed or incomplete response (a body shorter than `Content-Length` is a failure).
+  Relay needs a public address, because EmDash's URL source refuses private and loopback hosts in production. On a
+  failed response EmDash today reports only the HTTP status (`HTTP_ERROR`, "The server answered HTTP <status>",
+  `sources/fetcher.ts:248-255`); showing the body's `code` and `message` is required work
+  (`docs/shared/template-format.md` §8).
+- **WordPress:** the staged-file URL source of parity slice 3 (saved feed, credential header, ETag/Last-Modified,
+  limits), with the same URL and header. It shows the body's `code` and `message` when the response has them, else
+  the HTTP status. The rewrite's `api` source isn't used for Relay: it decodes only JSON, has its own 30 s timeout and
+  returns no records on an error, which could start a missing-entries phase.
+- Neither plugin imports anything from a failed or incomplete response (a body shorter than `Content-Length` is a
+  failure).
 
-## 9. Open points
+## 9. Decisions
 
-- **SFTP host keys.** The spec's configuration has no host key. Without one, the first connection can't tell a
+Open, for the owner:
+
+- **D6 SFTP host keys.** The spec's configuration has no host key. Without one, the first connection can't tell a
   man-in-the-middle from the server. The spike recommends pinning the host key's SHA-256 fingerprint on first use
   (`hostKey`, stored with the source, shown to the admin, and a mismatch is `CONNECT_FAILED`). Recommended before Pro
   ships.
-- **Private addresses.** EmDash's URL-source guard refuses private and loopback hosts in production; a customer's FTP
-  or SQL Server is often on one. Connector hosts are entered by an admin, not taken from a feed, so this spec allows
-  them. The owner confirms.
-- **WordPress time limits.** Shared hosting often stops a PHP request after about 30 s, under the 120 s total. The
+- **D7 Private addresses.** EmDash's URL-source guard refuses private and loopback hosts in production; a customer's
+  FTP or SQL Server is often on one. Connector hosts are entered by an admin, not taken from a feed, so this spec
+  allows them. The owner confirms.
+- **D8 WordPress time limits.** Shared hosting often stops a PHP request after about 30 s, under the 120 s total. The
   WordPress add-on runs fetches in a background step and raises the limit where the host allows; on hosts that don't,
   large transfers fail with `TIMEOUT` or are cut off by PHP.
+
+Settled:
+
+- **D9 (controller call, accepted as written).** Implicit FTPS isn't supported (section 2.2); Relay's `GET /health` is
+  unauthenticated and returns the version (section 8.2); Relay's `maxBytes` defaults to 50 MiB (section 8.6).
+- **D12 (settled).** FTPS always verifies the server certificate, on both platforms. WordPress needs a verifying
+  client instead of `ftp_ssl_connect`; the WordPress plan picks it (section 2.2).
