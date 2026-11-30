@@ -1,4 +1,4 @@
-import { Banner, Button, Dialog, Empty, Input } from "@cloudflare/kumo";
+import { Banner, Button, Dialog, Empty, Input, Radio, Textarea } from "@cloudflare/kumo";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import type { CredentialInfo } from "../../../plugin/credentials.js";
@@ -15,7 +15,7 @@ import { M as SHARED } from "../shared/messages.js";
 import { M, N } from "./messages.js";
 
 /** What the credential dialog opens with: empty to add one, a row's name and header to replace it. */
-type Editing = { name: string; header: string; replacing: boolean };
+type Editing = { name: string; header: string; secret: boolean; replacing: boolean };
 
 /**
  * The credentials below the sources (Sources.dc.html): names, header names and a masked value
@@ -31,7 +31,7 @@ export function Credentials(props: {
 	const { announce } = useHome();
 	const queryClient = useQueryClient();
 	const [dialog, setDialog] = useState<{ editing: Editing; open: boolean; opening: number }>({
-		editing: { name: "", header: "", replacing: false },
+		editing: { name: "", header: "", secret: false, replacing: false },
 		open: false,
 		opening: 0,
 	});
@@ -71,7 +71,7 @@ export function Credentials(props: {
 				<Button
 					variant="secondary"
 					icon={<PlusIcon aria-hidden="true" />}
-					onClick={() => open({ name: "", header: "", replacing: false })}
+					onClick={() => open({ name: "", header: "", secret: false, replacing: false })}
 				>
 					{t(M.credAdd)}
 				</Button>
@@ -90,7 +90,9 @@ export function Credentials(props: {
 							<li key={c.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
 								<span className="min-w-40 break-words font-mono font-medium">{c.name}</span>
 								<span className="min-w-0 flex-1 text-sm text-kumo-subtle">
-									{t(M.credSentIn, { header: c.header })}
+									{c.kind === "secret"
+										? t(M.credSecretRow)
+										: t(M.credSentIn, { header: c.header ?? "" })}
 									{" · "}
 									{count === 0 ? t(M.credNotUsed) : tn(N.usedBy, count)}
 								</span>
@@ -103,7 +105,14 @@ export function Credentials(props: {
 										variant="ghost"
 										size="sm"
 										aria-label={t(M.credReplace, { name: c.name })}
-										onClick={() => open({ name: c.name, header: c.header, replacing: true })}
+										onClick={() =>
+											open({
+												name: c.name,
+												header: c.header ?? "",
+												secret: c.kind === "secret",
+												replacing: true,
+											})
+										}
 									>
 										{t(M.credReplaceShort)}
 									</Button>
@@ -209,9 +218,10 @@ function CredentialForm(props: {
 	const queryClient = useQueryClient();
 	const [name, setName] = useState(props.initial.name);
 	const [header, setHeader] = useState(props.initial.header);
+	const [secret, setSecret] = useState(props.initial.secret);
 	const [value, setValue] = useState("");
 	const [error, setError] = useState<unknown>(null);
-	const valueRef = useRef<HTMLInputElement>(null);
+	const valueRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
 	const { busy, setBusy } = props;
 
 	// Replacing, the name and header are known: the value is what to type. Kumo's dialog takes no
@@ -223,7 +233,7 @@ function CredentialForm(props: {
 		return () => clearTimeout(timer);
 	}, [replacing]);
 
-	const ready = CREDENTIAL_NAME.test(name) && HEADER_NAME.test(header) && value !== "";
+	const ready = CREDENTIAL_NAME.test(name) && (secret || HEADER_NAME.test(header)) && value !== "";
 
 	const save = async (e: FormEvent) => {
 		e.preventDefault();
@@ -232,7 +242,7 @@ function CredentialForm(props: {
 		setError(null);
 		let saved = false;
 		try {
-			await api.setCredential({ name, header, value });
+			await api.setCredential(secret ? { name, kind: "secret", value } : { name, header, value });
 			void queryClient.invalidateQueries({ queryKey: queryKeys.credentials });
 			announce(t(M.credSaved, { name }));
 			saved = true;
@@ -256,23 +266,48 @@ function CredentialForm(props: {
 				value={name}
 				onChange={(e: ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
 			/>
-			<Input
-				label={t(M.credHeader)}
-				description={t(M.credHeaderHint)}
-				maxLength={100}
-				autoComplete="off"
-				value={header}
-				onChange={(e: ChangeEvent<HTMLInputElement>) => setHeader(e.target.value)}
-			/>
-			<Input
-				label={t(M.credValue)}
-				description={t(M.credValueHint)}
-				ref={valueRef}
-				type="password"
-				autoComplete="off"
-				value={value}
-				onChange={(e: ChangeEvent<HTMLInputElement>) => setValue(e.target.value)}
-			/>
+			<Radio.Group<"header" | "secret">
+				legend={t(M.credKind)}
+				orientation="horizontal"
+				value={secret ? "secret" : "header"}
+				onValueChange={(kind: "header" | "secret") => setSecret(kind === "secret")}
+			>
+				<Radio.Item label={t(M.credKindHeader)} value="header" disabled={busy} />
+				<Radio.Item label={t(M.credKindSecret)} value="secret" disabled={busy} />
+			</Radio.Group>
+			{secret ? (
+				<Textarea
+					label={t(M.credValue)}
+					description={t(M.credSecretHint)}
+					ref={valueRef}
+					autoComplete="off"
+					spellCheck={false}
+					rows={6}
+					className="font-mono"
+					value={value}
+					onChange={(e: ChangeEvent<HTMLTextAreaElement>) => setValue(e.target.value)}
+				/>
+			) : (
+				<>
+					<Input
+						label={t(M.credHeader)}
+						description={t(M.credHeaderHint)}
+						maxLength={100}
+						autoComplete="off"
+						value={header}
+						onChange={(e: ChangeEvent<HTMLInputElement>) => setHeader(e.target.value)}
+					/>
+					<Input
+						label={t(M.credValue)}
+						description={t(M.credValueHint)}
+						ref={valueRef}
+						type="password"
+						autoComplete="off"
+						value={value}
+						onChange={(e: ChangeEvent<HTMLInputElement>) => setValue(e.target.value)}
+					/>
+				</>
+			)}
 			{error === null ? null : (
 				<Banner
 					variant="alert"

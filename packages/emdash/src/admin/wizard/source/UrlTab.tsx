@@ -149,7 +149,7 @@ export function UrlTab(props: TabProps) {
 			await pick({ kind: "url", uploadId, label: row.name, bytes }, formatOfUrl(row.url ?? ""));
 		});
 
-	const names = credentials.data?.map((c) => c.name) ?? [];
+	const names = credentials.data?.filter((c) => c.kind !== "secret").map((c) => c.name) ?? [];
 	return (
 		<div className="space-y-4">
 			<div className="grid gap-4 md:grid-cols-2">

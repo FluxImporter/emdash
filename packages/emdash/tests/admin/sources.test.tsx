@@ -57,7 +57,7 @@ describe("SourcesTab", () => {
 					}),
 					sourceRow({ id: "S2", name: "Plain", url: "https://plain.example.com/x.csv" }),
 				]),
-			"credentials/list": () => [{ name: "feed-token", header: "Authorization" }],
+			"credentials/list": () => [{ name: "feed-token", kind: "header", header: "Authorization" }],
 		});
 		expect(await screen.findByText("feed.example.com/a/b.json")).toBeVisible();
 		expect(screen.getByText("plain.example.com/x.csv")).toBeVisible();
@@ -87,7 +87,7 @@ describe("SourcesTab", () => {
 					sourceRow({ credential: "gone-token" }),
 					sourceRow({ id: "S2", name: "Kept", credential: "feed-token" }),
 				]),
-			"credentials/list": () => [{ name: "feed-token", header: "Authorization" }],
+			"credentials/list": () => [{ name: "feed-token", kind: "header", header: "Authorization" }],
 		});
 		expect(await screen.findByText("gone-token (missing)")).toBeVisible();
 		const kept = screen.getByText("Kept").closest("tr")!;
@@ -171,7 +171,7 @@ describe("SourcesTab", () => {
 
 	it("adds a source with name, URL and credential", async () => {
 		const { calls, user } = setup({
-			"credentials/list": () => [{ name: "feed-token", header: "Authorization" }],
+			"credentials/list": () => [{ name: "feed-token", kind: "header", header: "Authorization" }],
 			"sources/create": () => sourceRow({ id: "S9", name: "New feed" }),
 		});
 		await user.click(await screen.findByRole("button", { name: "Add a source" }));
@@ -271,7 +271,7 @@ describe("SourcesTab", () => {
 	it("removes the credential with null and offers the update for it too", async () => {
 		const { calls, user } = setup({
 			"sources/list": () => page([sourceRow({ credential: "feed-token" })]),
-			"credentials/list": () => [{ name: "feed-token", header: "Authorization" }],
+			"credentials/list": () => [{ name: "feed-token", kind: "header", header: "Authorization" }],
 			"schedules/list": () => page([schedule()]),
 			"sources/update": () => sourceRow(),
 			"schedules/update": () => ({ schedule: schedule() }),
@@ -368,7 +368,7 @@ describe("SourcesTab", () => {
 
 	it("adds a credential in a dialog through a password input and never shows the value again (Review Focus 3)", async () => {
 		const { calls, user } = setup({
-			"credentials/set": () => ({ name: "feed-token", header: "Authorization" }),
+			"credentials/set": () => ({ name: "feed-token", kind: "header", header: "Authorization" }),
 		});
 		await screen.findByText("Feed");
 		// No form until it is asked for (Critique 9).
@@ -394,6 +394,36 @@ describe("SourcesTab", () => {
 		await waitFor(() => expect(add).toHaveFocus());
 		expect(document.body.textContent).not.toContain("k-123");
 		expect((document.body as HTMLElement).innerHTML).not.toContain("k-123");
+	});
+
+	it("the credentials list shows Secret for a secret", async () => {
+		setup({
+			"credentials/list": () => [
+				{ name: "feed-token", kind: "header", header: "Authorization" },
+				{ name: "sftp-key", kind: "secret" },
+			],
+		});
+		const row = (await screen.findByText("sftp-key")).closest("li") as HTMLElement;
+		expect(row).toHaveTextContent("Secret");
+		expect(row).not.toHaveTextContent("header");
+	});
+
+	it("saves a multi-line secret from a textarea", async () => {
+		const { calls, user } = setup({
+			"credentials/set": () => ({ name: "sftp-key", kind: "secret" }),
+		});
+		await screen.findByText("Feed");
+		await user.click(screen.getByRole("button", { name: "Add a credential" }));
+		const dialog = await screen.findByRole("dialog", { name: "Add a credential" });
+		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "sftp-key");
+		await user.click(within(dialog).getByRole("radio", { name: "Secret" }));
+		expect(within(dialog).queryByRole("textbox", { name: "Header" })).toBeNull();
+		await user.type(within(dialog).getByLabelText("Value"), "line1{Enter}line2");
+		await user.click(within(dialog).getByRole("button", { name: "Save credential" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "credentials/set")).toEqual([
+			{ name: "sftp-key", kind: "secret", value: "line1\nline2" },
+		]);
 	});
 
 	it("refuses a credential name or header outside the pattern before sending it", async () => {
@@ -486,8 +516,8 @@ describe("SourcesTab", () => {
 
 	it("replaces a credential in a dialog with its name and header filled in and the value focused", async () => {
 		const { calls, user } = setup({
-			"credentials/list": () => [{ name: "feed-token", header: "Authorization" }],
-			"credentials/set": () => ({ name: "feed-token", header: "Authorization" }),
+			"credentials/list": () => [{ name: "feed-token", kind: "header", header: "Authorization" }],
+			"credentials/set": () => ({ name: "feed-token", kind: "header", header: "Authorization" }),
 		});
 		const replace = await screen.findByRole("button", {
 			name: "Replace the credential feed-token",
@@ -558,7 +588,7 @@ describe("SourcesTab", () => {
 		const name = "127.0.0.1:4602/products.json";
 		const { user } = setup({
 			"sources/list": () => page([sourceRow({ name })]),
-			"credentials/list": () => [{ name: "feed-token", header: "Authorization" }],
+			"credentials/list": () => [{ name: "feed-token", kind: "header", header: "Authorization" }],
 		});
 		const cases: [string, string][] = [
 			[`Fetch now ${name}`, "Fetch now"],

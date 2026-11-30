@@ -57,7 +57,7 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 	const ready = trimmedName !== "" && trimmedUrl !== "" && (source === undefined || changed);
 	const saved = failed.length > 0;
 
-	const names = credentials.data?.map((c) => c.name) ?? [];
+	const names = credentials.data?.filter((c) => c.kind !== "secret").map((c) => c.name) ?? [];
 	if (source?.credential !== undefined && !names.includes(source.credential)) {
 		names.push(source.credential);
 	}
