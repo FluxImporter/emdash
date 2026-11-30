@@ -387,6 +387,7 @@ it("never reads ?key=", async () => expect((await get(url + "?key=" + KEY)).stat
 - [ ] **Step 2:** `pnpm test test/download.test.ts`. Expected: FAIL.
 - [ ] **Step 3:** Implement (stream the R2 body; `Content-Length`, `ETag` from R2). Create the bucket (`wrangler r2 bucket create flux-pro-releases`), migrate both D1s, deploy both.
 - [ ] **Step 4:** `pnpm typecheck && pnpm test`; live check on the sandbox Worker with a throwaway `emdash/0.0.1-test.tgz` and a sandbox key (from the env var, never printed): 200 with the key, 401 without; delete the test object and row afterwards.
+- [ ] **Step 4b: `GET /v1/update/wordpress` (cross-track, controller ruling).** The WordPress track's Pro add-on (its Task 20) needs it. Key in `Authorization: Bearer`, never in the URL; `domain`, `version` query parameters. The answer is the shape the WordPress plan proposes for `licence-api.md` §4.6: `{ "version", "package", "url", "tested", "requires", "requires_php", "sections": { "changelog" } }` from the newest `wordpress` release the licence may download (released on or before `updatesUntil`); `204` when the given version is current; `package` is the plain `/v1/download/wordpress/<version>` URL (the add-on adds the header). `releases` gains nullable `tested`, `requires`, `requires_php`, `changelog` columns, set by `publish-release.mjs` flags. Tests: "offers the newest allowed version", "204 when current", "a lapsed licence is offered nothing newer than updatesUntil", "never reads ?key=". Add the route to `licence-api.md` §4.6.
 - [ ] **Step 5:** README "Releases" section (the script, the gate rule); commit on `pro-downloads`; PR "Serve Pro downloads from R2"; merge.
 
 ### Task 13: Delete licence data 2 years after it ends
@@ -634,6 +635,7 @@ it("health is unauthenticated", async () => expect(await json(get("/health"))).t
 it("a wrong token is 401 UNAUTHORIZED with WWW-Authenticate", async () => { const r = await get("/v1/sources/products", "wrong"); expect(r.status).toBe(401); expect(r.headers.get("WWW-Authenticate")).toBe("Bearer"); });
 it("serves the staged file with the headers of §8.4", async () => expect(headersOf(await get("/v1/sources/products", T))).toMatchObject({ "content-type": "text/csv", etag: `"${SHA}"`, "cache-control": "no-store", "content-disposition": 'attachment; filename="products-2.csv"' }));
 it("answers 304 to If-None-Match and HEAD without a body", …);
+it("serves a byte range with 206, Content-Range and the same ETag; If-Range with a stale ETag gets the whole file", …); // cross-track: WordPress fetches in resumable steps (its P5); add Range to connectors.md §8.4
 it("answers NOT_STAGED with Retry-After 30 before the first fetch", …);
 it("answers the first failure before any staged file", async () => expect(await errorOf(get("/v1/sources/down", T))).toEqual({ status: 502, code: "CONNECT_FAILED" }));
 it("keeps the last staged file and sets Flux-Last-Error after a failed refresh", …);
@@ -707,6 +709,7 @@ export const CHECKOUT: { mode: CheckoutMode; clientToken: string; licenceUrl: st
 export function readTransactionId(hash: string): string | null;  // /^#(txn_[a-z0-9]{26})$/
 export function pollKey(txn: string, deps: { fetch: typeof fetch; sleep: (ms: number) => Promise<void>; licenceUrl: string }): Promise<{ key: string; tier: string } | null>; // 20 tries, 3,000 ms apart
 ```
+The success page also offers "Download Flux Importer Pro for WordPress": a button that fetches `/v1/download/wordpress/<latest>` with the key in `Authorization: Bearer` and saves the blob as a file (no key in any URL), shown once a `wordpress` release exists (cross-track, controller ruling).
 `public/_headers`: `/pricing/thanks/*` with `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`; the page also has `<meta name="referrer" content="no-referrer">` and `pagefind: false`.
 
 - [ ] **Step 1:** Read Paddle.js v2's checkout docs (`paddle:paddle-checkout-web` skill): `Paddle.Environment.set`, `Paddle.Initialize({ token, eventCallback })`, `Paddle.Checkout.open({ items: [{ priceId, quantity: 1 }], settings: { displayMode: "overlay", showAddDiscounts: true } })`, and the `checkout.completed` event's transaction id field. Use what the docs say where it differs.
@@ -772,4 +775,4 @@ it("shows the fallback without polling when the page has no transaction id", asy
 
 ## Not in this plan
 
-`GET /v1/update/wordpress`, the WordPress Pro add-on and its zip uploads (WordPress track; Task 12's route already serves `wordpress/<version>.zip`); D1 `regex` and D2 `portableText` on WordPress; MySQL and PostgreSQL connectors; a Portable Text layout counterpart to `blocks`; the licence service's "Can wait" list in the handoff.
+the WordPress Pro add-on and its zip uploads (WordPress track; Task 12 serves `wordpress/<version>.zip` and `GET /v1/update/wordpress`); D1 `regex` and D2 `portableText` on WordPress; MySQL and PostgreSQL connectors; a Portable Text layout counterpart to `blocks`; the licence service's "Can wait" list in the handoff.
