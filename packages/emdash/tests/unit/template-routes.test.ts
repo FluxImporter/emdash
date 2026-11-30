@@ -167,6 +167,25 @@ describe("template routes (M6a)", () => {
 		expect(none.items).toEqual([]);
 	});
 
+	it("passes the re-map of a template without collection to the import", async () => {
+		const { collection: _c, locale: _l, ...body } = template as Record<string, unknown>;
+		const file = {
+			format: "fluximporter.template",
+			formatVersion: 1,
+			name: "Bare",
+			template: body,
+		};
+		await expect(call("templates/import", { file })).rejects.toMatchObject({
+			name: "PluginRouteError",
+			code: "REMAP_REQUIRED",
+			status: 409,
+			details: { collection: true, locale: true, fields: [{ key: "title", reason: "remap" }] },
+		});
+		const remap = { collection: "products", locale: "en", fields: {} };
+		const copy = await call<SavedResult>("templates/import", { file, remap });
+		expect(copy.template).toMatchObject({ name: "Bare", collection: "products", locale: "en" });
+	});
+
 	it("applies the schema from a saved template, and refuses a collection that is not the template's", async () => {
 		const { template: row } = await call<SavedResult>("templates/create", {
 			name: "Feed",

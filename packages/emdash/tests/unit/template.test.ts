@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
 	applyTemplate,
 	type CompileContext,
@@ -13,6 +13,7 @@ import {
 	slugify,
 	type Template,
 	targetFieldsOf,
+	targetSchema,
 	taxonomiesOf,
 	templatePaths,
 	templateSchema,
@@ -1297,5 +1298,80 @@ describe("checkTemplate for links", () => {
 			category: { hierarchical: false },
 			tag: { hierarchical: false },
 		});
+	});
+});
+
+/** The path of a failed parse's first issue, or null when it parsed. */
+function issuePath(result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) {
+	return result.success ? null : (result.error?.issues[0]?.path ?? null);
+}
+
+describe("target (template-format.md §2)", () => {
+	let base: Record<string, unknown>;
+	beforeEach(() => {
+		base = {
+			version: 1,
+			collection: "products",
+			locale: "en",
+			key: { from: "sku" },
+			fields: { title: { from: "Name", type: "text" } },
+		};
+	});
+
+	it("accepts and ignores target", async () => {
+		const withTarget = templateSchema.parse({
+			...base,
+			target: { entity: "post", postType: "book" },
+		});
+		expect(withTarget.target).toEqual({ entity: "post", postType: "book" });
+		// Ignored: the record converts exactly as it does without target.
+		const without = templateSchema.parse(base);
+		expect(await apply(withTarget, { sku: "A1", Name: "Desk" })).toEqual(
+			await apply(without, { sku: "A1", Name: "Desk" }),
+		);
+	});
+
+	it("refuses postType on a term target", () => {
+		expect(
+			issuePath(
+				templateSchema.safeParse({
+					...base,
+					target: { entity: "term", taxonomy: "genre", postType: "x" },
+				}),
+			),
+		).toEqual(["target"]);
+	});
+
+	it.each([
+		["a post target without postType", { entity: "post" }],
+		["taxonomy on a post target", { entity: "post", postType: "book", taxonomy: "genre" }],
+		["a term target without taxonomy", { entity: "term" }],
+		["postType on a user target", { entity: "user", postType: "book" }],
+		["taxonomy on a user target", { entity: "user", taxonomy: "genre" }],
+		["an unknown entity", { entity: "comment" }],
+		["a postType of 21 characters", { entity: "post", postType: "a".repeat(21) }],
+		["an empty postType", { entity: "post", postType: "" }],
+		["a postType with capitals", { entity: "post", postType: "Book" }],
+		["a taxonomy of 33 characters", { entity: "term", taxonomy: "a".repeat(33) }],
+		["a taxonomy with a dot", { entity: "term", taxonomy: "product.brand" }],
+		["an unknown key", { entity: "user", label: "x" }],
+	])("refuses %s", (_name, target) => {
+		const result = targetSchema.safeParse(target);
+		expect(result.success).toBe(false);
+		expect(issuePath(templateSchema.safeParse({ ...base, target }))?.[0]).toBe("target");
+	});
+
+	it("accepts each entity at the longest names WordPress allows", () => {
+		for (const target of [
+			{ entity: "post", postType: "a".repeat(20) },
+			{ entity: "post", postType: "my-book_2" },
+			{ entity: "user" },
+			{ entity: "term", taxonomy: "product-brand" },
+			{ entity: "term", taxonomy: "a".repeat(32) },
+		]) {
+			expect(templateSchema.parse({ ...base, target }).target, JSON.stringify(target)).toEqual(
+				target,
+			);
+		}
 	});
 });

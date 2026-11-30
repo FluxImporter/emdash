@@ -74,6 +74,21 @@ export function templateNameProblem(name: string): string | null {
 	return null;
 }
 
+/** Refuses `UNSUPPORTED_TEMPLATE_VERSION` for a template object whose `version` is another integer. */
+export function assertTemplateVersion(input: unknown): void {
+	if (typeof input !== "object" || input === null || Array.isArray(input)) return;
+	const version = Object.hasOwn(input, "version")
+		? (input as { version: unknown }).version
+		: undefined;
+	if (Number.isInteger(version) && version !== 1) {
+		throw new ServiceError(
+			"UNSUPPORTED_TEMPLATE_VERSION",
+			`This template has format version ${version}; this version of fluximporter reads version 1`,
+			400,
+		);
+	}
+}
+
 /**
  * The template the template routes save (create, update, import), parsed with its defaults:
  * an integer `version` other than 1 is `UNSUPPORTED_TEMPLATE_VERSION`; every shape problem is
@@ -81,18 +96,7 @@ export function templateNameProblem(name: string): string | null {
  * `jobs/create` keeps M5c's codes and has no size cap.
  */
 export function templateForSave(input: unknown): Template {
-	if (typeof input === "object" && input !== null && !Array.isArray(input)) {
-		const version = Object.hasOwn(input, "version")
-			? (input as { version: unknown }).version
-			: undefined;
-		if (Number.isInteger(version) && version !== 1) {
-			throw new ServiceError(
-				"UNSUPPORTED_TEMPLATE_VERSION",
-				`This template has format version ${version}; this version of fluximporter reads version 1`,
-				400,
-			);
-		}
-	}
+	assertTemplateVersion(input);
 	const shape = templateShapeProblems(input);
 	const problems = shape.ok ? shapeProblems(shape) : shape.problems;
 	if (!shape.ok || problems.length > 0) {

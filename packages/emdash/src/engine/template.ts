@@ -67,9 +67,9 @@ export const SOURCE_ID_FIELD = "flux_source_id";
 /** `tz: "site"` reads dates in the site's timezone setting, stored on the job at creation. */
 export const SITE_TIMEZONE = "site";
 
-const SLUG_RE = /^[a-z][a-z0-9_]{0,62}$/;
+export const SLUG_RE = /^[a-z][a-z0-9_]{0,62}$/;
 /** EmDash's taxonomy name rule (`createTaxonomyDefBody`, src/api/schemas/taxonomies.ts:18-31). */
-const TAXONOMY_NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
+export const TAXONOMY_NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
 const MAX_TAXONOMIES = 20;
 const MAX_KEY_LENGTH = 256;
 const MAX_SLUG_LENGTH = 200;
@@ -326,10 +326,38 @@ export const sourceSchema = z
 	})
 	.strict();
 
+/** A WordPress post type or taxonomy name: `a-z`, `0-9`, `_` and `-`. */
+const WORDPRESS_NAME_RE = /^[a-z0-9_-]+$/;
+const WORDPRESS_NAME_RULE = "Use only a-z, 0-9, _ and -";
+
+/**
+ * What a WordPress import writes (template-format.md §2): posts of a post type, users, or terms of
+ * a taxonomy. EmDash checks its shape and otherwise ignores it.
+ */
+export const targetSchema = z
+	.object({
+		entity: z.enum(["post", "user", "term"]),
+		postType: z.string().min(1).max(20).regex(WORDPRESS_NAME_RE, WORDPRESS_NAME_RULE).optional(),
+		taxonomy: z.string().min(1).max(32).regex(WORDPRESS_NAME_RE, WORDPRESS_NAME_RULE).optional(),
+	})
+	.strict()
+	.superRefine((target, ctx) => {
+		const wants = { postType: target.entity === "post", taxonomy: target.entity === "term" };
+		for (const key of ["postType", "taxonomy"] as const) {
+			if (wants[key] && target[key] === undefined) {
+				ctx.addIssue({ code: "custom", message: `A ${target.entity} target needs ${key}` });
+			} else if (!wants[key] && target[key] !== undefined) {
+				ctx.addIssue({ code: "custom", message: `A ${target.entity} target takes no ${key}` });
+			}
+		}
+	});
+
 export const templateSchema = z
 	.object({
 		version: z.literal(1),
 		source: sourceSchema.default(() => ({ ...CSV_SOURCE })),
+		/** WordPress's counterpart of `collection` (template-format.md §2): checked, then ignored. */
+		target: targetSchema.optional(),
 		collection: z.string().regex(SLUG_RE),
 		locale: z.string().min(1),
 		key: valueMapping,

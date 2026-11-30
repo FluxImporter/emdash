@@ -32,6 +32,7 @@ behaviour change the new outputs ask for.
 | `value-cases.json` | One mapping's conversion of one value (`fieldConverter`, `engine/template.ts`). |
 | `readers/<name>.<ext>`, `readers/<name>.expected.json` | A source file and the records the reader reads from it (`sources/readers.ts`). |
 | `templates/emdash-posts-csv.json`, `templates/posts.csv` | A template file exported by `exportTemplate` (`plugin/template-files.ts`), and a CSV it imports. |
+| `templates/wordpress-books-csv.json`, `templates/books.csv`, `templates/wordpress-books-csv.remap.json` | A template file as the WordPress plugin writes it, a CSV it imports, and its import into EmDash through the re-map step (`engine/remap.ts`). |
 
 ### `jsonata-cases.json`
 
@@ -74,3 +75,10 @@ These pin the record shapes of the Source formats reference page
 with `exportTemplate`. The script fixes the export's clock (`exportedAt` is `2026-11-30T12:00:00.000Z`) and its
 `generator.version` (`0.0.0-fixture`), so the file doesn't change with the date or a release. Every column the template
 reads is in `posts.csv`.
+
+`wordpress-books-csv.json` is a template file made on WordPress (`generator.plugin` `"flux-importer"`), as
+`template-format.md` §2 and §3 define it: a `target`, WordPress field targets (`post_title`, `meta:price`,
+`post_excerpt`), a taxonomy name EmDash refuses (`book-format`) and `rules.updateFields` naming both. It is written by
+hand in the script, with the same fixed clock and generator version. `wordpress-books-csv.remap.json` pins its import
+into EmDash (§6): `needs`, what the re-map step asks (`remapNeeds`); `remap`, the answers given; and `template`, the
+template EmDash saves (`applyRemap`, then `templateForSave`). Every column the saved template reads is in `books.csv`.

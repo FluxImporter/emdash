@@ -1,10 +1,12 @@
 /** Saved templates as versioned JSON files: export and import (spec "Export file format"). */
+import { applyRemap, type Remap, RemapError, remapNeeds } from "../engine/remap.js";
 import { slugify, type Template } from "../engine/template.js";
 import { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "../meta.js";
 import { ServiceError } from "./service.js";
 import {
 	assertNameFree,
 	assertTemplateSize,
+	assertTemplateVersion,
 	getTemplate,
 	insertTemplate,
 	type OwnerUse,
@@ -63,6 +65,8 @@ export interface ImportTemplateInput {
 	file: unknown;
 	name?: string | undefined;
 	owner?: string | undefined;
+	/** The answers of the re-map step, for a template made on another platform (§6). */
+	remap?: Remap | undefined;
 }
 
 /** An own key of `value` when it is an object, else undefined: never inherited (spec Ruling 36). */
@@ -95,10 +99,38 @@ function ownerInUse(collection: string, use: OwnerUse): ServiceError {
 }
 
 /**
+ * The template body with the re-map's answers (template-format.md §6, §8). Without them, a body
+ * that needs re-mapping is refused `REMAP_REQUIRED` with what to ask; the caller asks and calls
+ * again with `remap`. The re-mapped body is then checked like any other.
+ */
+function remapped(body: unknown, remap: Remap | undefined): unknown {
+	assertTemplateVersion(body);
+	if (remap === undefined) {
+		const needs = remapNeeds(body);
+		if (needs === null) return body;
+		throw new ServiceError(
+			"REMAP_REQUIRED",
+			"This template needs a collection, a locale and a collection field for each mapping",
+			409,
+			{ ...needs },
+		);
+	}
+	if (typeof body !== "object" || body === null || Array.isArray(body)) return body;
+	try {
+		return applyRemap(body as Record<string, unknown>, remap);
+	} catch (e) {
+		if (!(e instanceof RemapError)) throw e;
+		const details = e.problems.length > 0 ? { problems: e.problems } : undefined;
+		throw new ServiceError(e.code, e.message, 400, details);
+	}
+}
+
+/**
  * Creates a new template from a file (spec Ruling 10: import always creates). The envelope is
  * read by its known keys only, never spread (Ruling 36). `name` replaces the file's name;
  * `owner` replaces `rules.owner` and is then only warned about, while without it a template with
- * `rules.missing` whose owner is in use is refused `OWNER_IN_USE` (Ruling 30).
+ * `rules.missing` whose owner is in use is refused `OWNER_IN_USE` (Ruling 30). `remap` answers
+ * the re-map step (`REMAP_REQUIRED`) of a template made on another platform.
  */
 export async function importTemplate(
 	deps: TemplateDeps,
@@ -148,7 +180,7 @@ export async function importTemplate(
 	}
 	name = name.normalize("NFC");
 
-	let template: Template = templateForSave(body);
+	let template: Template = templateForSave(remapped(body, input.remap));
 	if (input.owner !== undefined) {
 		template = { ...template, rules: { ...template.rules, owner: input.owner } };
 		assertTemplateSize(template);
