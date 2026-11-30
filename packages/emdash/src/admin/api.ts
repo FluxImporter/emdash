@@ -1,6 +1,7 @@
 import type { Field } from "emdash";
 import { apiFetch, parseApiResponse } from "emdash/plugin-utils";
 import type { Fence } from "../emdash/fence.js";
+import type { Remap } from "../engine/remap.js";
 import type { Job, JobStatus, RecordRow, RecordStatus } from "../engine/types.js";
 import type { CredentialInfo } from "../plugin/credentials.js";
 import type {
@@ -235,7 +236,8 @@ export const api = {
 		callRoute<{ deleted: true }>("templates/delete", i),
 	exportTemplate: (i: ById) =>
 		callRoute<{ filename: string; file: TemplateFile }>("templates/export", i),
-	importTemplate: (i: { file: unknown; name?: string; owner?: string }) =>
+	/** `remap` answers a `REMAP_REQUIRED` refusal: the same file, sent again with the answers. */
+	importTemplate: (i: { file: unknown; name?: string; owner?: string; remap?: Remap }) =>
 		callRoute<SavedResult>("templates/import", i),
 	updateSource: (i: { id: string; name?: string; url?: string; credential?: string | null }) =>
 		callRoute<SourceRow>("sources/update", i),
