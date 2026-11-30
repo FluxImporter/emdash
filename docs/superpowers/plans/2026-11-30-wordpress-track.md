@@ -139,6 +139,10 @@ The spec, the handoff and the owner left these open.
 | Task 8, round trip WordPress → EmDash | The EmDash re-map step (`template-format.md` §8 item 2). | The WordPress side ships its fixture. The EmDash side tests it when its step lands. |
 | Task 6, Relay through slice 3 | Range support in Relay's `GET /v1/sources/<name>`, offered as an addition to `connectors.md` §8.4. | A Relay result that can't be fetched within one step fails with `TIMEOUT` on hosts with short limits (P5). |
 
+Controller rulings on these (2026-11-30): the EmDash/Pro plan now owns `GET /v1/update/wordpress` (its Task 12, with the answer shape proposed here), the first zip download (a Bearer-key download button on the checkout success page, its Task 24) and Relay `Range` (its Task 20).
+
+**Sandbox and live licence services.** The EmDash/Pro plan (its Task 10) moves the sandbox service to `https://licences-sandbox.fluximporter.com`; `https://licences.fluximporter.com` becomes the live service. The Pro add-on accepts exactly these two base URLs, live by default, the sandbox one only through the `FLUX_IMPORTER_PRO_LICENCE_URL` constant in `wp-config.php` (for tests and the live check against the sandbox); the `Update URI` header stays the live host.
+
 ## Facts this plan relies on
 
 | # | Fact | Checked in |
