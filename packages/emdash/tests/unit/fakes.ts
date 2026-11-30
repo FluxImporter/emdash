@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { PluginContext } from "emdash";
 import { EmDashStorageError, InvalidCursorError } from "emdash";
 import type { UploadStorage } from "../../src/emdash/uploads.js";
 import {
@@ -42,6 +43,8 @@ import {
 	type MediaFetchResult,
 } from "../../src/sources/media-fetch.js";
 import { streamOf } from "./helpers.js";
+
+type KVAccess = PluginContext["kv"];
 
 /** EmDash's NOT_FOUND for an entry in Trash, as `writeError` turns it into a record error. */
 function trashedError(op: string, id: string): ContentWriteError {
@@ -1372,8 +1375,67 @@ export class MemorySettings implements CredentialSettings {
 		return { applied: true as const, revision: String(this.rev) };
 	}
 
+	async get<T>(key: string): Promise<T | null> {
+		const row = this.values.get(key);
+		return row ? (structuredClone(row.value) as T) : null;
+	}
+
 	/** Writes a value directly, as the admin settings page would. */
 	put(key: string, value: unknown) {
 		this.values.set(key, { value, revision: ++this.rev });
 	}
+}
+
+/** A plugin's `ctx.kv` in memory. */
+export class MemoryPluginKv implements KVAccess {
+	readonly values = new Map<string, { value: unknown; revision: number }>();
+	private rev = 0;
+
+	async get<T>(key: string): Promise<T | null> {
+		const row = this.values.get(key);
+		return row ? (structuredClone(row.value) as T) : null;
+	}
+
+	async getVersioned<T>(key: string) {
+		const row = this.values.get(key);
+		return row ? { value: structuredClone(row.value) as T, revision: String(row.revision) } : null;
+	}
+
+	async compareAndSet(key: string, expected: string | null, value: unknown) {
+		const row = this.values.get(key);
+		if ((row ? String(row.revision) : null) !== expected) return { applied: false as const };
+		this.values.set(key, { value: structuredClone(value), revision: ++this.rev });
+		return { applied: true as const, revision: String(this.rev) };
+	}
+
+	async compareAndDelete(key: string, expected: string) {
+		const row = this.values.get(key);
+		if (!row || String(row.revision) !== expected) return { applied: false };
+		this.values.delete(key);
+		return { applied: true };
+	}
+
+	async set(key: string, value: unknown) {
+		this.values.set(key, { value: structuredClone(value), revision: ++this.rev });
+	}
+
+	async delete(key: string) {
+		return this.values.delete(key);
+	}
+
+	async list(prefix = "") {
+		return [...this.values]
+			.filter(([key]) => key.startsWith(prefix))
+			.map(([key, row]) => ({ key, value: structuredClone(row.value) }));
+	}
+}
+
+/** A `SourceDeps.context` for tests that fetch no provider's source. */
+export function fakeProviderContext() {
+	return {
+		kv: new MemoryPluginKv(),
+		settings: new MemorySettings(),
+		siteUrl: "https://site.example",
+		settingKeys: new Set<string>(),
+	};
 }

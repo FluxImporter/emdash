@@ -53,16 +53,29 @@ export interface Services {
 }
 
 /**
- * The source providers of the plugin a route or hook context belongs to. The routes are one
- * module-level table and EmDash builds a context per call, so `createPlugin` binds its providers
- * to each context it hands on (`bindSourceProviders`), and `buildServices` reads them here.
+ * The source providers, and the settings an extension declared, of the plugin a route or hook
+ * context belongs to. The routes are one module-level table and EmDash builds a context per call,
+ * so `createPlugin` binds its extensions to each context it hands on (`bindSourceProviders`), and
+ * `buildServices` reads them here.
  */
-const boundProviders = new WeakMap<object, SourceProviders>();
+const bound = new WeakMap<
+	object,
+	{ providers: SourceProviders; settingKeys: ReadonlySet<string> }
+>();
 
-/** Binds `providers` to `ctx` for `buildServices`; returns `ctx`. */
-export function bindSourceProviders<C extends object>(ctx: C, providers: SourceProviders): C {
-	boundProviders.set(ctx, providers);
+/** Binds `providers` and the extension's `settingKeys` to `ctx` for `buildServices`; returns `ctx`. */
+export function bindSourceProviders<C extends object>(
+	ctx: C,
+	providers: SourceProviders,
+	settingKeys: ReadonlySet<string> = new Set(),
+): C {
+	bound.set(ctx, { providers, settingKeys });
 	return ctx;
+}
+
+/** The source providers bound to `ctx`; undefined when none were. */
+export function boundProvidersOf(ctx: object): SourceProviders | undefined {
+	return bound.get(ctx)?.providers;
 }
 
 /**
@@ -96,7 +109,16 @@ export function buildServices(
 		workers: onWorkers(),
 		now: Date.now,
 		newId: () => ulid(),
-		providers: boundProviders.get(ctx) ?? new Map(),
+		providers: bound.get(ctx)?.providers ?? new Map(),
+		context: {
+			kv: ctx.kv,
+			settings: ctx.settings,
+			// Read when a provider fetches, not here.
+			get siteUrl() {
+				return ctx.site.url;
+			},
+			settingKeys: bound.get(ctx)?.settingKeys ?? new Set(),
+		},
 	};
 	const keep: UploadKeeper = async (uploadId) =>
 		(await latestSourceUploads(collection)).has(uploadId);

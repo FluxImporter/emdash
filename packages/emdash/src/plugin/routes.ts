@@ -11,7 +11,7 @@ import { JobError, withoutPlannedTerms } from "../engine/jobs.js";
 import { createRollback } from "../engine/rollback.js";
 import { MAX_UPDATE_FIELDS, OWNER_PATTERN, OWNER_RULE } from "../engine/template.js";
 import type { JobStatus, RecordStatus } from "../engine/types.js";
-import { SOURCE_KIND } from "../sources/provider.js";
+import { type ProviderForm, SOURCE_KIND, type SourceProviders } from "../sources/provider.js";
 import { SOURCE_FORMATS, XLSX_MAX_ROWS } from "../sources/reader.js";
 import {
 	type AgentDeps,
@@ -76,7 +76,7 @@ import {
 	stagePaste,
 	XLSX_PASTE_MESSAGE,
 } from "./service.js";
-import { buildServices, createJobFrom, type Services } from "./services.js";
+import { boundProvidersOf, buildServices, createJobFrom, type Services } from "./services.js";
 import {
 	clearLastImport,
 	createSource,
@@ -105,8 +105,11 @@ import {
 } from "./templates.js";
 import { sampleImport } from "./xlsx.js";
 
-/** Every route requires Admin (`import:execute` is level 50 in @emdash-cms/auth). */
-const PERMISSION = "import:execute";
+/**
+ * Every core route requires Admin (`import:execute` is level 50 in @emdash-cms/auth); so does an
+ * extension route that sets no permission of its own.
+ */
+export const PERMISSION = "import:execute";
 
 const JOB_STATUSES = [
 	"created",
@@ -323,6 +326,19 @@ export function toRouteError(e: unknown): unknown {
 		);
 	}
 	return e;
+}
+
+/** `sources/kinds`: each provider's kind, label (its form's, else the kind) and form, by kind. */
+export function sourceKinds(providers: SourceProviders = new Map()): {
+	kinds: { kind: string; label: string; form: ProviderForm | null }[];
+} {
+	const kinds = [...providers.values()].map((p) => ({
+		kind: p.kind,
+		label: p.form?.label ?? p.kind,
+		form: p.form ?? null,
+	}));
+	kinds.sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
+	return { kinds };
 }
 
 /** Builds the engine's dependencies for one request and maps service errors to HTTP errors. */
@@ -908,6 +924,10 @@ export const routes: Record<string, PluginRoute> = {
 		),
 		request: { body: "json", maxBytes: SCHEDULE_BODY_MAX_BYTES },
 	},
+
+	// The source kinds the admin can create, with the forms that ask for their config. Not an MCP
+	// tool: the agent reads sources through list_sources.
+	"sources/kinds": route(z.object({}), async (ctx) => sourceKinds(boundProvidersOf(ctx))),
 
 	"jobs/create": withTemplateBody(
 		route(createInput, (ctx) =>

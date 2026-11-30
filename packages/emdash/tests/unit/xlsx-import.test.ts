@@ -15,7 +15,7 @@ import {
 } from "../../src/plugin/xlsx.js";
 import { FETCH_LIMITS } from "../../src/sources/fetcher.js";
 import { productsXlsx, row, workbook, xlsxTemplate } from "../fixtures/xlsx.js";
-import { FakeStorage, MemoryKv, MemorySettings, makeDeps } from "./fakes.js";
+import { FakeStorage, fakeProviderContext, MemoryKv, MemorySettings, makeDeps } from "./fakes.js";
 import { streamOf } from "./helpers.js";
 
 const MIB = 1024 * 1024;
@@ -350,6 +350,7 @@ describe("a missing column header", () => {
 			workers: false,
 			now: () => Date.parse("2026-10-26T09:00:00Z"),
 			newId: () => "S1",
+			context: fakeProviderContext(),
 		};
 		await createSource(sources, { name: "A", url: "https://feeds.example.com/products.xlsx" });
 		for (const dryRun of [true, false]) {

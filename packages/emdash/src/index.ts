@@ -6,10 +6,15 @@ export { type FluxImporterRoutesOptions, fluxImporterRoutes } from "./astro/inte
 export { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "./meta.js";
 export type { FetchLimits, LastFetch } from "./sources/fetcher.js";
 export {
+	type AdminPage,
 	type FluxImporterExtensions,
+	type ProviderContext,
 	ProviderError,
 	type ProviderFetchInput,
 	type ProviderFetchResult,
+	type ProviderForm,
+	type ProviderFormField,
+	type SettingField,
 	type SourceProvider,
 } from "./sources/provider.js";
 export { createPlugin, type FluxImporterOptions };

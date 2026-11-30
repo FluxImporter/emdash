@@ -1,10 +1,14 @@
 import type { PluginRoute, PluginStorageConfig } from "emdash";
 import { definePlugin } from "emdash";
 import { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "../meta.js";
-import { type FluxImporterExtensions, providerRegistry } from "../sources/provider.js";
+import {
+	type FluxImporterExtensions,
+	providerRegistry,
+	type SettingField,
+} from "../sources/provider.js";
 import { MCP_TOOLS } from "./mcp.js";
 import { RETENTION_DAYS_DEFAULT } from "./retention.js";
-import { routes } from "./routes.js";
+import { PERMISSION, routes } from "./routes.js";
 import { activate, CRON_HOOK_TIMEOUT_MS, cronHook } from "./scheduler.js";
 import { bindSourceProviders } from "./services.js";
 
@@ -70,21 +74,101 @@ export const STORAGE = {
 	schedules: { indexes: ["name", "templateId", "sourceId"] },
 } satisfies PluginStorageConfig;
 
+/** The core's settings; an extension's are added after them (`extensions.admin.settings`). */
+const SETTINGS = {
+	credentials: {
+		type: "secret",
+		label: "Credentials",
+		description:
+			"Header credentials for URL sources and multi-line secrets such as private keys, managed through the credentials routes (one encrypted JSON object). Saving other text here removes every credential.",
+	},
+	retentionDays: {
+		type: "number",
+		label: "Keep import logs for (days)",
+		description:
+			"Job records and staged source files older than this are deleted hourly. 0 deletes them at the next hourly run.",
+		default: RETENTION_DAYS_DEFAULT,
+		min: 0,
+		max: 3650,
+	},
+	// M6d: mapping suggestions (spec "Settings"); the defaults are applied at read.
+	aiProvider: {
+		type: "select",
+		label: "Mapping suggestions",
+		description: AI_DISCLOSURE,
+		options: [
+			{ value: "none", label: "None (name matching only)" },
+			{ value: "anthropic", label: "Anthropic (Claude)" },
+			{ value: "openai-compatible", label: "OpenAI-compatible endpoint" },
+		],
+		default: "none",
+	},
+	aiApiKey: {
+		type: "secret",
+		label: "Provider API key",
+		description: AI_KEY_DESCRIPTION,
+	},
+	aiModel: {
+		type: "string",
+		label: "Model",
+		description:
+			"Leave empty to use claude-opus-5-5 with Anthropic. Required for an OpenAI-compatible endpoint, as that endpoint names it.",
+		default: "",
+	},
+	aiBaseUrl: {
+		type: "url",
+		label: "OpenAI-compatible base URL",
+		description:
+			"Only for an OpenAI-compatible endpoint: the URL before /chat/completions. Must be https on a public host. The endpoint must support JSON-schema response formats.",
+		placeholder: "https://api.example.com/v1",
+	},
+} satisfies Record<string, SettingField>;
+
+/** The core's admin entry and pages; an extension may replace the entry and append pages. */
+const ADMIN_ENTRY = "@fluximporter/emdash/admin";
+const ADMIN_PAGES = [
+	{ path: "/imports", label: "Imports", icon: "clock-counter-clockwise", group: "Imports" },
+	{ path: "/import", label: "New import", icon: "upload-simple", group: "Imports" },
+];
+
+/** Throws when an extension names something the core already has. */
+function assertFree(what: string, names: Iterable<string>, core: Iterable<string>): void {
+	const taken = new Set(core);
+	for (const name of names) {
+		if (taken.has(name)) throw new Error(`fluximporter: the ${what} "${name}" is the core's`);
+	}
+}
+
 /**
  * The plugin. `extensions` comes only from code: a package that wraps this one (Flux Importer
- * Pro) passes its source providers here, as EmDash passes only the JSON-serialisable `options`.
+ * Pro) passes its source providers, routes and admin additions here, as EmDash passes only the
+ * JSON-serialisable `options`.
  */
 export function createPlugin(
 	_options: FluxImporterOptions = {},
 	extensions: FluxImporterExtensions = {},
 ) {
 	const providers = providerRegistry(extensions.sourceProviders);
-	// Each route and cron call reaches the services with this plugin's providers.
+	const extraRoutes = extensions.routes ?? {};
+	const extraPages = extensions.admin?.pages ?? [];
+	const extraSettings = extensions.admin?.settings ?? {};
+	assertFree("route", Object.keys(extraRoutes), Object.keys(routes));
+	assertFree(
+		"admin page",
+		extraPages.map((p) => p.path),
+		ADMIN_PAGES.map((p) => p.path),
+	);
+	assertFree("setting", Object.keys(extraSettings), Object.keys(SETTINGS));
+	// Only the settings an extension declares are readable by its providers.
+	const settingKeys = new Set(Object.keys(extraSettings));
+	// Each route and cron call reaches the services with this plugin's providers. An extension
+	// route keeps its own permission (licence routes need plugins:manage), else the core's.
 	const bound: Record<string, PluginRoute> = {};
-	for (const [name, route] of Object.entries(routes)) {
+	for (const [name, route] of Object.entries({ ...routes, ...extraRoutes })) {
 		bound[name] = {
 			...route,
-			handler: (ctx) => route.handler(bindSourceProviders(ctx, providers)),
+			permission: route.permission ?? PERMISSION,
+			handler: (ctx) => route.handler(bindSourceProviders(ctx, providers, settingKeys)),
 		};
 	}
 	return definePlugin({
@@ -135,59 +219,9 @@ export function createPlugin(
 			// https://docs.emdashcms.com/plugins/creating-native-plugins/react-admin/). M7b: the
 			// Imports home, then the wizard as New import, in one "Imports" sidebar folder; the home
 			// comes first, so the plugin's root opens it (Fact V1).
-			entry: "@fluximporter/emdash/admin",
-			pages: [
-				{ path: "/imports", label: "Imports", icon: "clock-counter-clockwise", group: "Imports" },
-				{ path: "/import", label: "New import", icon: "upload-simple", group: "Imports" },
-			],
-			settingsSchema: {
-				credentials: {
-					type: "secret",
-					label: "Credentials",
-					description:
-						"Header credentials for URL sources and multi-line secrets such as private keys, managed through the credentials routes (one encrypted JSON object). Saving other text here removes every credential.",
-				},
-				retentionDays: {
-					type: "number",
-					label: "Keep import logs for (days)",
-					description:
-						"Job records and staged source files older than this are deleted hourly. 0 deletes them at the next hourly run.",
-					default: RETENTION_DAYS_DEFAULT,
-					min: 0,
-					max: 3650,
-				},
-				// M6d: mapping suggestions (spec "Settings"); the defaults are applied at read.
-				aiProvider: {
-					type: "select",
-					label: "Mapping suggestions",
-					description: AI_DISCLOSURE,
-					options: [
-						{ value: "none", label: "None (name matching only)" },
-						{ value: "anthropic", label: "Anthropic (Claude)" },
-						{ value: "openai-compatible", label: "OpenAI-compatible endpoint" },
-					],
-					default: "none",
-				},
-				aiApiKey: {
-					type: "secret",
-					label: "Provider API key",
-					description: AI_KEY_DESCRIPTION,
-				},
-				aiModel: {
-					type: "string",
-					label: "Model",
-					description:
-						"Leave empty to use claude-opus-5-5 with Anthropic. Required for an OpenAI-compatible endpoint, as that endpoint names it.",
-					default: "",
-				},
-				aiBaseUrl: {
-					type: "url",
-					label: "OpenAI-compatible base URL",
-					description:
-						"Only for an OpenAI-compatible endpoint: the URL before /chat/completions. Must be https on a public host. The endpoint must support JSON-schema response formats.",
-					placeholder: "https://api.example.com/v1",
-				},
-			},
+			entry: extensions.admin?.entry ?? ADMIN_ENTRY,
+			pages: [...ADMIN_PAGES, ...extraPages],
+			settingsSchema: { ...SETTINGS, ...extraSettings },
 		},
 		hooks: {
 			"plugin:activate": async (_event, ctx) => {
@@ -195,7 +229,7 @@ export function createPlugin(
 			},
 			cron: {
 				timeout: CRON_HOOK_TIMEOUT_MS,
-				handler: (event, ctx) => cronHook(event, bindSourceProviders(ctx, providers)),
+				handler: (event, ctx) => cronHook(event, bindSourceProviders(ctx, providers, settingKeys)),
 			},
 		},
 	});

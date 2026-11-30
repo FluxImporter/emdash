@@ -1,5 +1,5 @@
 import { z } from "astro/zod";
-import type { RouteContext } from "emdash";
+import type { PluginRoute, RouteContext } from "emdash";
 import { definePlugin, InvalidCursorError, PluginRouteError } from "emdash";
 import { describe, expect, it } from "vitest";
 import { JobError } from "../../src/engine/jobs.js";
@@ -13,6 +13,7 @@ import {
 	toRouteError,
 } from "../../src/plugin/routes.js";
 import { ServiceError } from "../../src/plugin/service.js";
+import { boundProvidersOf } from "../../src/plugin/services.js";
 
 const ROUTES = [
 	"sources/sample",
@@ -24,6 +25,7 @@ const ROUTES = [
 	"sources/list",
 	"sources/fetch",
 	"sources/overview",
+	"sources/kinds",
 	"credentials/set",
 	"credentials/delete",
 	"credentials/list",
@@ -730,5 +732,95 @@ describe("createPlugin", () => {
 		expect(
 			create.parse({ uploadId: UPLOAD_ID, template: {}, dryRun: false, origin: "wizard" }),
 		).toMatchObject({ origin: "wizard" });
+	});
+});
+
+describe("createPlugin's extensions", () => {
+	const route = (permission?: PluginRoute["permission"]): PluginRoute => ({
+		input: z.object({}),
+		methods: ["POST"],
+		...(permission === undefined ? {} : { permission }),
+		handler: async (ctx) => ({ providers: [...(boundProvidersOf(ctx)?.keys() ?? [])] }),
+	});
+	const provider = {
+		kind: "sftp",
+		parseConfig: (c: unknown) => c as Record<string, unknown>,
+		fetch: async () => {
+			throw new Error("not used");
+		},
+	};
+
+	it("adds extension routes with the core's permission", () => {
+		const plugin = createPlugin({}, { routes: { "pro/licence": route() } });
+		expect(plugin.routes["pro/licence"]?.permission).toBe("import:execute");
+		expect(plugin.routes["sources/list"]?.permission).toBe("import:execute");
+	});
+
+	it("keeps an extension route's own permission", () => {
+		const plugin = createPlugin(
+			{},
+			{ routes: { "pro/licence/activate": route("plugins:manage"), "pro/status": route() } },
+		);
+		expect(plugin.routes["pro/licence/activate"]?.permission).toBe("plugins:manage");
+		expect(plugin.routes["pro/status"]?.permission).toBe("import:execute");
+	});
+
+	it("binds the plugin's source providers to an extension route's context", async () => {
+		const plugin = createPlugin(
+			{},
+			{ sourceProviders: [provider], routes: { "pro/status": route() } },
+		);
+		const result = await plugin.routes["pro/status"]!.handler({ input: {} } as never);
+		expect(result).toEqual({ providers: ["sftp"] });
+	});
+
+	it("throws on an extension route the core has", () => {
+		expect(() => createPlugin({}, { routes: { "sources/list": route() } })).toThrow(
+			'fluximporter: the route "sources/list" is the core\'s',
+		);
+	});
+
+	it("uses the extension's admin entry and appends its pages and settings", () => {
+		const plugin = createPlugin(
+			{},
+			{
+				admin: {
+					entry: "@fluximporter/emdash-pro/admin",
+					pages: [{ path: "/licence", label: "Licence", icon: "key", group: "Imports" }],
+					settings: { licenceKey: { type: "secret", label: "Licence key" } },
+				},
+			},
+		);
+		expect(plugin.admin).toMatchObject({
+			entry: "@fluximporter/emdash-pro/admin",
+			pages: expect.arrayContaining([expect.objectContaining({ path: "/licence" })]),
+		});
+		expect(plugin.admin.pages?.map((p) => p.path)).toEqual(["/imports", "/import", "/licence"]);
+		expect(Object.keys(plugin.admin.settingsSchema ?? {})).toEqual([
+			"credentials",
+			"retentionDays",
+			"aiProvider",
+			"aiApiKey",
+			"aiModel",
+			"aiBaseUrl",
+			"licenceKey",
+		]);
+		expect(plugin.admin.settingsSchema?.licenceKey).toEqual({
+			type: "secret",
+			label: "Licence key",
+		});
+	});
+
+	it("throws on an extension setting or page the core has", () => {
+		const admin = { entry: "@fluximporter/emdash-pro/admin" };
+		expect(() =>
+			createPlugin(
+				{},
+				{ admin: { ...admin, settings: { credentials: { type: "secret", label: "x" } } } },
+			),
+		).toThrow('fluximporter: the setting "credentials" is the core\'s');
+		expect(() =>
+			createPlugin({}, { admin: { ...admin, pages: [{ path: "/imports", label: "Mine" }] } }),
+		).toThrow('fluximporter: the admin page "/imports" is the core\'s');
 	});
 });
