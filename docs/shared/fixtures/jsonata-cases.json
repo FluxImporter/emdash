@@ -25393,5 +25393,530 @@
 				10
 			]
 		}
+	},
+	{
+		"id": "c513",
+		"source": "missing arguments",
+		"expr": "$string(5, nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "5"
+		}
+	},
+	{
+		"id": "c514",
+		"source": "missing arguments",
+		"expr": "$string(nope, true)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "error",
+			"message": "$string with indentation is not available in templates"
+		}
+	},
+	{
+		"id": "c515",
+		"source": "missing arguments",
+		"expr": "$substring('abcdef', 1, nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "bcdef"
+		}
+	},
+	{
+		"id": "c516",
+		"source": "missing arguments",
+		"expr": "$substring('abcdef', nope, 2)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": ""
+		}
+	},
+	{
+		"id": "c517",
+		"source": "missing arguments",
+		"expr": "$substring('abc', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "abc"
+		}
+	},
+	{
+		"id": "c518",
+		"source": "missing arguments",
+		"expr": "$substring('abcdef', 1.7, 2.9)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "bcd"
+		}
+	},
+	{
+		"id": "c519",
+		"source": "missing arguments",
+		"expr": "$substringBefore('abc', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "abc"
+		}
+	},
+	{
+		"id": "c520",
+		"source": "missing arguments",
+		"expr": "$substringAfter('abc', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "abc"
+		}
+	},
+	{
+		"id": "c521",
+		"source": "missing arguments",
+		"expr": "$pad('a', 5, nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "a    "
+		}
+	},
+	{
+		"id": "c522",
+		"source": "missing arguments",
+		"expr": "$pad('a', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "error",
+			"message": "$pad width is limited to 10000 characters"
+		}
+	},
+	{
+		"id": "c523",
+		"source": "missing arguments",
+		"expr": "$pad('a', nope, '-')",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "error",
+			"message": "$pad width is limited to 10000 characters"
+		}
+	},
+	{
+		"id": "c524",
+		"source": "missing arguments",
+		"expr": "$contains('abc', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"undefined": true
+		}
+	},
+	{
+		"id": "c525",
+		"source": "missing arguments",
+		"expr": "$replace('abc', 'b', 'x', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "axc"
+		}
+	},
+	{
+		"id": "c526",
+		"source": "missing arguments",
+		"expr": "$replace('abc', nope, 'x')",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "error",
+			"message": "Cannot read properties of undefined (reading 'length')"
+		}
+	},
+	{
+		"id": "c527",
+		"source": "missing arguments",
+		"expr": "$replace('abc', 'x', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "error",
+			"message": "Cannot read properties of undefined (reading 'length')"
+		}
+	},
+	{
+		"id": "c528",
+		"source": "missing arguments",
+		"expr": "$split('a,b', ',', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": [
+				"a",
+				"b"
+			]
+		}
+	},
+	{
+		"id": "c529",
+		"source": "missing arguments",
+		"expr": "$split('a,b', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "error",
+			"message": "Cannot read properties of undefined (reading 'apply')"
+		}
+	},
+	{
+		"id": "c530",
+		"source": "missing arguments",
+		"expr": "$split('a,b', nope, 1)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "error",
+			"message": "Cannot read properties of undefined (reading 'apply')"
+		}
+	},
+	{
+		"id": "c531",
+		"source": "missing arguments",
+		"expr": "$join(nope, ',')",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"undefined": true
+		}
+	},
+	{
+		"id": "c532",
+		"source": "missing arguments",
+		"expr": "$join(nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"undefined": true
+		}
+	},
+	{
+		"id": "c533",
+		"source": "missing arguments",
+		"expr": "$round(1.55, nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": 2
+		}
+	},
+	{
+		"id": "c534",
+		"source": "missing arguments",
+		"expr": "$formatBase(255, nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "255"
+		}
+	},
+	{
+		"id": "c535",
+		"source": "missing arguments",
+		"expr": "$power(2, nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "error",
+			"message": "JSONata D3061 at character 7: The power function has resulted in a value that cannot be represented as a JSON number: base=2, exponent=undefined"
+		}
+	},
+	{
+		"id": "c536",
+		"source": "missing arguments",
+		"expr": "$boolean(nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"undefined": true
+		}
+	},
+	{
+		"id": "c537",
+		"source": "missing arguments",
+		"expr": "$reduce([1, 2], function($a, $b) { $a + $b }, nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": 3
+		}
+	},
+	{
+		"id": "c538",
+		"source": "missing arguments",
+		"expr": "$toMillis('2024-01-01', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": 1704067200000
+		}
+	},
+	{
+		"id": "c539",
+		"source": "missing arguments",
+		"expr": "$fromMillis(0, nope, '+0100')",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "1970-01-01T01:00:00.000+01:00"
+		}
+	},
+	{
+		"id": "c540",
+		"source": "missing arguments",
+		"expr": "$fromMillis(0, '[Y]', nope)",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "1970"
+		}
+	},
+	{
+		"id": "c541",
+		"source": "missing arguments",
+		"expr": "$lookup({'b': 1}, 'a')",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"undefined": true
+		}
+	},
+	{
+		"id": "c542",
+		"source": "missing arguments",
+		"expr": "$lookup({'a': null}, 'a')",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": null
+		}
+	},
+	{
+		"id": "c543",
+		"source": "missing arguments",
+		"expr": "$lookup(o, 'a')",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"undefined": true
+		}
+	},
+	{
+		"id": "c544",
+		"source": "missing arguments",
+		"expr": "$length('a\\ud800b')",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": 3
+		}
+	},
+	{
+		"id": "c545",
+		"source": "missing arguments",
+		"expr": "$fromMillis(0, '[Y\\ud800,100000000]')",
+		"input": {
+			"o": {
+				"b": 1
+			}
+		},
+		"expected": {
+			"status": "error",
+			"message": "$fromMillis widths are limited to 64"
+		}
+	},
+	{
+		"id": "c546",
+		"source": "keys 0..n-1",
+		"expr": "$type(o)",
+		"input": {
+			"o": {
+				"0": "a",
+				"1": "b"
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "object"
+		}
+	},
+	{
+		"id": "c547",
+		"source": "keys 0..n-1",
+		"expr": "$count(o)",
+		"input": {
+			"o": {
+				"0": "a",
+				"1": "b"
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": 1
+		}
+	},
+	{
+		"id": "c548",
+		"source": "keys 0..n-1",
+		"expr": "$string(o)",
+		"input": {
+			"o": {
+				"0": "a",
+				"1": "b"
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "{\"0\":\"a\",\"1\":\"b\"}"
+		}
+	},
+	{
+		"id": "c549",
+		"source": "keys 0..n-1",
+		"expr": "o.`0`",
+		"input": {
+			"o": {
+				"0": "a",
+				"1": "b"
+			}
+		},
+		"expected": {
+			"status": "ok",
+			"value": "a"
+		}
 	}
 ]
