@@ -22,6 +22,7 @@ import {
 	BOOKS,
 	failure,
 	ownedLink,
+	PRODUCTS,
 	productTemplate,
 	templateSetup,
 	wpBookTemplate,
@@ -363,7 +364,7 @@ describe("templates/import of a template made on WordPress (template-format.md ย
 	let wpFile: Record<string, unknown>;
 	let remap: Remap;
 	beforeEach(() => {
-		setup = templateSetup({ collections: { books: BOOKS, products: [] } });
+		setup = templateSetup({ collections: { books: BOOKS, products: PRODUCTS } });
 		setup.lookups.defs.push(
 			{ name: "genre", hierarchical: false, collections: ["books"], locale: "en" },
 			{ name: "format", hierarchical: false, collections: ["books"], locale: "en" },
@@ -402,7 +403,8 @@ describe("templates/import of a template made on WordPress (template-format.md ย
 		expect(await importError(wpFile)).toMatchObject({
 			code: "REMAP_REQUIRED",
 			status: 409,
-			message: "This template needs a collection, a locale and a collection field for each mapping",
+			message:
+				"This template needs a collection, a locale and a collection field for post_title and meta:price",
 			details: {
 				collection: true,
 				locale: true,
@@ -471,6 +473,7 @@ describe("templates/import of a template made on WordPress (template-format.md ย
 		expect(await importError(hyphenated)).toMatchObject({
 			code: "REMAP_REQUIRED",
 			status: 409,
+			message: "This template needs an EmDash taxonomy for book-format",
 			details: {
 				collection: false,
 				locale: false,
@@ -491,6 +494,124 @@ describe("templates/import of a template made on WordPress (template-format.md ย
 		expect(saved.template.taxonomies).toEqual({ format: { from: "format" } });
 		expect(saved.template.rules?.updateFields).toEqual(["taxonomies.format"]);
 		expect(check.problems).toEqual([]);
+	});
+
+	it("import asks again about WordPress keys of an EmDash template that went to WordPress and back", async () => {
+		setup.lookups.defs.push({
+			name: "genre",
+			hierarchical: false,
+			collections: ["products"],
+			locale: "en",
+		});
+		const original = productTemplate({
+			taxonomies: { genre: { from: "Genre" } },
+			rules: { mode: "upsert", updateFields: ["price", "taxonomies.genre"] },
+		});
+		const { template: row } = await createTemplate(setup.deps, "u1", {
+			name: "Products",
+			template: original,
+		});
+		const { file: exported } = await exportTemplate(setup.deps, row.id);
+		// Its WordPress form (template-format.md ยง5): collection and locale kept, a target added,
+		// fields re-mapped to WordPress targets, exported by the WordPress plugin.
+		const stored = exported.template as Record<string, unknown>;
+		const wordpress = {
+			...exported,
+			generator: { plugin: "flux-importer", version: "1.0.0" },
+			name: "Products back",
+			template: {
+				...stored,
+				target: { entity: "post", postType: "product" },
+				fields: {
+					post_title: { type: "text", from: "Name" },
+					"meta:price": { type: "number", from: "Price" },
+				},
+				rules: { mode: "upsert", updateFields: ["meta:price", "taxonomies.genre"] },
+			},
+		};
+		expect(await importError(wordpress)).toMatchObject({
+			code: "REMAP_REQUIRED",
+			status: 409,
+			message: "This template needs a collection field for post_title and meta:price",
+			details: {
+				collection: false,
+				locale: false,
+				fields: [
+					{ key: "post_title", type: "text", reason: "remap" },
+					{ key: "meta:price", type: "number", reason: "invalid-name" },
+				],
+				taxonomies: [],
+				updateFields: ["meta:price", "taxonomies.genre"],
+			},
+		});
+		const { template: back, check } = await importTemplate(setup.deps, "u1", {
+			file: wordpress,
+			remap: {
+				collection: "products",
+				locale: "en",
+				fields: { post_title: "title", "meta:price": "price" },
+			},
+		});
+		expect(check).toEqual({ problems: [], warnings: [] });
+		expect(back.template).toEqual({
+			...row.template,
+			target: { entity: "post", postType: "product" },
+		});
+	});
+
+	it("import asks for a collection when a WordPress file names one this site lacks", async () => {
+		const elsewhere = {
+			...wpFile,
+			template: { ...wpBookTemplate(), collection: "catalogue", locale: "en" },
+		};
+		expect(await importError(elsewhere)).toMatchObject({
+			code: "REMAP_REQUIRED",
+			message:
+				"This template needs a collection and a collection field for post_title and meta:price",
+			details: {
+				collection: true,
+				locale: false,
+				fields: [
+					{ key: "post_title", reason: "remap" },
+					{ key: "meta:price", reason: "remap" },
+				],
+			},
+		});
+	});
+
+	it("imports an EmDash file whose fields this site lacks, as before, with the site check's problems", async () => {
+		const emdash = {
+			format: TEMPLATE_FILE_FORMAT,
+			formatVersion: 1,
+			generator: { plugin: "fluximporter", version: "0.9.0" },
+			name: "Elsewhere",
+			template: productTemplate({
+				fields: { title: { from: "Name", type: "text" }, colour: { from: "Colour", type: "text" } },
+			}),
+		};
+		const { template: saved, check } = await importTemplate(setup.deps, "u1", { file: emdash });
+		expect(Object.keys(saved.template.fields)).toEqual(["title", "colour"]);
+		expect(check.problems).toEqual(['Field "colour" does not exist in collection "products"']);
+	});
+
+	it("import refuses answers that don't fit the template, naming each key", async () => {
+		const error = await failure(
+			importTemplate(setup.deps, "u1", {
+				file: wpFile,
+				remap: { ...remap, fields: { post_titel: "title", "meta:price": "price" } },
+			}),
+		);
+		expect(error).toMatchObject({
+			code: "VALIDATION_ERROR",
+			status: 400,
+			details: {
+				problems: [
+					'remap.fields.post_titel: the template maps no field "post_titel"',
+					"remap.fields.post_title: answer with the collection field it writes to, or null to drop it",
+				],
+			},
+		});
+		expect((await setup.templates.query({ limit: 100 })).items).toEqual([]);
 	});
 
 	it("imports the WordPress fixture through the re-map and runs it into EmDash", async () => {

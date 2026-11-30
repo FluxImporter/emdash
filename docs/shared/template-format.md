@@ -25,8 +25,8 @@ what WordPress needs and says how each platform treats the keys the other one ha
   JSON, JSON Lines, XML and XLSX: how a file is split into records, the value each record holds, and how a path names a
   value in it. The reader fixtures in `docs/shared/fixtures/readers/` pin those shapes.
 - The fixtures in `docs/shared/fixtures/` (see its README) are generated from the EmDash engine and pin, for both
-  platforms, the expression results, each mapping type's conversions, the reader records and an exported template
-  file.
+  platforms, the expression results, each mapping type's conversions, the reader records, an exported template
+  file, and a template file made on WordPress with its import into EmDash through the re-map step (section 6).
 - Objects stay strict on both platforms: a key that neither the EmDash page nor this document defines makes the
   template invalid. Section 5 lists the keys one platform accepts and ignores.
 - `source.format` decides how a source is read, on both platforms, and defaults to `"csv"` as on the EmDash page
@@ -277,8 +277,28 @@ re-map each one:
 - **WordPress to EmDash:** the re-map step asks for `collection`, `locale`, a collection field for each mapping, and
   an EmDash taxonomy for each key of `taxonomies` that EmDash's name rule refuses (section 2). A
   `blocks` mapping has no EmDash target yet (a Portable Text layout comes later); the step asks to re-map it as
-  another type or drop it. `target` stays in the template, ignored. EmDash has no re-map step today; it is required
-  work (section 8).
+  another type or drop it. `target` stays in the template, ignored.
+
+On EmDash the re-map step works like this (`packages/emdash/src/engine/remap.ts`):
+
+- **Stateless.** `templates/import` keeps nothing between calls. A file that needs re-mapping is refused
+  `409 REMAP_REQUIRED`, with what to ask in `details`: `collection` and `locale` (true when asked), `fields` (each
+  with its `key`, `type` and `reason`), `taxonomies` (the names to re-map) and `updateFields` (as written, or
+  `null`). The caller asks, then sends the same file again with `remap`: `collection`, `locale`, `fields` (old key
+  to a collection field, `null` to drop it, or `{ "to", "mapping" }` to replace the mapping), optionally
+  `taxonomies` (old name to an EmDash taxonomy, or `null` to drop it) and `updateFields` (section 6's choice). The
+  re-mapped template is then checked like any other import.
+- **What is asked.** A template without `collection` gets every field asked, with reason `remap`. A key EmDash
+  can't use as a field slug (`meta:price`) is asked with reason `invalid-name`. A `blocks` mapping is always asked
+  with reason `blocks`, collection or not, since only a replacement mapping answers it. A file another platform
+  wrote (`generator.plugin` other than `"fluximporter"`) is also checked against the site. If its `collection`
+  doesn't exist, `collection` and every field are asked. Otherwise each field the collection lacks is asked, so a
+  template that went to WordPress and back, keeping `collection` but mapping `post_title`, is re-mapped. A file
+  EmDash wrote keeps the import's existing behaviour: fields the site lacks are reported by the site check, so a
+  template can be imported before `schema/apply` adds them.
+- **Answers are checked.** An answer for a field or taxonomy the template doesn't map, or an asked mapping or
+  taxonomy left without an answer, is refused `400 VALIDATION_ERROR`, naming each key. Two answers that put
+  mappings, or taxonomies, under one name are refused `400 INVALID_TEMPLATE`.
 
 The re-map step rewrites `rules.updateFields` together with the field mappings:
 
@@ -444,13 +464,15 @@ blank, padded, numeric and non-numeric text, numbers, booleans, arrays and objec
 These EmDash changes are needed before the cross-platform paths in this document and in `docs/shared/connectors.md`
 work. The EmDash/Pro track plan owns and schedules them.
 
-1. **Accept and ignore `target`.** `templateSchema` accepts an optional `target`, checks its shape (section 2) and
-   ignores it.
-2. **A re-map step at template import.** Today `templates/import` refuses with `INVALID_FILE` a file without
-   `collection` or `locale`, or with WordPress field targets (`meta:` keys, core field names) or `blocks` mappings. It
-   instead keeps such a file in a re-map state, where the wizard asks for `collection`, `locale` and a collection field
-   for each mapping, re-maps or drops `blocks` mappings, re-maps each taxonomy name EmDash's rule refuses (section 2),
-   and rewrites `rules.updateFields` (section 6).
+1. **Accept and ignore `target`.** Done (2026-11-30, PR #59). `templateSchema` accepts an optional `target`, checks
+   its shape (section 2) and ignores it.
+2. **A re-map step at template import.** Done (2026-11-30, PR #59 and its follow-up) in the engine and the
+   `templates/import` route; the admin dialog that asks the questions comes next. `templates/import` no longer
+   refuses a file without `collection` or `locale`, or with WordPress field targets (`meta:` keys, core field names)
+   or `blocks` mappings. It answers `409 REMAP_REQUIRED` with what to ask: `collection`, `locale`, a collection
+   field for each mapping, a replacement or drop for each `blocks` mapping, and an EmDash taxonomy for each name
+   EmDash's rule refuses (section 2). The caller sends the file again with the answers, and `rules.updateFields` is
+   rewritten with them (section 6).
 3. **Show Relay's error body.** A URL source reports only the HTTP status of a failed response today
    (`sources/fetcher.ts:248-255`). For a response with a JSON body `{ "error": { "code", "message" } }`, it shows the
    `code` and `message` (`docs/shared/connectors.md` §8.7).
