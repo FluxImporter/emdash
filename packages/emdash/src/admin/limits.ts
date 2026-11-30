@@ -29,6 +29,9 @@ export const TEMPLATE_BODY_MAX_BYTES = 2_097_152;
  */
 export const SOURCE_NAME_MAX = 100;
 
+/** `src/sources/provider.ts`: the built-in URL source's kind (a row without `kind` is one too). */
+export const URL_KIND = "url";
+
 /** `src/engine/template.ts`: a template's `owner`. */
 export const OWNER_PATTERN = /^[A-Za-z0-9._:-]{1,100}$/;
 

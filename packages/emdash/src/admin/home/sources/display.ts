@@ -1,4 +1,33 @@
 import type { SourceRow } from "../../../plugin/sources.js";
+import type { SourceKindInfo } from "../../api.js";
+import { URL_KIND } from "../../limits.js";
+
+/** Whether a row is a URL source, as `isUrlKind` (`src/sources/provider.ts`) says. */
+export function isUrlKind(kind: string | undefined): boolean {
+	return kind === undefined || kind === URL_KIND;
+}
+
+/**
+ * The credential names a source uses: a URL source's `credential`, or the names a provider's
+ * source keeps in `config.credentials` (secret name to credential name).
+ */
+export function credentialsOf(row: Pick<SourceRow, "credential" | "config">): string[] {
+	if (row.credential !== undefined) return [row.credential];
+	const map = row.config?.credentials;
+	if (map === null || typeof map !== "object" || Array.isArray(map)) return [];
+	return Object.values(map).filter((name): name is string => typeof name === "string");
+}
+
+/** A kind as the admin names it: its provider form's label, else the kind itself. */
+export function kindLabel(kind: string, kinds: readonly SourceKindInfo[] | undefined): string {
+	return kinds?.find((k) => k.kind === kind)?.form?.label ?? kind;
+}
+
+/** A provider's source's host, when its config holds one as text; "" otherwise. */
+export function providerHost(row: Pick<SourceRow, "config">): string {
+	const host = row.config?.host;
+	return typeof host === "string" ? host : "";
+}
 
 /**
  * A source's address as the list shows it (plan Ruling 19): host and path only. The userinfo and

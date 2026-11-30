@@ -2,7 +2,11 @@ import { screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HomeProvider } from "../../src/admin/home/Home.js";
+import { credentialNameFor } from "../../src/admin/home/sources/ProviderFields.js";
 import { SourcesTab } from "../../src/admin/home/sources/SourcesTab.js";
+import { CREDENTIAL_NAME } from "../../src/admin/limits.js";
+import type { SourceRow } from "../../src/plugin/sources.js";
+import type { ProviderForm } from "../../src/sources/provider.js";
 import { UPLOAD_ID } from "./fixtures.js";
 import { fail, mockRoutes, type RouteHandler, renderAdmin } from "./harness.js";
 import { schedule, sourceRow } from "./home-fixtures.js";
@@ -15,6 +19,7 @@ function setup(table: Record<string, RouteHandler>) {
 		"sources/list": () => page([sourceRow()]),
 		"credentials/list": () => [],
 		"schedules/list": () => page([]),
+		"sources/kinds": () => ({ kinds: [] }),
 		...table,
 	});
 	const view = renderAdmin(
@@ -72,8 +77,8 @@ describe("SourcesTab", () => {
 			expect(screen.getByRole("columnheader", { name: head })).toBeVisible();
 		}
 		// The summary line: the sources, then the credentials.
-		expect(screen.getByText("2 URL sources").parentElement).toHaveTextContent(
-			/^2 URL sources · 1 credential$/,
+		expect(screen.getByText("2 sources").parentElement).toHaveTextContent(
+			/^2 sources · 1 credential$/,
 		);
 		for (const secret of ["s3cret", "u:p", UPLOAD_ID, "HTTP 500 from"]) {
 			expect(document.body.textContent).not.toContain(secret);
@@ -718,14 +723,14 @@ describe("SourcesTab", () => {
 		expect(used).toBeVisible();
 		expect(screen.getByText("Sent in the X-Key header · not used yet")).toBeVisible();
 		expect(screen.getAllByText("Value hidden")).toHaveLength(2);
-		expect(screen.getByRole("heading", { level: 2, name: "URL sources" })).toBeVisible();
+		expect(screen.getByRole("heading", { level: 2, name: "Saved sources" })).toBeVisible();
 	});
 
 	it("shows both empty states", async () => {
 		setup({ "sources/list": () => page([]) });
-		expect(await screen.findByText("No URL sources yet")).toBeVisible();
+		expect(await screen.findByText("No sources yet")).toBeVisible();
 		expect(await screen.findByText("No credentials yet")).toBeVisible();
-		expect(screen.getByText("0 URL sources")).toBeVisible();
+		expect(screen.getByText("0 sources")).toBeVisible();
 	});
 
 	it("shows a failed list with Try again", async () => {
@@ -742,5 +747,563 @@ describe("SourcesTab", () => {
 		failing = false;
 		await user.click(screen.getByRole("button", { name: "Try again" }));
 		expect(await screen.findByText("Feed")).toBeVisible();
+	});
+});
+
+const NOTICE = "Plain FTP sends the password and the file in clear text.";
+
+const FILE_FIELDS: ProviderForm["fields"] = [
+	{ name: "host", label: "Host", type: "text", required: true },
+	{ name: "port", label: "Port", type: "number", default: 21 },
+	{ name: "user", label: "User", type: "text", required: true },
+	{ name: "password", label: "Password", type: "secret", required: true },
+	{ name: "path", label: "Path", type: "text", required: true },
+	{ name: "passive", label: "Passive mode", type: "boolean", default: true },
+];
+
+const SFTP_FORM: ProviderForm = {
+	label: "SFTP",
+	fields: [
+		{ name: "host", label: "Host", type: "text", required: true },
+		{ name: "port", label: "Port", type: "number", default: 22 },
+		{ name: "user", label: "User", type: "text", required: true },
+		{ name: "password", label: "Password", type: "secret" },
+		{ name: "privateKey", label: "Private key", type: "secret-textarea" },
+		{ name: "passphrase", label: "Passphrase", type: "secret" },
+		{ name: "path", label: "Path", type: "text", required: true },
+		{
+			name: "hostKey",
+			label: "Host key",
+			type: "text",
+			readOnly: true,
+			help: "Stored on the first connection.",
+		},
+	],
+};
+
+/** What `sources/kinds` answers on a site with Pro, sorted by kind, plus a kind with no form. */
+const KINDS = {
+	kinds: [
+		{ kind: "bare", label: "bare", form: null },
+		{ kind: "ftp", label: "FTP", form: { label: "FTP", notice: NOTICE, fields: FILE_FIELDS } },
+		{ kind: "ftps", label: "FTPS", form: { label: "FTPS", fields: FILE_FIELDS } },
+		{ kind: "sftp", label: "SFTP", form: SFTP_FORM },
+		{
+			kind: "sqlserver",
+			label: "SQL Server",
+			form: {
+				label: "SQL Server",
+				fields: [
+					{ name: "host", label: "Host", type: "text", required: true },
+					{ name: "query", label: "Query", type: "textarea", required: true },
+				],
+			},
+		},
+	],
+};
+
+const HOST_KEY = "SHA256:ht+qb8ckV14AvQbgJldN09NwZ23vdwTiRnXHtaFRcEY";
+
+/** A saved SFTP source with a pinned host key and a private key. */
+function sftpRow(over: Partial<SourceRow> = {}): SourceRow {
+	const { url: _url, ...base } = sourceRow();
+	return {
+		...base,
+		id: "S2",
+		name: "Nightly stock",
+		kind: "sftp",
+		config: {
+			host: "sftp.example.com",
+			port: 22,
+			user: "feeds",
+			path: "outgoing/stock_*.jsonl",
+			hostKey: HOST_KEY,
+			credentials: { privateKey: "nightly-stock-privatekey" },
+		},
+		pinnedKeys: ["hostKey"],
+		...over,
+	};
+}
+
+const SECRETS = [{ name: "nightly-stock-privatekey", kind: "secret" }];
+
+/** Sets up a Pro site and opens the edit dialog of the SFTP source `row`. */
+async function editSftp(row: SourceRow, table: Record<string, RouteHandler> = {}) {
+	const view = setup({
+		"sources/list": () => page([row]),
+		"sources/kinds": () => KINDS,
+		"credentials/list": () => SECRETS,
+		"sources/update": (body) => ({ ...row, ...(body as object) }),
+		...table,
+	});
+	const label = await screen.findByText("SFTP · sftp.example.com");
+	expect(label).toBeVisible();
+	await pick(view.user, row.name, "Edit");
+	const dialog = await screen.findByRole("dialog", { name: `Edit ${row.name}` });
+	return { ...view, dialog };
+}
+
+/** Opens Add a source on a Pro site and picks the kind labelled `kind`. */
+async function addOfKind(user: UserEvent, kind: string) {
+	await user.click(await screen.findByRole("button", { name: "Add a source" }));
+	const dialog = await screen.findByRole("dialog", { name: "Add a source" });
+	await user.click(within(dialog).getByRole("combobox", { name: "Kind" }));
+	await user.click(await screen.findByRole("option", { name: kind }));
+	return dialog;
+}
+
+describe("provider sources", () => {
+	it("shows a provider source's kind and host instead of an empty address", async () => {
+		setup({
+			"sources/list": () => page([sourceRow(), sftpRow()]),
+			"sources/kinds": () => KINDS,
+			"credentials/list": () => SECRETS,
+		});
+		const row = (await screen.findByText("Nightly stock")).closest("tr")!;
+		await waitFor(() => expect(row).toHaveTextContent("SFTP · sftp.example.com"));
+		// The secrets it names are its credentials.
+		expect(within(row).getByText("nightly-stock-privatekey")).toBeVisible();
+		expect(within(row).queryByText("No credential")).toBeNull();
+		// The URL source still shows its address.
+		expect(screen.getByText("feed.example.com/a/b.json")).toBeVisible();
+		expect(screen.getByText("2 sources").parentElement).toHaveTextContent(
+			/^2 sources · 1 credential$/,
+		);
+		expect(
+			screen.getByText("Secret, for connectors such as SFTP · used by 1 source"),
+		).toBeVisible();
+	});
+
+	it("shows the raw kind when no provider has it, and no host when the config has none", async () => {
+		const { config: _config, ...bare } = sftpRow({ kind: "gone" });
+		setup({
+			"sources/list": () => page([bare]),
+			"sources/kinds": () => KINDS,
+			"credentials/list": () => SECRETS,
+		});
+		const row = (await screen.findByText("Nightly stock")).closest("tr")!;
+		await waitFor(() => expect(within(row).getByText("gone")).toBeVisible());
+		expect(row).not.toHaveTextContent("·");
+	});
+
+	it("hides Edit for a kind with no provider or no form", async () => {
+		const { user } = setup({
+			"sources/list": () =>
+				page([
+					sftpRow(),
+					sftpRow({ id: "S3", name: "No form", kind: "bare" }),
+					sftpRow({ id: "S4", name: "No provider", kind: "gone" }),
+				]),
+			"sources/kinds": () => KINDS,
+			"credentials/list": () => SECRETS,
+		});
+		// Once the kinds are read: the SFTP source can be edited.
+		expect(await screen.findByText("SFTP · sftp.example.com")).toBeVisible();
+		await pick(user, "Nightly stock", "Edit");
+		expect(await screen.findByRole("dialog", { name: "Edit Nightly stock" })).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		for (const name of ["No form", "No provider"]) {
+			await user.click(screen.getByRole("button", { name: `Actions for ${name}` }));
+			expect(await screen.findByRole("menuitem", { name: `Delete ${name}` })).toBeVisible();
+			expect(screen.queryByRole("menuitem", { name: /Edit/ })).toBeNull();
+			await user.keyboard("{Escape}");
+			await waitFor(() => expect(screen.queryByRole("menuitem")).toBeNull());
+		}
+	});
+
+	it("offers each registered kind in Add a source", async () => {
+		const { user } = setup({ "sources/kinds": () => KINDS });
+		await user.click(await screen.findByRole("button", { name: "Add a source" }));
+		const dialog = await screen.findByRole("dialog", { name: "Add a source" });
+		const kind = await within(dialog).findByRole("combobox", { name: "Kind" });
+		expect(kind).toHaveTextContent("URL");
+		await user.click(kind);
+		await screen.findByRole("option", { name: "SFTP" });
+		expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+			"URL",
+			"FTP",
+			"FTPS",
+			"SFTP",
+			"SQL Server",
+		]);
+	});
+
+	it("offers no kind on a site without providers", async () => {
+		const { calls, user } = setup({});
+		await user.click(await screen.findByRole("button", { name: "Add a source" }));
+		const dialog = await screen.findByRole("dialog", { name: "Add a source" });
+		await waitFor(() => expect(bodies(calls, "sources/kinds")).toHaveLength(1));
+		expect(within(dialog).getByRole("textbox", { name: "Address" })).toBeVisible();
+		expect(within(dialog).queryByRole("combobox", { name: "Kind" })).toBeNull();
+	});
+
+	it("renders the form and its notice", async () => {
+		const { user } = setup({ "sources/kinds": () => KINDS });
+		const dialog = await addOfKind(user, "FTP");
+		expect(screen.getByText(NOTICE)).toBeVisible();
+		expect(within(dialog).getByRole("textbox", { name: "Host" })).toBeVisible();
+		expect(within(dialog).getByRole("spinbutton", { name: "Port" })).toHaveValue(21);
+		expect(within(dialog).getByLabelText("Password")).toHaveAttribute("type", "password");
+		expect(within(dialog).getByRole("checkbox", { name: "Passive mode" })).toBeChecked();
+		expect(within(dialog).queryByRole("textbox", { name: "Address" })).toBeNull();
+		// A form without a notice shows none.
+		await user.click(within(dialog).getByRole("combobox", { name: "Kind" }));
+		await user.click(await screen.findByRole("option", { name: "SFTP" }));
+		expect(screen.queryByText(NOTICE)).toBeNull();
+		expect(within(dialog).getByRole("textbox", { name: "Private key" })).toBeVisible();
+		expect(within(dialog).getByText("Stored on the first connection.")).toBeVisible();
+		expect(within(dialog).queryByRole("button", { name: /Forget/ })).toBeNull();
+	});
+
+	it("renders a form's label, notice and help as plain text", async () => {
+		const markup = '<img src="x" onerror="alert(1)">';
+		const { user } = setup({
+			"sources/kinds": () => ({
+				kinds: [
+					{
+						kind: "odd",
+						label: `Odd ${markup}`,
+						form: {
+							label: `Odd ${markup}`,
+							notice: `Notice ${markup}`,
+							fields: [
+								{ name: "host", label: `Host ${markup}`, type: "text", help: `Help ${markup}` },
+							],
+						},
+					},
+				],
+			}),
+		});
+		const dialog = await addOfKind(user, `Odd ${markup}`);
+		expect(screen.getByText(`Notice ${markup}`)).toBeVisible();
+		expect(within(dialog).getByText(`Help ${markup}`)).toBeVisible();
+		expect(within(dialog).getByRole("textbox", { name: `Host ${markup}` })).toBeVisible();
+		expect(document.querySelector("img")).toBeNull();
+	});
+
+	it("saves secrets as secret credentials and names them in config.credentials", async () => {
+		const { calls, user } = setup({
+			"sources/kinds": () => KINDS,
+			"credentials/list": () => [{ name: "feed-token", kind: "header", header: "Authorization" }],
+			"credentials/set": (body) => ({ name: (body as { name: string }).name, kind: "secret" }),
+			"sources/create": () => sftpRow(),
+		});
+		const dialog = await addOfKind(user, "SFTP");
+		const save = within(dialog).getByRole("button", { name: "Save" });
+		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Nightly stock");
+		await user.type(within(dialog).getByRole("textbox", { name: "Host" }), "sftp.example.com");
+		await user.type(within(dialog).getByRole("textbox", { name: "User" }), "feeds");
+		// Every required field is needed first.
+		expect(save).toBeDisabled();
+		await user.type(within(dialog).getByRole("textbox", { name: "Path" }), "outgoing/*.jsonl");
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Private key" }),
+			"-----BEGIN KEY-----{Enter}k3y-body",
+		);
+		await user.click(save);
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "credentials/set")).toEqual([
+			{ name: "nightly-stock-privatekey", kind: "secret", value: "-----BEGIN KEY-----\nk3y-body" },
+		]);
+		expect(bodies(calls, "sources/create")).toEqual([
+			{
+				name: "Nightly stock",
+				kind: "sftp",
+				config: {
+					host: "sftp.example.com",
+					port: 22,
+					user: "feeds",
+					path: "outgoing/*.jsonl",
+					credentials: { privateKey: "nightly-stock-privatekey" },
+				},
+			},
+		]);
+		// The credential is saved before the source that names it.
+		const order = calls.map((c) => c.route);
+		expect(order.indexOf("credentials/set")).toBeLessThan(order.indexOf("sources/create"));
+		expect(await screen.findByText("Saved Nightly stock.")).toBeInTheDocument();
+		expect(document.body.innerHTML).not.toContain("k3y-body");
+	});
+
+	it("names a credential apart from the ones the site already has", async () => {
+		const { calls, user } = setup({
+			"sources/kinds": () => KINDS,
+			"credentials/list": () => SECRETS,
+			"credentials/set": (body) => ({ name: (body as { name: string }).name, kind: "secret" }),
+			"sources/create": () => sftpRow(),
+		});
+		const dialog = await addOfKind(user, "FTP");
+		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Nightly stock");
+		await user.type(within(dialog).getByRole("textbox", { name: "Host" }), "files.example.com");
+		await user.type(within(dialog).getByRole("textbox", { name: "User" }), "feeds");
+		await user.type(within(dialog).getByRole("textbox", { name: "Path" }), "/x.csv");
+		await user.type(within(dialog).getByLabelText("Password"), "pw");
+		await user.click(within(dialog).getByRole("checkbox", { name: "Passive mode" }));
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "credentials/set")).toEqual([
+			{ name: "nightly-stock-password", kind: "secret", value: "pw" },
+		]);
+		expect(bodies(calls, "sources/create")).toEqual([
+			{
+				name: "Nightly stock",
+				kind: "ftp",
+				config: {
+					host: "files.example.com",
+					port: 21,
+					user: "feeds",
+					path: "/x.csv",
+					passive: false,
+					credentials: { password: "nightly-stock-password" },
+				},
+			},
+		]);
+	});
+
+	it("deletes the credentials it saved when the source is refused", async () => {
+		const { calls, user } = setup({
+			"sources/kinds": () => KINDS,
+			"credentials/set": (body) => ({ name: (body as { name: string }).name, kind: "secret" }),
+			"credentials/delete": () => ({ deleted: true }),
+			"sources/create": () => fail("CONFLICT", "name", 409),
+		});
+		const dialog = await addOfKind(user, "FTP");
+		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Feed");
+		await user.type(within(dialog).getByRole("textbox", { name: "Host" }), "files.example.com");
+		await user.type(within(dialog).getByRole("textbox", { name: "User" }), "feeds");
+		await user.type(within(dialog).getByRole("textbox", { name: "Path" }), "/x.csv");
+		await user.type(within(dialog).getByLabelText("Password"), "pw");
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		expect(
+			await within(dialog).findByText("A source with this name already exists."),
+		).toBeVisible();
+		await waitFor(() =>
+			expect(bodies(calls, "credentials/delete")).toEqual([{ name: "feed-password" }]),
+		);
+	});
+
+	it("keeps a stored secret when its field is left blank on edit", async () => {
+		const { calls, user, dialog } = await editSftp(sftpRow());
+		expect(within(dialog).queryByRole("combobox", { name: "Kind" })).toBeNull();
+		expect(within(dialog).getByRole("textbox", { name: "Host" })).toHaveValue("sftp.example.com");
+		expect(within(dialog).getByRole("textbox", { name: "Private key" })).toHaveValue("");
+		expect(within(dialog).getAllByText("Stored. Leave blank to keep it.")).toHaveLength(1);
+		const path = within(dialog).getByRole("textbox", { name: "Path" });
+		await user.clear(path);
+		await user.type(path, "outgoing/new_*.jsonl");
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "credentials/set")).toEqual([]);
+		expect(bodies(calls, "sources/update")).toEqual([
+			{
+				id: "S2",
+				config: {
+					host: "sftp.example.com",
+					port: 22,
+					user: "feeds",
+					path: "outgoing/new_*.jsonl",
+					hostKey: HOST_KEY,
+					credentials: { privateKey: "nightly-stock-privatekey" },
+				},
+			},
+		]);
+	});
+
+	it("sends no config when only the name changes", async () => {
+		const { calls, user, dialog } = await editSftp(sftpRow());
+		const name = within(dialog).getByRole("textbox", { name: "Name" });
+		await user.clear(name);
+		await user.type(name, "Stock");
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "sources/update")).toEqual([{ id: "S2", name: "Stock" }]);
+	});
+
+	it("replaces a stored secret in place, and sends no update when nothing else changed", async () => {
+		const { calls, user, dialog } = await editSftp(sftpRow(), {
+			"credentials/set": () => SECRETS[0],
+		});
+		const save = within(dialog).getByRole("button", { name: "Save" });
+		expect(save).toBeDisabled();
+		await user.type(within(dialog).getByRole("textbox", { name: "Private key" }), "new-key");
+		await user.click(save);
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "credentials/set")).toEqual([
+			{ name: "nightly-stock-privatekey", kind: "secret", value: "new-key" },
+		]);
+		expect(bodies(calls, "sources/update")).toEqual([]);
+	});
+
+	it("saves a new secret under a new name when another source names the stored one", async () => {
+		const other = sftpRow({ id: "S5", name: "Other" });
+		const { calls, user } = setup({
+			"sources/list": () => page([sftpRow(), other]),
+			"sources/kinds": () => KINDS,
+			"credentials/list": () => SECRETS,
+			"credentials/set": (body) => ({ name: (body as { name: string }).name, kind: "secret" }),
+			"sources/update": () => sftpRow(),
+		});
+		await screen.findAllByText("SFTP · sftp.example.com");
+		await pick(user, "Nightly stock", "Edit");
+		const dialog = await screen.findByRole("dialog");
+		await user.type(within(dialog).getByRole("textbox", { name: "Private key" }), "new-key");
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "credentials/set")).toEqual([
+			{ name: "nightly-stock-privatekey-2", kind: "secret", value: "new-key" },
+		]);
+		expect(bodies(calls, "sources/update")).toEqual([
+			{
+				id: "S2",
+				config: expect.objectContaining({
+					credentials: { privateKey: "nightly-stock-privatekey-2" },
+				}),
+			},
+		]);
+	});
+
+	it("removes a stored secret, to switch from a password to a private key", async () => {
+		const row = sftpRow({
+			config: { ...sftpRow().config, credentials: { password: "nightly-stock-password" } },
+		});
+		const { calls, user, dialog } = await editSftp(row, {
+			"credentials/list": () => [{ name: "nightly-stock-password", kind: "secret" }],
+			"credentials/set": (body) => ({ name: (body as { name: string }).name, kind: "secret" }),
+		});
+		await user.click(within(dialog).getByRole("button", { name: "Remove the stored Password" }));
+		expect(within(dialog).getByText("Removed when you save.")).toBeVisible();
+		await user.type(within(dialog).getByRole("textbox", { name: "Private key" }), "key");
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "credentials/set")).toEqual([
+			{ name: "nightly-stock-privatekey", kind: "secret", value: "key" },
+		]);
+		expect(bodies(calls, "sources/update")).toEqual([
+			{
+				id: "S2",
+				config: expect.objectContaining({
+					credentials: { privateKey: "nightly-stock-privatekey" },
+				}),
+			},
+		]);
+	});
+
+	it("Forget host key clears hostKey", async () => {
+		const { calls, user, dialog } = await editSftp(sftpRow(), {
+			"schedules/list": () => page([schedule({ sourceId: "S2" })]),
+		});
+		expect(within(dialog).getByText(HOST_KEY)).toBeVisible();
+		await user.click(within(dialog).getByRole("button", { name: "Forget Host key" }));
+		expect(within(dialog).queryByText(HOST_KEY)).toBeNull();
+		expect(within(dialog).getByText("Cleared when you save.")).toBeVisible();
+		// A pinned key is not part of a schedule's pin: no schedule to update.
+		expect(within(dialog).queryByText("Also update these schedules")).toBeNull();
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "sources/update")).toEqual([
+			{
+				id: "S2",
+				config: {
+					host: "sftp.example.com",
+					port: 22,
+					user: "feeds",
+					path: "outgoing/stock_*.jsonl",
+					credentials: { privateKey: "nightly-stock-privatekey" },
+				},
+			},
+		]);
+		expect(bodies(calls, "schedules/update")).toEqual([]);
+	});
+
+	it("keeps the host key after Keep", async () => {
+		const { user, dialog } = await editSftp(sftpRow());
+		await user.click(within(dialog).getByRole("button", { name: "Forget Host key" }));
+		await user.click(within(dialog).getByRole("button", { name: "Keep Host key" }));
+		expect(within(dialog).getByText(HOST_KEY)).toBeVisible();
+		expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+	});
+
+	for (const [label, value] of [
+		["Host", "sftp2.example.com"],
+		["Port", "2222"],
+	] as const) {
+		it(`drops the host key when the ${label.toLowerCase()} changes`, async () => {
+			const { calls, user, dialog } = await editSftp(sftpRow());
+			const input = within(dialog).getByLabelText(label);
+			await user.clear(input);
+			await user.type(input, value);
+			await user.click(within(dialog).getByRole("button", { name: "Save" }));
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+			const [body] = bodies(calls, "sources/update") as { config: Record<string, unknown> }[];
+			expect(body?.config).not.toHaveProperty("hostKey");
+			expect(body?.config).toMatchObject({ host: expect.any(String), port: expect.any(Number) });
+		});
+	}
+
+	it("offers Also update when a provider source's config changes", async () => {
+		const { calls, user, dialog } = await editSftp(sftpRow(), {
+			"schedules/list": () => page([schedule({ sourceId: "S2", revision: 4 })]),
+			"schedules/update": () => ({ schedule: schedule() }),
+		});
+		const path = within(dialog).getByRole("textbox", { name: "Path" });
+		await user.clear(path);
+		await user.type(path, "outgoing/other.jsonl");
+		expect(within(dialog).getByText("These schedules read this source: Nightly.")).toBeVisible();
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "schedules/update")).toEqual([{ id: "SC1", revision: 4, enabled: true }]);
+	});
+});
+
+describe("credentialNameFor", () => {
+	it("credentialNameFor avoids taken names", () => {
+		expect(
+			credentialNameFor("Nightly stock!", "privateKey", new Set(["nightly-stock-privatekey"])),
+		).toBe("nightly-stock-privatekey-2");
+		expect(
+			credentialNameFor(
+				"Nightly stock!",
+				"privateKey",
+				new Set(["nightly-stock-privatekey", "nightly-stock-privatekey-2"]),
+			),
+		).toBe("nightly-stock-privatekey-3");
+		expect(credentialNameFor("Nightly stock!", "privateKey", new Set())).toBe(
+			"nightly-stock-privatekey",
+		);
+	});
+
+	it("slugs accents, symbols and an empty name", () => {
+		expect(credentialNameFor("  Stock für Café — 2026 ", "password", new Set())).toBe(
+			"stock-fur-cafe-2026-password",
+		);
+		expect(credentialNameFor("!!!", "passphrase", new Set())).toBe("source-passphrase");
+	});
+
+	it("always stays within the credential name pattern, for a long name and many taken", () => {
+		const long = `${"Very long source name ".repeat(6)}x`;
+		for (const secret of ["privateKey", "passphrase", "password"]) {
+			const first = credentialNameFor(long, secret, new Set());
+			expect(first).toMatch(CREDENTIAL_NAME);
+			expect(first.startsWith("very-long-source-name-very-long-source-n")).toBe(true);
+			expect(first.endsWith(`-${secret.toLowerCase()}`)).toBe(true);
+			const taken = new Set([first]);
+			for (let i = 2; i <= 120; i++) {
+				const next = credentialNameFor(long, secret, taken);
+				expect(next).toMatch(CREDENTIAL_NAME);
+				expect(next.endsWith(`-${i}`)).toBe(true);
+				expect(taken.has(next)).toBe(false);
+				taken.add(next);
+			}
+		}
+		// A secret name of any length still fits.
+		expect(credentialNameFor(long, "a".repeat(80), new Set())).toMatch(CREDENTIAL_NAME);
+		expect(
+			credentialNameFor(
+				long,
+				"a".repeat(80),
+				new Set([credentialNameFor(long, "a".repeat(80), new Set())]),
+			),
+		).toMatch(CREDENTIAL_NAME);
 	});
 });

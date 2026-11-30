@@ -7,7 +7,13 @@ import { api } from "../../api.js";
 import { isForbidden } from "../../api-error.js";
 import { describeError, ERROR_MESSAGES, scheduleNames } from "../../errors.js";
 import { useT, useTn } from "../../i18n.js";
-import { queryKeys, useAllSources, useCredentials, useSchedules } from "../../queries.js";
+import {
+	queryKeys,
+	useAllSources,
+	useCredentials,
+	useSchedules,
+	useSourceKinds,
+} from "../../queries.js";
 import { DotsThreeIcon, KeyIcon, LinkIcon, PlusIcon } from "../../ui/icons.js";
 import { Forbidden, LoadFailed, LoadingRows } from "../../ui/states.js";
 import { useNarrow } from "../../ui/use-narrow.js";
@@ -16,7 +22,15 @@ import { ConfirmDialog } from "../shared/ConfirmDialog.js";
 import { TabSummary } from "../shared/TabSummary.js";
 import { whenLabel } from "../shared/When.js";
 import { Credentials } from "./Credentials.js";
-import { lastFetchState, sizeLabel, urlLabel } from "./display.js";
+import {
+	credentialsOf,
+	isUrlKind,
+	kindLabel,
+	lastFetchState,
+	providerHost,
+	sizeLabel,
+	urlLabel,
+} from "./display.js";
 import { M, N } from "./messages.js";
 import { SourceDialog } from "./SourceDialog.js";
 
@@ -35,8 +49,11 @@ interface RowParts {
 }
 
 /**
- * The Sources tab (Sources.dc.html): the summary line with Add a source, the URL sources with
- * their credential and last fetch, Fetch now and a menu (Edit, Delete), and the credentials below.
+ * The Sources tab (Sources.dc.html): the summary line with Add a source, the sources with their
+ * credential and last fetch, Fetch now and a menu (Edit, Delete), and the credentials below. A
+ * provider's source shows its kind and host in place of an address, its secrets' credentials, and
+ * Edit only while its kind has a provider with a form (`sources/kinds`, read only on a site that
+ * has such sources).
  */
 export function SourcesTab() {
 	const t = useT();
@@ -47,6 +64,7 @@ export function SourcesTab() {
 	const sources = useAllSources();
 	const credentials = useCredentials();
 	const schedules = useSchedules();
+	const kinds = useSourceKinds(sources.data?.some((row) => !isUrlKind(row.kind)) ?? false);
 	const [narrowRef, narrow] = useNarrow<HTMLDivElement>();
 	const [dialog, setDialog] = useState<{ source?: SourceRow } | null>(null);
 	const [deleting, setDeleting] = useState<SourceRow | null>(null);
@@ -76,27 +94,49 @@ export function SourcesTab() {
 		return <LoadingRows label={t(M.loading)} columns={4} />;
 	}
 
-	/** A source's credential by name; one no longer saved says so (its fetches fail). */
+	/**
+	 * A source's credentials by name (a provider's source can name several); one no longer saved
+	 * says so (its fetches fail).
+	 */
 	const credentialOf = (row: SourceRow): ReactNode => {
-		if (row.credential === undefined) {
+		const names = credentialsOf(row);
+		if (names.length === 0) {
 			return <span className="text-kumo-subtle">{t(M.noCredential)}</span>;
 		}
-		const saved = credentials.data.some((c) => c.name === row.credential);
 		return (
-			<span
-				className={
-					saved
-						? "inline-flex items-center gap-1.5"
-						: "inline-flex items-center gap-1.5 text-kumo-danger"
-				}
-			>
-				<KeyIcon aria-hidden="true" className="shrink-0" />
-				<span className="break-words">
-					{saved ? row.credential : t(M.credentialMissing, { name: row.credential })}
-				</span>
-			</span>
+			<div className="flex flex-col gap-1">
+				{names.map((name) => {
+					const saved = credentials.data.some((c) => c.name === name);
+					return (
+						<span
+							key={name}
+							className={
+								saved
+									? "inline-flex items-center gap-1.5"
+									: "inline-flex items-center gap-1.5 text-kumo-danger"
+							}
+						>
+							<KeyIcon aria-hidden="true" className="shrink-0" />
+							<span className="break-words">{saved ? name : t(M.credentialMissing, { name })}</span>
+						</span>
+					);
+				})}
+			</div>
 		);
 	};
+
+	/** Where a source reads from: a URL's host and path, or a provider's kind and host. */
+	const whereOf = (row: SourceRow): string => {
+		if (isUrlKind(row.kind)) return urlLabel(row.url ?? "");
+		const kind = kindLabel(row.kind as string, kinds.data);
+		const host = providerHost(row);
+		return host === "" ? kind : t(M.kindAndHost, { kind, host });
+	};
+
+	/** URL sources can always be edited; a provider's only through its kind's form. */
+	const editable = (row: SourceRow) =>
+		isUrlKind(row.kind) ||
+		(kinds.data?.some((k) => k.kind === row.kind && k.form !== null) ?? false);
 
 	const lastFetch = (row: SourceRow): ReactNode => {
 		const state = lastFetchState(row);
@@ -189,7 +229,9 @@ export function SourcesTab() {
 		source: (
 			<div className="flex min-w-0 flex-col gap-0.5">
 				<span className="break-words font-semibold text-kumo-default">{row.name}</span>
-				<span className="truncate font-mono text-sm">{urlLabel(row.url ?? "")}</span>
+				<span className={isUrlKind(row.kind) ? "truncate font-mono text-sm" : "truncate text-sm"}>
+					{whereOf(row)}
+				</span>
 			</div>
 		),
 		credential: <div className="text-sm">{credentialOf(row)}</div>,
@@ -218,13 +260,17 @@ export function SourcesTab() {
 						/>
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content>
-						<DropdownMenu.Item
-							aria-label={t(M.editRow, { name: row.name })}
-							onClick={() => setDialog({ source: row })}
-						>
-							{t(M.edit)}
-						</DropdownMenu.Item>
-						<DropdownMenu.Separator />
+						{editable(row) ? (
+							<>
+								<DropdownMenu.Item
+									aria-label={t(M.editRow, { name: row.name })}
+									onClick={() => setDialog({ source: row })}
+								>
+									{t(M.edit)}
+								</DropdownMenu.Item>
+								<DropdownMenu.Separator />
+							</>
+						) : null}
 						<DropdownMenu.Item
 							variant="danger"
 							aria-label={t(M.deleteRow, { name: row.name })}

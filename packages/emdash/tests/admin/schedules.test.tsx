@@ -50,6 +50,7 @@ function routes(data: Data = {}, over: Record<string, RouteHandler> = {}) {
 		"schedules/fence": () => ({ fence: data.fence ?? "clear" }),
 		"templates/list": () => ({ items: data.templates ?? [T1, T2], hasMore: false }),
 		"sources/list": () => ({ items: data.sources ?? [SRC1, SRC2], hasMore: false }),
+		"sources/kinds": () => ({ kinds: [] }),
 		"templates/get": (body) => {
 			const id = (body as { id: string }).id;
 			const found = data.bodies?.[id] ?? [T1, T2].find((t) => t.id === id);

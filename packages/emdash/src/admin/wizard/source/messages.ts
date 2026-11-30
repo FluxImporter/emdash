@@ -70,6 +70,8 @@ export const M = {
 	lastFetchFailed: { id: "fluximporter.source.last-fetch-failed", message: "Last fetch failed" },
 	neverFetched: { id: "fluximporter.source.never-fetched", message: "Never fetched" },
 	useSource: { id: "fluximporter.source.use-source", message: "Use {name}" },
+	/** A provider's saved source: its name and its kind's label. */
+	nameWithKind: { id: "fluximporter.source.name-with-kind", message: "{name} ({kind})" },
 
 	format: { id: "fluximporter.source.format", message: "Format" },
 	formatCsv: { id: "fluximporter.source.format-csv", message: "CSV" },

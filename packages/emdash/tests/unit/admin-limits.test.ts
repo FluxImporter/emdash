@@ -17,6 +17,7 @@ import { MAX_SCHEDULES } from "../../src/plugin/schedules.js";
 import { APPLY_FIELD_TYPES, MAX_APPLY_FIELDS } from "../../src/plugin/schema-apply.js";
 import { JOB_PAGE, PASTE_MAX_BYTES, SAMPLE_MAX } from "../../src/plugin/service.js";
 import { TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX } from "../../src/plugin/templates.js";
+import { URL_KIND } from "../../src/sources/provider.js";
 import { SOURCE_FORMATS } from "../../src/sources/reader.js";
 
 /** The browser's copies of server constants equal the server's (plan Ruling 8). */
@@ -34,6 +35,10 @@ describe("src/admin/limits.ts", () => {
 		expect(limits.OWNER_PATTERN.source).toBe(OWNER_PATTERN.source);
 		expect(limits.OWNER_PATTERN.flags).toBe(OWNER_PATTERN.flags);
 		expect(limits.UPLOAD_ID_PATTERN).toBe(UPLOAD_ID_PATTERN);
+	});
+
+	it("copies the built-in URL source's kind", () => {
+		expect(limits.URL_KIND).toBe(URL_KIND);
 	});
 
 	it("copies the lists, in order", () => {

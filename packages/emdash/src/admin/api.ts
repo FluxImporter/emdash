@@ -17,6 +17,7 @@ import type { ClearDryRunsReply } from "../plugin/summaries.js";
 import type { TemplateFile } from "../plugin/template-files.js";
 import type { SavedResult, SavedTemplate, TemplateSummary } from "../plugin/templates.js";
 import type { CsvSample } from "../sources/csv.js";
+import type { ProviderForm } from "../sources/provider.js";
 import type { SourceFormat, ValueSample } from "../sources/reader.js";
 import { ApiError, readError } from "./api-error.js";
 import type { CreateJobInput, SchemaField, SiteInfo, SourceBlock, TaxonomyInfo } from "./types.js";
@@ -207,6 +208,13 @@ export type ApplyField = Omit<FieldRequest, "accepts" | "ignoreCase">;
 
 type ById = { id: string };
 
+/** One of `sources/kinds`: a provider's kind, its label (its form's, else the kind) and its form. */
+export interface SourceKindInfo {
+	kind: string;
+	label: string;
+	form: ProviderForm | null;
+}
+
 export const api = {
 	sample: (i: { uploadId: string; n?: number; source?: SourceBlock }) =>
 		callRoute<CsvSample | ValueSample>("sources/sample", i),
@@ -214,8 +222,13 @@ export const api = {
 		callRoute<{ uploadId: string; bytes: number }>("sources/paste", i),
 	uploadFile,
 	credentials: () => callRoute<CredentialInfo[]>("credentials/list", {}),
-	createSource: (i: { name: string; url: string; credential?: string }) =>
-		callRoute<SourceRow>("sources/create", i),
+	/** A URL source (`url`, `credential`), or a provider's (`kind`, `config`). */
+	createSource: (
+		i:
+			| { name: string; url: string; credential?: string }
+			| { name: string; kind: string; config: Record<string, unknown> },
+	) => callRoute<SourceRow>("sources/create", i),
+	sourceKinds: () => callRoute<{ kinds: SourceKindInfo[] }>("sources/kinds", {}),
 	fetchSource: (i: { id: string; force?: boolean }) => callRoute<FetchOutcome>("sources/fetch", i),
 	listSources: (i: { cursor?: string }, signal?: AbortSignal) =>
 		callRoute<Page<SourceRow>>("sources/list", i, signal),
@@ -239,8 +252,14 @@ export const api = {
 	/** `remap` answers a `REMAP_REQUIRED` refusal: the same file, sent again with the answers. */
 	importTemplate: (i: { file: unknown; name?: string; owner?: string; remap?: Remap }) =>
 		callRoute<SavedResult>("templates/import", i),
-	updateSource: (i: { id: string; name?: string; url?: string; credential?: string | null }) =>
-		callRoute<SourceRow>("sources/update", i),
+	/** `config` replaces a provider source's whole config. */
+	updateSource: (i: {
+		id: string;
+		name?: string;
+		url?: string;
+		credential?: string | null;
+		config?: Record<string, unknown>;
+	}) => callRoute<SourceRow>("sources/update", i),
 	deleteSource: (i: ById) => callRoute<{ deleted: true }>("sources/delete", i),
 	setCredential: (
 		i:

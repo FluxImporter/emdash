@@ -56,6 +56,39 @@ export function sourcePinChanged(
 	return url || credential;
 }
 
+/** `value` as JSON with every object's keys sorted, so two equal configs read the same. */
+export function canonicalJson(value: unknown): string {
+	return JSON.stringify(value, (_key, v: unknown) =>
+		v !== null && typeof v === "object" && !Array.isArray(v)
+			? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+			: v,
+	);
+}
+
+/** `config` without `keys`, as canonical JSON. */
+function without(config: Readonly<Record<string, unknown>>, keys: readonly string[]): string {
+	return canonicalJson(
+		Object.fromEntries(Object.entries(config).filter(([k]) => !keys.includes(k))),
+	);
+}
+
+/**
+ * Whether a provider source's new `config` moves its pin, as `sourcePinOf` and `updateSource` do:
+ * the pin leaves out the keys a fetch pinned, and a pinned key stays pinned only while the new
+ * config keeps its value. So forgetting a pinned key (SFTP's host key) moves no pin.
+ */
+export function providerPinChanged(
+	row: Pick<SourceRow, "config" | "pinnedKeys">,
+	config: Readonly<Record<string, unknown>>,
+): boolean {
+	const stored = row.config ?? {};
+	const pinned = row.pinnedKeys ?? [];
+	const kept = pinned.filter(
+		(k) => Object.hasOwn(config, k) && canonicalJson(config[k]) === canonicalJson(stored[k]),
+	);
+	return without(stored, pinned) !== without(config, kept);
+}
+
 /**
  * The update that re-pins `s`. A template's names its new revision; a source's is `enabled: true`,
  * the only update that re-pins a source (it also clears the launch failures and re-arms the
