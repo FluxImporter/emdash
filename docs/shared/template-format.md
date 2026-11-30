@@ -120,7 +120,10 @@ Rules:
   `engine/template.ts`). In practice `meta:` leaves 1 to 195 characters for the meta key and `acf:` 1 to 196 for the
   field.
 - The mapping types keep the conversions the EmDash page gives them (`text`, `number`, `date`, `boolean`, and so on).
-  The converted value is what the destination receives.
+  The converted value is what the destination receives. That includes the EmDash engine's value-to-text: a number
+  becomes its JavaScript text (`1e21` gives `"1e+21"`, `0.30000000000000004` keeps its 17 digits) and a boolean
+  `"true"` or `"false"`, not PHP's `(string)`. `docs/shared/fixtures/value-cases.json` pins these. PHP's `(string)` in
+  section 7 applies only to the one-off filter migration.
 - **`publishAt`** writes `post_date`, with the `future` status for a time in the future; a past or empty time
   publishes the post now, as on EmDash. A template with `publishAt` can't also map `post_date` or `post_status`:
   either one is a problem at the path `publishAt`.
@@ -268,8 +271,9 @@ A template exported on one platform and imported on the other keeps everything b
 `rules`. The field targets (the keys of `fields`) don't carry over, so the importing platform's re-map step asks to
 re-map each one:
 
-- **EmDash to WordPress:** the wizard asks for `target` and a WordPress target for each field. `collection` and
-  `locale` stay in the template, unused.
+- **EmDash to WordPress:** the wizard asks for `target`, a WordPress target for each field, and a WordPress taxonomy
+  for each key of `taxonomies` that WordPress's name rule refuses (longer than 32 characters, section 2). `collection`
+  and `locale` stay in the template, unused.
 - **WordPress to EmDash:** the re-map step asks for `collection`, `locale`, a collection field for each mapping, and
   an EmDash taxonomy for each key of `taxonomies` that EmDash's name rule refuses (section 2). A
   `blocks` mapping has no EmDash target yet (a Portable Text layout comes later); the step asks to re-map it as
@@ -404,11 +408,25 @@ the rule and the difference.
    maps over its items, where `RecordFilter` reads nothing. An array holding only empty items (`["", 0]`) is empty for
    `$boolean` but not for PHP's `empty()`. Warned on: every rule whose path has more than one segment, and every
    `is_empty` and `is_not_empty` rule.
-4. **Floats as text.** PHP's `(string)` writes a float with 14 significant digits (the `precision` setting) and in
-   exponent form from 1e15 and below 1e-4 (`1.0E+15`, `1.0E-5`). JSONata writes 15 significant digits and uses
-   exponent form from 1e21 and below 1e-6 (`1e+21`). So `S` differs for a float with more than 14 significant digits
-   (`0.333…` from `1/3`: `0.33333333333333` against `0.333333333333333`) and for one in those ranges. Checked with
-   PHP 8.1 and the EmDash engine on 2026-11-30. Only JSON sources carry such numbers. Warned on: every rule using `S` (all
+4. **Numbers as text.** For a number from a JSON source, `S` and PHP's `(string)` differ in these cases. Checked with
+   PHP 8.1 and the EmDash engine on 2026-11-30.
+   - **Exponent form.** PHP writes a float in exponent form from 1e14 and below 1e-4: `(string)1e14` is `1.0E+14`,
+     `(string)0.00009` is `9.0E-5`, `(string)99999999999999.0` is `99999999999999`. JSONata writes a whole number in
+     full below 1e21, and other numbers in exponent form only from 1e21 and below 1e-6. So a JSON `1e14` gives `S`
+     `100000000000000` against PHP's `1.0E+14`.
+   - **Significant digits.** PHP writes a float with 14 significant digits (the `precision` setting). JSONata rounds a
+     number that isn't whole to 15 significant digits and writes a whole number in full. So `0.3333333333333333` gives
+     `0.333333333333333` against PHP's `0.33333333333333`, and `123456789012345.6` gives `123456789012346` against
+     `1.2345678901235E+14`.
+   - **Integers beyond 2^53.** The readers keep an integer beyond 2^53 as its source text (section 1), so `S` is the
+     text the file holds. PHP's `json_decode` reads one up to 2^63 as an int, whose `(string)` is its digits. So they
+     agree for plain digits up to 2^63 (`9007199254740993`), and differ for any other spelling (a JSON `1e20` gives `S`
+     `1e20` against PHP's `1.0E+20`) and beyond 2^63, where PHP reads a float (`9223372036854775808` against
+     `9.2233720368548E+18`). In a comparison the expression reads such text with `$number`, as a double, where PHP
+     compares ints exactly: `9007199254740993 > 9007199254740992` is false in the expression and true in PHP. The
+     comparison rules are already warned on under item 1.
+
+   Only JSON sources carry such numbers. Warned on: every rule using `S` (all
    operators except the comparisons, `is_empty` and `is_not_empty`) in an importer whose source is JSON (`api`, or
    `file` with `file_type` `json`).
 5. **Text order.** A text comparison orders UTF-16 code units where PHP orders bytes. The order is the same except
