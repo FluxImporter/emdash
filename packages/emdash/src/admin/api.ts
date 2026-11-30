@@ -240,8 +240,11 @@ export const api = {
 	updateSource: (i: { id: string; name?: string; url?: string; credential?: string | null }) =>
 		callRoute<SourceRow>("sources/update", i),
 	deleteSource: (i: ById) => callRoute<{ deleted: true }>("sources/delete", i),
-	setCredential: (i: { name: string; header: string; value: string }) =>
-		callRoute<CredentialInfo>("credentials/set", i),
+	setCredential: (
+		i:
+			| { name: string; header: string; value: string }
+			| { name: string; kind: "secret"; value: string },
+	) => callRoute<CredentialInfo>("credentials/set", i),
 	deleteCredential: (i: { name: string }) => callRoute<{ deleted: true }>("credentials/delete", i),
 	listSchedules: (i: { cursor?: string }, signal?: AbortSignal) =>
 		callRoute<Page<ScheduleView>>("schedules/list", i, signal),

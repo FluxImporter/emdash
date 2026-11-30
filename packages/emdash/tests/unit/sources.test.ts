@@ -89,6 +89,26 @@ describe("source records", () => {
 		expect(await getSource(deps, "S1")).toEqual(row);
 	});
 
+	it("a URL source refuses a secret credential, at create, update and fetch", async () => {
+		const { deps } = setup();
+		await setCredential(deps.settings, "sftp-key", { kind: "secret", value: "line1\nline2" });
+		const refused = { code: "VALIDATION_ERROR", status: 400 };
+		await expect(
+			createSource(deps, { name: "x", url: FEED, credential: "sftp-key" }),
+		).rejects.toMatchObject(refused);
+		await createSource(deps, { name: "y", url: FEED });
+		await expect(updateSource(deps, { id: "S1", credential: "sftp-key" })).rejects.toMatchObject(
+			refused,
+		);
+		// A header credential later overwritten by a secret fails the fetch without quoting it.
+		await setCredential(deps.settings, "supplier", { kind: "header", header: "X-Key", value: "k" });
+		await updateSource(deps, { id: "S1", credential: "supplier" });
+		await setCredential(deps.settings, "supplier", { kind: "secret", value: "line1\nline2" });
+		const error = await fetchSource(deps, "S1").catch((e: unknown) => e);
+		expect(error).toMatchObject(refused);
+		expect((error as Error).message).not.toContain("line1");
+	});
+
 	it("refuses a duplicate name, an unknown credential and a blocked URL", async () => {
 		const { deps } = setup();
 		await createSource(deps, { name: "Supplier", url: FEED });
@@ -122,7 +142,7 @@ describe("source records", () => {
 	it("updates the name, URL and credential, clearing lastFetch only when URL or credential change", async () => {
 		const { deps, routes, clock } = setup();
 		routes.set(FEED, () => new Response(BODY));
-		await setCredential(deps.settings, "supplier", { header: "X-Key", value: "k" });
+		await setCredential(deps.settings, "supplier", { kind: "header", header: "X-Key", value: "k" });
 		await createSource(deps, { name: "A", url: FEED });
 		await createSource(deps, { name: "B", url: "https://b.example.com/" });
 		await fetchSource(deps, "S1");
@@ -190,7 +210,11 @@ describe("fetchSource", () => {
 	it("stages the feed with the credential and saves lastFetch", async () => {
 		const { deps, routes, sent, files } = setup();
 		routes.set(FEED, () => new Response(BODY, { headers: { etag: '"1"' } }));
-		await setCredential(deps.settings, "supplier", { header: "Authorization", value: "Bearer t" });
+		await setCredential(deps.settings, "supplier", {
+			kind: "header",
+			header: "Authorization",
+			value: "Bearer t",
+		});
 		await createSource(deps, { name: "A", url: FEED, credential: "supplier" });
 		const result = await fetchSource(deps, "S1");
 		expect(result).toEqual({
@@ -320,7 +344,7 @@ describe("fetchSource", () => {
 	it("fails with CREDENTIAL_MISSING, never quoting the value, when the stored credential is invalid", async () => {
 		const { deps, routes, sent } = setup();
 		routes.set(FEED, () => new Response(BODY));
-		await setCredential(deps.settings, "supplier", { header: "X-Key", value: "k" });
+		await setCredential(deps.settings, "supplier", { kind: "header", header: "X-Key", value: "k" });
 		await createSource(deps, { name: "A", url: FEED, credential: "supplier" });
 		(deps.settings as MemorySettings).put(
 			"credentials",
@@ -337,7 +361,7 @@ describe("fetchSource", () => {
 	it("fails with CREDENTIAL_MISSING once the named credential is deleted", async () => {
 		const { deps, routes, sent } = setup();
 		routes.set(FEED, () => new Response(BODY));
-		await setCredential(deps.settings, "supplier", { header: "X-Key", value: "k" });
+		await setCredential(deps.settings, "supplier", { kind: "header", header: "X-Key", value: "k" });
 		await createSource(deps, { name: "A", url: FEED, credential: "supplier" });
 		deps.settings = new MemorySettings();
 		await expect(fetchSource(deps, "S1")).rejects.toEqual(
@@ -478,7 +502,7 @@ describe("update and delete races", () => {
 	it("clears lastFetch, lastError and lastImport when only the credential is set to null", async () => {
 		const { deps, routes } = setup();
 		routes.set(FEED, () => new Response(BODY));
-		await setCredential(deps.settings, "supplier", { header: "X-Key", value: "k" });
+		await setCredential(deps.settings, "supplier", { kind: "header", header: "X-Key", value: "k" });
 		await createSource(deps, { name: "A", url: FEED, credential: "supplier" });
 		await jobFromSource(
 			deps,

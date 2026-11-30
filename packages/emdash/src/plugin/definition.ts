@@ -143,9 +143,9 @@ export function createPlugin(
 			settingsSchema: {
 				credentials: {
 					type: "secret",
-					label: "URL source credentials",
+					label: "Credentials",
 					description:
-						"Managed through the credentials routes (one encrypted JSON object). Saving other text here removes every credential.",
+						"Header credentials for URL sources and multi-line secrets such as private keys, managed through the credentials routes (one encrypted JSON object). Saving other text here removes every credential.",
 				},
 				retentionDays: {
 					type: "number",

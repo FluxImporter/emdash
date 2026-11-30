@@ -206,8 +206,16 @@ describe("source providers", () => {
 
 	it("resolves each credential the config names into secrets, and never stores a value", async () => {
 		const { deps, fake } = setup();
-		await setCredential(deps.settings, "sftp-pass", { header: "X-Key", value: "s3cret-pass" });
-		await setCredential(deps.settings, "sftp-phrase", { header: "X-Key", value: "s3cret-phrase" });
+		await setCredential(deps.settings, "sftp-pass", {
+			kind: "header",
+			header: "X-Key",
+			value: "s3cret-pass",
+		});
+		await setCredential(deps.settings, "sftp-phrase", {
+			kind: "header",
+			header: "X-Key",
+			value: "s3cret-phrase",
+		});
 		const row = await createSource(deps, {
 			name: "A",
 			kind: "fake",
@@ -225,9 +233,26 @@ describe("source providers", () => {
 		expect(sourceSummary(stored).credential).toBe(true);
 	});
 
+	it("a provider gets a secret's value", async () => {
+		const { deps, fake } = setup();
+		const PEM = "-----BEGIN KEY-----\nline1\nline2\n-----END KEY-----\n";
+		await setCredential(deps.settings, "sftp-key", { kind: "secret", value: PEM });
+		const row = await createSource(deps, {
+			name: "A",
+			kind: "fake",
+			config: { body: "x", credentials: { privateKey: "sftp-key" } },
+		});
+		await fetchSource(deps, row.id);
+		expect(fake.calls[0]?.secrets.privateKey).toBe(PEM);
+	});
+
 	it("refuses an unknown credential or a malformed credentials map with BAD_CONFIG", async () => {
 		const { deps } = setup();
-		await setCredential(deps.settings, "sftp-pass", { header: "X-Key", value: "s3cret" });
+		await setCredential(deps.settings, "sftp-pass", {
+			kind: "header",
+			header: "X-Key",
+			value: "s3cret",
+		});
 		const create = (credentials: unknown) =>
 			createSource(deps, { name: "A", kind: "fake", config: { body: "x", credentials } });
 		await expect(create({ password: "nope" })).rejects.toEqual(
@@ -252,7 +277,11 @@ describe("source providers", () => {
 
 	it("fails with CREDENTIAL_MISSING once a credential the config names is gone", async () => {
 		const { deps, fake } = setup();
-		await setCredential(deps.settings, "sheet-key", { header: "X-Key", value: "s3cret" });
+		await setCredential(deps.settings, "sheet-key", {
+			kind: "header",
+			header: "X-Key",
+			value: "s3cret",
+		});
 		await createSource(deps, {
 			name: "A",
 			kind: "fake",
@@ -604,7 +633,11 @@ describe("source providers", () => {
 
 	it("shows the kind in list_sources, never the config", async () => {
 		const { deps } = setup();
-		await setCredential(deps.settings, "sheet-key", { header: "X-Key", value: "s3cret" });
+		await setCredential(deps.settings, "sheet-key", {
+			kind: "header",
+			header: "X-Key",
+			value: "s3cret",
+		});
 		const row = await createSource(deps, {
 			name: "Sheet",
 			kind: "fake",

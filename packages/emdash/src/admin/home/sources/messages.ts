@@ -127,6 +127,17 @@ export const M = {
 	},
 	credNotUsed: { id: "fluximporter.home-sources.cred-not-used", message: "not used yet" },
 	valueHidden: { id: "fluximporter.home-sources.value-hidden", message: "Value hidden" },
+	credKind: { id: "fluximporter.home-sources.cred-kind", message: "Kind" },
+	credKindHeader: { id: "fluximporter.home-sources.cred-kind-header", message: "Sent as a header" },
+	credKindSecret: { id: "fluximporter.home-sources.cred-kind-secret", message: "Secret" },
+	credSecretRow: {
+		id: "fluximporter.home-sources.cred-secret-row",
+		message: "Secret, for connectors such as SFTP",
+	},
+	credSecretHint: {
+		id: "fluximporter.home-sources.cred-secret-hint",
+		message: "Multi-line text, such as a private key. Stored on the site and never shown again.",
+	},
 	credName: { id: "fluximporter.home-sources.cred-name", message: "Name" },
 	credHeader: { id: "fluximporter.home-sources.cred-header", message: "Header" },
 	credValue: { id: "fluximporter.home-sources.cred-value", message: "Value" },

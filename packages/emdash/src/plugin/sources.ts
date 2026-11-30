@@ -23,7 +23,12 @@ import {
 	type SourceProvider,
 	type SourceProviders,
 } from "../sources/provider.js";
-import { CREDENTIAL_NAME, type CredentialSettings, getCredential } from "./credentials.js";
+import {
+	CREDENTIAL_NAME,
+	type CredentialSettings,
+	getCredential,
+	type StoredCredential,
+} from "./credentials.js";
 import { PAGE_SIZE, type Page, page, ServiceError, uploadInUse } from "./service.js";
 
 export interface SourceRow {
@@ -281,10 +286,14 @@ async function assertNameFree(deps: SourceDeps, name: string, self?: string): Pr
 	}
 }
 
+const SECRET_NOT_HEADER = (name: string) =>
+	`Credential "${name}" is a secret, which a URL source cannot send; use a header credential`;
+
+/** A URL source's credential exists and is a header credential. */
 async function assertCredential(deps: SourceDeps, name: string): Promise<void> {
-	if (!(await getCredential(deps.settings, name))) {
-		throw new ServiceError("NOT_FOUND", `Credential "${name}" not found`, 404);
-	}
+	const credential = await getCredential(deps.settings, name);
+	if (!credential) throw new ServiceError("NOT_FOUND", `Credential "${name}" not found`, 404);
+	if (credential.kind === "secret") throw invalid(SECRET_NOT_HEADER(name));
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -481,10 +490,7 @@ function withoutError(row: SourceRow): SourceRow {
 }
 
 /** The named credential for a fetch; `CREDENTIAL_MISSING` once it is gone. */
-async function storedCredential(
-	deps: SourceDeps,
-	name: string,
-): Promise<{ header: string; value: string }> {
+async function storedCredential(deps: SourceDeps, name: string): Promise<StoredCredential> {
 	const credential = await getCredential(deps.settings, name);
 	if (!credential) {
 		throw new ServiceError("CREDENTIAL_MISSING", `Credential "${name}" does not exist`, 409);
@@ -494,8 +500,10 @@ async function storedCredential(
 
 /** A URL source's fetch: `downloadSource` with its credential. */
 async function fetchUrl(deps: SourceDeps, source: SourceRow, force: boolean) {
-	const credential =
+	const stored =
 		source.credential === undefined ? undefined : await storedCredential(deps, source.credential);
+	if (stored?.kind === "secret") throw invalid(SECRET_NOT_HEADER(source.credential as string));
+	const credential = stored && { header: stored.header, value: stored.value };
 	return downloadSource(
 		{
 			storage: deps.storage,

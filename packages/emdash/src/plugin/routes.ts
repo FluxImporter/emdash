@@ -30,6 +30,7 @@ import {
 	HEADER_NAME,
 	HEADER_VALUE,
 	listCredentials,
+	SECRET_VALUE,
 	setCredential,
 } from "./credentials.js";
 import { clearDryRuns } from "./dry-runs.js";
@@ -145,6 +146,12 @@ const headerName = z
 	.string()
 	.regex(HEADER_NAME, "The header must be a valid HTTP header name")
 	.refine((h) => !FORBIDDEN_HEADERS.has(h.toLowerCase()), "This header cannot hold a credential");
+const secretValue = z
+	.string()
+	.regex(
+		SECRET_VALUE,
+		"Secrets are 1-16,384 characters, without control characters other than tab and line breaks",
+	);
 const headerValue = z
 	.string()
 	.regex(HEADER_VALUE, "Header values are 1-4,096 printable ASCII characters, without CR or LF");
@@ -785,13 +792,19 @@ export const routes: Record<string, PluginRoute> = {
 	},
 
 	"credentials/set": route(
-		z.object({ name: credentialName, header: headerName, value: headerValue }),
+		z.union([
+			z.object({ name: credentialName, header: headerName, value: headerValue }),
+			z.object({ name: credentialName, kind: z.literal("secret"), value: secretValue }),
+		]),
 		(ctx) =>
 			withServices(ctx, () =>
-				setCredential(ctx.settings, ctx.input.name, {
-					header: ctx.input.header,
-					value: ctx.input.value,
-				}),
+				setCredential(
+					ctx.settings,
+					ctx.input.name,
+					"header" in ctx.input
+						? { kind: "header", header: ctx.input.header, value: ctx.input.value }
+						: { kind: "secret", value: ctx.input.value },
+				),
 			),
 	),
 
