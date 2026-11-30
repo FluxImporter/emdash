@@ -131,16 +131,30 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
 
 - Exactly one of `password` and `privateKey` is set.
 - `privateKey` is an OpenSSH or PEM private key (RSA, ECDSA or Ed25519), at most 16,384 characters. `passphrase`
-  decrypts it.
+  decrypts it and is at most 1,024 characters. The key is read before connecting, so a key that can't be read, or a
+  `passphrase` that is missing or doesn't decrypt it, is `BAD_CONFIG`, not `AUTH_FAILED`.
 - `hostKey` is the server's host key fingerprint in OpenSSH's form: `SHA256:` followed by 43 base64 characters, the
   unpadded base64 of the SHA-256 of the raw public key (as `ssh-keygen -lf` prints it). It isn't a secret and is
   shown to the admin.
-- **Host key pinning** (trust on first use, owner decision D6). Without `hostKey`, the first successful connection
-  pins the key the server offers: it is stored with the source (on EmDash in `config.hostKey`; on Relay in
-  `<dataDir>/pins.json`) and used as `hostKey` from then on. A server that offers a different key than `hostKey` is
-  refused with `CONNECT_FAILED`, naming the expected and the offered fingerprints: nothing is downloaded and the last
-  successful fetch is unchanged. When a server was rekeyed, the admin clears the stored key and the next connection
+- **Host key pinning** (trust on first use, owner decision D6). Without `hostKey`, the first connection whose key
+  exchange succeeds (the server proved it holds the key it offered) pins that key, whether the fetch then succeeds or
+  fails: a file that doesn't exist yet, a refused login, a size or time limit. The connector returns the key with the
+  result, or with the error when the fetch fails after the key exchange (on EmDash and Relay, `hostKey` on the result
+  and on the `ConnectorError`). Either way it is stored with the source (on EmDash in `config.hostKey`; on Relay in
+  `<dataDir>/pins.json`) and used as `hostKey` from then on. A failure before the key exchange completes pins
+  nothing. A server that offers a different key than `hostKey` is refused with `CONNECT_FAILED`, naming the expected
+  and the offered fingerprints, before any login: nothing is downloaded, the last successful fetch is unchanged, and
+  the offered key is never stored. When a server was rekeyed, the admin clears the stored key and the next connection
   pins the new one.
+- The pinned key is the one of the type the client negotiates with the server, Ed25519 when the server has one, then
+  ECDSA, then RSA. A server that later adds a key of a preferred type therefore looks changed until the admin clears
+  the stored key. A fingerprint entered by hand must be of that key; the refusal names the one the server offered.
+- Symbolic links are followed, for a plain `path` and in a glob listing alike: a link counts as the regular file it
+  points to, with that file's size and modification time. A link to anything else, or a dangling one, is not a
+  regular file (section 3.1). Whether an entry is a regular file comes from its mode bits, not from the listing's
+  text.
+- A server that doesn't report the chosen file's size fails with `CONNECT_FAILED`, for a plain `path` and a glob
+  alike.
 
 ```json
 {
@@ -325,7 +339,7 @@ query") and the server's own message where there is one. Messages never contain 
 | `TIMEOUT` | A timeout in section 6 ran out. |
 
 On EmDash these are the source's `lastError` codes (`ProviderError` codes). Configuration problems are refused before
-any connection with `BAD_CONFIG`.
+any connection with `BAD_CONFIG`, an SFTP private key that can't be read or decrypted included (section 2.3).
 
 ## 8. Flux Relay
 
@@ -463,7 +477,8 @@ Settled:
 
 - **D6 SFTP host keys (owner, 2026-11-30).** The host key is pinned on first connect (trust on first use), and a
   changed key is refused with `CONNECT_FAILED` naming both fingerprints. `hostKey` is optional in the configuration;
-  the first successful connection stores the offered key (section 2.3).
+  the first connection whose key exchange succeeds stores the offered key, even when that fetch then fails
+  (section 2.3).
 - **D7 Private addresses (owner, 2026-11-30).** Connector hosts may be private or loopback addresses on both
   platforms: an admin enters them, they aren't taken from a feed. EmDash's URL-source guard is unchanged, so Relay
   still needs a public address (section 8.7).
