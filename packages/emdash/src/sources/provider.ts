@@ -105,6 +105,11 @@ export function providerRegistry(providers: readonly SourceProvider[] = []): Sou
 				`fluximporter: source provider kind ${JSON.stringify(kind)} is not 1-64 characters from a-z, 0-9 and -`,
 			);
 		}
+		if (typeof provider.parseConfig !== "function" || typeof provider.fetch !== "function") {
+			throw new Error(
+				`fluximporter: source provider "${kind}" must have parseConfig and fetch functions`,
+			);
+		}
 		if (registry.has(kind)) {
 			throw new Error(`fluximporter: the source provider kind "${kind}" was given twice`);
 		}

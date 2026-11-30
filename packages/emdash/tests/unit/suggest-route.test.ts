@@ -761,6 +761,7 @@ describe("templates/suggest's samples and refusals (spec step 4, Rulings 32, 33)
 		const h = harness();
 		h.sources.set("S2", sourceRow("S2"));
 		h.deps.fetchSource = async (id) => {
+			h.sources.delete("S2");
 			throw new ServiceError("NOT_FOUND", `Source ${id} not found`, 404);
 		};
 		const gone = await failure(
@@ -771,6 +772,7 @@ describe("templates/suggest's samples and refusals (spec step 4, Rulings 32, 33)
 			404,
 			"Source S2 not found",
 		]);
+		h.sources.set("S2", sourceRow("S2"));
 		h.deps.fetchSource = async () => {
 			throw new ServiceError("CREDENTIAL_MISSING", 'Credential "c" does not exist', 409);
 		};
@@ -778,6 +780,25 @@ describe("templates/suggest's samples and refusals (spec step 4, Rulings 32, 33)
 			suggestMapping(h.deps, { collection: "products", locale: "en", sourceId: "S2", ai: false }),
 		);
 		expect(cred.code).toBe("CREDENTIAL_MISSING");
+	});
+
+	it("keeps a provider's NOT_FOUND in suggest while the source still exists", async () => {
+		const h = harness();
+		h.sources.set("S2", sourceRow("S2"));
+		h.deps.fetchSource = async () => {
+			throw new ServiceError(
+				"NOT_FOUND",
+				"No file matches /exports/*.csv on files.example.com:21",
+				404,
+			);
+		};
+		const e = await failure(
+			suggestMapping(h.deps, { collection: "products", locale: "en", sourceId: "S2", ai: false }),
+		);
+		expect([e.code, e.message]).toEqual([
+			"NOT_FOUND",
+			"No file matches /exports/*.csv on files.example.com:21",
+		]);
 	});
 
 	it("refuses an unknown collection, a mismatched or invalid base template and a stale revision", async () => {
