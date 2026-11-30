@@ -41,6 +41,12 @@ export interface LastFetch {
 	 * has, and kept while a fetch finds the same content.
 	 */
 	records?: number;
+	/**
+	 * A source provider's change-detection state (the FTP and SFTP connectors: the chosen file's
+	 * path, size and modification time). The core stores it and hands it back as `previous.state`;
+	 * no tool or overview ever shows it. URL sources have none.
+	 */
+	state?: Record<string, string | number>;
 }
 
 export interface Credential {

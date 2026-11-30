@@ -297,6 +297,79 @@ describe("source providers", () => {
 		expect(fake.calls.at(-1)).toEqual({ config: { body: "x" }, secrets: {}, force: true });
 	});
 
+	it("stores the provider's change-detection state and hands it back as previous.state", async () => {
+		const { deps, fake, clock } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		const state = { path: "/exports/products-2.csv", size: 1, mtime: 1_764_000_000 };
+		fake.behave.fetch = async (input) => {
+			const staged = await input.stage(new TextEncoder().encode("x"));
+			return {
+				changed: true,
+				fetch: {
+					at: new Date(input.now()).toISOString(),
+					status: 200,
+					sha256: staged.sha256,
+					bytes: staged.bytes,
+					uploadId: staged.uploadId,
+					state,
+				},
+			};
+		};
+		const first = await fetchSource(deps, "S1");
+		expect((await getSource(deps, "S1")).lastFetch?.state).toEqual(state);
+
+		clock.t += 60_000;
+		fake.behave.fetch = async (input) => ({
+			changed: false,
+			fetch: { ...input.previous!, at: new Date(input.now()).toISOString() },
+		});
+		await fetchSource(deps, "S1");
+		expect(fake.calls.at(-1)?.previous).toMatchObject({ uploadId: first.uploadId, state });
+		expect((await getSource(deps, "S1")).lastFetch).toMatchObject({
+			at: "2026-10-26T09:01:00.000Z",
+			state,
+		});
+
+		// With force there is no previous, so no state either.
+		delete fake.behave.fetch;
+		await fetchSource(deps, "S1", true);
+		expect(fake.calls.at(-1)).not.toHaveProperty("previous");
+	});
+
+	it("refuses a state that is not a flat map of strings and numbers with PROVIDER_BAD_RESULT", async () => {
+		const { deps, fake, files } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		for (const state of [{ nested: { a: 1 } }, { ok: true }, ["a"], "path", { n: Number.NaN }]) {
+			fake.behave.fetch = async (input) => {
+				const staged = await input.stage(new TextEncoder().encode("x"));
+				return {
+					changed: true,
+					fetch: { at: AT, status: 200, ...staged, state } as never,
+				};
+			};
+			await expect(fetchSource(deps, "S1")).rejects.toMatchObject({
+				code: "PROVIDER_BAD_RESULT",
+				status: 502,
+			});
+		}
+		expect(files()).toEqual([]);
+		expect((await getSource(deps, "S1")).lastFetch).toBeUndefined();
+	});
+
+	it("stores only the known lastFetch fields of a provider's result", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		fake.behave.fetch = async (input) => {
+			const staged = await input.stage(new TextEncoder().encode("x"));
+			return {
+				changed: true,
+				fetch: { at: AT, status: 200, ...staged, password: "s3cret" } as never,
+			};
+		};
+		await fetchSource(deps, "S1");
+		expect((await getSource(deps, "S1")).lastFetch).not.toHaveProperty("password");
+	});
+
 	it("stores the provider's error code in lastError and leaves no staged file", async () => {
 		const { deps, fake, files } = setup();
 		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
@@ -508,6 +581,25 @@ describe("source providers", () => {
 		expect(changed.lastFetch).toBeUndefined();
 		expect(await sourcePinOf(changed)).not.toBe(await sourcePinOf(before));
 		expect(await sourcePinOf(renamed)).toBe(await sourcePinOf(before));
+	});
+
+	it("never shows a fetch's state in list_sources", async () => {
+		const { deps } = setup();
+		const row = await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		const withState: SourceRow = {
+			...row,
+			lastFetch: {
+				at: AT,
+				status: 200,
+				sha256: sha("x"),
+				bytes: 1,
+				uploadId: "U1",
+				state: { path: "/secret/dir/feed.csv", size: 1, mtime: 2 },
+			},
+		};
+		const summary = sourceSummary(withState);
+		expect(summary.lastFetch).toEqual({ at: AT, status: 200, bytes: 1 });
+		expect(JSON.stringify(summary)).not.toContain("/secret/dir");
 	});
 
 	it("shows the kind in list_sources, never the config", async () => {
