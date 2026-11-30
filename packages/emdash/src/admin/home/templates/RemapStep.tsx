@@ -128,8 +128,7 @@ export function RemapStep(props: {
 	// The collection is asked when the server asks, and also when the template's own is missing or
 	// isn't one of this site's: otherwise the step could never be completed. Nothing is read
 	// before the site's collections are known.
-	const onSite = (slug: string) =>
-		info !== undefined && info.collections.some((c) => c.slug === slug);
+	const onSite = (slug: string) => info?.collections.some((c) => c.slug === slug) === true;
 	const ownCollection = needs.collection ? null : text(template.collection);
 	const asksCollection = ownCollection === null || !onSite(ownCollection);
 	const collection = asksCollection

@@ -192,13 +192,17 @@ export function armPump(cron: CronPort): Promise<void> {
 
 /**
  * The pin of a source: its URL and credential name (spec Ruling 40); a provider's source: its
- * kind and config.
+ * kind and config, without the keys a fetch pinned (`pinnedKeys`), so a pin never pauses it.
  */
 export function sourcePinOf(
-	source: Pick<SourceRow, "url" | "credential" | "kind" | "config">,
+	source: Pick<SourceRow, "url" | "credential" | "kind" | "config" | "pinnedKeys">,
 ): Promise<string> {
 	if (!isUrlKind(source.kind)) {
-		return fingerprint({ kind: source.kind, config: source.config ?? {} });
+		const pinned = new Set(source.pinnedKeys ?? []);
+		const config = Object.fromEntries(
+			Object.entries(source.config ?? {}).filter(([key]) => !pinned.has(key)),
+		);
+		return fingerprint({ kind: source.kind, config });
 	}
 	return fingerprint({ url: source.url, credential: source.credential ?? null });
 }

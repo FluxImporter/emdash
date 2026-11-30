@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { z } from "astro/zod";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { uploadKey } from "../../src/emdash/uploads.js";
 import type { Job } from "../../src/engine/types.js";
@@ -24,7 +25,7 @@ import {
 	type SourceRow,
 	updateSource,
 } from "../../src/plugin/sources.js";
-import { providerRegistry } from "../../src/sources/provider.js";
+import { extensionKv, providerRegistry } from "../../src/sources/provider.js";
 import { FakeStorage, MemoryKv, MemoryPluginKv, MemorySettings } from "./fakes.js";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -831,37 +832,74 @@ describe("provider context", () => {
 		expect(await seen?.context.kv.get("cursor")).toBe(7);
 	});
 
-	it("namespaces the provider's kv by its kind, so it cannot reach the core's keys", async () => {
+	it("gives every provider the extension's one kv namespace, never the core's keys", async () => {
 		const seen: unknown[] = [];
-		const fake: SourceProvider = {
+		const reader = (kind: string): SourceProvider => ({
 			...fakeProvider().provider,
+			kind,
 			fetch: async (input) => {
 				const { kv } = input.context;
 				seen.push(
-					await kv.get("ai:calls"),
+					await kv.get("ai:usage"),
 					await kv.get("settings:credentials"),
+					await kv.get(":settings:credentials"),
+					await kv.get("../settings:credentials"),
 					await kv.get("cursor"),
 				);
-				await kv.set("cursor", "mine");
-				seen.push(await kv.list(), await kv.delete("ai:calls"));
+				await kv.set("cursor", kind);
+				seen.push(await kv.list(), await kv.delete("ai:usage"));
 				return stagingFetch("x")(input);
 			},
-		};
-		const other: SourceProvider = { ...fakeProvider().provider, kind: "other" };
-		const { deps, kv } = setup({ providers: [fake, other] });
-		await kv.set("ai:calls", { count: 3 });
+		});
+		const { deps, kv } = setup({ providers: [reader("fake"), reader("other")] });
+		await kv.set("ai:usage", { count: 3 });
 		await kv.set("settings:credentials", "{}");
-		await kv.set("provider:other:cursor", "theirs");
-		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		await createSource(deps, { name: "A", kind: "fake", config: { body: "x" } });
+		await createSource(deps, { name: "B", kind: "other", config: { body: "x" } });
 		await fetchSource(deps, "S1");
-		expect(seen).toEqual([null, null, null, [{ key: "cursor", value: "mine" }], false]);
+		await fetchSource(deps, "S2");
+		// The second kind reads what the first wrote: one namespace per extension.
+		expect(seen).toEqual([
+			null,
+			null,
+			null,
+			null,
+			null,
+			[{ key: "cursor", value: "fake" }],
+			false,
+			null,
+			null,
+			null,
+			null,
+			"fake",
+			[{ key: "cursor", value: "other" }],
+			false,
+		]);
 		expect([...kv.values.keys()].sort()).toEqual([
-			"ai:calls",
-			"provider:fake:cursor",
-			"provider:other:cursor",
+			"ai:usage",
+			"ext:cursor",
 			"settings:credentials",
 		]);
-		expect(await kv.get("provider:other:cursor")).toBe("theirs");
+		expect(await kv.get("ai:usage")).toEqual({ count: 3 });
+	});
+
+	it("extensionKv reaches the keys a provider sees through context.kv", async () => {
+		const { deps, fake, kv } = setup();
+		await extensionKv({ kv }).set("state:pro-licence", { status: "ok" });
+		expect(await kv.get("ext:state:pro-licence")).toEqual({ status: "ok" });
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		let read: unknown;
+		fake.behave.fetch = async (input) => {
+			read = await input.context.kv.get("state:pro-licence");
+			await input.context.kv.set("state:pro-licence", { status: "revoked" });
+			return stagingFetch("x")(input);
+		};
+		await fetchSource(deps, "S1");
+		expect(read).toEqual({ status: "ok" });
+		expect(await extensionKv({ kv }).get("state:pro-licence")).toEqual({ status: "revoked" });
+		expect(await extensionKv({ kv }).list("state:")).toEqual([
+			{ key: "state:pro-licence", value: { status: "revoked" } },
+		]);
 	});
 
 	it("answers only the settings an extension declared, and rejects any other key", async () => {
@@ -1011,6 +1049,61 @@ describe("provider pins", () => {
 	});
 });
 
+describe("pins and schedules", () => {
+	it("records the pinned keys and leaves them out of the schedule pin", async () => {
+		const { deps, fake } = setup();
+		const row = await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		const armed = await sourcePinOf(row);
+		fake.behave.fetch = stagingFetch("x", { hostKey: "SHA256:abc" });
+		await fetchSource(deps, "S1");
+		const pinned = await getSource(deps, "S1");
+		expect(pinned.pinnedKeys).toEqual(["hostKey"]);
+		expect(await sourcePinOf(pinned)).toBe(armed);
+
+		// Forget, then the next fetch pins again: the schedule pin never moves.
+		const forgotten = await updateSource(deps, { id: "S1", config: { body: "x" } });
+		expect(forgotten).not.toHaveProperty("pinnedKeys");
+		expect(await sourcePinOf(forgotten)).toBe(armed);
+		fake.behave.fetch = stagingFetch("x", { hostKey: "SHA256:new" });
+		await fetchSource(deps, "S1");
+		const repinned = await getSource(deps, "S1");
+		expect(repinned.config).toEqual({ body: "x", hostKey: "SHA256:new" });
+		expect(await sourcePinOf(repinned)).toBe(armed);
+
+		// A rename or an unchanged config keeps the pinned keys.
+		const renamed = await updateSource(deps, {
+			id: "S1",
+			name: "Sheet 2",
+			config: { body: "x", hostKey: "SHA256:new" },
+		});
+		expect(renamed.pinnedKeys).toEqual(["hostKey"]);
+	});
+
+	it("moves the schedule pin when a user edits a key, pinned or not", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		fake.behave.fetch = stagingFetch("x", { hostKey: "SHA256:abc" });
+		await fetchSource(deps, "S1");
+		const pinned = await getSource(deps, "S1");
+		const armed = await sourcePinOf(pinned);
+
+		const edited = await updateSource(deps, {
+			id: "S1",
+			config: { body: "y", hostKey: "SHA256:abc" },
+		});
+		expect(edited.pinnedKeys).toEqual(["hostKey"]);
+		expect(await sourcePinOf(edited)).not.toBe(armed);
+
+		// A user's own value for a pinned key is no longer the core's pin.
+		const own = await updateSource(deps, {
+			id: "S1",
+			config: { body: "x", hostKey: "SHA256:mine" },
+		});
+		expect(own).not.toHaveProperty("pinnedKeys");
+		expect(await sourcePinOf(own)).not.toBe(armed);
+	});
+});
+
 describe("provider fetch edges", () => {
 	it("deletes the file of a stage still in flight when fetch settled", async () => {
 		for (const outcome of ["unchanged", "throws"] as const) {
@@ -1126,7 +1219,42 @@ describe("source providers through the plugin's routes", () => {
 		)) as SourceRow;
 		await call("sources/fetch", { id: row.id }, pro);
 		expect(seen).toEqual(["https://shop.example.org", "FLUX-1234", "refused"]);
-		expect(await (ctx.kv as MemoryPluginKv).get("provider:fake:cursor")).toBe(1);
+		expect(await (ctx.kv as MemoryPluginKv).get("ext:cursor")).toBe(1);
+	});
+
+	it("shares the extension's kv between its routes (extensionKv) and its providers", async () => {
+		let read: unknown;
+		const reader: SourceProvider = {
+			...fakeProvider().provider,
+			fetch: async (input) => {
+				read = await input.context.kv.get("state:pro-licence");
+				return stagingFetch("x")(input);
+			},
+		};
+		const pro = createPlugin(
+			{},
+			{
+				sourceProviders: [reader],
+				routes: {
+					"pro/licence/activate": {
+						input: z.object({}),
+						permission: "plugins:manage",
+						handler: async (routeCtx) => {
+							await extensionKv(routeCtx).set("state:pro-licence", { status: "ok" });
+							return { ok: true };
+						},
+					},
+				},
+			},
+		);
+		await call("pro/licence/activate", {}, pro);
+		const row = (await call(
+			"sources/create",
+			{ name: "Sheet", kind: "fake", config: { body: "x" } },
+			pro,
+		)) as SourceRow;
+		await call("sources/fetch", { id: row.id }, pro);
+		expect(read).toEqual({ status: "ok" });
 	});
 
 	it("lists provider kinds with their forms, sorted by kind", async () => {

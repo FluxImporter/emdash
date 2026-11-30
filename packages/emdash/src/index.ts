@@ -7,6 +7,7 @@ export { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "./meta.js";
 export type { FetchLimits, LastFetch } from "./sources/fetcher.js";
 export {
 	type AdminPage,
+	extensionKv,
 	type FluxImporterExtensions,
 	type ProviderContext,
 	ProviderError,
