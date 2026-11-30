@@ -32,10 +32,14 @@ with a credential, on WordPress as the staged-file URL source of parity slice 3 
 
 ## 2. Configuration
 
-A connector's configuration is a JSON object with the connector's `kind` and the fields below. Every object is strict:
-an unknown key or a value of the wrong type is refused (on EmDash, `BAD_CONFIG`). Fields marked **secret** are stored
-like URL-source credentials (EmDash: encrypted plugin settings, which need `EMDASH_ENCRYPTION_KEY`; WordPress:
-encrypted options). They are write-only: no API, export or log returns them, and error messages never include them.
+A connector is chosen by its `kind` (section 1) and configured with the fields below. Every configuration is strict:
+an unknown key or a value of the wrong type is refused (on EmDash, `BAD_CONFIG`). Fields marked **secret** are never
+part of the stored configuration: they are stored like URL-source credentials (EmDash: named credentials in encrypted
+plugin settings, which need `EMDASH_ENCRYPTION_KEY`; WordPress: encrypted options), and the configuration names them
+(section 2.5). They are write-only: no API, export or log returns them, and error messages never include them.
+
+The examples show what EmDash stores on the source row (section 2.5): `kind` on the row, the other fields in `config`,
+and each secret as `config.credentials.<secret name>`, the name of a stored credential.
 
 Shared rules for the fields that appear in several connectors:
 
@@ -64,12 +68,14 @@ Plain FTP sends the password and the file in clear text. The admin says so next 
 ```json
 {
   "kind": "ftp",
-  "host": "files.example.com",
-  "port": 21,
-  "user": "feeds",
-  "password": "example-password",
-  "path": "/exports/products-*.csv",
-  "passive": true
+  "config": {
+    "host": "files.example.com",
+    "port": 21,
+    "user": "feeds",
+    "path": "/exports/products-*.csv",
+    "passive": true,
+    "credentials": { "password": "ftp-feeds-password" }
+  }
 }
 ```
 
@@ -96,10 +102,12 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
 ```json
 {
   "kind": "ftps",
-  "host": "files.example.com",
-  "user": "feeds",
-  "password": "example-password",
-  "path": "/exports/products.xml"
+  "config": {
+    "host": "files.example.com",
+    "user": "feeds",
+    "path": "/exports/products.xml",
+    "credentials": { "password": "ftps-feeds-password" }
+  }
 }
 ```
 
@@ -123,11 +131,13 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
 ```json
 {
   "kind": "sftp",
-  "host": "sftp.example.com",
-  "port": 22,
-  "user": "feeds",
-  "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nexample\n-----END OPENSSH PRIVATE KEY-----\n",
-  "path": "outgoing/stock_*.jsonl"
+  "config": {
+    "host": "sftp.example.com",
+    "port": 22,
+    "user": "feeds",
+    "path": "outgoing/stock_*.jsonl",
+    "credentials": { "privateKey": "sftp-feeds-key", "passphrase": "sftp-feeds-key-passphrase" }
+  }
 }
 ```
 
@@ -158,17 +168,37 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
 ```json
 {
   "kind": "sqlserver",
-  "host": "db.example.com",
-  "port": 1433,
-  "database": "shop",
-  "user": "flux_reader",
-  "password": "example-password",
-  "encrypt": true,
-  "trustServerCertificate": false,
-  "query": "SELECT sku, name, price, updated_at FROM dbo.products WHERE active = 1",
-  "pageSize": 1000
+  "config": {
+    "host": "db.example.com",
+    "port": 1433,
+    "database": "shop",
+    "user": "flux_reader",
+    "encrypt": true,
+    "trustServerCertificate": false,
+    "query": "SELECT sku, name, price, updated_at FROM dbo.products WHERE active = 1",
+    "pageSize": 1000,
+    "credentials": { "password": "shop-db-reader" }
+  }
 }
 ```
+
+### 2.5 On EmDash
+
+A connector is a source provider (`SourceProvider`, `packages/emdash/src/sources/provider.ts`) whose `kind` is the
+connector's kind. A source row (`packages/emdash/src/plugin/sources.ts`) stores:
+
+- `kind` on the row itself, not in `config`;
+- `config`, the provider's `parseConfig` result: the non-secret fields of the tables above, with their defaults, plus
+  `credentials`;
+- `config.credentials`, an object mapping each secret's name (`password`, `privateKey`, `passphrase`) to the name of a
+  stored credential. The core checks that the map is well formed and that each credential exists (`BAD_CONFIG`
+  otherwise). A secret value is never in `config`; `parseConfig` refuses one (`BAD_CONFIG`).
+
+At fetch time the provider gets `config` and `secrets`, where `secrets[name]` is the stored credential's value for each
+entry of `config.credentials` (`secrets.password`, `secrets.privateKey`, …). A credential deleted since is
+`CREDENTIAL_MISSING`. The "exactly one of `password` and `privateKey`" and "`passphrase` only with `privateKey`" rules
+of section 2.3 apply to the keys of `config.credentials`. `list_sources` and the other read tools show the kind and
+whether a credential is set, never `config` or a credential's name.
 
 ## 3. Output
 
@@ -224,6 +254,26 @@ fetches.
   modification time always downloads and relies on the hash.
 - **SQL Server.** The query runs every time. The connector computes the SHA-256 of the JSON Lines bytes (lowercase hex)
   and compares it with the last fetch's: equal means unchanged.
+
+### 4.1 On EmDash
+
+The last successful fetch is the source's `lastFetch` (`LastFetch`, `packages/emdash/src/sources/fetcher.ts`), which
+the provider gets back as `previous` (absent with `force`, or once its staged file is gone):
+
+| `LastFetch` field | Connectors set |
+| --- | --- |
+| `at` | the fetch time (`now()`) |
+| `status` | `200`, always (it is the HTTP status for URL sources) |
+| `sha256`, `bytes`, `uploadId` | from `stage`'s result for a changed fetch; `previous`'s for an unchanged one |
+| `state` | FTP, FTPS, SFTP: `{ "path": "<the chosen file's full path>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. SQL Server: none. |
+| `etag`, `lastModified`, `records` | not set by connectors (`records` is the core's, kept from `previous`) |
+
+`state` is an optional object of strings and finite numbers; the core stores it, hands it back as `previous.state`,
+refuses any other shape (`PROVIDER_BAD_RESULT`), and never shows it in a tool or overview. A file connector compares
+`previous.state` with the file it would choose now: path, size and `mtime` all equal is unchanged, and it returns
+`{ changed: false, fetch: { ...previous, at } }` without downloading. Otherwise it downloads, stages, and compares the
+SHA-256 with `previous.sha256`: equal returns `changed: false` with `previous`'s file and the new `state`; different
+returns `changed: true` with the new file and `state`.
 
 ## 5. Limits
 

@@ -26,8 +26,11 @@ export interface SourceProvider {
 	 * Writes the source's current content into a staged upload and returns what fetchSource stores.
 	 * The result is checked (`PROVIDER_BAD_RESULT` otherwise): changed, it names a file this fetch
 	 * staged, with the `sha256` and `bytes` that `stage` returned; unchanged, it names `previous`'s
-	 * file with its `sha256` and `bytes`. Any error but a `ProviderError` is `PROVIDER_FAILED`
-	 * (502), its message not kept.
+	 * file with its `sha256` and `bytes`; `state`, when set, is a flat object of strings and finite
+	 * numbers. Providers set `status: 200`, and keep what they compare between fetches (such as a
+	 * file's path, size and modification time) in `state`, which the next fetch gets back as
+	 * `previous.state`. Only the `LastFetch` fields are stored. Any error but a `ProviderError` is
+	 * `PROVIDER_FAILED` (502), its message not kept.
 	 */
 	fetch(input: ProviderFetchInput): Promise<ProviderFetchResult>;
 }

@@ -79,7 +79,7 @@ month, with both platforms worked on at the same time, so promotion can start.
 | WordPress codebase | Continue the rewrite in `FluxImporter/fluximporter` (slices A to R, last merged 2026-09-21). The older `FluxImporter/flux-importer` repo is retired once the rewrite ships. |
 | WordPress distribution | Free core on wordpress.org. Pro is a separate add-on plugin ("Flux Importer Pro"), downloaded from fluximporter.com after purchase; the licence key activates it on a site (see "Runtime gating") and unlocks updates through the plugin update API. The add-on isn't hosted on wordpress.org, so its guidelines apply only to the free plugin. |
 | EmDash distribution | Core stays `@fluximporter/emdash` on npm (MIT). Pro is `@fluximporter/emdash-pro`, installed from a licence-bound tarball URL served by the licence service (`npm install https://…/emdash-pro-<version>.tgz?key=…` or equivalent the builder verifies with pnpm and npm). |
-| Production site | A site's domain (host without `www.`). Not counted: `localhost`, IP addresses, `*.local`, `*.test`, `*.localhost`, `*.example`, hosts starting `staging.`, `stage.`, `dev.`, `preview.`, and preview domains `*.pages.dev`, `*.workers.dev`, `*.vercel.app`, `*.netlify.app`. Activating Pro on a counted domain uses one of the licence's sites (Site 1, Studio 5, Agency unlimited). Deactivating frees it. |
+| Production site | A site's domain (host without `www.`). Not counted: `localhost`, IP addresses, `*.local`, `*.test`, `*.localhost`, `*.example`, hosts starting `staging.`, `stage.`, `dev.`, `preview.`, and preview domains `*.pages.dev`, `*.workers.dev`, `*.vercel.app`, `*.netlify.app`, nor single-label hosts without a dot such as `wordpress` (updated 2026-11-30, see docs/shared/licence-api.md). Activating Pro on a counted domain uses one of the licence's sites (Site 1, Studio 5, Agency unlimited). Deactivating frees it. |
 | Lapsed licence | Installed Pro code keeps working. Updates, new Relay images and support stop. Activation of new sites needs an active licence. |
 | Template format | EmDash template v1 (documented at fluximporter.com/emdash/reference/template-format/) is the shared format. WordPress adds a `target` block for what EmDash calls `collection` (see "Shared template format"). |
 | Connectors as staged files | A connector's job is to produce a file the existing readers parse: FTP/SFTP/FTPS download a file; SQL Server runs a query and writes rows as JSON Lines. The import engines don't change. |
@@ -156,7 +156,8 @@ Each connector is described once, in a `connectors/` spec shared by both platfor
 - **Paddle webhooks** (signature verified, `custom_data.app = "fluximporter"` only): `transaction.completed` creates
   the licence and emails the key; `subscription.created` schedules the renewal price; `subscription.updated`,
   `subscription.past_due`, `subscription.canceled` update status; `adjustment.*` (refunds) revoke.
-- **Plugin API:** `POST /v1/activate {key, domain, platform}`, `POST /v1/deactivate`, `GET /v1/status?key=&domain=`,
+- **Plugin API:** `POST /v1/activate {key, domain, platform}`, `POST /v1/deactivate`, `GET /v1/status?domain=&platform=`
+  (key in `Authorization: Bearer`), `GET /v1/activations` (updated 2026-11-30, see docs/shared/licence-api.md),
   `GET /v1/download/<platform>/<version>?key=` (tarball or zip from R2), `GET /v1/update/wordpress?key=&domain=&version=`
   (the JSON WordPress's update checker expects).
 - **Key delivery:** shown on the checkout success page (looked up by transaction ID) and emailed. Sending email needs

@@ -506,10 +506,35 @@ async function fetchUrl(deps: SourceDeps, source: SourceRow, force: boolean) {
 	);
 }
 
+/** A provider's `state`: absent, or a flat object of strings and finite numbers. */
+function validState(state: unknown): boolean {
+	if (state === undefined) return true;
+	if (typeof state !== "object" || state === null || Array.isArray(state)) return false;
+	return Object.values(state).every(
+		(v) => typeof v === "string" || (typeof v === "number" && Number.isFinite(v)),
+	);
+}
+
+/** The `LastFetch` fields of a provider's checked result, by name: nothing else is stored. */
+function storedFetch(fetch: LastFetch): LastFetch {
+	return {
+		at: fetch.at,
+		status: fetch.status,
+		...(fetch.etag === undefined ? {} : { etag: fetch.etag }),
+		...(fetch.lastModified === undefined ? {} : { lastModified: fetch.lastModified }),
+		sha256: fetch.sha256,
+		bytes: fetch.bytes,
+		uploadId: fetch.uploadId,
+		...(fetch.records === undefined ? {} : { records: fetch.records }),
+		...(fetch.state === undefined ? {} : { state: { ...fetch.state } }),
+	};
+}
+
 /**
  * Checks a provider's result against what this fetch staged: changed, a file it staged with the
  * SHA-256 and size `stage` measured; unchanged, the previous fetch's file, hash and size. Anything
  * else could point the row at another source's file or skip new content as already imported.
+ * `state` must be a flat object of strings and numbers.
  */
 function checkResult(
 	result: unknown,
@@ -526,7 +551,12 @@ function checkResult(
 				: changed === false && id === previous?.uploadId
 					? previous
 					: undefined;
-	if (!expected || fetch?.sha256 !== expected.sha256 || fetch?.bytes !== expected.bytes) {
+	if (
+		!expected ||
+		fetch?.sha256 !== expected.sha256 ||
+		fetch?.bytes !== expected.bytes ||
+		!validState(fetch?.state)
+	) {
 		throw new ServiceError(
 			"PROVIDER_BAD_RESULT",
 			"The source provider returned a fetch result that does not match what it staged",
@@ -597,7 +627,7 @@ async function fetchFromProvider(
 	for (const uploadId of staged.keys()) {
 		if (uploadId !== result.fetch.uploadId) await uploads.delete(uploadId).catch(() => {});
 	}
-	return result;
+	return { changed: result.changed, fetch: storedFetch(result.fetch) };
 }
 
 /**
