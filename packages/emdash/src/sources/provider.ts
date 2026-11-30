@@ -1,9 +1,26 @@
 /**
- * Source providers: source kinds other than the built-in URL source, added by another package
- * (Flux Importer Pro) through `createPlugin(options, { sourceProviders })`. Providers are code, so
- * they come only through that second argument: EmDash passes the descriptor's options through
- * `JSON.stringify`.
+ * The extension surface: what a package that wraps the core (Flux Importer Pro) adds through
+ * `createPlugin(options, extensions)`. Extensions are code, so they come only through that second
+ * argument: EmDash passes the descriptor's options through `JSON.stringify`.
+ *
+ * - `sourceProviders`: source kinds other than the built-in URL source. Each `fetch` gets a
+ *   `context` (`ProviderContext`): the site's URL, a KV store namespaced to the provider's kind
+ *   (keys are stored under `provider:<kind>:`, so a provider never reaches the core's keys or
+ *   KV's `settings:` alias), and `settings.get`, which answers only the keys
+ *   `extensions.admin.settings` declares and rejects any other. A provider's `form` describes its
+ *   config for the admin (`sources/kinds`).
+ * - Pins: a fetch may report values to remember in the source's config, such as an SFTP host key
+ *   from the first successful key exchange, as `pin` on its result or on the error it throws
+ *   (any thrown object with a `pin` property; `ProviderError` takes one). A pin's keys are added
+ *   only where the config has none (a stored pin is never replaced, and `credentials` is never
+ *   pinned), the merged config is re-parsed with `parseConfig`, and a pin it refuses is dropped
+ *   without failing the fetch. A thrown pin is stored with `lastError`; `lastFetch` stays as it
+ *   was. The admin's "Forget" (a `readOnly` form field) clears a pin through `sources/update`.
+ * - `routes`: added to the core's routes, with the core's permission (`import:execute`) unless a
+ *   route sets its own, such as `plugins:manage` for licence routes that spend seats.
+ * - `admin`: replaces the admin entry, appends pages and adds settings fields.
  */
+import type { definePlugin, PluginContext, PluginRoute } from "emdash";
 import type { FetchLimits, LastFetch } from "./fetcher.js";
 
 /** The built-in URL source's kind. A stored row without `kind` is a URL source. */
@@ -33,54 +50,115 @@ export interface SourceProvider {
 	 * `PROVIDER_FAILED` (502), its message not kept.
 	 */
 	fetch(input: ProviderFetchInput): Promise<ProviderFetchResult>;
+	/** How the admin's source dialog asks for this kind's config; listed by `sources/kinds`. */
+	form?: ProviderForm;
+}
+
+/** What a provider's `fetch` may use of the plugin's context, scoped to its kind. */
+export interface ProviderContext {
+	/** The plugin's KV, namespaced to the provider's kind. */
+	kv: PluginContext["kv"];
+	/** Only the settings `extensions.admin.settings` declares; any other key rejects. */
+	settings: Pick<PluginContext["settings"], "get">;
+	/** `ctx.site.url`. */
+	siteUrl: string;
+}
+
+export interface ProviderFormField {
+	/** A config key, or a secret's name when `type` is "secret" or "secret-textarea". */
+	name: string;
+	label: string;
+	type: "text" | "number" | "boolean" | "textarea" | "secret" | "secret-textarea";
+	required?: boolean;
+	default?: string | number | boolean;
+	help?: string;
+	/** Shown, not editable; the admin offers "Forget" to clear it (SFTP hostKey). */
+	readOnly?: boolean;
+}
+
+export interface ProviderForm {
+	label: string;
+	notice?: string;
+	fields: readonly ProviderFormField[];
 }
 
 export interface ProviderFetchInput {
-	config: Record<string, unknown>;
+	config: Readonly<Record<string, unknown>>;
 	/** Each stored credential's value that `config.credentials` names, keyed by its secret's name. */
 	secrets: Record<string, string>;
 	/** The last successful fetch, while its staged file exists; never with `force`. */
-	previous?: LastFetch;
+	previous?: Readonly<LastFetch>;
 	force: boolean;
 	/**
 	 * Stages a body within `limits` (TOO_LARGE past `maxBytes`). Pass `bytes` with a stream when
 	 * its length is known: on Workers a stream of unknown length is buffered, at most
 	 * `limits.bufferBytes`. A staged file the result does not name is deleted, as is every one when
-	 * `fetch` throws.
+	 * `fetch` throws, and one whose stage finishes after `fetch` settled (that stage rejects).
 	 */
 	stage: (
 		body: ReadableStream<Uint8Array> | Uint8Array,
 		bytes?: number,
 	) => Promise<{ uploadId: string; sha256: string; bytes: number }>;
-	limits: FetchLimits;
+	limits: Readonly<FetchLimits>;
 	now: () => number;
+	context: ProviderContext;
 }
 
-/** Unchanged: `fetch` names the previous staged file. Changed: a file staged by this fetch. */
+/**
+ * Unchanged: `fetch` names the previous staged file. Changed: a file staged by this fetch.
+ * `pin`: values to keep in the source's config (see the header).
+ */
 export type ProviderFetchResult =
-	| { changed: false; fetch: LastFetch }
-	| { changed: true; fetch: LastFetch };
+	| { changed: false; fetch: LastFetch; pin?: Record<string, string> }
+	| { changed: true; fetch: LastFetch; pin?: Record<string, string> };
 
 /**
  * A provider's expected failure. Its code and message are saved as the source's `lastError` and
  * answered with `httpStatus`: by default 400 from `parseConfig`, 502 from `fetch`. The core
  * recognises it by `name` and a string `code`, so one from another bundled copy of the core counts.
- * Its message must not quote a secret.
+ * Its message must not quote a secret. `pin`: values to keep in the source's config even though
+ * the fetch failed (see the header); the core reads `pin` from any thrown object.
  */
 export class ProviderError extends Error {
+	readonly pin?: Record<string, string>;
+
 	constructor(
 		readonly code: string,
 		message: string,
 		readonly httpStatus?: number,
+		options: { pin?: Record<string, string> } = {},
 	) {
 		super(message);
 		this.name = "ProviderError";
+		if (options.pin !== undefined) this.pin = options.pin;
 	}
 }
+
+type PluginDefinition = Parameters<typeof definePlugin>[0];
+type AdminConfig = NonNullable<PluginDefinition["admin"]>;
+/** An admin page, as `definePlugin` takes it. */
+export type AdminPage = NonNullable<AdminConfig["pages"]>[number];
+/** A settings field, as `definePlugin` takes it. */
+export type SettingField = NonNullable<AdminConfig["settingsSchema"]>[string];
 
 /** `createPlugin`'s second argument: what other packages add to the core, in code. */
 export interface FluxImporterExtensions {
 	sourceProviders?: readonly SourceProvider[];
+	/**
+	 * Added to the plugin's routes with the core's permission (`import:execute`) unless a route
+	 * sets its own; a name the core uses throws.
+	 */
+	routes?: Readonly<Record<string, PluginRoute>>;
+	/**
+	 * `entry` replaces the admin entry (it must equal the descriptor's `adminEntry`); pages are
+	 * appended; settings fields are added to `settingsSchema`, and are the only settings a
+	 * provider can read. A page path or setting name the core uses throws.
+	 */
+	admin?: {
+		entry: string;
+		pages?: readonly AdminPage[];
+		settings?: Readonly<Record<string, SettingField>>;
+	};
 }
 
 export type SourceProviders = ReadonlyMap<string, SourceProvider>;

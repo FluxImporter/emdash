@@ -1,4 +1,4 @@
-import type { StorageCollection } from "emdash";
+import type { PluginContext, StorageCollection } from "emdash";
 import { kvCollection } from "../emdash/storage.js";
 import { EmDashUploads, type UploadStorage } from "../emdash/uploads.js";
 import type { KvCollection } from "../engine/ports.js";
@@ -19,6 +19,7 @@ import {
 } from "../sources/net.js";
 import {
 	isUrlKind,
+	type ProviderContext,
 	type ProviderFetchInput,
 	type SourceProvider,
 	type SourceProviders,
@@ -108,6 +109,18 @@ export interface SourceDeps {
 	newId: () => string;
 	/** The source providers `createPlugin` was given, by kind; none when absent. */
 	providers?: SourceProviders;
+	/** What each provider's `ProviderContext` is built from (`providerContext`). */
+	context: ProviderContextSource;
+}
+
+/** The plugin context a provider's `ProviderContext` narrows. */
+export interface ProviderContextSource {
+	kv: PluginContext["kv"];
+	settings: Pick<PluginContext["settings"], "get">;
+	/** Read at each fetch. */
+	readonly siteUrl: string;
+	/** The settings `extensions.admin.settings` declares: the only ones a provider may read. */
+	settingKeys: ReadonlySet<string>;
 }
 
 /** A URL source takes `url` and `credential`; a provider's source (`kind`) takes `config`. */
@@ -588,6 +601,87 @@ function checkResult(
 	}
 }
 
+type KvAccess = PluginContext["kv"];
+
+/**
+ * `kv` with every key under `prefix`, which `list` strips again: a provider sees only its own
+ * keys, never the core's nor KV's `settings:` alias.
+ */
+function scopedKv(kv: KvAccess, prefix: string): KvAccess {
+	const key = (k: string) => `${prefix}${k}`;
+	return Object.freeze({
+		get: <T>(k: string) => kv.get<T>(key(k)),
+		getVersioned: <T>(k: string) => kv.getVersioned<T>(key(k)),
+		compareAndSet: (k: string, revision: string | null, value: unknown) =>
+			kv.compareAndSet(key(k), revision, value),
+		compareAndDelete: (k: string, revision: string) => kv.compareAndDelete(key(k), revision),
+		set: (k: string, value: unknown) => kv.set(key(k), value),
+		delete: (k: string) => kv.delete(key(k)),
+		list: async (p = "") =>
+			(await kv.list(key(p))).map((item) => ({
+				key: item.key.slice(prefix.length),
+				value: item.value,
+			})),
+	});
+}
+
+/**
+ * A provider's context: its kind's KV namespace (`provider:<kind>:`) and only the settings an
+ * extension declared; any other key rejects. Narrow wrappers, so the provider never holds `ctx`.
+ */
+function providerContext(source: ProviderContextSource, kind: string): ProviderContext {
+	const { settings, settingKeys } = source;
+	return Object.freeze({
+		kv: scopedKv(source.kv, `provider:${kind}:`),
+		settings: Object.freeze({
+			get: <T>(key: string) =>
+				settingKeys.has(key)
+					? settings.get<T>(key)
+					: Promise.reject(
+							new Error(
+								`fluximporter: a source provider can read only the settings an extension declares, not "${key}"`,
+							),
+						),
+		}),
+		siteUrl: source.siteUrl,
+	});
+}
+
+/**
+ * A provider's pin (on its result or a thrown error) as the core takes it: an object of strings
+ * that does not touch `credentials`. Anything else is ignored.
+ */
+function pinOf(value: unknown): Record<string, string> | undefined {
+	const pin = (value as { pin?: unknown } | null | undefined)?.pin;
+	if (typeof pin !== "object" || pin === null || Array.isArray(pin)) return undefined;
+	const entries = Object.entries(pin);
+	const valid = entries.every(([key, v]) => key !== "credentials" && typeof v === "string");
+	return valid && entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
+/**
+ * `row` with `pin` merged into its config: only keys the config lacks, re-parsed by the
+ * provider. Unchanged when nothing is new or `parseConfig` refuses the merged config.
+ */
+function withPin(
+	row: SourceRow,
+	provider: SourceProvider | undefined,
+	pin: Record<string, string> | undefined,
+): SourceRow {
+	if (!provider || !pin) return row;
+	const config = row.config ?? {};
+	const added = Object.entries(pin).filter(([key]) => !Object.hasOwn(config, key));
+	if (added.length === 0) return row;
+	try {
+		return { ...row, config: provider.parseConfig({ ...config, ...Object.fromEntries(added) }) };
+	} catch {
+		return row;
+	}
+}
+
+/** The pin a provider's thrown error carried, kept with the error it became. */
+const thrownPins = new WeakMap<object, Record<string, string>>();
+
 /** A structured clone of `value`, deeply frozen. */
 function frozenCopy<T>(value: T): T {
 	const copy = structuredClone(value);
@@ -609,7 +703,7 @@ async function fetchFromProvider(
 	deps: SourceDeps,
 	source: SourceRow,
 	force: boolean,
-): Promise<DownloadResult> {
+): Promise<DownloadResult & { pin?: Record<string, string> }> {
 	const provider = providerOf(deps, source.kind as string);
 	const config = source.config ?? {};
 	const secrets: Record<string, string> = {};
@@ -635,39 +729,53 @@ async function fetchFromProvider(
 					})
 				: body;
 		const length = body instanceof Uint8Array ? body.byteLength : bytes;
+		let upload: Awaited<ReturnType<typeof stageWithinLimits>>;
 		try {
-			const upload = await stageWithinLimits(deps, stream, length);
-			staged.set(upload.uploadId, { sha256: upload.sha256, bytes: upload.bytes });
-			return upload;
+			upload = await stageWithinLimits(deps, stream, length);
 		} catch (e) {
 			// A body refused before it was read is still open.
 			await stream.cancel().catch(() => {});
 			throw e;
 		}
+		// Started before fetch settled, finished after: the clean-up below has run, so this
+		// stage deletes its own file.
+		if (settled) {
+			await uploads.delete(upload.uploadId).catch(() => {});
+			throw new Error("fetch() settled before stage() finished; the staged file was deleted");
+		}
+		staged.set(upload.uploadId, { sha256: upload.sha256, bytes: upload.bytes });
+		return upload;
 	};
-	let result: DownloadResult;
+	// Frozen copies, so a provider can neither change the stored row nor the core's limits. Made
+	// before the provider runs, so a copy that fails is the core's error, not the provider's.
+	const input: ProviderFetchInput = {
+		config: frozenCopy(config),
+		secrets,
+		...(previous ? { previous: frozenCopy(previous) } : {}),
+		force,
+		stage,
+		limits: frozenCopy(deps.limits),
+		now: deps.now,
+		context: providerContext(deps.context, provider.kind),
+	};
+	let result: DownloadResult & { pin?: unknown };
 	try {
-		// Frozen copies, so a provider can neither change the stored row nor the core's limits.
-		result = await provider.fetch({
-			config: frozenCopy(config),
-			secrets,
-			...(previous ? { previous: frozenCopy(previous) } : {}),
-			force,
-			stage,
-			limits: frozenCopy(deps.limits),
-			now: deps.now,
-		});
+		result = await provider.fetch(input);
 		settled = true;
 		checkResult(result, staged, previous);
 	} catch (e) {
 		settled = true;
 		for (const uploadId of staged.keys()) await uploads.delete(uploadId).catch(() => {});
-		throw fromProvider(e, 502, "The source provider failed");
+		const error = fromProvider(e, 502, "The source provider failed");
+		const pin = pinOf(e);
+		if (pin) thrownPins.set(error, pin);
+		throw error;
 	}
 	for (const uploadId of staged.keys()) {
 		if (uploadId !== result.fetch.uploadId) await uploads.delete(uploadId).catch(() => {});
 	}
-	return { changed: result.changed, fetch: storedFetch(result.fetch) };
+	const pin = pinOf(result);
+	return { changed: result.changed, fetch: storedFetch(result.fetch), ...(pin ? { pin } : {}) };
 }
 
 /**
@@ -683,7 +791,8 @@ export async function fetchSource(
 	const read = await deps.sources.getVersioned(id);
 	if (!read) throw new ServiceError("NOT_FOUND", `Source ${id} not found`, 404);
 	const source = read.value;
-	let result: DownloadResult;
+	const provider = isUrlKind(source.kind) ? undefined : deps.providers?.get(source.kind as string);
+	let result: DownloadResult & { pin?: Record<string, string> };
 	try {
 		result = isUrlKind(source.kind)
 			? await fetchUrl(deps, source, force)
@@ -691,6 +800,7 @@ export async function fetchSource(
 	} catch (e) {
 		const error = toServiceError(e);
 		if (error instanceof ServiceError) {
+			const pin = thrownPins.get(error);
 			const status = e instanceof UrlSourceError ? e.httpStatus : undefined;
 			const remote = e instanceof UrlSourceError ? e.remote : undefined;
 			const lastError = {
@@ -700,13 +810,17 @@ export async function fetchSource(
 				...(status === undefined ? {} : { status }),
 				...(remote === undefined ? {} : { remote }),
 			};
-			await saveFetchResult(deps, read, (row) => ({ ...row, lastError })).catch(() => null);
+			await saveFetchResult(deps, read, (row) => ({
+				...withPin(row, provider, pin),
+				lastError,
+			})).catch(() => null);
 		}
 		throw error;
 	}
 
+	// A pin goes in the same write as the fetch it came with.
 	const replaced = await saveFetchResult(deps, read, (row) => ({
-		...withoutError(row),
+		...withoutError(withPin(row, provider, result.pin)),
 		lastFetch: result.fetch,
 	}));
 	if (!replaced) {

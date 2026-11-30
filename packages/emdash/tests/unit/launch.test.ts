@@ -22,7 +22,7 @@ import {
 } from "../../src/plugin/schedules.js";
 import { ServiceError } from "../../src/plugin/service.js";
 import { jobFromSource, type SkippedJob, type SourceDeps } from "../../src/plugin/sources.js";
-import { FakeStorage, MemorySettings, makeDeps } from "./fakes.js";
+import { FakeStorage, fakeProviderContext, MemorySettings, makeDeps } from "./fakes.js";
 import {
 	jobRow,
 	NOW,
@@ -620,6 +620,7 @@ describe("launch through jobFromSource (M6a Ruling 29)", () => {
 			workers: false,
 			now: () => t.clock.t,
 			newId: () => `U${++uploads}`,
+			context: fakeProviderContext(),
 		};
 		t.deps.create = async (request, resolved) => {
 			t.requests.push(request);

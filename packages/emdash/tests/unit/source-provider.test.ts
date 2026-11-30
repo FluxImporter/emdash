@@ -4,7 +4,10 @@ import { uploadKey } from "../../src/emdash/uploads.js";
 import type { Job } from "../../src/engine/types.js";
 import {
 	type FluxImporterExtensions,
+	type ProviderContext,
 	ProviderError,
+	type ProviderFetchInput,
+	type ProviderForm,
 	type SourceProvider,
 } from "../../src/index.js";
 import { setCredential } from "../../src/plugin/credentials.js";
@@ -22,7 +25,7 @@ import {
 	updateSource,
 } from "../../src/plugin/sources.js";
 import { providerRegistry } from "../../src/sources/provider.js";
-import { FakeStorage, MemoryKv, MemorySettings } from "./fakes.js";
+import { FakeStorage, MemoryKv, MemoryPluginKv, MemorySettings } from "./fakes.js";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const AT = "2026-10-26T09:00:00.000Z";
@@ -71,9 +74,19 @@ function fakeProvider() {
 	const provider: SourceProvider = {
 		kind: "fake",
 		parseConfig(config) {
-			const { body, credentials } = (config ?? {}) as Record<string, unknown>;
+			const { body, credentials, hostKey } = (config ?? {}) as Record<string, unknown>;
 			if (typeof body !== "string") throw new ProviderError("BAD_CONFIG", "body must be text");
-			return { body: body.trim(), ...(credentials === undefined ? {} : { credentials }) };
+			if (
+				hostKey !== undefined &&
+				!(typeof hostKey === "string" && hostKey.startsWith("SHA256:"))
+			) {
+				throw new ProviderError("BAD_CONFIG", "hostKey must be a SHA256 fingerprint");
+			}
+			return {
+				body: body.trim(),
+				...(credentials === undefined ? {} : { credentials }),
+				...(hostKey === undefined ? {} : { hostKey }),
+			};
 		},
 		async fetch(input) {
 			calls.push({
@@ -99,15 +112,19 @@ function fakeProvider() {
 	return { provider, calls, behave };
 }
 
-function setup(opts: { providers?: SourceProvider[]; workers?: boolean } = {}) {
+function setup(
+	opts: { providers?: SourceProvider[]; workers?: boolean; settingKeys?: string[] } = {},
+) {
 	const fake = fakeProvider();
 	const clock = { t: Date.parse(AT) };
 	let next = 0;
 	const storage = new FakeStorage();
+	const settings = new MemorySettings();
+	const kv = new MemoryPluginKv();
 	const deps: SourceDeps = {
 		sources: new MemoryKv<SourceRow>(),
 		jobs: new MemoryKv<Job>(),
-		settings: new MemorySettings(),
+		settings,
 		storage,
 		net: {
 			allowPrivateNetwork: false,
@@ -119,9 +136,15 @@ function setup(opts: { providers?: SourceProvider[]; workers?: boolean } = {}) {
 		now: () => clock.t,
 		newId: () => `S${++next}`,
 		providers: providerRegistry(opts.providers ?? [fake.provider]),
+		context: {
+			kv,
+			settings,
+			siteUrl: "https://shop.example.org",
+			settingKeys: new Set(opts.settingKeys ?? []),
+		},
 	};
 	const files = () => [...storage.files.keys()].sort();
-	return { deps, fake, clock, storage, files };
+	return { deps, fake, clock, storage, files, settings, kv };
 }
 
 describe("source providers", () => {
@@ -779,6 +802,272 @@ describe("provider hardening", () => {
 	});
 });
 
+/** A fetch that stages `body` and returns it as changed, with `pin` when given. */
+function stagingFetch(body: string, pin?: Record<string, string>): SourceProvider["fetch"] {
+	return async (input) => {
+		const staged = await input.stage(new TextEncoder().encode(body));
+		return {
+			changed: true,
+			fetch: { at: AT, status: 200, ...staged },
+			...(pin === undefined ? {} : { pin }),
+		};
+	};
+}
+
+describe("provider context", () => {
+	it("hands the provider the site URL, kv and settings", async () => {
+		const { deps, fake, settings } = setup({ settingKeys: ["licenceKey"] });
+		settings.put("licenceKey", "FLUX-1234");
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		let seen: { context: ProviderContext; licence: unknown } | undefined;
+		fake.behave.fetch = async (input) => {
+			seen = { context: input.context, licence: await input.context.settings.get("licenceKey") };
+			await input.context.kv.set("cursor", 7);
+			return stagingFetch("x")(input);
+		};
+		await fetchSource(deps, "S1");
+		expect(seen?.context.siteUrl).toBe("https://shop.example.org");
+		expect(seen?.licence).toBe("FLUX-1234");
+		expect(await seen?.context.kv.get("cursor")).toBe(7);
+	});
+
+	it("namespaces the provider's kv by its kind, so it cannot reach the core's keys", async () => {
+		const seen: unknown[] = [];
+		const fake: SourceProvider = {
+			...fakeProvider().provider,
+			fetch: async (input) => {
+				const { kv } = input.context;
+				seen.push(
+					await kv.get("ai:calls"),
+					await kv.get("settings:credentials"),
+					await kv.get("cursor"),
+				);
+				await kv.set("cursor", "mine");
+				seen.push(await kv.list(), await kv.delete("ai:calls"));
+				return stagingFetch("x")(input);
+			},
+		};
+		const other: SourceProvider = { ...fakeProvider().provider, kind: "other" };
+		const { deps, kv } = setup({ providers: [fake, other] });
+		await kv.set("ai:calls", { count: 3 });
+		await kv.set("settings:credentials", "{}");
+		await kv.set("provider:other:cursor", "theirs");
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		await fetchSource(deps, "S1");
+		expect(seen).toEqual([null, null, null, [{ key: "cursor", value: "mine" }], false]);
+		expect([...kv.values.keys()].sort()).toEqual([
+			"ai:calls",
+			"provider:fake:cursor",
+			"provider:other:cursor",
+			"settings:credentials",
+		]);
+		expect(await kv.get("provider:other:cursor")).toBe("theirs");
+	});
+
+	it("answers only the settings an extension declared, and rejects any other key", async () => {
+		const { deps, fake, settings } = setup({ settingKeys: ["licenceKey"] });
+		settings.put("licenceKey", "FLUX-1234");
+		settings.put("aiApiKey", "sk-s3cret");
+		await setCredential(settings, "sftp-pass", {
+			kind: "header",
+			header: "X-Key",
+			value: "s3cret",
+		});
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		const outcomes: unknown[] = [];
+		fake.behave.fetch = async (input) => {
+			for (const key of ["licenceKey", "credentials", "aiApiKey", "retentionDays"]) {
+				outcomes.push(
+					await input.context.settings.get(key).then(
+						(value) => ({ value }),
+						(e: Error) => ({ error: e.message }),
+					),
+				);
+			}
+			return stagingFetch("x")(input);
+		};
+		await fetchSource(deps, "S1");
+		const refused = (key: string) => ({
+			error: `fluximporter: a source provider can read only the settings an extension declares, not "${key}"`,
+		});
+		expect(outcomes).toEqual([
+			{ value: "FLUX-1234" },
+			refused("credentials"),
+			refused("aiApiKey"),
+			refused("retentionDays"),
+		]);
+	});
+});
+
+describe("provider pins", () => {
+	it("stores a provider's pin in config once", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		fake.behave.fetch = stagingFetch("x", { hostKey: "SHA256:abc" });
+		await fetchSource(deps, "S1");
+		const row = await getSource(deps, "S1");
+		expect(row.config).toEqual({ body: "x", hostKey: "SHA256:abc" });
+		expect(row.lastFetch).toMatchObject({ sha256: sha("x") });
+		// The next fetch gets the pinned key in its config.
+		await fetchSource(deps, "S1");
+		expect(fake.calls.at(-1)?.config).toEqual({ body: "x", hostKey: "SHA256:abc" });
+	});
+
+	it("never replaces a stored pin", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		fake.behave.fetch = stagingFetch("x", { hostKey: "SHA256:abc" });
+		await fetchSource(deps, "S1");
+		fake.behave.fetch = stagingFetch("x", { hostKey: "SHA256:other" });
+		await fetchSource(deps, "S1");
+		expect((await getSource(deps, "S1")).config?.hostKey).toBe("SHA256:abc");
+	});
+
+	it("re-parses the config with the pin and drops a pin parseConfig refuses", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		// parseConfig keeps only the keys it knows.
+		fake.behave.fetch = stagingFetch("x", { evil: "1", hostKey: "SHA256:abc" });
+		await fetchSource(deps, "S1");
+		expect((await getSource(deps, "S1")).config).not.toHaveProperty("evil");
+		expect((await getSource(deps, "S1")).config).toEqual({ body: "x", hostKey: "SHA256:abc" });
+		// parseConfig refuses the merged config: the pin is dropped and the fetch still succeeds.
+		await createSource(deps, { name: "Other", kind: "fake", config: { body: "x" } });
+		fake.behave.fetch = stagingFetch("y", { hostKey: "not-a-fingerprint" });
+		const result = await fetchSource(deps, "S2");
+		const row = await getSource(deps, "S2");
+		expect(row.config).toEqual({ body: "x" });
+		expect(row.lastFetch?.uploadId).toBe(result.uploadId);
+		expect(row.lastError).toBeUndefined();
+	});
+
+	it("never pins the core's credentials map, and ignores a pin that is not a map of strings", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		for (const pin of [
+			{ credentials: "sftp-pass" },
+			{ hostKey: 1 },
+			["SHA256:abc"],
+			"SHA256:abc",
+		]) {
+			fake.behave.fetch = stagingFetch("x", pin as never);
+			await fetchSource(deps, "S1");
+			expect((await getSource(deps, "S1")).config, JSON.stringify(pin)).toEqual({ body: "x" });
+		}
+		fake.behave.fetch = stagingFetch("x", { hostKey: "SHA256:abc" });
+		await fetchSource(deps, "S1");
+		expect((await getSource(deps, "S1")).config).toEqual({ body: "x", hostKey: "SHA256:abc" });
+	});
+
+	it("stores a pin carried by a thrown error, and leaves lastFetch unchanged", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		await fetchSource(deps, "S1");
+		const before = (await getSource(deps, "S1")).lastFetch;
+		fake.behave.fetch = async () => {
+			throw new ProviderError("NOT_FOUND", "No such file", 404, { pin: { hostKey: "SHA256:abc" } });
+		};
+		await expect(fetchSource(deps, "S1")).rejects.toEqual(
+			new ServiceError("NOT_FOUND", "No such file", 404),
+		);
+		const row = await getSource(deps, "S1");
+		expect(row.config).toEqual({ body: "x", hostKey: "SHA256:abc" });
+		expect(row.lastFetch).toEqual(before);
+		expect(row.lastError).toMatchObject({ code: "NOT_FOUND" });
+
+		// Any thrown error's pin counts (another copy's ProviderError, a plain error); the stored
+		// pin is never replaced.
+		const plain = Object.assign(new Error("auth"), { pin: { hostKey: "SHA256:other" } });
+		fake.behave.fetch = async () => {
+			throw plain;
+		};
+		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({ code: "PROVIDER_FAILED" });
+		expect((await getSource(deps, "S1")).config?.hostKey).toBe("SHA256:abc");
+
+		await updateSource(deps, { id: "S1", config: { body: "x" } });
+		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({ code: "PROVIDER_FAILED" });
+		const after = await getSource(deps, "S1");
+		expect(after.config).toEqual({ body: "x", hostKey: "SHA256:other" });
+		expect(after.lastFetch).toBeUndefined();
+	});
+
+	it("stores no pin from a result that does not check out", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		fake.behave.fetch = async (input) => {
+			const staged = await input.stage(new TextEncoder().encode("x"));
+			return {
+				changed: true,
+				fetch: { at: AT, status: 200, ...staged, bytes: 999 },
+				pin: { hostKey: "SHA256:abc" },
+			};
+		};
+		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({ code: "PROVIDER_BAD_RESULT" });
+		expect((await getSource(deps, "S1")).config).toEqual({ body: "x" });
+		// The same pin on a result that checks out is stored.
+		fake.behave.fetch = stagingFetch("x", { hostKey: "SHA256:abc" });
+		await fetchSource(deps, "S1");
+		expect((await getSource(deps, "S1")).config).toEqual({ body: "x", hostKey: "SHA256:abc" });
+	});
+});
+
+describe("provider fetch edges", () => {
+	it("deletes the file of a stage still in flight when fetch settled", async () => {
+		for (const outcome of ["unchanged", "throws"] as const) {
+			const { deps, fake, files } = setup();
+			await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+			const first = await fetchSource(deps, "S1");
+			let release = () => {};
+			const gate = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			let late: Promise<unknown> = Promise.resolve();
+			fake.behave.fetch = async (input) => {
+				const body = new ReadableStream<Uint8Array>({
+					async pull(controller) {
+						await gate;
+						controller.enqueue(new TextEncoder().encode("late"));
+						controller.close();
+					},
+				});
+				late = input.stage(body, 4);
+				late.catch(() => {});
+				if (outcome === "throws") throw new ProviderError("UPSTREAM", "Upstream failed");
+				return { changed: false, fetch: input.previous! };
+			};
+			await fetchSource(deps, "S1").catch(() => {});
+			release();
+			await expect(late, outcome).rejects.toThrow(
+				"fetch() settled before stage() finished; the staged file was deleted",
+			);
+			expect(files(), outcome).toEqual([uploadKey(first.uploadId)]);
+		}
+	});
+
+	it("does not blame the provider when the core cannot copy its input", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		const broken = { ...deps, limits: { ...deps.limits, onProgress: () => {} } as never };
+		const error = (await fetchSource(broken, "S1").catch((e: unknown) => e)) as Error;
+		expect(error).not.toBeInstanceOf(ServiceError);
+		expect(error.name).toBe("DataCloneError");
+		expect(fake.calls).toEqual([]);
+		expect((await getSource(deps, "S1")).lastError).toBeUndefined();
+	});
+
+	it("types config, previous and limits as readonly", () => {
+		const mutate = (input: ProviderFetchInput) => {
+			// @ts-expect-error config is Readonly
+			input.config.body = "x";
+			// @ts-expect-error limits is Readonly
+			input.limits.maxBytes = 1;
+			// @ts-expect-error previous is Readonly
+			if (input.previous) input.previous.sha256 = "x";
+		};
+		expect(mutate).toBeTypeOf("function");
+	});
+});
+
 describe("source providers through the plugin's routes", () => {
 	const fake = fakeProvider();
 	const plugin = createPlugin({}, { sourceProviders: [fake.provider] });
@@ -794,14 +1083,83 @@ describe("source providers through the plugin's routes", () => {
 			taxonomies: {},
 			bylines: {},
 			user: { id: "admin", role: 50 },
+			site: { name: "Shop", url: "https://shop.example.org", locale: "en" },
+			kv: new MemoryPluginKv(),
 		};
 	});
 
-	const call = (name: string, input: unknown) => {
-		const route = plugin.routes[name]!;
+	const call = (name: string, input: unknown, on = plugin) => {
+		const route = on.routes[name]!;
 		const parsed = route.input!.parse(input);
 		return route.handler({ ...ctx, input: parsed } as never);
 	};
+
+	it("hands the provider the site URL, kv and the settings an extension declared", async () => {
+		const seen: unknown[] = [];
+		const reader: SourceProvider = {
+			...fakeProvider().provider,
+			fetch: async (input) => {
+				seen.push(
+					input.context.siteUrl,
+					await input.context.settings.get("licenceKey"),
+					await input.context.settings.get("credentials").catch(() => "refused"),
+				);
+				await input.context.kv.set("cursor", 1);
+				return stagingFetch("x")(input);
+			},
+		};
+		const pro = createPlugin(
+			{},
+			{
+				sourceProviders: [reader],
+				admin: {
+					entry: "@fluximporter/emdash-pro/admin",
+					settings: { licenceKey: { type: "secret", label: "Licence key" } },
+				},
+			},
+		);
+		(ctx.settings as MemorySettings).put("licenceKey", "FLUX-1234");
+		const row = (await call(
+			"sources/create",
+			{ name: "Sheet", kind: "fake", config: { body: "x" } },
+			pro,
+		)) as SourceRow;
+		await call("sources/fetch", { id: row.id }, pro);
+		expect(seen).toEqual(["https://shop.example.org", "FLUX-1234", "refused"]);
+		expect(await (ctx.kv as MemoryPluginKv).get("provider:fake:cursor")).toBe(1);
+	});
+
+	it("lists provider kinds with their forms, sorted by kind", async () => {
+		const fakeForm: ProviderForm = {
+			label: "Fake",
+			notice: "For tests",
+			fields: [
+				{ name: "body", label: "Body", type: "textarea", required: true },
+				{ name: "token", label: "Token", type: "secret" },
+				{ name: "hostKey", label: "Host key", type: "text", readOnly: true },
+			],
+		};
+		const withForm = createPlugin({}, { sourceProviders: [{ ...fake.provider, form: fakeForm }] });
+		expect(await call("sources/kinds", {}, withForm)).toEqual({
+			kinds: [{ kind: "fake", label: "Fake", form: fakeForm }],
+		});
+		const two = createPlugin(
+			{},
+			{
+				sourceProviders: [
+					{ ...fake.provider, form: fakeForm },
+					{ ...fake.provider, kind: "alpha" },
+				],
+			},
+		);
+		expect(await call("sources/kinds", {}, two)).toEqual({
+			kinds: [
+				{ kind: "alpha", label: "alpha", form: null },
+				{ kind: "fake", label: "Fake", form: fakeForm },
+			],
+		});
+		expect(await call("sources/kinds", {}, createPlugin())).toEqual({ kinds: [] });
+	});
 
 	it("creates and fetches a provider source with the providers createPlugin was given", async () => {
 		const row = (await call("sources/create", {

@@ -9,6 +9,13 @@ export interface FluxImporterRoutesOptions {
 	 * only when `import.meta.env.DEV` is true; production builds ignore it.
 	 */
 	allowPrivateNetwork?: boolean;
+	/**
+	 * The upload route's module, for a package that wraps this one (Flux Importer Pro). Default
+	 * `@fluximporter/emdash/astro/upload`.
+	 */
+	uploadEntrypoint?: string;
+	/** More packages to bundle with this one, such as the wrapping package. */
+	bundle?: readonly string[];
 }
 
 export const UPLOAD_ROUTE = "/_emdash/api/fluximporter/uploads";
@@ -54,7 +61,7 @@ export function fluxImporterRoutes(options: FluxImporterRoutesOptions = {}): Ast
 								options.allowPrivateNetwork === true,
 							),
 						},
-						ssr: { noExternal: [PACKAGE] },
+						ssr: { noExternal: [PACKAGE, ...(options.bundle ?? [])] },
 						build: {
 							rolldownOptions: {
 								output: { codeSplitting: { groups: [{ name: "kysely", test: KYSELY_MODULES }] } },
@@ -64,7 +71,7 @@ export function fluxImporterRoutes(options: FluxImporterRoutesOptions = {}): Ast
 				});
 				injectRoute({
 					pattern: UPLOAD_ROUTE,
-					entrypoint: `${PACKAGE}/astro/upload`,
+					entrypoint: options.uploadEntrypoint ?? `${PACKAGE}/astro/upload`,
 					prerender: false,
 				});
 			},

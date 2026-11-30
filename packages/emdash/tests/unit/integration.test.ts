@@ -88,6 +88,23 @@ describe("fluxImporterRoutes", () => {
 		}
 	});
 
+	it("injects the upload route from uploadEntrypoint and bundles the extra packages", () => {
+		const { routes, configs } = runSetup({
+			uploadEntrypoint: "@fluximporter/emdash-pro/astro/upload",
+			bundle: ["@fluximporter/emdash-pro"],
+		});
+		expect(routes).toEqual([
+			{
+				pattern: UPLOAD_ROUTE,
+				entrypoint: "@fluximporter/emdash-pro/astro/upload",
+				prerender: false,
+			},
+		]);
+		expect(configs.map((c) => c.vite.ssr)).toEqual([
+			{ noExternal: ["@fluximporter/emdash", "@fluximporter/emdash-pro"] },
+		]);
+	});
+
 	it("falls back to the default limit outside the build", () => {
 		expect(maxSourceBytes()).toBe(MAX_SOURCE_BYTES_DEFAULT);
 	});

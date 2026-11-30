@@ -20,7 +20,13 @@ import {
 	sameTemplate,
 	updateSource,
 } from "../../src/plugin/sources.js";
-import { FakeStorage, MemoryKv, MemorySettings, WrappingStorage } from "./fakes.js";
+import {
+	FakeStorage,
+	fakeProviderContext,
+	MemoryKv,
+	MemorySettings,
+	WrappingStorage,
+} from "./fakes.js";
 
 const FEED = "https://feeds.example.com/products.csv";
 const BODY = "sku,Name\nA,One\n";
@@ -54,6 +60,7 @@ function setup(opts: { allowPrivateNetwork?: boolean } = {}) {
 		workers: false,
 		now: () => clock.t,
 		newId: () => `S${++next}`,
+		context: fakeProviderContext(),
 	};
 	const files = () => [...storage.files.keys()].sort();
 	return { deps, routes, sent, clock, storage, files };
