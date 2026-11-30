@@ -252,6 +252,10 @@ The rows become JSON Lines in UTF-8: one JSON object per row, in the order the s
 | `binary`, `varbinary`, `image`, `timestamp`/`rowversion` | string, base64 (RFC 4648, with padding) |
 | any other type (`sql_variant`, `geography`, `geometry`, `hierarchyid`, CLR types) | `QUERY_FAILED` naming the column; `CAST` it in the query |
 
+`decimal` and `numeric` are written with the column's scale (`decimal(10, 2)` holding 9.5 is `"9.50"`). `money` and
+`smallmoney` are always written with 4 places, their exact value (`"9.5000"`), not the 2 that SQL Server's default
+`CAST(money AS varchar)` shows.
+
 Times finer than a millisecond are truncated. Example output:
 
 ```json
