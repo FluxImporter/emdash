@@ -3,18 +3,24 @@
 Date: 2026-11-30. Applies to every client of the Flux Importer Pro licence service: the EmDash Pro package
 (`@fluximporter/emdash-pro`), the WordPress Pro add-on (Flux Importer Pro) and Flux Relay. Implements "Licence
 service", "Runtime gating", "Relay gating", "Production site" and "Lapsed licence" in
-`docs/superpowers/specs/2026-11-30-flux-two-platforms-pro-design.md`. It describes the service as deployed at
-`https://licences.fluximporter.com` (repository `FluxImporter/licence-service`, private), currently against the Paddle
-sandbox.
+`docs/superpowers/specs/2026-11-30-flux-two-platforms-pro-design.md`. The service is the private repository
+`FluxImporter/licence-service`, deployed at `https://licences-sandbox.fluximporter.com` (against the Paddle sandbox)
+and at `https://licences.fluximporter.com` (the live service, not yet connected to Paddle's live account).
+
+This document is the contract. Parts without a tag are deployed. Parts tagged "(planned: EmDash/Pro track Task N; not
+deployed yet)" are the target behaviour that task builds; the tag is removed when the task merges.
 
 ## 1. Conventions
 
 - **Base URL:** `https://licences.fluximporter.com`. HTTPS only. The sandbox service, against Paddle's sandbox, is
-  `https://licences-sandbox.fluximporter.com`. Clients read an override from the `FLUX_LICENCE_URL` environment
-  variable only when it is exactly one of these two origins; they ignore any other value and use the base URL.
+  `https://licences-sandbox.fluximporter.com`. A client accepts an override of the base URL only when it is exactly
+  one of these two origins; it ignores any other value and uses the base URL. The override is named per platform:
+  the `FLUX_LICENCE_URL` environment variable for EmDash Pro and Relay, and the `FLUX_IMPORTER_PRO_LICENCE_URL`
+  constant in `wp-config.php` for the WordPress Pro add-on.
 - **Server to server.** Clients call from the site's server or from Relay, never from a browser: the plugin API sends
   no CORS headers. Only `GET /v1/checkout/:transactionId` (section 4.5) and the download route (section 4.6.1, for the
-  checkout success page's download button) answer a browser.
+  checkout success page's download button) answer a browser. The download route is
+  (planned: EmDash/Pro track Task 12; not deployed yet).
 - **The key never goes in a URL.** `GET` routes take it in `Authorization: Bearer <key>`; `POST` routes take it in the
   JSON body. A key is `FLUX-` and four groups of five Crockford base32 characters (`FLUX-7K2QD-0M4XR-…`); the service
   accepts any string of 1 to 100 characters and answers `LICENCE_NOT_FOUND` for one it doesn't know. Clients never log
@@ -34,13 +40,13 @@ sandbox.
 | Code | Status | When |
 | --- | --- | --- |
 | `BAD_REQUEST` | 400 | Missing or invalid `key`, `domain`, `platform` or `version`; a `domain` with non-ASCII characters; a body that isn't a JSON object; an `Authorization` header that isn't `Bearer <key>`. |
-| `UNAUTHORIZED` | 401 | Downloads and updates (section 4.6) only: the request has no `Authorization` header. The answer carries `WWW-Authenticate: Bearer`. |
+| `UNAUTHORIZED` | 401 | Downloads and updates (section 4.6) only: the request has no `Authorization` header. The answer carries `WWW-Authenticate: Bearer`. (planned: EmDash/Pro track Task 12; not deployed yet) |
 | `LICENCE_NOT_FOUND` | 404 | No licence has this key. The answer says nothing more. |
 | `LICENCE_REVOKED` | 403 | The licence was refunded or charged back (except on `GET /v1/status`, which answers `200` with `status: "revoked"`). |
 | `LICENCE_LAPSED` | 403 on activate, 409 on deactivate | Activate: the licence has lapsed and this site isn't already activated on this platform. Deactivate: the licence has lapsed and the site is activated (section 4.2). |
 | `SITE_LIMIT` | 409 | Activating this production domain would use more sites than the tier allows. |
-| `VERSION_NOT_FOUND` | 404 | Downloads (section 4.6.1): no release of that platform has that version. |
-| `UPDATES_ENDED` | 403 | Downloads (section 4.6.1): the version was released after the licence's `updatesUntil`. |
+| `VERSION_NOT_FOUND` | 404 | Downloads (section 4.6.1): no release of that platform has that version. (planned: EmDash/Pro track Task 12; not deployed yet) |
+| `UPDATES_ENDED` | 403 | Downloads (section 4.6.1): the version was released after the licence's `updatesUntil`. (planned: EmDash/Pro track Task 12; not deployed yet) |
 | `METHOD_NOT_ALLOWED` | 405 | The checkout route (section 4.5) only; the plugin API's `405` has a plain-text body. |
 | `INTERNAL` | 500 | The service failed; try again later (counts as "unreachable", section 5). |
 
@@ -67,10 +73,11 @@ deactivated.
 
 **`updatesUntil`** is the end of the paid period, as an ISO date, or `null` when the service doesn't know it or the
 licence is revoked. It is the subscription's next billing date, kept after a cancellation at the end of the period;
-after an immediate cancel it is the time of the cancel. Pro updates gate on it by release date: a Pro package version
-downloads, and is offered as a WordPress update, when it was released on or before `updatesUntil` (section 4.6), and
-a Relay image refuses a key whose `updatesUntil` is before the image's release (section 6.3). It doesn't affect
-whether installed code runs.
+after an immediate cancel it is the time of the cancel (planned: EmDash/Pro track Task 11; not deployed yet). Pro
+updates gate on it by release date: a Pro package version downloads, and is offered as a WordPress update, when it was
+released on or before `updatesUntil` (section 4.6) (planned: EmDash/Pro track Task 12; not deployed yet), and a Relay
+image refuses a key whose `updatesUntil` is before the image's release (section 6.3). It doesn't affect whether
+installed code runs.
 
 ## 3. What counts as a production site
 
@@ -198,10 +205,14 @@ activation, for a licence screen where the admin sees which sites use the licenc
 For the checkout success page on `https://www.fluximporter.com` only (CORS allows that origin). Returns
 `200 { "key": "FLUX-…", "tier": "site" }` once Paddle's webhook has made the licence for the Paddle transaction; `404
 NOT_FOUND` before that, for an unknown or non-Flux transaction, for a revoked licence, and more than 30 days after the
-licence was made. Clients of sections 4.1 to 4.4 don't use it. The key is also emailed to the buyer when the licence
-is made, through Cloudflare Email Sending on Workers Paid (owner, 2026-11-30).
+licence was made. Clients of sections 4.1 to 4.4 don't use it. The key is also emailed to the buyer when the licence is
+made, through Cloudflare Email Sending on Workers Paid (owner, 2026-11-30) (planned: EmDash/Pro track Task 14; not
+deployed yet).
 
 ### 4.6 Downloads and WordPress updates
+
+All of section 4.6 is (planned: EmDash/Pro track Task 12; not deployed yet). Today both origins answer these
+paths with a catch-all `200`.
 
 Both routes read the key only from `Authorization: Bearer <key>`. A `?key=` in the URL is never read: without the
 header the answer is `401 UNAUTHORIZED`, whatever the query holds. Neither route needs an activated site: both gate
@@ -319,7 +330,8 @@ From the spec's "Runtime gating" decision:
 - **Deactivate** when the admin removes the key or moves the licence to another site. On `409 LICENCE_LAPSED`
   show the message and keep the key.
 - **List** on the licence settings screen (`GET /v1/activations`), so the admin can see which sites use seats.
-- `updatesUntil` is shown next to the licence ("Updates until …"); Pro package downloads gate on it (section 4.6).
+- `updatesUntil` is shown next to the licence ("Updates until …"); Pro package downloads gate on it (section 4.6)
+  (planned: EmDash/Pro track Task 12; not deployed yet).
 
 ### 6.2 WordPress Pro add-on (Flux Importer Pro)
 
@@ -327,9 +339,10 @@ From the spec's "Runtime gating" decision:
   `wp_remote_get`), never from the browser.
 - **Activate**, **check**, **deactivate** and **list** exactly as EmDash (6.1), from the add-on's licence screen; the
   cached result is an option, the check runs on first Pro use and is refreshed by WP-Cron after `checkAgainAfter`.
-- **Updates:** the add-on's `Update URI` header points at `https://licences.fluximporter.com/v1/update/wordpress`; its
-  update checker calls section 4.6.2, which offers only versions released on or before `updatesUntil`, and downloads
-  the offered `package` with the key in `Authorization: Bearer` (section 4.6.1).
+- **Updates** (planned: EmDash/Pro track Task 12; not deployed yet): the add-on's `Update URI` header points at
+  `https://licences.fluximporter.com/v1/update/wordpress`; its update checker calls section 4.6.2, which offers only
+  versions released on or before `updatesUntil`, and downloads the offered `package` with the key in `Authorization:
+  Bearer` (section 4.6.1).
 
 ### 6.3 Flux Relay
 
