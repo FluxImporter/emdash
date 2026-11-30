@@ -5,7 +5,7 @@ Date: 2026-11-30. Status: approved approach (1), decisions confirmed by the owne
 ## Intent
 
 Flux Importer should be one product on two platforms, EmDash and WordPress, with the same features, so it can be
-promoted as a whole. From here on, features ship on both. On top of the free core comes Flux Pro: paid connectors
+promoted as a whole. From here on, features ship on both. On top of the free core comes Flux Importer Pro: paid connectors
 (FTP, SFTP, FTPS, SQL Server) and Flux Relay, sold through Paddle with a licence key. The owner wants this in about a
 month, with both platforms worked on at the same time, so promotion can start.
 
@@ -83,12 +83,12 @@ month, with both platforms worked on at the same time, so promotion can start.
 | Lapsed licence | Installed Pro code keeps working. Updates, new Relay images and support stop. Activation of new sites needs an active licence. |
 | Template format | EmDash template v1 (documented at fluximporter.com/emdash/reference/template-format/) is the shared format. WordPress adds a `target` block for what EmDash calls `collection` (see "Shared template format"). |
 | Connectors as staged files | A connector's job is to produce a file the existing readers parse: FTP/SFTP/FTPS download a file; SQL Server runs a query and writes rows as JSON Lines. The import engines don't change. |
-| Relay protocol | Relay answers HTTPS requests with a bearer token, returning the same staged-file bytes. To EmDash it is a URL source with a credential; to WordPress, an API source with a header. |
+| Relay protocol | Relay answers HTTPS requests with a bearer token, returning the same staged-file bytes. To EmDash it is a URL source with a credential; to WordPress, the staged-file URL source (parity slice 3) with a credential header. (updated 2026-11-30, see docs/shared/connectors.md) |
 | Licence service | A Cloudflare Worker with D1 on `licences.fluximporter.com` (name is the builder's call), receiving Paddle webhooks. |
 | Renewal price | Checkout sells the first-year price. On `subscription.created` the licence service schedules the subscription's next billing to the tier's renewal price (Paddle subscription update, no proration). |
 | Runtime gating (designer's call) | Pro connectors run only on a site activated with a key. Activation is checked when a connector is first used and then cached for 7 days; if the licence service is unreachable, a cached activation keeps working for 30 days. Tier limits are enforced at activation. A lapsed licence keeps every already-activated site working forever (only updates and new activations stop). A refunded licence is revoked: its activations stop at their next check. |
 | Relay gating (designer's call) | The Relay image is public on GHCR, but Relay refuses to start without a key that is active or lapsed-after-activation; a revoked (refunded) key stops it. A Relay instance doesn't use one of the licence's sites. Lapsed: the running and restarted instance keep working; newer images refuse a key whose updates have ended. |
-| Licences of the parts (designer's call) | Core: MIT (unchanged). WordPress Pro add-on: GPL-2.0-or-later, as WordPress requires; the key gates updates and support. `@fluximporter/emdash-pro`, `@fluximporter/connectors` and Relay: commercial licence (the Flux Pro licence on /licence/); `connectors` is private and bundled into the Pro tarball and the Relay image, never published publicly. The Licence page explains both. |
+| Licences of the parts (designer's call) | Core: MIT (unchanged). WordPress Pro add-on: GPL-2.0-or-later, as WordPress requires; the key gates updates and support. `@fluximporter/emdash-pro`, `@fluximporter/connectors` and Relay: commercial licence (the Flux Importer Pro licence on /licence/); `connectors` is private and bundled into the Pro tarball and the Relay image, never published publicly. The Licence page explains both. |
 | Existing WordPress users (checked) | None: no Flux Importer plugin is on wordpress.org (slugs `flux-importer`, `fluximporter`, `flux-import` checked 2026-11-30) and both WordPress repos are private. The rewrite's hooks, `$config` shapes and REST API are free to change; the migration is a schema change, not an upgrade path for live sites. |
 | WordPress admin design (owner) | The admin follows the design handoff in `docs/flux-design-handoff/admin/` (Imports home with Jobs, Templates, Sources and Schedules tabs; the New import wizard: Source, Map, Preview, Run; Rollback and Run log dialogs; the copy in `Copy.dc.html`), rebuilt with `@wordpress/components` so it looks native in wp-admin. The rewrite's existing wizard screens are reshaped to it, not kept alongside. |
 | Gutenberg block layouts (owner) | WordPress can fill a block layout per record: in the Map step, `post_content` can be "a block layout" chosen from synced patterns (`wp_block`), registered or theme patterns, or an existing page. Placeholders `{{source.path}}` in rich text and in image, button and link attributes are replaced with the record's values (escaped for their context; images go through the media pipeline and the block gets the attachment's id and URL). The result is serialized blocks in `post_content`, editable like any page. Template format: `"post_content": { "type": "blocks", "layout": { "pattern": "<slug or wp_block id>" } }` (WordPress only; EmDash's wizard asks to re-map it). EmDash's counterpart, a Portable Text layout, comes after this month. |
@@ -124,7 +124,7 @@ Each connector is described once, in a `connectors/` spec shared by both platfor
 | Connector | Config | Produces | EmDash Node | EmDash Workers / sandbox | WordPress |
 | --- | --- | --- | --- | --- | --- |
 | FTP | host, port, user, password, path or glob, passive | the newest matching file | direct | Relay | direct (PHP `ftp`) |
-| FTPS (explicit) | as FTP plus TLS options | as FTP | direct | Relay | direct (PHP `ftp_ssl_connect`) |
+| FTPS (explicit) | as FTP plus TLS options | as FTP | direct | Relay | direct, with a client that verifies the server certificate and accepts a CA; PHP's `ftp_ssl_connect` can't, so the WordPress plan picks the client (updated 2026-11-30, see docs/shared/connectors.md) |
 | SFTP | host, port, user, password or private key, path or glob | as FTP | direct | Relay | direct (phpseclib, bundled) |
 | SQL Server | host, port, database, user, password, encrypt, trust cert, query, page size | JSON Lines of the query's rows | direct | Relay | Relay (sqlsrv is rarely installed) |
 
@@ -142,8 +142,10 @@ Each connector is described once, in a `connectors/` spec shared by both platfor
 
 - Node service, published as a Docker image on GHCR (`ghcr.io/fluximporter/relay`), configured by a file of named
   connections (credentials stay on the customer's server).
-- Endpoints: `GET /health`; `GET /v1/sources/<name>` returns the staged-file bytes with `ETag`; HEAD for change
-  checks. Auth: `Authorization: Bearer <relay token>`. TLS: the customer's reverse proxy or Relay's own certificate.
+- Relay fetches each connection upstream on its own schedule or on a refresh trigger (`POST /v1/sources/<name>/refresh`)
+  and stages the result. A request never waits for an upstream fetch (updated 2026-11-30, see docs/shared/connectors.md).
+- Endpoints: `GET /health`; `GET /v1/sources/<name>` returns the last staged file's bytes at once, with `ETag`; HEAD
+  for change checks. Auth: `Authorization: Bearer <relay token>`. TLS: the customer's reverse proxy or Relay's own certificate.
 - Relay checks the licence key at start and once a day; a lapsed licence keeps the running version working but the
   image stops receiving updates.
 
@@ -164,7 +166,7 @@ Each connector is described once, in a `connectors/` spec shared by both platfor
 ## Catalog (Paddle sandbox, created 2026-11-30)
 
 Products (`tax_category` `standard`; `digital-goods` needs Paddle's approval, requested from the dashboard before
-the live catalog): Flux Pro Site, Studio, Agency, each with a first-year and a renewal yearly price, `tax_mode`
+the live catalog): Flux Importer Pro Site, Studio, Agency, each with a first-year and a renewal yearly price, `tax_mode`
 external, USD with an EUR override for the eurozone, quantity 1, `custom_data {app, tier, kind}`. IDs are recorded
 in the licence service's config, not in this document.
 
