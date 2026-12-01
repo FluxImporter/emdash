@@ -1,0 +1,27 @@
+{
+	"source": {
+		"format": "xlsx",
+		"sheet": 2
+	},
+	"columns": [
+		"_row",
+		"value"
+	],
+	"warnings": [],
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"_row": "first",
+				"value": 1
+			}
+		},
+		{
+			"seq": 1,
+			"value": {
+				"_row": null,
+				"value": 2
+			}
+		}
+	]
+}

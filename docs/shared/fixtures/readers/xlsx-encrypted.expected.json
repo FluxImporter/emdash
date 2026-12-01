@@ -1,0 +1,8 @@
+{
+	"source": {
+		"format": "xlsx"
+	},
+	"error": {
+		"code": "invalid_source"
+	}
+}

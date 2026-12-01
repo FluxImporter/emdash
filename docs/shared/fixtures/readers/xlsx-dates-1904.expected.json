@@ -1,0 +1,62 @@
+{
+	"source": {
+		"format": "xlsx"
+	},
+	"columns": [
+		"case",
+		"value"
+	],
+	"warnings": [
+		"1 cell could not be read and was imported as empty"
+	],
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"case": "serial 0, format 15",
+				"value": "1904-01-01",
+				"_row": 2
+			}
+		},
+		{
+			"seq": 1,
+			"value": {
+				"case": "serial 60, no leap-year bug",
+				"value": "1904-03-01",
+				"_row": 3
+			}
+		},
+		{
+			"seq": 2,
+			"value": {
+				"case": "1 March 2026",
+				"value": "2026-03-01",
+				"_row": 4
+			}
+		},
+		{
+			"seq": 3,
+			"value": {
+				"case": "date and time, format 22",
+				"value": "2026-03-01T18:00:00",
+				"_row": 5
+			}
+		},
+		{
+			"seq": 4,
+			"value": {
+				"case": "format 14 redefined as 0.00",
+				"value": 44620,
+				"_row": 6
+			}
+		},
+		{
+			"seq": 5,
+			"value": {
+				"case": "negative serial",
+				"value": null,
+				"_row": 7
+			}
+		}
+	]
+}
