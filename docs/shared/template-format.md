@@ -45,7 +45,7 @@ What this document adds:
 | `source.paging`, paged API sources | `source` | [10](#10-api-paging-sourcepaging) |
 | `allowedTags`, an option of the `portableText` mapping | a value in `fields` | [5](#5-keys-a-platform-doesnt-support) |
 
-The EmDash changes these additions need are listed in [8](#8-required-work).
+The EmDash changes these additions need are listed in [8](#8-required-work), except `source.paging`, `allowedTags` and `post_thumbnail`, which the EmDash/Pro track and the generic gaps plan own (section 5 gives the release).
 
 ## 2. The `target` block
 
@@ -151,12 +151,15 @@ Rules:
   `invalid_options`.
 - `blocks` (section 4) is valid only for `post_content` with `"entity": "post"`.
 - **`post_thumbnail`** is the post's featured image. It is valid only with the `image` mapping type and only for
-  `"entity": "post"`; any other type, or another entity, is a problem at the key's path. The `image` mapping does what
-  it does for any target (download, dedupe, reuse), and the attachment it makes is set with `set_post_thumbnail()`.
-  An empty value removes the featured image with `delete_post_thumbnail()`. A post type without `thumbnail` support is
-  a problem at job creation: `thumbnail_not_supported`. On EmDash the featured image is an ordinary `image` field of
-  the collection, not a core field, so an `image` mapping into an `image` field is the counterpart; the re-map step
-  (section 6) needs no change, because `post_thumbnail` is one more field to map.
+  `"entity": "post"`; any other type or entity is a problem at the path `fields.post_thumbnail`, with the code the
+  platform uses for a malformed template (`INVALID_TEMPLATE` on EmDash). The `image` mapping does what it does for any
+  target (download, dedupe, reuse), and the attachment it makes is set with `set_post_thumbnail()`. An empty value, as
+  the `image` mapping defines it for any target (a missing, `null` or blank value), removes the featured image with
+  `delete_post_thumbnail()`. A failed download (`imageErrors`) leaves the featured image as it was: it never removes
+  it. A post type without `thumbnail` support is a problem at `fields.post_thumbnail`, reported with the code
+  `thumbnail_not_supported` when a job is created, and by a dry run too. On EmDash the featured image is an ordinary
+  `image` field of the collection, not a core field, so an `image` mapping into an `image` field is the counterpart;
+  the re-map step (section 6) needs no change, because `post_thumbnail` is one more field to map.
 
 A complete WordPress template writing core fields, meta and an ACF field. It maps `post_status`, so it has no
 `publishAt`:
@@ -286,7 +289,7 @@ its description as escaped text.
 | `"type": "blocks"` | Refused: not a mapping type EmDash has. | Section 4. |
 | A date format token WordPress doesn't implement (below) | Supported. | Refused: `unsupported_date_format`. |
 | `"type": "portableText"` | Supported. | Written as sanitised HTML (D2, section 9; WordPress track plan, Decision P8): `"html"` through `wp_kses_post`; `"markdown"` converted with CommonMark (`league/commonmark`), then `wp_kses_post`; `"text"` as paragraphs split on blank lines, with single line breaks as `<br>` and every value escaped. When kses removes markup the record gets the warning `removed_markup`, or with `unknownMarkup: "fail"` fails with `unknown_markup`. `baseUrl`, `images` and `imageErrors` keep their EmDash meaning. The option `allowedTags` is described below. |
-| `post_thumbnail` | Not a field: map an `image` mapping to an `image` field instead (section 3). | Section 3. |
+| `post_thumbnail` | Invalid, as for any WordPress target: map an `image` mapping to an `image` field instead (section 3). | Section 3. |
 | `source.paging` | Supported on 0.10.0 and later. | Section 10. |
 
 "Ignored and kept" means the key is validated as the EmDash page defines it, has no effect, and is written back
@@ -315,22 +318,34 @@ letter, when the template is validated, with the problem `unsupported_date_forma
 The other characters are literal on both platforms. `"unix"` and `"unixMs"` work on both.
 
 **`allowedTags`.** An optional option of the `portableText` mapping, valid with `format` `"html"` or `"markdown"` (a
-problem with `"text"`). It is a list of lowercase tag names, each from this fixed set: `p`, `br`, `strong`, `b`, `em`,
-`i`, `u`, `s`, `a`, `ul`, `ol`, `li`, `blockquote`, `h2`, `h3`, `h4`, `h5`, `h6`, `code`, `pre`, `hr`, `img`. A name
-outside the set is invalid. For `"markdown"`, the list applies to the HTML the Markdown converts to. A tag outside the
-list is unwrapped: the tag goes and its text stays, and the record gets the warning `removed_markup` (or fails with
-`unknown_markup` under `unknownMarkup: "fail"`). The option only narrows what each platform already allows, and never
-widens it: on WordPress a tag `wp_kses_post` removes stays removed even when listed, and on EmDash a tag the Portable
-Text conversion has no block for stays dropped. An empty list unwraps every tag, so only the text stays.
+problem at `fields.<name>.allowedTags` with `"text"`, and for a name outside the set or a value that isn't a list of
+strings). It is a list of lowercase tag names, each from this fixed set: `p`, `br`, `strong`, `b`, `em`, `i`, `u`, `s`,
+`a`, `ul`, `ol`, `li`, `blockquote`, `h2`, `h3`, `h4`, `h5`, `h6`, `code`, `pre`, `hr`, `img`. For `"markdown"`, the
+list applies to the HTML the Markdown converts to. Rules:
+
+- Tag names in the source HTML are matched case-insensitively (`<STRONG>` is `strong`).
+- A tag not in the list is unwrapped: the tag goes and its content stays. That includes tags outside the fixed set
+  that the platform would otherwise keep (`h1`, `table`, `div`, `span`).
+- The text inside `script` and `style` is removed, not kept.
+- Unwrapping adds no separator, except that a block tag that is unwrapped (`p`, `li`, `blockquote`, `h2` to `h6`,
+  `pre`, `ul`, `ol`, `hr`) leaves a single space where it ended, so words don't join.
+- The attributes of a tag that stays are untouched by `allowedTags`: the platform's own rules decide them (`href`,
+  `src`, `alt` and so on).
+- The record gets the warning `removed_markup` once, however many tags were unwrapped (or fails with `unknown_markup`
+  under `unknownMarkup: "fail"`).
+- The option only narrows what each platform already allows, and never widens it: on WordPress a tag `wp_kses_post`
+  removes stays removed even when listed, and on EmDash a tag the Portable Text conversion has no block for stays
+  dropped.
+- An empty list unwraps every tag, so only the text stays.
 
 **First release.** A plugin older than the release below refuses a template that uses the key, as it refused `target`
 before 0.9.0:
 
 | Key | EmDash | WordPress |
 | --- | --- | --- |
-| `post_thumbnail` | Not applicable (an ordinary `image` field). | 1.0.0, or the release that ships the task. |
-| `source.paging` | 0.10.0 | 1.0.0, or the release that ships the task. |
-| `allowedTags` | 0.10.0 | 1.0.0, or the release that ships the task. |
+| `post_thumbnail` | Never accepted: it is a WordPress target (section 3). | 1.0.0, or the release that ships the task. The task writes the number here when it is settled. |
+| `source.paging` | 0.10.0 | As above. |
+| `allowedTags` | 0.10.0 | As above. |
 
 ## 6. Moving a template between platforms
 
@@ -580,41 +595,79 @@ An optional key of `source`. It makes a URL source that returns one page at a ti
 (`docs/shared/connectors.md`): they never page, and a template that has it still imports. Without `paging` a URL
 source is fetched once, as before.
 
-`paging` is an object with a `kind` and the keys that kind needs; other keys are invalid.
+`paging` is an object with a `kind` and the keys that kind needs.
 
 | `kind` | Keys | The next request |
 | --- | --- | --- |
-| `link` | none | The URL in the `rel="next"` entry of the response's `Link` header. |
+| `link` | none | The target of the first `rel="next"` entry of the page's `Link` header(s). |
 | `next` | `path` | The string at `path` in the page's document (a path as in `from`, for example `meta.next`). |
-| `page` | `param`, `start` | The source URL with query parameter `param` set to the page number. The first request uses `start` (an integer from 0, default 1) and each next one adds 1. |
-| `offset` | `param`, `size`, `sizeParam` | The source URL with query parameter `param` set to the offset and `sizeParam` set to `size` (an integer from 1 to 10,000). The first request uses offset 0 and each next one adds `size`. |
+| `page` | `param`, `start` | The source URL with `param` set to the page number. The first request uses `start` (an integer from 0, default 1) and each next one adds 1. |
+| `offset` | `param`, `size`, `sizeParam` | The source URL with `param` set to the offset and `sizeParam` set to `size` (an integer from 1 to 10,000). The first request uses offset 0 and each next one adds `size`, even when a page returned fewer than `size` records. |
 
-`maxPages` is an integer from 1 to 1,000, default 100, valid for every kind. It caps the number of pages fetched.
+`maxPages` is an integer from 1 to 1,000, default 100, valid for every kind.
 
-**Stop rules.** The fetch stops after a page when any of these holds:
+**Problems.** Each is a template problem at the path shown, with the code the platform uses for a malformed template
+(`INVALID_TEMPLATE` on EmDash):
 
-- `link`: the response has no `rel="next"` link.
-- `next`: the value at `path` is `null`, missing or an empty string.
-- Every kind: the page has no records at `source.records`. That empty page adds nothing. For `page` and `offset` this
-  is the only stop rule.
+- `source.paging`: `format` isn't `json` or `jsonl`, or the value isn't an object.
+- `source.paging.kind`: missing or not one of the four.
+- `source.paging.<key>`: a missing required key, a value of the wrong type or out of range, or any other key (for
+  example `path` on a `page` kind). `param` and `sizeParam` must differ (a problem at `source.paging.sizeParam`).
+- `source.paging.maxPages`: not an integer from 1 to 1,000.
 
-**Fetch size and time.** Every page counts toward the site's size limit and the 120 s total
-(`docs/shared/connectors.md` §5 and §6).
+**Requests.** Every page request, the first included, sends the source's credential header and custom headers, and
+follows the fetcher's rules for redirects and timeouts. The `page` and `offset` kinds build the URL from the source
+URL: the parameter replaces every existing occurrence of that name in the query, or is appended when there is none;
+the other parameters, their order and the fragment are kept; values are percent-encoded as
+`application/x-www-form-urlencoded`. `sizeParam` is set on every request, the first included.
+
+**Reading the next request.**
+
+- `link`: `rel` is matched case-insensitively as one token in a space-separated list (`rel="next last"` counts), across
+  all `Link` headers in order; the first entry with the `next` token wins, and its target is the text between `<` and
+  `>`. No such entry means there is no next request.
+- `next`: `null`, a missing value or an empty string means there is no next request. Any other value that isn't a
+  string fails the fetch with `FETCH_FAILED`.
+- A relative next URL is resolved against the URL requested for that page, as RFC 3986 section 5 describes.
+- `page` and `offset` always have a next request.
+
+**Stop rules and `maxPages`.** A page is empty when it has no records: no entries at `source.records` for `json`, no
+non-blank lines for `jsonl`. An empty page is never counted and adds nothing. After each page, in this order:
+
+1. If the page is empty, the fetch stops and succeeds.
+2. If there is no next request (`link` and `next` only), the fetch stops and succeeds.
+3. If `maxPages` pages with records have been fetched, the fetch makes one more request. If that page has records,
+   the fetch fails with `TOO_MANY_PAGES` and stages nothing. If it is empty, rule 1 applies and the fetch succeeds.
+   The extra request counts toward the size limit and the 120 s total.
+
+So a feed of exactly `maxPages` pages succeeds, and `maxPages` caps the pages that return records.
 
 **Merged staged file.** One file is staged, so everything after the fetch (readers, filters, the missing-entries
-phase) sees one source:
+phase) sees one source.
 
-- `json`: page 1's document, with the array at `source.records` replaced by every page's records in order.
-- `jsonl`: the pages' lines in order.
+- `json`: page 1's document with the array at `source.records` replaced by every page's records in order. With no
+  `source.records`, the document is the array: the merged file is one array of every page's records. On page 1 a
+  missing or non-array value fails the fetch as it does without paging. On a later page a missing or `null` value ends
+  the feed like an empty page; any other non-array value fails the fetch with `FETCH_FAILED`. Keys of page 2 and later
+  outside the records array are discarded. The merged file is written as compact JSON (`JSON.stringify` on EmDash;
+  `wp_json_encode` with `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE` on WordPress), so equal content gives the same
+  SHA-256.
+- `jsonl`: `source.records` doesn't apply. The merged file is the pages' non-blank lines in order, each ended by `\n`,
+  so a last line without a newline gets one before the next page is appended.
 
-**Same origin.** Every next URL, from a `link` header or from `path`, must have the source URL's origin (scheme, host
-and port). A next URL on another origin fails the fetch with `PAGING_OTHER_HOST`, so the credential header never goes
-to another host. A relative next URL is resolved against the page's URL. The `page` and `offset` kinds only change the
-query string, so they always stay on the origin.
+**Same origin.** Every next URL, from a `Link` header or from `path`, must have the source URL's origin. The origin is
+scheme (case-insensitive), host (case-insensitive, internationalised names as ASCII) and port, with the scheme's
+default port filled in (`https://a` equals `https://a:443`). It differs when any part differs, `http` against `https`
+included. The comparison is against the source URL's origin, not the origin a redirect ended on. The `page` and
+`offset` kinds only change the query string, so they always stay on the origin.
 
-**Too many pages.** When `maxPages` is reached and a next page still exists, the fetch fails with `TOO_MANY_PAGES`
-and stages nothing, so a missing-entries phase can never run on a partial feed. A feed that ends exactly at
-`maxPages` pages succeeds.
+**Failure.** Any failure on any page (an HTTP error, invalid JSON, a size or time limit, or the codes below) fails the
+whole fetch and stages nothing.
+
+| Code | When |
+| --- | --- |
+| `PAGING_OTHER_HOST` | A next URL has another origin than the source URL. The fetch fails before the request is made, so no credential goes there. |
+| `TOO_MANY_PAGES` | `maxPages` pages with records were fetched and the next page also has records. It fails the fetch like `TOO_LARGE`, and appears where the other fetch errors do. A missing-entries phase never runs on a partial feed. |
 
 Examples, one per kind:
 
