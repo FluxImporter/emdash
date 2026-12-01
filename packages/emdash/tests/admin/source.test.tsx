@@ -440,6 +440,8 @@ describe("the Source step", () => {
 		await user.type(most, "200{Enter}");
 		await waitFor(() => expect(readState().sourceBlock.paging).toMatchObject({ maxPages: 200 }));
 		expect(most).not.toHaveAttribute("aria-invalid", "true");
+		// The hint is back: all pages share the fetch's 120 s total (Ruling 35).
+		expect(most).toHaveAccessibleDescription(/All pages share one 120-second limit\./);
 		const sizeParam = within(pages).getByRole("textbox", { name: "Size parameter" });
 		await user.clear(sizeParam);
 		await user.type(sizeParam, "offset{Enter}");

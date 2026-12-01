@@ -172,13 +172,18 @@ export interface SkippedJob {
 const PAGE = 100;
 const CAS_ATTEMPTS = 5;
 
+/**
+ * The status each fetch failure answers. An upstream failure is 503, never 502 or 504 (Ruling 28,
+ * as connectors.md says of Relay): Cloudflare in front of the site replaces an origin's 502, 504
+ * and 520 with its own page, dropping the body whose `code` the admin reads.
+ */
 const STATUS: Record<UrlSourceErrorCode, number> = {
 	URL_BLOCKED: 400,
-	FETCH_FAILED: 502,
-	HTTP_ERROR: 502,
-	TOO_MANY_REDIRECTS: 502,
+	FETCH_FAILED: 503,
+	HTTP_ERROR: 503,
+	TOO_MANY_REDIRECTS: 503,
 	TOO_LARGE: 413,
-	LENGTH_REQUIRED: 502,
+	LENGTH_REQUIRED: 503,
 	// Task 32: more pages than `maxPages` is a source that grew too big, as TOO_LARGE is; a next
 	// URL on another origin is refused before it is requested, as URL_BLOCKED is.
 	TOO_MANY_PAGES: 413,
@@ -586,6 +591,8 @@ export async function assertWholeFeed(
 	do {
 		const result = await sources.query({ limit: PAGE, ...(cursor ? { cursor } : {}) });
 		for (const { data } of result.items) {
+			// A connector source never pages, so its fetch has no `paged` to compare (Ruling 35).
+			if (data.kind !== undefined && data.kind !== "url") continue;
 			const fetch = data.lastFetch;
 			if (fetch?.uploadId !== uploadId || fetch.paged === pagedKey(paged)) continue;
 			const read =
@@ -693,7 +700,7 @@ function checkResult(
 		throw new ServiceError(
 			"PROVIDER_BAD_RESULT",
 			"The source provider returned a fetch result that does not match what it staged",
-			502,
+			503,
 		);
 	}
 }
@@ -847,7 +854,8 @@ async function fetchFromProvider(
 	} catch (e) {
 		settled = true;
 		for (const uploadId of staged.keys()) await uploads.delete(uploadId).catch(() => {});
-		const error = fromProvider(e, 502, "The source provider failed");
+		// Ruling 28: an upstream failure is 503, which Cloudflare passes through.
+		const error = fromProvider(e, 503, "The source provider failed");
 		const pin = pinOf(e);
 		if (pin) thrownPins.set(error, pin);
 		throw error;

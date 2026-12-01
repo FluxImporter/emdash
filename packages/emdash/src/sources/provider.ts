@@ -82,7 +82,7 @@ export interface SourceProvider {
 	 * numbers. Providers set `status: 200`, and keep what they compare between fetches (such as a
 	 * file's path, size and modification time) in `state`, which the next fetch gets back as
 	 * `previous.state`. Only the `LastFetch` fields are stored. Any error but a `ProviderError` is
-	 * `PROVIDER_FAILED` (502), its message not kept.
+	 * `PROVIDER_FAILED` (503), its message not kept.
 	 */
 	fetch(input: ProviderFetchInput): Promise<ProviderFetchResult>;
 	/** How the admin's source dialog asks for this kind's config; listed by `sources/kinds`. */
@@ -150,7 +150,8 @@ export type ProviderFetchResult =
 
 /**
  * A provider's expected failure. Its code and message are saved as the source's `lastError` and
- * answered with `httpStatus`: by default 400 from `parseConfig`, 502 from `fetch`. The core
+ * answered with `httpStatus`: by default 400 from `parseConfig`, 503 from `fetch` (an upstream
+ * failure is never 502 or 504, which Cloudflare replaces with its own page). The core
  * recognises it by `name` and a string `code`, so one from another bundled copy of the core counts.
  * Its message must not quote a secret. `pin`: values to keep in the source's config even though
  * the fetch failed (see the header); the core reads `pin` from any thrown object.

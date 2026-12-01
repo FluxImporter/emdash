@@ -152,16 +152,16 @@ any limit.
 - `{ problems }`: the source block is a template problem (§10 "Problems"), so nothing is fetched and `pages` is empty.
   `problems` are the problem paths, sorted and without duplicates. The messages are each platform's own.
 
-The cases cover each kind, the stop rules and `maxPages` (`TOO_MANY_PAGES`, on `page`, `link` and `next`, and a next
-URL that repeats), same-origin next URLs (another host, scheme or port; an internationalised host against its ASCII
+The cases cover each kind, the stop rules and `maxPages` (`TOO_MANY_PAGES`, on `page`, `link` and `next`), a next
+URL that repeats one already requested, same-origin next URLs (another host, scheme or port; an internationalised host against its ASCII
 form), relative next URLs, separate `Link` header fields, redirects inside paging, the credential on every request and
 no validators, the merge at `source.records` (page 1's empty objects and arrays kept), the offset moving by the records
 each page returned, the size limit over all pages, a transport failure, the problem paths, and these readings, which
 §10 states:
 
 - **Failures on a page.** Invalid JSON on any page, a page 1 without its records array, a later page whose records
-  value is neither an array, missing nor `null`, a `next` value that isn't a string, and a next URL that isn't a valid
-  URL all fail with `INVALID_SOURCE`, the code of an unreadable source without paging. `FETCH_FAILED` is a transport
+  value is neither an array, missing nor `null`, a `next` value that isn't a string, a next URL that isn't a valid
+  URL, and a next URL equal to one already requested (the fragment aside) all fail with `INVALID_SOURCE`, the code of an unreadable source without paging. `FETCH_FAILED` is a transport
   failure. An HTTP error is `HTTP_ERROR`, as without paging.
 - **Redirects.** A page's redirects follow the fetcher's rules: the credential is dropped from the first hop to
   another origin on, and a redirect to another host is followed, not refused as `PAGING_OTHER_HOST`. A relative next

@@ -655,6 +655,10 @@ the other parameters, their order and the fragment are kept; values are percent-
 - `next`: `null`, a missing value or an empty string means there is no next request. Any other value that isn't a
   string fails the fetch with `INVALID_SOURCE`, as does a next URL that isn't a valid URL (from `path` or `Link`).
 - A relative next URL is resolved against the URL requested for that page, as RFC 3986 section 5 describes.
+- A next URL (from `Link` or `path`) equal to a URL already requested in the same fetch, compared after resolving and
+  without the fragment, fails the fetch with `INVALID_SOURCE` before it is requested again: the feed would never end.
+  Rules 1 and 2 below come first, so an empty page stops the fetch whatever its next URL; otherwise the repeat is
+  checked before the next request, the one rule 3 makes included.
 - `page` and `offset` always have a next request.
 
 **Stop rules and `maxPages`.** A page is empty when it has no records: no entries at `source.records` for `json`, no
@@ -701,7 +705,7 @@ whole fetch and stages nothing. A platform that holds the pages in memory may ca
 | --- | --- |
 | `PAGING_OTHER_HOST` | A next URL has another origin than the source URL. The fetch fails before the request is made, so no credential goes there. |
 | `TOO_MANY_PAGES` | `maxPages` pages with records were fetched and the next page also has records. It fails the fetch like `TOO_LARGE`, and appears where the other fetch errors do. A missing-entries phase never runs on a partial feed. |
-| `INVALID_SOURCE` | A page's content can't be read as the template says (see "Reading the next request" and "Merged staged file"). |
+| `INVALID_SOURCE` | A page's content can't be read as the template says, or a next URL repeats one already requested (see "Reading the next request" and "Merged staged file"). |
 
 A missing-entries phase never runs on a partial feed: a job whose template has `paging` and `rules.missing`, run on a
 file that is a URL source's fetch made without that paging (page 1 only, or other paging, format or records path), is

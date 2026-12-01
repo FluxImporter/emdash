@@ -403,7 +403,7 @@ describe("source providers", () => {
 			};
 			await expect(fetchSource(deps, "S1")).rejects.toMatchObject({
 				code: "PROVIDER_BAD_RESULT",
-				status: 502,
+				status: 503,
 			});
 		}
 		expect(files()).toEqual([]);
@@ -440,11 +440,11 @@ describe("source providers", () => {
 		expect(row.lastFetch?.uploadId).toBe(first.uploadId);
 		expect(files()).toEqual([uploadKey(first.uploadId)]);
 
-		// Without a status a provider's fetch error is a 502, like a failed download.
+		// Without a status a provider's fetch error is a 503, like a failed download (Ruling 28).
 		fake.behave.fetch = async () => {
 			throw new ProviderError("UPSTREAM", "Upstream failed");
 		};
-		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({ code: "UPSTREAM", status: 502 });
+		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({ code: "UPSTREAM", status: 503 });
 	});
 
 	it("refuses more than maxSourceBytes with TOO_LARGE", async () => {
@@ -489,7 +489,7 @@ describe("source providers", () => {
 		const bad = new ServiceError(
 			"PROVIDER_BAD_RESULT",
 			"The source provider returned a fetch result that does not match what it staged",
-			502,
+			503,
 		);
 
 		// Another source's file, reported as changed.
@@ -522,7 +522,7 @@ describe("source providers", () => {
 			};
 			await expect(fetchSource(deps, "S1"), JSON.stringify(change)).rejects.toMatchObject({
 				code: "PROVIDER_BAD_RESULT",
-				status: 502,
+				status: 503,
 			});
 			expect(files()).toEqual([]);
 		}
@@ -545,7 +545,7 @@ describe("source providers", () => {
 			await input.stage(new TextEncoder().encode("partial"));
 			throw new Error("ECONNRESET talking to user:hunter2@ftp.example");
 		};
-		const failed = new ServiceError("PROVIDER_FAILED", "The source provider failed", 502);
+		const failed = new ServiceError("PROVIDER_FAILED", "The source provider failed", 503);
 		await expect(fetchSource(deps, "S1")).rejects.toEqual(failed);
 		const row = await getSource(deps, "S1");
 		expect(row.lastError).toEqual({ at: AT, code: "PROVIDER_FAILED", message: failed.message });

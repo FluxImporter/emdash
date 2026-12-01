@@ -148,7 +148,7 @@ export const M = {
 	pagingMaxHint: {
 		id: "fluximporter.source.paging-max-hint",
 		message:
-			"1 to {max}; {default} when empty. A feed with more pages fails instead of importing part of it.",
+			"1 to {max}; {default} when empty. A feed with more pages fails instead of importing part of it. All pages share one 120-second limit.",
 	},
 	pagingRange: {
 		id: "fluximporter.source.paging-range",
