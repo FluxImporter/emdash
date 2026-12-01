@@ -1152,17 +1152,21 @@ it("without allowedTags the output is unchanged", () => expect(convert(SAMPLE, {
 - [ ] **Step 5:** Commit on `portable-text-allowed-tags` in both repos. Open the PRs "Limit rich text to chosen tags
   per field" (plugin) and "Document allowedTags" (site), then merge both.
 
-### Task 37: Site: OAuth for APIs moves to the free plugin (owner-gated)
+### Task 37: Site: OAuth stays Pro; run notifications listed as Free
 
-**Waits on:** the owner's answer to the spec's open question 2 (and question 1, if it changes the pricing line).
+**Amendment (2026-12-01, owner):** the owner decided that OAuth for APIs stays Pro and run notifications are free. The
+original task (move the `api-oauth` row to Free) is dropped. The task now keeps OAuth listed as Pro and lists run
+notifications as Free on the pricing and integrations pages. The task number stays.
 
-**Files:** In the site, modify `src/data/integrations.ts` (row `api-oauth`: `plan: "Free"`, still `status: "Planned"`).
-If the owner's answer to question 1 changes the "Pro operations features" line, also modify `src/data/pricing.ts`
-(`PRO.includes`) and `src/data/faq.ts` (line 18).
+**Files:** In the site, modify `src/data/integrations.ts` (row `api-oauth` stays `plan: "Pro"`, `status: "Planned"`;
+add or update a run-notifications row as `plan: "Free"`), `src/data/pricing.ts` (`PRO.includes`: remove run
+notifications from the "Pro operations features" line; add them to the free plan's list) and `src/data/faq.ts` (line
+18: stop promising notifications to Pro buyers only).
 
 - [ ] **Step 1:** Make the edits. Run the site's Definition of done. Check `/integrations/` and `/pricing/` in the
-  build output.
-- [ ] **Step 2:** Commit on `oauth-to-free`. Open the PR "Move OAuth for APIs to the free plugin", then merge it.
+  build output: OAuth for APIs shows Pro, run notifications show Free.
+- [ ] **Step 2:** Commit on `notifications-free-oauth-pro`. Open the PR "List run notifications as free and keep OAuth
+  in Pro", then merge it.
 
 ### Task 38: Release 0.10.0
 
@@ -1191,6 +1195,10 @@ the entry panel, `allowedTags`).
 
 ### Task 39: Shared contract: child records and OAuth client credentials (after launch)
 
+**Amendment (2026-12-01, owner):** OAuth stays Pro. The contract still defines the `oauth2-client` credential kind so a
+template is portable, and says the free core on either platform refuses it with the problem code `PRO_REQUIRED`
+("needs Flux Importer Pro"); only the Pro packages implement it.
+
 **Files:** Modify `docs/shared/template-format.md` (a new child-records section; §1 table; §5; §6 for re-mapping
 `children`) and `docs/shared/connectors.md` (a URL-source credential kind `oauth2-client`).
 
@@ -1212,20 +1220,28 @@ PR" gives the starting shape.
   - `Authorization: Bearer`.
   - The token URL checked like a source URL.
   - The token endpoint's `error` code shown as `AUTH_FAILED: <error>`, never the secret.
+  - Pro only: the free core refuses a source that uses an `oauth2-client` credential with the problem code
+    `PRO_REQUIRED` and the message "needs Flux Importer Pro". The template still imports and exports unchanged.
 - [ ] **Step 3:** Run `pnpm format`. Commit on `shared-contract-children-oauth`. Open the PR "Settle child records and
   OAuth credentials in the shared contract", then merge it.
 
-### Task 40: OAuth 2.0 client credentials for URL sources (after launch)
+### Task 40: OAuth 2.0 client credentials for URL sources (after launch, Pro)
+
+**Amendment (2026-12-01, owner):** this moves out of the core into the Pro wrapper package `@fluximporter/emdash-pro`
+(private repo FluxImporter/pro), through the core's extension surface (Task 7), and is licence-gated like the
+connectors (Task 19's gate). The core keeps only the refusal: a source whose credential is `oauth2-client` fails with
+`PRO_REQUIRED` ("needs Flux Importer Pro"). Branch and PR names change to match.
 
 **Files:**
-- Modify:
-  - `packages/emdash/src/plugin/credentials.ts` (kind `oauth2-client`);
-  - `src/sources/fetcher.ts` (Bearer from the token);
-  - a new `src/sources/oauth.ts` (the token fetch and its KV cache);
-  - `src/plugin/sources.ts`;
-  - `src/admin/home/sources/Credentials.tsx` and `messages.ts`.
-- Tests: `tests/unit/oauth.test.ts`, `tests/unit/credentials.test.ts`, `tests/admin/sources.test.tsx`,
-  `tests/integration/url-sources.test.ts` (the feed server gains a token endpoint).
+- Modify (core, `packages/emdash/`): `src/plugin/credentials.ts` (the kind `oauth2-client` is known and listed, but
+  the core's fetcher refuses it with `PRO_REQUIRED`); `src/sources/fetcher.ts` (the refusal, and a hook for the
+  extension to supply the Bearer token).
+- Create (Pro repo, `packages/emdash-pro/`): `src/oauth.ts` (the token fetch and its KV cache, behind the licence
+  gate); modify `src/providers.ts`, `src/forms.ts` (the Credentials dialog gains the "OAuth 2.0 (client credentials)"
+  kind) and `src/admin/index.tsx`.
+- Tests: core `tests/unit/credentials.test.ts` (the refusal); Pro `test/oauth.test.ts`, `test/admin/credentials.test.tsx`
+  and an integration test against a feed server with a token endpoint (the gate: without a valid licence the kind is
+  refused with `PRO_REQUIRED`).
 
 **Interfaces:** Consumes Task 39. Produces:
 ```ts
@@ -1244,11 +1260,11 @@ it("shows the token endpoint's error code and never the secret", async () => exp
 it("checks the token URL like a source URL", async () => expect(await setError({ tokenUrl: "http://169.254.169.254/" })).toMatchObject({ code: "BLOCKED" }));
 it("lists an OAuth credential without its secret", async () => expect(await listCredentials(s)).toContainEqual({ name: "api", kind: "oauth2-client" }));
 ```
-- [ ] **Step 2:** Run the four files. Expected: FAIL.
-- [ ] **Step 3:** Implement. The Credentials dialog gains an "OAuth 2.0 (client credentials)" kind.
-- [ ] **Step 4:** The tests pass. Run the plugin's Definition of done plus `test:integration`. Take screenshots of the
-  dialog in both themes.
-- [ ] **Step 5:** Commit on `oauth-client-credentials`. Open the PR "Sign in to APIs with OAuth client credentials",
+- [ ] **Step 2:** Run the core and Pro test files. Expected: FAIL.
+- [ ] **Step 3:** Implement. Add a gate test: the core alone and a lapsed licence both answer `PRO_REQUIRED`. The Credentials dialog gains an "OAuth 2.0 (client credentials)" kind.
+- [ ] **Step 4:** The tests pass. Run the core's and the Pro repo's Definitions of done plus `test:integration`. Take
+  screenshots of the dialog in both themes.
+- [ ] **Step 5:** Commit on `oauth-client-credentials` in both repos. Open the PR "Sign in to APIs with OAuth client credentials",
   then merge it.
 
 ### Task 41: Child records: engine and jobs (after launch)
@@ -1317,7 +1333,7 @@ it("shows child counts in the run summary", …expect(summary).toHaveTextContent
 3. The sandbox client token for Paddle.js, and the sandbox card purchase (Task 24, handoff owner action 2).
 4. Live Paddle: approve `fluximporter.com` as a checkout domain and request `digital-goods` (handoff action 4); go-ahead for the live catalog and `FLUXFOUNDER`; the live API key and webhook secret entered with `wrangler secret put`; plan changes off in the customer portal; the launch day (Tasks 26-27).
 5. The go-ahead to push `relay-v1.0.0`, and setting the GHCR package public (Task 20).
-6. Answers to the generic-gaps spec's open questions: notifications free or Pro (Task 31 builds them free); OAuth for APIs moving to core (Task 37); the Flux Courses add-on's price and platform order (no task yet). The go-ahead to push `v0.10.0` (Task 38).
+6. Answers to the generic-gaps spec's open questions: notifications free or Pro (decided 2026-12-01: free; Task 31 builds them free, Task 37 lists them); OAuth for APIs (decided 2026-12-01: stays Pro; Tasks 37 and 40); the Flux Courses add-on's price and platform order (no task yet). The go-ahead to push `v0.10.0` (Task 38).
 7. Terms: keep or drop "we work to fix bugs" (Task 23 leaves it); the lawyer review of the lost-data exclusion and the Iași courts clause (recommended, not blocking).
 
 ## Not in this plan
