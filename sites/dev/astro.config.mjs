@@ -22,6 +22,18 @@ const PATH_LOCALES = [
 ];
 // The co-editing tests turn on EmDash's co-editing rooms (EmDash 1.5).
 const coEditing = process.env.FLUX_DEV_CO_EDITING === "1";
+// The content-hooks tests add a listener plugin, from its absolute module path, that logs the
+// content hooks EmDash runs to FLUX_DEV_HOOK_LOG (packages/emdash/tests/integration/server.ts).
+const hookListener = process.env.FLUX_DEV_HOOK_LISTENER;
+const hookListenerPlugin = hookListener
+	? {
+			id: "hook-listener",
+			version: "0.0.0",
+			format: "native",
+			entrypoint: hookListener,
+			options: { logFile: process.env.FLUX_DEV_HOOK_LOG },
+		}
+	: null;
 
 export default defineConfig({
 	output: "server",
@@ -38,7 +50,7 @@ export default defineConfig({
 		react(),
 		emdash({
 			database: sqlite({ url: `file:${databaseFile}` }),
-			plugins: [fluxImporter()],
+			plugins: [fluxImporter(), ...(hookListenerPlugin ? [hookListenerPlugin] : [])],
 			storage: local({
 				directory: uploadsDir,
 				baseUrl: "/_emdash/api/media/file",
