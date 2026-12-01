@@ -170,3 +170,10 @@ identity; `boolean` and `deep` accept `1` and `0` for a mapped `true` and `false
 compares objects with keys in any order and arrays in order; `plain` accepts a stored object for mapped text that is
 exactly its `JSON.stringify` (keys in stored order, no spaces), since EmDash reads such text back parsed.
 
+The cases are generated with the clock zone set to UTC, as on workerd, so `Date.parse` reads a date-time without a zone
+(`2026-12-01T06:00:00`, `2026-12-01 06:00:00`) as UTC. Beyond the ECMA-262 date time string format, the cases hold the
+other forms V8's `Date.parse` reads that imports commonly carry: a space for `T`, `UTC`/`GMT` and offsets without a
+colon, `2026/12/01`, `12/01/2026` (month first), English month names and the `toUTCString` form. They also pin text
+compared without Unicode normalisation, astral characters, integers above 2^53 (read as doubles), and `[]` against
+`{}`.
+
