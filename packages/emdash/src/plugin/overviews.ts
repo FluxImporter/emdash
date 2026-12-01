@@ -99,6 +99,8 @@ export interface ScheduleSummary {
 	batchSize: number;
 	budgetMs: number;
 	missing?: ScheduleMissing;
+	/** Each run fails `TOO_FEW_RECORDS` below this many records; absent when unset. */
+	minRecords?: number;
 	/** The reason is a code (M6b Ruling 47). */
 	pause?: { reason: PauseReason; at: string; jobId?: string };
 	/** A due mark is set. */
@@ -152,6 +154,7 @@ export function scheduleSummary(view: ScheduleView): ScheduleSummary {
 		batchSize: view.batchSize,
 		budgetMs: view.budgetMs,
 		...(view.missing === undefined ? {} : { missing: missingOf(view.missing) }),
+		...(view.minRecords === undefined ? {} : { minRecords: view.minRecords }),
 		...(pause === undefined
 			? {}
 			: {

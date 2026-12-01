@@ -2089,11 +2089,24 @@ async function retryPass(
 }
 
 /**
- * The most records one batch's `minRecords` count reads. The count makes no storage or content
- * call (one staged-file read per batch), so the D1 caps that bound `limit` do not apply; this
- * bounds its CPU time on Workers with the job's budget.
+ * The most records one batch's `minRecords` count reads without a filter. The count makes no
+ * storage or content call (one staged-file open per batch), so the D1 caps that bound `limit` do
+ * not apply. Nor does the job's budget on Workers: `Date.now()` does not advance during pure CPU
+ * work there (see `EXPRESSION_LIMITS`), so the time check never ends a step and these caps alone
+ * bound its CPU. Measured on Node with a fixed clock, one step of a CSV: 5,000 records without a
+ * filter, about 62 ms (parsing only).
  */
 export const COUNT_STEP_MAX = 5_000;
+
+/**
+ * The most records one count step reads when the template has a filter, which runs once per
+ * record and may spend up to `EXPRESSION_LIMITS.steps` each. Measured as above, one step: 5,000
+ * records with `$number(Price) > 2` about 100 ms, with `$sum([1..2000]) > 0` about 290 ms, and
+ * with `$sum([1..40000]) > 0` about 4 s. At 250 records, the heaviest filter the step limit lets
+ * through (`$sum([1..47000]) > 0`; 48,000 is refused) takes about 230 ms, under the 0.8 s M5b
+ * measured for a heavy import batch, so a count step costs no more than an import tick.
+ */
+export const COUNT_STEP_FILTERED_MAX = 250;
 
 /** `TOO_FEW_RECORDS`'s message, with the count and the threshold. */
 function tooFewMessage(records: number, min: number): string {
@@ -2106,8 +2119,9 @@ function tooFewMessage(records: number, min: number): string {
  * The `minRecords` count, before the first write: reads the staged file with the job's reader
  * and counts the records the template's filter keeps (a record the reader or filter fails is
  * not counted). It stops at `minRecords`, so it never reads past it, and saves its place in
- * `job.counted` at the end of a step: at most `COUNT_STEP_MAX` records or the job's budget, as
- * the other passes. `"enough"` once the count reaches `minRecords`; the end of the file below it
+ * `job.counted` at the end of a step: at most `COUNT_STEP_MAX` records, or
+ * `COUNT_STEP_FILTERED_MAX` with a filter (these bound its CPU on Workers), or the job's budget
+ * (on Node). `"enough"` once the count reaches `minRecords`; the end of the file below it
  * fails the job with `TOO_FEW_RECORDS`.
  */
 async function countPass(
@@ -2117,6 +2131,7 @@ async function countPass(
 	started: number,
 ): Promise<Outcome | "enough"> {
 	const min = job.minRecords ?? 0;
+	const stepMax = template.filter === null ? COUNT_STEP_MAX : COUNT_STEP_FILTERED_MAX;
 	let at = job.counted ?? { offset: job.cursor.offset, seq: job.cursor.seq, records: 0 };
 	job.counted = at;
 	if (at.records >= min) return "enough";
@@ -2135,7 +2150,8 @@ async function countPass(
 		job.counted = at;
 		if (at.records >= min) return "enough";
 		read++;
-		if (read >= COUNT_STEP_MAX || deps.now() - started >= job.budgetMs) return { done: false };
+		// The budget ends a step on Node only; on Workers `stepMax` does (see `COUNT_STEP_MAX`).
+		if (read >= stepMax || deps.now() - started >= job.budgetMs) return { done: false };
 	}
 	return { done: false, error: { code: TOO_FEW_RECORDS, message: tooFewMessage(at.records, min) } };
 }

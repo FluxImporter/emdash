@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COUNT_STEP_MAX, runBatch } from "../../src/engine/batch.js";
+import { COUNT_STEP_FILTERED_MAX, COUNT_STEP_MAX, runBatch } from "../../src/engine/batch.js";
 import { createJob, JobError, JobExistsError, transitionJob } from "../../src/engine/jobs.js";
 import { SourceMissingError } from "../../src/engine/ports.js";
 import { MIN_RECORDS_MAX } from "../../src/engine/types.js";
@@ -860,6 +860,48 @@ describe("minRecords: fail the run when the source has too few records", () => {
 		const job = await start(deps, csv(items(COUNT_STEP_MAX + 1)), { minRecords: 1_000_000 });
 		const first = await runBatch(deps, job.id, "h");
 		expect(first).toMatchObject({ status: "running", counted: { records: COUNT_STEP_MAX } });
+	});
+
+	it(`reads at most COUNT_STEP_FILTERED_MAX (${COUNT_STEP_FILTERED_MAX}) records in one batch with a filter`, async () => {
+		// On Workers the clock stands still during CPU work, so the budget never ends a count step:
+		// with a filter, the step's own cap bounds its CPU (the test clock is fixed, as there).
+		expect(COUNT_STEP_FILTERED_MAX).toBeLessThan(COUNT_STEP_MAX);
+		const { deps } = productsSetup();
+		const extra = { source: { format: "csv", filter: "$number(Price) > 0" } };
+		const body = csv(items(COUNT_STEP_FILTERED_MAX + 50));
+		const job = await start(deps, body, { minRecords: 1_000_000, extra });
+		const first = await runBatch(deps, job.id, "h");
+		expect(first).toMatchObject({
+			status: "running",
+			counted: { records: COUNT_STEP_FILTERED_MAX, seq: COUNT_STEP_FILTERED_MAX },
+		});
+		const second = await runBatch(deps, job.id, "h");
+		expect(second).toMatchObject({
+			status: "failed",
+			counted: { records: COUNT_STEP_FILTERED_MAX + 50 },
+		});
+	});
+
+	it("does not count a record the reader fails or the filter fails on", async () => {
+		const { deps } = productsSetup();
+		const body = [
+			"sku,Name,Price,Featured,Img,Related,Tags,Authors",
+			"K1,One,1,,,,,",
+			// One column too many: a reader error.
+			"K2,Two,2,,,,,,extra",
+			// $number("abc") throws: a filter error.
+			"K3,Three,abc,,,,,",
+			"K4,Four,4,,,,,",
+			"",
+		].join("\n");
+		const extra = { source: { format: "csv", filter: "$number(Price) > 0" } };
+		const job = await start(deps, body, { minRecords: 3, extra });
+		const done = await runToEnd(deps, job.id);
+		expect(done.error).toEqual({
+			code: "TOO_FEW_RECORDS",
+			message: "The source has 2 records; this import needs at least 3",
+		});
+		expect(deps.content.entries.size).toBe(0);
 	});
 
 	it("fails the same way when resumed, and still writes nothing", async () => {

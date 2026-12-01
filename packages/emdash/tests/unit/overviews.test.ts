@@ -178,6 +178,12 @@ describe("schedules/overview (spec Rulings 39, 65)", () => {
 		}
 	});
 
+	it("shows minRecords when the schedule sets it, and no key when it does not", () => {
+		const set = scheduleSummary({ ...row("SC5", { minRecords: 50 }), nextRunAt: null });
+		expect(set.minRecords).toBe(50);
+		expect(scheduleSummary({ ...row("SC6"), nextRunAt: null })).not.toHaveProperty("minRecords");
+	});
+
 	it("copies missing and the run counters field by field (spec Ruling 39)", () => {
 		const extra = { ...run("J0"), counters: { ...run("J0").counters, leak: "COUNTERMARK" } };
 		const summary = scheduleSummary({

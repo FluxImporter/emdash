@@ -415,6 +415,15 @@ describe("the M6c agent routes", () => {
 		expect(job).not.toHaveProperty("sourceId");
 	});
 
+	it("stores jobs/create's minRecords on the job", async () => {
+		const { uploadId } = await stagePaste(storage, CSV);
+		const job = (await plugin.routes["jobs/create"]!.handler(
+			context({ uploadId, template, dryRun: true, minRecords: 50 }),
+		)) as Job;
+		expect(job.minRecords).toBe(50);
+		expect(await storedJob(job.id)).toMatchObject({ minRecords: 50 });
+	});
+
 	it("advances only agent jobs, and leaves an Admin's job as it was (spec Ruling 30)", async () => {
 		const { uploadId } = await stagePaste(storage, CSV);
 		const rest = await plugin.routes["jobs/create"]!.handler(
