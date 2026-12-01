@@ -210,6 +210,10 @@ export function createPlugin(
 		// users:read (M6b) gates ctx.users, used for one check only: before each scheduled launch,
 		// the user who armed the schedule must still exist and hold import:execute (spec Ruling
 		// 43). It cannot see whether a user is disabled (spec F13).
+		// email:send (Task 31) gates ctx.email, used only to email the addresses an Administrator
+		// lists on a schedule: a summary of its runs and alerts when one fails or it pauses
+		// itself. Nothing is sent without such a list, and sending needs an email provider in
+		// Settings → Email; without one, each notification is recorded as not sent.
 		capabilities: [
 			"content:read",
 			"content:write",
@@ -221,6 +225,7 @@ export function createPlugin(
 			"media:write",
 			"users:read",
 			"network:request:unrestricted",
+			"email:send",
 		],
 		storage: STORAGE,
 		routes: bound,

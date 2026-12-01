@@ -15,6 +15,23 @@ export const TOO_FEW_RECORDS = "TOO_FEW_RECORDS";
 
 export type JobStatus = "created" | "running" | "paused" | "completed" | "cancelled" | "failed";
 
+/** What a schedule's email was about (Task 31): a run's summary, or an alert. */
+export type NotificationKind =
+	| "summary"
+	| "fetch_failed"
+	| "source_syntax"
+	| "too_few_records"
+	| "schedule_paused";
+
+/** One email to one recipient (Task 31): `ok` false with `error` when it was not sent. */
+export interface NotificationRecord {
+	kind: NotificationKind;
+	to: string;
+	at: string;
+	ok: boolean;
+	error?: string;
+}
+
 export interface Counters {
 	created: number;
 	updated: number;
@@ -184,6 +201,11 @@ export interface Job {
 	 * counted so far. It stops at `minRecords`; absent until the job's first batch.
 	 */
 	counted?: { offset: number; seq: number; records: number };
+	/**
+	 * Task 31, a scheduled job: the emails sent about it, one per recipient, a failed send
+	 * included. Absent until the pump finalizes it with recipients to tell.
+	 */
+	notifications?: NotificationRecord[];
 	/**
 	 * Record rows with warnings (`RecordRow.warnings`), kept as the counters are. Absent: 0, also
 	 * on jobs created before it was counted, whose rows have no `facet` either.

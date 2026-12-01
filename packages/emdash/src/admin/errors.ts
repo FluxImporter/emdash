@@ -645,6 +645,11 @@ export const JOB_ERROR_MESSAGES = {
 		id: "fluximporter.job-error.internal",
 		message: "The import stopped after repeated unexpected errors. Resume it to try again.",
 	},
+	TOO_FEW_RECORDS: {
+		id: "fluximporter.job-error.too-few-records",
+		message:
+			"The source has fewer records than this import needs, so nothing was imported or removed.",
+	},
 } satisfies Record<string, Msg>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -743,6 +748,9 @@ export function describeJobError(error: { code: string; message: string }): {
 			return { msg: JOB_ERROR_MESSAGES.invalid_template, detail: redact(error.message) };
 		case "internal":
 			return { msg: JOB_ERROR_MESSAGES.internal };
+		// The engine's message holds the count and the threshold (Task 30).
+		case "TOO_FEW_RECORDS":
+			return { msg: JOB_ERROR_MESSAGES.TOO_FEW_RECORDS, detail: redact(error.message) };
 		default:
 			return { msg: ERROR_MESSAGES.unknown!, detail: redact(error.message) };
 	}

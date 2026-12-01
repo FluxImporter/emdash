@@ -100,6 +100,7 @@ async function choose(user: UserEvent, name: string, option: string) {
 }
 
 const MIN_RECORDS = "Fail the run when the source has fewer than this many records";
+const RECIPIENTS = "Email these addresses";
 
 const live = () => document.querySelector('[aria-live="polite"]');
 
@@ -606,6 +607,97 @@ describe("the Schedules tab", () => {
 		]);
 	});
 
+	it("asks who to email in a Notifications section, sending notify only with recipients (Task 31)", async () => {
+		const { calls } = routes(
+			{ schedules: [] },
+			{ "schedules/create": (b) => ({ schedule: schedule({ ...(b as object), id: "SC9" }) }) },
+		);
+		const { user } = renderTab();
+		await screen.findByText("No schedules yet");
+		await user.click(screen.getByRole("button", { name: "New schedule" }));
+		const dialog = await screen.findByRole("dialog", { name: "New schedule" });
+		const section = within(dialog).getByRole("group", { name: "Notifications" });
+		const field = within(section).getByRole("textbox", { name: RECIPIENTS });
+		expect(field).toHaveValue("");
+		const summary = within(section).getByRole("radiogroup", { name: "Run summary" });
+		expect(
+			within(summary).getByRole("radio", { name: "Only when something went wrong" }),
+		).toBeChecked();
+		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Told");
+		await choose(user, "Template", "Prices");
+		await choose(user, "Source", "Feed");
+		await user.type(field, "ops@example.com, nope, OPS@example.com");
+		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
+		expect(within(dialog).getByText("nope is not an email address.")).toBeVisible();
+		await user.clear(field);
+		const eleven = Array.from({ length: 11 }, (_, i) => `ops${i}@example.com`).join(", ");
+		await user.type(field, eleven);
+		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
+		expect(within(dialog).getByText("Enter at most 10 addresses.")).toBeVisible();
+		await user.clear(field);
+		await user.type(field, "ops@example.com; support@example.com ");
+		await user.click(within(summary).getByRole("radio", { name: "After every run" }));
+		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodyOf(calls, "schedules/create")).toEqual([
+			expect.objectContaining({
+				name: "Told",
+				notify: { recipients: ["ops@example.com", "support@example.com"], summary: "always" },
+			}),
+		]);
+	});
+
+	it("edits recipients and the summary switch", async () => {
+		const nightly = schedule({
+			id: "SC1",
+			name: "Nightly",
+			sourceId: "SRC1",
+			revision: 4,
+			notify: { recipients: ["a@example.com"], summary: "always" },
+		});
+		const data: Data = { schedules: [nightly] };
+		const { calls } = routes(data, {
+			"schedules/update": (body) => {
+				const b = body as Partial<ScheduleView> & { revision: number; notify?: unknown };
+				const row = data.schedules!.find((s) => s.id === "SC1")!;
+				const { notify: _old, ...rest } = row;
+				const next = {
+					...(b.notify === null ? rest : row),
+					...b,
+					...(b.notify === null ? { notify: undefined } : {}),
+					revision: b.revision + 1,
+				} as ScheduleView;
+				data.schedules = [next];
+				return { schedule: next };
+			},
+		});
+		const { user } = renderTab();
+		await rowOf("Nightly");
+		await pick(user, "Nightly", "Edit");
+		let dialog = await screen.findByRole("dialog", { name: "Edit Nightly" });
+		let field = within(dialog).getByRole("textbox", { name: RECIPIENTS });
+		expect(field).toHaveValue("a@example.com");
+		expect(within(dialog).getByRole("radio", { name: "After every run" })).toBeChecked();
+		await user.clear(field);
+		await user.type(field, "ops@example.com");
+		await user.click(within(dialog).getByRole("radio", { name: "Only when something went wrong" }));
+		await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodyOf(calls, "schedules/update")).toEqual([
+			expect.objectContaining({
+				notify: { recipients: ["ops@example.com"], summary: "problems" },
+			}),
+		]);
+
+		await pick(user, "Nightly", "Edit");
+		dialog = await screen.findByRole("dialog", { name: "Edit Nightly" });
+		field = within(dialog).getByRole("textbox", { name: RECIPIENTS });
+		await user.clear(field);
+		await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodyOf(calls, "schedules/update")[1]).toEqual({ id: "SC1", revision: 5, notify: null });
+	});
+
 	it("asks for missing entries only when the template has rules.missing, sending template by default", async () => {
 		const { calls } = routes(
 			{ schedules: [], bodies: { T1: saved(T1, { maxPercent: 20 }) } },
@@ -1011,6 +1103,80 @@ describe("the Schedules tab", () => {
 		const fresh = await screen.findByRole("dialog", { name: "Fresh: run log" });
 		expect(within(fresh).getByText("No runs yet.")).toBeVisible();
 		expect(fresh).toHaveAccessibleDescription("Every day at 03:00 UTC");
+	});
+
+	it("the run log shows who was told", async () => {
+		now("2026-11-24T12:00:00.000Z");
+		const zero = {
+			created: 0,
+			updated: 0,
+			unchanged: 0,
+			failed: 0,
+			conflict: 0,
+			locked: 0,
+			removed: 0,
+		};
+		routes({
+			schedules: [
+				schedule({
+					id: "SC1",
+					name: "Nightly",
+					runs: [
+						{
+							jobId: "J2",
+							at: "2026-11-23T06:05:00.000Z",
+							outcome: "too_few_records",
+							counters: zero,
+							notified: [
+								{ to: "ops@example.com", ok: true },
+								{ to: "b@example.com", ok: false },
+							],
+						},
+						{ jobId: "J1", at: "2026-11-22T06:05:00.000Z", outcome: "completed", counters: zero },
+					],
+					notifications: [
+						{
+							kind: "fetch_failed",
+							to: "ops@example.com",
+							at: "2026-11-24T06:00:00.000Z",
+							ok: true,
+						},
+					],
+				}),
+			],
+		});
+		const { user } = renderTab();
+		await rowOf("Nightly");
+		await user.click(screen.getByRole("button", { name: "Run log of Nightly" }));
+		const dialog = await screen.findByRole("dialog", { name: "Nightly: run log" });
+		const [row, quiet] = within(dialog).getAllByRole("row").slice(1);
+		expect(row).toHaveTextContent("Stopped: the source had too few records");
+		expect(row).toHaveTextContent("Emailed ops@example.com");
+		expect(row).toHaveTextContent("Couldn't email b@example.com");
+		expect(quiet).not.toHaveTextContent("Emailed");
+		// Alerts about launches that made no job, from the schedule's own record.
+		const alerts = within(dialog).getByRole("list", {
+			name: "Alerts about runs that didn't start",
+		});
+		expect(alerts).toHaveTextContent("Today 06:00 UTC");
+		expect(alerts).toHaveTextContent("The feed couldn't be fetched");
+		expect(alerts).toHaveTextContent("Emailed ops@example.com");
+	});
+
+	it("says a schedule paused for too few records in words (Task 31)", async () => {
+		routes({
+			schedules: [
+				schedule({
+					id: "SC1",
+					name: "Nightly",
+					enabled: false,
+					pause: { reason: "too_few_records", at: "2026-11-24T06:00:00.000Z" },
+				}),
+			],
+		});
+		renderTab();
+		const row = await rowOf("Nightly");
+		expect(row).toHaveTextContent("Because the source had too few records.");
 	});
 
 	it("switches on a schedule paused for template_changed on the template's current revision", async () => {

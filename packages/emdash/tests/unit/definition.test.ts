@@ -227,6 +227,8 @@ describe("createPlugin", () => {
 			"users:read",
 			// M6d: disclosure only; provider calls, URL sources and media use net.ts, not ctx.http.
 			"network:request:unrestricted",
+			// Task 31: gates ctx.email, for a schedule's summaries and alerts.
+			"email:send",
 			// definePlugin adds the read capabilities that taxonomies:write and media:write imply,
 			// and network:request for the unrestricted one (emdash src/plugins/types.ts:94).
 			"taxonomies:read",

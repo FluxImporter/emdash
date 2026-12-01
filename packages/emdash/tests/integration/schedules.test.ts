@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Job } from "../../src/engine/types.js";
+import { reportDate } from "../../src/plugin/notify.js";
 import type { SourceRow } from "../../src/plugin/sources.js";
 import type { SavedResult } from "../../src/plugin/templates.js";
 import { Client, devBypass } from "./client.js";
@@ -398,5 +399,33 @@ describe("scheduled URL imports (M6b)", { timeout: 600_000 }, () => {
 		}
 		expect(s.runs[0]).toMatchObject({ outcome: "completed", counters: { unchanged: 120 } });
 		expect(s.lastLaunch?.outcome).toBe("started");
+	});
+
+	it("9. emails the run's summary to each recipient through the dev console provider (Task 31)", async () => {
+		type DevEmail = { message: { to: string; subject: string; text: string }; source: string };
+		const emails = async () =>
+			(await client.api<{ items: DevEmail[] }>("GET", "/_emdash/api/dev/emails")).items;
+		await client.api("DELETE", "/_emdash/api/dev/emails");
+		const recipients = ["ops@example.com", "support@example.com"];
+		await update(a.id, { notify: { recipients, summary: "always" } });
+		feeds.feeds.set("/m6b-moved.csv", { body: productsCsv(20, (i) => `${i}.45`), etag: true });
+		const before = await schedule(a.id);
+		const s = await run(a.id, ranAgain(before));
+		const job = s.runs[0]?.jobId as string;
+		expect(s.runs[0]?.notified).toEqual(recipients.map((to) => ({ to, ok: true })));
+		const sent = (await emails()).filter((e) => e.source === "fluximporter");
+		// Newest first: one message per recipient, so neither sees the other's address.
+		expect(sent.map((e) => e.message.to).sort()).toEqual(recipients);
+		const day = reportDate(s.runs[0]?.at as string);
+		for (const e of sent) {
+			expect(e.message.subject).toMatch(new RegExp(`^Import report: Every minute · .+ · ${day}$`));
+			expect(e.message.text).toContain("  Updated: 20");
+			expect(e.message.text).toContain(`job=${job}`);
+		}
+		const stored = await client.plugin<Job>("jobs/get", { id: job });
+		expect(stored.notifications?.map((n) => [n.kind, n.to, n.ok])).toEqual(
+			recipients.map((to) => ["summary", to, true]),
+		);
+		await update(a.id, { notify: null });
 	});
 });

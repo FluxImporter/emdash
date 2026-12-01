@@ -39,8 +39,10 @@ code. URLs, paths and credentials are never shown. Pass a source's id as `source
 
 Input: `cursor` (optional). Returns the scheduled URL imports: id, name, template and revision,
 source id, cron expression (UTC), enabled or paused and why, `minRecords` when set (a run below it
-fails with `TOO_FEW_RECORDS` and writes nothing), the next run, the last launch and the last 5 runs
-with their counts. Schedules can only be changed by an Administrator in the admin.
+fails with `TOO_FEW_RECORDS` and writes nothing; the run's outcome and the pause reason are then
+`too_few_records`, or `empty_feed` when the source had no record at all), the next run, the last
+launch and the last 5 runs with their counts. Who a schedule emails is never shown. Schedules can
+only be changed by an Administrator in the admin.
 
 ### `import_status` (`jobs/status`)
 

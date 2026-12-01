@@ -78,6 +78,8 @@ async function setup(extra: Partial<ScheduleRow> = {}) {
 		},
 		now: () => clock.t,
 		newId: () => `N${++ids}`,
+		// No schedule here has notify; notify.test.ts covers the emails.
+		mail: { send: null, site: { name: "Site", url: "https://site.example" } },
 		fence: async () => state.fence,
 		batch: async (id, holder) => {
 			batches.push([id, holder]);
@@ -89,6 +91,7 @@ async function setup(extra: Partial<ScheduleRow> = {}) {
 		clearLastImport: async (sourceId, jobId) => {
 			cleared.push(`${sourceId}/${jobId}`);
 		},
+		failedRows: async () => [],
 		error: (message) => {
 			errors.push(message);
 		},
@@ -154,6 +157,27 @@ describe('pumpTick (spec "The pump")', () => {
 		],
 		["failed", { status: "failed" }, "job_failed"],
 		["cancelled", { status: "cancelled" }, "cancelled"],
+		[
+			"too_few_records",
+			{
+				status: "failed",
+				error: { code: "TOO_FEW_RECORDS", message: "The source has 3 records" },
+				cursor: { offset: 0, seq: 0 },
+				counted: { offset: 9, seq: 3, records: 3 },
+			},
+			"too_few_records",
+		],
+		// minRecords with no record read at all: an empty feed, not too few records (Task 31).
+		[
+			"empty_feed",
+			{
+				status: "failed",
+				error: { code: "TOO_FEW_RECORDS", message: "The source has 0 records" },
+				cursor: { offset: 0, seq: 0 },
+				counted: { offset: 0, seq: 0, records: 0 },
+			},
+			"empty_feed",
+		],
 	] as const)("finalizes a job as %s", async (outcome, extra, reason) => {
 		const t = await setup();
 		await t.base.cron.schedule("schedule-A", { schedule: "0 3 * * *" });
@@ -178,7 +202,9 @@ describe('pumpTick (spec "The pump")', () => {
 			expect(row).toMatchObject({ enabled: false, pause: { reason, at: AT, jobId: "J1" } });
 			expect(t.base.cron.tasks.has("schedule-A")).toBe(false);
 		}
-		expect(t.cleared).toEqual(outcome === "failed" ? ["S1/J1"] : []);
+		// Every failed job clears lastImport, too_few_records and its empty feed included.
+		const failed = (extra as Partial<Job>).status === "failed";
+		expect(t.cleared).toEqual(failed ? ["S1/J1"] : []);
 		expect(await t.base.jobs.get("J1")).toMatchObject({ scheduled: "closed" });
 	});
 

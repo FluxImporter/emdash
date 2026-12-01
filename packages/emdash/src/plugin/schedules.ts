@@ -4,9 +4,16 @@ import { kvCollection } from "../emdash/storage.js";
 import { fingerprint } from "../engine/fingerprints.js";
 import type { KvCollection } from "../engine/ports.js";
 import type { Template } from "../engine/template.js";
-import { type Job, type JobStatus, MISSING_MAX_PERCENT_DEFAULT } from "../engine/types.js";
+import {
+	type Job,
+	type JobStatus,
+	MISSING_MAX_PERCENT_DEFAULT,
+	type NotificationRecord,
+	TOO_FEW_RECORDS,
+} from "../engine/types.js";
 import { isUrlKind } from "../sources/provider.js";
 import { CRON_RULE, cronProblem } from "./cron-syntax.js";
+import type { ScheduleNotify } from "./notify.js";
 import { syncRetentionTask } from "./retention.js";
 import { type Page, page, ServiceError } from "./service.js";
 import type { SourceRow } from "./sources.js";
@@ -48,13 +55,22 @@ export type PauseReason =
 	| "cancelled"
 	| "rolled_back"
 	| "missing_refused"
-	| "empty_feed";
+	| "empty_feed"
+	| "too_few_records";
+
+export type { ScheduleNotify };
 
 export interface RunEntry {
 	jobId: string;
 	/** When the job finished (its `updatedAt`). */
 	at: string;
-	outcome: "completed" | "failed" | "cancelled" | "missing_refused" | "empty_feed";
+	outcome:
+		| "completed"
+		| "failed"
+		| "cancelled"
+		| "missing_refused"
+		| "empty_feed"
+		| "too_few_records";
 	counters: {
 		created: number;
 		updated: number;
@@ -66,6 +82,8 @@ export interface RunEntry {
 	};
 	/** The rollback job and when it was made (spec Ruling 42). */
 	rolledBack?: { by: string; at: string };
+	/** Task 31: who was emailed about the run, and whether it was sent; absent when no one. */
+	notified?: { to: string; ok: boolean }[];
 }
 
 export interface ScheduleRow {
@@ -85,6 +103,13 @@ export interface ScheduleRow {
 	missing?: ScheduleMissing;
 	/** Each job's `minRecords`: below it the run fails `TOO_FEW_RECORDS`. Absent: no count. */
 	minRecords?: number;
+	/** Task 31: who is emailed a run's summary and the alerts. Absent: no one. */
+	notify?: ScheduleNotify;
+	/**
+	 * Task 31: the emails about launches that made no job (a job keeps its own), newest first,
+	 * the last `NOTIFICATIONS_KEPT`.
+	 */
+	notifications?: NotificationRecord[];
 	enabled: boolean;
 	pause?: { reason: PauseReason; at: string; jobId?: string };
 	/** Set by `schedule-<id>` and `schedules/run`; consumed by a launch (spec Ruling 35). */
@@ -141,6 +166,7 @@ export interface CreateScheduleInput {
 	budgetMs?: number | undefined;
 	missing?: ScheduleMissing | undefined;
 	minRecords?: number | undefined;
+	notify?: ScheduleNotify | undefined;
 	enabled?: boolean | undefined;
 }
 
@@ -159,6 +185,8 @@ export interface UpdateScheduleInput {
 	missing?: ScheduleMissing | null | undefined;
 	/** `null` removes it. */
 	minRecords?: number | null | undefined;
+	/** `null` removes it. */
+	notify?: ScheduleNotify | null | undefined;
 	enabled?: boolean | undefined;
 }
 
@@ -435,10 +463,34 @@ export async function reopenScheduled(
 	return null;
 }
 
+/**
+ * The run log outcome of a finished scheduled job and the pause it causes (spec "Finalization",
+ * plan Ruling 8). `TOO_FEW_RECORDS` (Task 30) is `too_few_records`, unless the count read no
+ * record at all: that is an empty feed, as when no `minRecords` is set (Task 31).
+ */
+export function runVerdict(job: Job): { outcome: RunEntry["outcome"]; pause?: PauseReason } {
+	if (job.status === "failed") {
+		if (job.error?.code !== TOO_FEW_RECORDS) return { outcome: "failed", pause: "job_failed" };
+		const read = (job.counted?.seq ?? job.cursor.seq) > 0;
+		return read
+			? { outcome: "too_few_records", pause: "too_few_records" }
+			: { outcome: "empty_feed", pause: "empty_feed" };
+	}
+	if (job.status === "cancelled") return { outcome: "cancelled", pause: "cancelled" };
+	// The first pass read no record: the engine skipped the missing phase (Fact E2).
+	if ((job.missing?.fromSeq ?? job.cursor.seq) === 0) {
+		return { outcome: "empty_feed", pause: "empty_feed" };
+	}
+	if (job.missing?.verdict === "refused") {
+		return { outcome: "missing_refused", pause: "missing_refused" };
+	}
+	return { outcome: "completed" };
+}
+
 /** The view of a row: its known fields only, so nothing stored beside them is returned (spec Ruling 47). */
 export function viewOf(row: ScheduleRow, tasks: readonly CronTask[]): ScheduleView {
 	const task = row.enabled ? tasks.find((t) => t.name === scheduleTask(row.id)) : undefined;
-	const { missing, minRecords, pause, due, current, lastLaunch } = row;
+	const { missing, minRecords, notify, notifications, pause, due, current, lastLaunch } = row;
 	return {
 		id: row.id,
 		name: row.name,
@@ -452,6 +504,8 @@ export function viewOf(row: ScheduleRow, tasks: readonly CronTask[]): ScheduleVi
 		budgetMs: row.budgetMs,
 		...(missing === undefined ? {} : { missing }),
 		...(minRecords === undefined ? {} : { minRecords }),
+		...(notify === undefined ? {} : { notify }),
+		...(notifications === undefined ? {} : { notifications }),
 		enabled: row.enabled,
 		...(pause === undefined ? {} : { pause }),
 		...(due === undefined ? {} : { due }),
@@ -636,6 +690,7 @@ export async function createSchedule(
 		budgetMs: input.budgetMs ?? SCHEDULE_DEFAULTS.budgetMs,
 		...(input.missing === undefined ? {} : { missing: input.missing }),
 		...(input.minRecords === undefined ? {} : { minRecords: input.minRecords }),
+		...(input.notify === undefined ? {} : { notify: input.notify }),
 		enabled: input.enabled ?? true,
 		runs: [],
 		launchFailures: 0,
@@ -707,9 +762,11 @@ export async function updateSchedule(
 			assertScheduleRevision(row, input.revision);
 			if (moving) await assertNotBusy(deps, row);
 			const enabled = input.enabled ?? row.enabled;
-			const { missing: _missing, minRecords: stored, pause, due, ...rest } = row;
+			const { missing: _missing, minRecords: stored, notify: told, pause, due, ...rest } = row;
 			// Not a move: an open job keeps the `minRecords` it was created with, as its batch size.
 			const minRecords = input.minRecords === undefined ? stored : (input.minRecords ?? undefined);
+			// Not a move either: the pump reads `notify` from the row when a job ends.
+			const notify = input.notify === undefined ? told : (input.notify ?? undefined);
 			const next: ScheduleRow = {
 				...rest,
 				name: name ?? row.name,
@@ -723,6 +780,7 @@ export async function updateSchedule(
 				budgetMs: input.budgetMs ?? row.budgetMs,
 				...(missing === undefined ? {} : { missing }),
 				...(minRecords === undefined ? {} : { minRecords }),
+				...(notify === undefined ? {} : { notify }),
 				enabled,
 				// Enabling clears the pause and the failures and takes the caller as creator.
 				...(enabling ? { launchFailures: 0, armedBy: user } : pause ? { pause } : {}),

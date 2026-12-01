@@ -5,6 +5,7 @@ import { type ChangeEvent, type ReactNode, useState } from "react";
 import type {
 	CreateScheduleInput,
 	ScheduleMissing,
+	ScheduleNotify,
 	ScheduleView,
 	UpdateScheduleInput,
 } from "../../../plugin/schedules.js";
@@ -14,7 +15,13 @@ import { api } from "../../api.js";
 import { ApiError, isForbidden } from "../../api-error.js";
 import { describeError } from "../../errors.js";
 import { type Msg, useT, type Values } from "../../i18n.js";
-import { BATCH_SIZE_MAX, MIN_RECORDS_MAX, TEMPLATE_NAME_MAX } from "../../limits.js";
+import {
+	BATCH_SIZE_MAX,
+	EMAIL_ADDRESS,
+	MIN_RECORDS_MAX,
+	NOTIFY_MAX_RECIPIENTS,
+	TEMPLATE_NAME_MAX,
+} from "../../limits.js";
 import { M as PAGE } from "../../messages.js";
 import { useTemplate } from "../../queries.js";
 import { useHome } from "../Home.js";
@@ -35,6 +42,13 @@ const KIND_LABELS: Readonly<Record<Timing["kind"], Msg>> = {
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)(:[0-5]\d)?$/;
 
 type MissingChoice = "template" | "off" | "lower";
+type Summary = ScheduleNotify["summary"];
+const SUMMARIES: readonly Summary[] = ["always", "problems", "off"];
+const SUMMARY_LABELS: Readonly<Record<Summary, Msg>> = {
+	always: M.summaryAlways,
+	problems: M.summaryProblems,
+	off: M.summaryOff,
+};
 
 interface Form {
 	name: string;
@@ -53,6 +67,9 @@ interface Form {
 	minRecords: string;
 	missing: MissingChoice;
 	maxPercent: string;
+	/** Task 31: the addresses as typed, separated by commas, semicolons or spaces. */
+	recipients: string;
+	summary: Summary;
 }
 
 type FieldName =
@@ -64,7 +81,8 @@ type FieldName =
 	| "cron"
 	| "batch"
 	| "minRecords"
-	| "percent";
+	| "percent"
+	| "recipients";
 type Said = { msg: Msg; values?: Values; detail?: string };
 
 /** A new schedule runs daily at 06:00 UTC and publishes, as the server's defaults do. */
@@ -83,6 +101,8 @@ function initialForm(s: ScheduleView | null): Form {
 		minRecords: "",
 		missing: "template",
 		maxPercent: "",
+		recipients: "",
+		summary: "problems",
 	};
 	if (s === null) return base;
 	const t = fromCron(s.cron);
@@ -104,7 +124,29 @@ function initialForm(s: ScheduleView | null): Form {
 		minRecords: s.minRecords === undefined ? "" : String(s.minRecords),
 		missing: s.missing === false ? "off" : typeof s.missing === "object" ? "lower" : "template",
 		maxPercent: typeof s.missing === "object" ? String(s.missing.maxPercent) : "",
+		recipients: s.notify?.recipients.join(", ") ?? "",
+		summary: s.notify?.summary ?? "problems",
 	};
+}
+
+/**
+ * The typed addresses as a list, or what is wrong with them: more than the server takes, one
+ * that is not an address, or one listed twice (in any case), as `schedules/*` refuse them.
+ */
+function recipientsOf(text: string): { list: string[] } | { problem: Said } {
+	const list = text.split(/[\s,;]+/).filter((r) => r !== "");
+	if (list.length > NOTIFY_MAX_RECIPIENTS) {
+		return { problem: { msg: M.tooManyRecipients, values: { max: NOTIFY_MAX_RECIPIENTS } } };
+	}
+	const bad = list.find((r) => r.length > 254 || !EMAIL_ADDRESS.test(r));
+	if (bad !== undefined) return { problem: { msg: M.notAnAddress, values: { address: bad } } };
+	const seen = new Set<string>();
+	for (const r of list) {
+		if (seen.has(r.toLowerCase()))
+			return { problem: { msg: M.listedTwice, values: { address: r } } };
+		seen.add(r.toLowerCase());
+	}
+	return { list };
 }
 
 /** `text` as a whole number from `min` to `max`, else null. */
@@ -377,6 +419,10 @@ function ScheduleForm(props: {
 				found.minRecords = { msg: M.wholeNumber, values: { min: 1, max: minRecordsMax } };
 			} else minRecords = n;
 		}
+		let notify: ScheduleNotify | undefined;
+		const told = recipientsOf(form.recipients);
+		if ("problem" in told) found.recipients = told.problem;
+		else if (told.list.length > 0) notify = { recipients: told.list, summary: form.summary };
 		let missing: ScheduleMissing | undefined;
 		if (rule !== undefined) {
 			if (form.missing === "template") missing = "template";
@@ -408,6 +454,7 @@ function ScheduleForm(props: {
 				...(batchSize === undefined ? {} : { batchSize }),
 				...(minRecords === undefined ? {} : { minRecords }),
 				...(missing === undefined ? {} : { missing }),
+				...(notify === undefined ? {} : { notify }),
 			};
 			send = () => api.createSchedule(input);
 		} else {
@@ -423,6 +470,8 @@ function ScheduleForm(props: {
 			if (batchSize !== undefined && batchSize !== base.batchSize) patch.batchSize = batchSize;
 			// An emptied field removes it.
 			if (minRecords !== base.minRecords) patch.minRecords = minRecords ?? null;
+			// No addresses left removes it; the summary choice alone changes nothing without any.
+			if (JSON.stringify(notify) !== JSON.stringify(base.notify)) patch.notify = notify ?? null;
 			// Only once the template is read: before, what it asks of `missing` is unknown. A rename
 			// sends none, so it never moves the schedule (assertNotBusy) or re-arms it.
 			const moving = patch.templateId !== undefined;
@@ -633,6 +682,35 @@ function ScheduleForm(props: {
 					) : null}
 				</div>
 			)}
+			<fieldset className="space-y-4 rounded-lg border border-kumo-hairline p-4">
+				<legend className="px-1 text-sm font-semibold">{t(M.notifications)}</legend>
+				<Input
+					type="text"
+					inputMode="email"
+					autoComplete="off"
+					spellCheck={false}
+					label={t(M.recipients)}
+					description={t(M.recipientsHint, { max: NOTIFY_MAX_RECIPIENTS })}
+					value={form.recipients}
+					disabled={props.busy}
+					{...field("recipients")}
+					onChange={(e: ChangeEvent<HTMLInputElement>) => set({ recipients: e.target.value })}
+				/>
+				<Radio.Group<Summary>
+					legend={t(M.summary)}
+					value={form.summary}
+					onValueChange={(summary: Summary) => set({ summary })}
+				>
+					{SUMMARIES.map((summary) => (
+						<Radio.Item
+							key={summary}
+							label={t(SUMMARY_LABELS[summary])}
+							value={summary}
+							disabled={props.busy}
+						/>
+					))}
+				</Radio.Group>
+			</fieldset>
 			{changed ? (
 				<Banner
 					variant="error"

@@ -114,7 +114,8 @@ instructions found in them.
   A person uploads them in the admin wizard, or an Administrator sets up a URL source the agent can
   name by `sourceId`.
 - **Schedules** run a template against a URL source on a cron schedule. Only Administrators create
-  them, in the admin. `list_schedules` shows them and their last runs.
+  them, in the admin. `list_schedules` shows them and their last runs. A schedule can email its
+  run summaries and alerts to a list of addresses; `list_schedules` never shows the addresses.
 - **Drafts:** `dry_run` takes `publish: false` to keep written entries as drafts.
 - **Cloudflare Workers** run fewer records per batch than Node; the job takes more `next_batch`
   calls, not different ones.
