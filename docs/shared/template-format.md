@@ -24,6 +24,11 @@ what WordPress needs and says how each platform treats the keys the other one ha
   `fluximporter-site/src/content/docs/emdash/reference/source-formats.md`) is normative on both platforms for CSV,
   JSON, JSON Lines, XML and XLSX: how a file is split into records, the value each record holds, and how a path names a
   value in it. The reader fixtures in `docs/shared/fixtures/readers/` pin those shapes.
+- **Nesting.** A reader refuses nesting deeper than 1,000 levels: JSON arrays and objects anywhere in the file, and
+  XML elements above the records, end the source as today. Inside one XML record, an element nested deeper than 1,000
+  levels (the record element is the first) fails that record with `invalid_record`, and reading goes on with the next
+  record. WordPress applies the record cap from parity slice 1; EmDash adopts it later (section 8). Without it a
+  1.3 MB record nested 200,000 deep crashes PHP.
 - The fixtures in `docs/shared/fixtures/` (see its README) are generated from the EmDash engine and pin, for both
   platforms, the expression results, each mapping type's conversions, the reader records, an exported template
   file, and a template file made on WordPress with its import into EmDash through the re-map step (section 6).
@@ -129,7 +134,10 @@ Rules:
   section 7 applies only to the one-off filter migration.
 - **Values written to meta.** WordPress meta holds text or a serialised PHP value, so a `meta:<key>` target is
   written as follows, and `get_post_meta()` (or `get_user_meta()`, `get_term_meta()`) with `$single` reads back:
-  - `text`, `slug`, `select` and `date`: the converted text.
+  - `text`, `slug`, `select` and `date`: the converted text. On WordPress a `date` mapping without `output` gives
+    the instant as UTC ISO 8601 (`2024-03-01T09:30:00.000Z`), and with `output` the text that format writes in
+    `tz`. EmDash's default for a date written to a text field (`yyyy-MM-dd`) doesn't apply, so an EmDash template
+    re-mapped to a `meta:` target keeps the time unless the mapping sets `output`.
   - `number`: its JavaScript text (`39.5`, `1e+21`), the same text EmDash shows, never PHP's float-to-string.
   - `boolean`: `"1"` for true and `"0"` for false.
   - `multiSelect`: a PHP list of the option strings.
@@ -312,7 +320,7 @@ letter, when the template is validated, with the problem `unsupported_date_forma
 | `H`, `HH`, `h`, `hh`, `a` | Hour 0-23, two digits; hour 1-12, two digits; `AM` or `PM` |
 | `m`, `mm`, `s`, `ss`, `S`, `SSS` | Minute, second and millisecond, unpadded and padded |
 | `Z`, `ZZ`, `ZZZ`, `z` | Offset (`+5`, `+05:00`, `+0500`); IANA zone name |
-| `X`, `x` | Unix time in seconds; in milliseconds |
+| `X`, `x` | In `output` only: Unix time in seconds; in milliseconds. In `format` Luxon reads them as the literal letter, case-insensitively, on both platforms (`yyyy-MM-dd X` reads `2024-01-02 x`): use `"unix"` or `"unixMs"` to read Unix times |
 | `'…'` | Literal text; `''` is a quote |
 
 The other characters are literal on both platforms. `"unix"` and `"unixMs"` work on both.
@@ -559,6 +567,9 @@ work. The EmDash/Pro track plan owns and schedules them.
 3. **Show Relay's error body.** A URL source reports only the HTTP status of a failed response today
    (`sources/fetcher.ts:248-255`). For a response with a JSON body `{ "error": { "code", "message" } }`, it shows the
    `code` and `message` (`docs/shared/connectors.md` §8.7).
+4. **Cap nesting inside an XML record.** An element nested deeper than `MAX_NESTING` (1,000) levels inside one record
+   fails that record with `invalid_record` (section 1). `sources/xml.ts` counts nesting only above the records today;
+   `xml-record.ts` would build the record whatever its depth.
 
 ## 9. Decisions
 
