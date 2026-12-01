@@ -1328,6 +1328,209 @@
 	{
 		"mapping": {
 			"type": "select",
+			"from": "v",
+			"map": {
+				"0": "Draft",
+				"1": "Published"
+			}
+		},
+		"target": {
+			"type": "select",
+			"options": [
+				"Draft",
+				"Published",
+				"Archived"
+			]
+		},
+		"input": "0",
+		"output": "Draft"
+	},
+	{
+		"mapping": {
+			"type": "select",
+			"from": "v",
+			"map": {
+				"0": "Draft",
+				"1": "Published"
+			}
+		},
+		"target": {
+			"type": "select",
+			"options": [
+				"Draft",
+				"Published",
+				"Archived"
+			]
+		},
+		"input": "1",
+		"output": "Published"
+	},
+	{
+		"mapping": {
+			"type": "select",
+			"from": "v",
+			"map": {
+				"0": "Draft",
+				"1": "Published"
+			}
+		},
+		"target": {
+			"type": "select",
+			"options": [
+				"Draft",
+				"Published",
+				"Archived"
+			]
+		},
+		"input": 0,
+		"output": "Draft"
+	},
+	{
+		"mapping": {
+			"type": "select",
+			"from": "v",
+			"map": {
+				"0": "Draft",
+				"1": "Published"
+			}
+		},
+		"target": {
+			"type": "select",
+			"options": [
+				"Draft",
+				"Published",
+				"Archived"
+			]
+		},
+		"input": 1,
+		"output": "Published"
+	},
+	{
+		"mapping": {
+			"type": "select",
+			"from": "v",
+			"map": {
+				"0": "Draft",
+				"1": "Published"
+			}
+		},
+		"target": {
+			"type": "select",
+			"options": [
+				"Draft",
+				"Published",
+				"Archived"
+			]
+		},
+		"input": "01",
+		"error": {
+			"code": "invalid_option"
+		}
+	},
+	{
+		"mapping": {
+			"type": "select",
+			"from": "v",
+			"map": {
+				"0": "Draft",
+				"1": "Published"
+			}
+		},
+		"target": {
+			"type": "select",
+			"options": [
+				"Draft",
+				"Published",
+				"Archived"
+			]
+		},
+		"input": " 1 ",
+		"output": "Published"
+	},
+	{
+		"mapping": {
+			"type": "select",
+			"from": "v",
+			"map": {
+				"0": "Draft",
+				"1": "Published"
+			}
+		},
+		"target": {
+			"type": "select",
+			"options": [
+				"Draft",
+				"Published",
+				"Archived"
+			]
+		},
+		"input": "1.0",
+		"error": {
+			"code": "invalid_option"
+		}
+	},
+	{
+		"mapping": {
+			"type": "select",
+			"from": "v",
+			"map": {
+				"10": "Archived"
+			}
+		},
+		"target": {
+			"type": "select",
+			"options": [
+				"Draft",
+				"Published",
+				"Archived"
+			]
+		},
+		"input": "10",
+		"output": "Archived"
+	},
+	{
+		"mapping": {
+			"type": "select",
+			"from": "v",
+			"map": {
+				"10": "Archived"
+			}
+		},
+		"target": {
+			"type": "select",
+			"options": [
+				"Draft",
+				"Published",
+				"Archived"
+			]
+		},
+		"input": 10,
+		"output": "Archived"
+	},
+	{
+		"mapping": {
+			"type": "select",
+			"from": "v",
+			"map": {
+				"10": "Archived"
+			}
+		},
+		"target": {
+			"type": "select",
+			"options": [
+				"Draft",
+				"Published",
+				"Archived"
+			]
+		},
+		"input": "1e1",
+		"error": {
+			"code": "invalid_option"
+		}
+	},
+	{
+		"mapping": {
+			"type": "select",
 			"from": "v"
 		},
 		"input": "anything",
