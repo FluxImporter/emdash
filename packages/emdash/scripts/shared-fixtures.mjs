@@ -826,6 +826,9 @@ const valueGroups = {
 		[{}, ["Published", "published", " Draft ", "Other", "", null, MISSING, ["Draft"]], STATUS],
 		[{ ignoreCase: false }, ["Published", "published"], STATUS],
 		[{ map: { live: "Published", 1: "Draft" } }, ["live", "LIVE", "1", 1, "draft"], STATUS],
+		// Numeric keys are object keys: "0" and 0 both find key "0", "01" and "1.0" find nothing.
+		[{ map: { 0: "Draft", 1: "Published" } }, ["0", "1", 0, 1, "01", " 1 ", "1.0"], STATUS],
+		[{ map: { 10: "Archived" } }, ["10", 10, "1e1"], STATUS],
 		[{}, ["anything", 5, true]],
 	],
 	multiSelect: [
