@@ -26058,5 +26058,701 @@
 			"status": "error",
 			"message": "JSONata D1011 at character 619: Stack overflow. Check for non-terminating recursive function.  Consider rewriting as tail-recursive"
 		}
+	},
+	{
+		"id": "c564",
+		"source": "defaults",
+		"expr": "1 ?: $pad('a', 100000000)",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": 1
+		}
+	},
+	{
+		"id": "c565",
+		"source": "defaults",
+		"expr": "1 ?? $pad('a', 100000000)",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": 1
+		}
+	},
+	{
+		"id": "c566",
+		"source": "defaults",
+		"expr": "0 ?: $pad('a', 100000000)",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "error",
+			"message": "$pad width is limited to 10000 characters"
+		}
+	},
+	{
+		"id": "c567",
+		"source": "defaults",
+		"expr": "nope ?? $pad('a', 100000000)",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "error",
+			"message": "$pad width is limited to 10000 characters"
+		}
+	},
+	{
+		"id": "c568",
+		"source": "defaults",
+		"expr": "($f := function($n) { $n ?: $f($n) }; $f(1))",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": 1
+		}
+	},
+	{
+		"id": "c569",
+		"source": "defaults",
+		"expr": "($f := function($n) { $n ?? $f($n) }; $f(1))",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": 1
+		}
+	},
+	{
+		"id": "c570",
+		"source": "defaults",
+		"expr": "($f := function($n) { $n > 1000 ?: $f($n + 1) }; $f(1))",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": true
+		}
+	},
+	{
+		"id": "c571",
+		"source": "defaults",
+		"expr": "($f := function($n) { $lookup({'1000': $n}, $string($n)) ?? $f($n + 1) }; $f(1))",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": 1000
+		}
+	},
+	{
+		"id": "c572",
+		"source": "defaults",
+		"expr": "nope ?? 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "x"
+		}
+	},
+	{
+		"id": "c573",
+		"source": "defaults",
+		"expr": "null ?? 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": null
+		}
+	},
+	{
+		"id": "c574",
+		"source": "defaults",
+		"expr": "false ?? 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": false
+		}
+	},
+	{
+		"id": "c575",
+		"source": "defaults",
+		"expr": "o.b ?? 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": 1
+		}
+	},
+	{
+		"id": "c576",
+		"source": "defaults",
+		"expr": "'' ?: 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "x"
+		}
+	},
+	{
+		"id": "c577",
+		"source": "defaults",
+		"expr": "0 ?: 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "x"
+		}
+	},
+	{
+		"id": "c578",
+		"source": "defaults",
+		"expr": "[] ?: 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "x"
+		}
+	},
+	{
+		"id": "c579",
+		"source": "defaults",
+		"expr": "{} ?: 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "x"
+		}
+	},
+	{
+		"id": "c580",
+		"source": "defaults",
+		"expr": "o ?: 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": {
+				"b": 1
+			}
+		}
+	},
+	{
+		"id": "c581",
+		"source": "defaults",
+		"expr": "nope ?? missing ?? 'z'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "z"
+		}
+	},
+	{
+		"id": "c582",
+		"source": "defaults",
+		"expr": "nope ?: '' ?: 'z'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "z"
+		}
+	},
+	{
+		"id": "c583",
+		"source": "defaults",
+		"expr": "(nope ?: 0) ?: 'z'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "z"
+		}
+	},
+	{
+		"id": "c584",
+		"source": "defaults",
+		"expr": "'a' ?: nope ?? 'b'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "a"
+		}
+	},
+	{
+		"id": "c585",
+		"source": "defaults",
+		"expr": "nope ?? '' ?: 'c'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "c"
+		}
+	},
+	{
+		"id": "c586",
+		"source": "defaults",
+		"expr": "1 ?: 0 ? 'yes' : 'no'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": 1
+		}
+	},
+	{
+		"id": "c587",
+		"source": "defaults",
+		"expr": "$string(nope ?? 'd')",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "d"
+		}
+	},
+	{
+		"id": "c588",
+		"source": "defaults",
+		"expr": "items.(tag ?: 'none')",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": [
+				"a",
+				"none",
+				"none"
+			]
+		}
+	},
+	{
+		"id": "c589",
+		"source": "defaults",
+		"expr": "true and 0 ?: 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": true
+		}
+	},
+	{
+		"id": "c590",
+		"source": "defaults",
+		"expr": "false or 0 ?: 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": true
+		}
+	},
+	{
+		"id": "c591",
+		"source": "defaults",
+		"expr": "true and nope ?? 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": true
+		}
+	},
+	{
+		"id": "c592",
+		"source": "defaults",
+		"expr": "(true and 0) ?: 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "x"
+		}
+	},
+	{
+		"id": "c593",
+		"source": "defaults",
+		"expr": "1 = 2 ?: 'x'",
+		"input": {
+			"o": {
+				"b": 1
+			},
+			"items": [
+				{
+					"tag": "a"
+				},
+				{
+					"tag": ""
+				},
+				{}
+			]
+		},
+		"expected": {
+			"status": "ok",
+			"value": "x"
+		}
 	}
 ]
