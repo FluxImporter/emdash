@@ -83,6 +83,8 @@ export interface ScheduleRow {
 	budgetMs: number;
 	/** Set exactly when the template has `rules.missing` (spec Ruling 12). */
 	missing?: ScheduleMissing;
+	/** Each job's `minRecords`: below it the run fails `TOO_FEW_RECORDS`. Absent: no count. */
+	minRecords?: number;
 	enabled: boolean;
 	pause?: { reason: PauseReason; at: string; jobId?: string };
 	/** Set by `schedule-<id>` and `schedules/run`; consumed by a launch (spec Ruling 35). */
@@ -138,6 +140,7 @@ export interface CreateScheduleInput {
 	batchSize?: number | undefined;
 	budgetMs?: number | undefined;
 	missing?: ScheduleMissing | undefined;
+	minRecords?: number | undefined;
 	enabled?: boolean | undefined;
 }
 
@@ -154,6 +157,8 @@ export interface UpdateScheduleInput {
 	budgetMs?: number | undefined;
 	/** `null` removes it (only for a template without `rules.missing`). */
 	missing?: ScheduleMissing | null | undefined;
+	/** `null` removes it. */
+	minRecords?: number | null | undefined;
 	enabled?: boolean | undefined;
 }
 
@@ -433,7 +438,7 @@ export async function reopenScheduled(
 /** The view of a row: its known fields only, so nothing stored beside them is returned (spec Ruling 47). */
 export function viewOf(row: ScheduleRow, tasks: readonly CronTask[]): ScheduleView {
 	const task = row.enabled ? tasks.find((t) => t.name === scheduleTask(row.id)) : undefined;
-	const { missing, pause, due, current, lastLaunch } = row;
+	const { missing, minRecords, pause, due, current, lastLaunch } = row;
 	return {
 		id: row.id,
 		name: row.name,
@@ -446,6 +451,7 @@ export function viewOf(row: ScheduleRow, tasks: readonly CronTask[]): ScheduleVi
 		batchSize: row.batchSize,
 		budgetMs: row.budgetMs,
 		...(missing === undefined ? {} : { missing }),
+		...(minRecords === undefined ? {} : { minRecords }),
 		enabled: row.enabled,
 		...(pause === undefined ? {} : { pause }),
 		...(due === undefined ? {} : { due }),
@@ -629,6 +635,7 @@ export async function createSchedule(
 		batchSize: input.batchSize ?? SCHEDULE_DEFAULTS.batchSize,
 		budgetMs: input.budgetMs ?? SCHEDULE_DEFAULTS.budgetMs,
 		...(input.missing === undefined ? {} : { missing: input.missing }),
+		...(input.minRecords === undefined ? {} : { minRecords: input.minRecords }),
 		enabled: input.enabled ?? true,
 		runs: [],
 		launchFailures: 0,
@@ -700,7 +707,9 @@ export async function updateSchedule(
 			assertScheduleRevision(row, input.revision);
 			if (moving) await assertNotBusy(deps, row);
 			const enabled = input.enabled ?? row.enabled;
-			const { missing: _missing, pause, due, ...rest } = row;
+			const { missing: _missing, minRecords: stored, pause, due, ...rest } = row;
+			// Not a move: an open job keeps the `minRecords` it was created with, as its batch size.
+			const minRecords = input.minRecords === undefined ? stored : (input.minRecords ?? undefined);
 			const next: ScheduleRow = {
 				...rest,
 				name: name ?? row.name,
@@ -713,6 +722,7 @@ export async function updateSchedule(
 				batchSize: input.batchSize ?? row.batchSize,
 				budgetMs: input.budgetMs ?? row.budgetMs,
 				...(missing === undefined ? {} : { missing }),
+				...(minRecords === undefined ? {} : { minRecords }),
 				enabled,
 				// Enabling clears the pause and the failures and takes the caller as creator.
 				...(enabling ? { launchFailures: 0, armedBy: user } : pause ? { pause } : {}),

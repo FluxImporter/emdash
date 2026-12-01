@@ -275,6 +275,7 @@ export async function launch(deps: LaunchDeps, due: ScheduleRow): Promise<Launch
 		budgetMs: row.budgetMs,
 		journal: true,
 		...missingOption(row),
+		...(row.minRecords === undefined ? {} : { minRecords: row.minRecords }),
 	};
 	let result: Job | SkippedJob;
 	try {

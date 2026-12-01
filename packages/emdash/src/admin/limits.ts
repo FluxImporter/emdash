@@ -15,6 +15,8 @@ export const TEMPLATE_NAME_MAX = 100;
 export const MAX_UPDATE_FIELDS = 200;
 /** `src/engine/types.ts`: the largest job batch size. */
 export const BATCH_SIZE_MAX = 500;
+/** `src/engine/types.ts`: the largest `minRecords` of a job or schedule. */
+export const MIN_RECORDS_MAX = 1_000_000;
 /** `src/plugin/service.ts`: the jobs one `jobs/summaries` page holds. */
 export const JOB_PAGE = 8;
 /** `src/plugin/schedules.ts`: the most schedules a site holds; one `schedules/list` page holds all. */

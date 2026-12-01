@@ -130,6 +130,15 @@ describe("createSchedule", () => {
 		});
 	});
 
+	it("keeps minRecords, and leaves it out when unset", async () => {
+		const { deps } = await scheduleDeps();
+		const view = await createSchedule(deps, "admin", { ...base, minRecords: 50 });
+		expect(view.minRecords).toBe(50);
+		expect(await deps.schedules.get(view.id)).toMatchObject({ minRecords: 50 });
+		const plain = await createSchedule(deps, "admin", { ...base, name: "Other" });
+		expect(plain).not.toHaveProperty("minRecords");
+	});
+
 	it("refuses with the first failing check, in the spec's order", async () => {
 		const { deps, problems } = await scheduleDeps();
 		await deps.schedules.put("X", scheduleRow("X", { name: "Taken" }));
@@ -296,6 +305,21 @@ describe("updateSchedule", () => {
 		const stale = { id: "A", revision: 1, cron: "@hourly", enabled: true };
 		expect(await codeOf(updateSchedule(deps, "admin", stale))).toBe("SCHEDULE_CHANGED");
 		expect(deps.cron.calls).toEqual([]);
+	});
+
+	it("sets minRecords and removes it with null, without moving the schedule", async () => {
+		const { deps } = await scheduleDeps();
+		await deps.schedules.put("A", scheduleRow("A"));
+		// An open job: a change to what the schedule runs would be SCHEDULE_BUSY.
+		const open = { origin: "schedule", scheduleId: "A", scheduled: "open" } as const;
+		await deps.jobs.put("J1", jobRow("J1", { status: "running", ...open }));
+		const set = await updateSchedule(deps, "admin", { id: "A", revision: 1, minRecords: 50 });
+		expect(set).toMatchObject({ minRecords: 50, revision: 2 });
+		const kept = await updateSchedule(deps, "admin", { id: "A", revision: 2, name: "Renamed" });
+		expect(kept.minRecords).toBe(50);
+		const removed = await updateSchedule(deps, "admin", { id: "A", revision: 3, minRecords: null });
+		expect(removed).not.toHaveProperty("minRecords");
+		expect(await deps.schedules.get("A")).not.toHaveProperty("minRecords");
 	});
 
 	it("renames to a free name only, compared in NFC", async () => {

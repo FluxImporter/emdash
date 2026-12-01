@@ -1,4 +1,5 @@
 import { Banner, Button, Dialog, Input, Loader, Radio, Select } from "@cloudflare/kumo";
+import { useLingui } from "@lingui/react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ChangeEvent, type ReactNode, useState } from "react";
 import type {
@@ -13,7 +14,7 @@ import { api } from "../../api.js";
 import { ApiError, isForbidden } from "../../api-error.js";
 import { describeError } from "../../errors.js";
 import { type Msg, useT, type Values } from "../../i18n.js";
-import { BATCH_SIZE_MAX, TEMPLATE_NAME_MAX } from "../../limits.js";
+import { BATCH_SIZE_MAX, MIN_RECORDS_MAX, TEMPLATE_NAME_MAX } from "../../limits.js";
 import { M as PAGE } from "../../messages.js";
 import { useTemplate } from "../../queries.js";
 import { useHome } from "../Home.js";
@@ -48,11 +49,22 @@ interface Form {
 	cron: string;
 	publish: boolean;
 	batchSize: string;
+	/** Fail the run below this many records; empty: no count. */
+	minRecords: string;
 	missing: MissingChoice;
 	maxPercent: string;
 }
 
-type FieldName = "name" | "template" | "source" | "minute" | "time" | "cron" | "batch" | "percent";
+type FieldName =
+	| "name"
+	| "template"
+	| "source"
+	| "minute"
+	| "time"
+	| "cron"
+	| "batch"
+	| "minRecords"
+	| "percent";
 type Said = { msg: Msg; values?: Values; detail?: string };
 
 /** A new schedule runs daily at 06:00 UTC and publishes, as the server's defaults do. */
@@ -68,6 +80,7 @@ function initialForm(s: ScheduleView | null): Form {
 		cron: "",
 		publish: true,
 		batchSize: "",
+		minRecords: "",
 		missing: "template",
 		maxPercent: "",
 	};
@@ -88,6 +101,7 @@ function initialForm(s: ScheduleView | null): Form {
 		...(t.kind === "weekly" ? { day: t.day as Day } : {}),
 		publish: s.publish,
 		batchSize: String(s.batchSize),
+		minRecords: s.minRecords === undefined ? "" : String(s.minRecords),
 		missing: s.missing === false ? "off" : typeof s.missing === "object" ? "lower" : "template",
 		maxPercent: typeof s.missing === "object" ? String(s.missing.maxPercent) : "",
 	};
@@ -289,6 +303,8 @@ function ScheduleForm(props: {
 	onReload(): Promise<ScheduleView | undefined>;
 }) {
 	const t = useT();
+	const { i18n } = useLingui();
+	const minRecordsMax = new Intl.NumberFormat(i18n.locale || "en").format(MIN_RECORDS_MAX);
 	// The row the edit is measured against: the one opened, or the one Reload read.
 	const [base, setBase] = useState(props.initial);
 	const [form, setForm] = useState(() => initialForm(props.initial));
@@ -354,6 +370,13 @@ function ScheduleForm(props: {
 				found.batch = { msg: M.wholeNumber, values: { min: 1, max: BATCH_SIZE_MAX } };
 			} else batchSize = n;
 		}
+		let minRecords: number | undefined;
+		if (form.minRecords.trim() !== "") {
+			const n = wholeIn(form.minRecords, 1, MIN_RECORDS_MAX);
+			if (n === null) {
+				found.minRecords = { msg: M.wholeNumber, values: { min: 1, max: minRecordsMax } };
+			} else minRecords = n;
+		}
 		let missing: ScheduleMissing | undefined;
 		if (rule !== undefined) {
 			if (form.missing === "template") missing = "template";
@@ -383,6 +406,7 @@ function ScheduleForm(props: {
 				cron,
 				publish: form.publish,
 				...(batchSize === undefined ? {} : { batchSize }),
+				...(minRecords === undefined ? {} : { minRecords }),
 				...(missing === undefined ? {} : { missing }),
 			};
 			send = () => api.createSchedule(input);
@@ -397,6 +421,8 @@ function ScheduleForm(props: {
 			if (cron !== base.cron) patch.cron = cron;
 			if (form.publish !== base.publish) patch.publish = form.publish;
 			if (batchSize !== undefined && batchSize !== base.batchSize) patch.batchSize = batchSize;
+			// An emptied field removes it.
+			if (minRecords !== base.minRecords) patch.minRecords = minRecords ?? null;
 			// Only once the template is read: before, what it asks of `missing` is unknown. A rename
 			// sends none, so it never moves the schedule (assertNotBusy) or re-arms it.
 			const moving = patch.templateId !== undefined;
@@ -563,6 +589,18 @@ function ScheduleForm(props: {
 				disabled={props.busy}
 				{...field("batch")}
 				onChange={(e: ChangeEvent<HTMLInputElement>) => set({ batchSize: e.target.value })}
+			/>
+			<Input
+				type="number"
+				inputMode="numeric"
+				min={1}
+				max={MIN_RECORDS_MAX}
+				label={t(M.minRecords)}
+				description={t(M.minRecordsHint, { max: minRecordsMax })}
+				value={form.minRecords}
+				disabled={props.busy}
+				{...field("minRecords")}
+				onChange={(e: ChangeEvent<HTMLInputElement>) => set({ minRecords: e.target.value })}
 			/>
 			{loadingTemplate ? <Loader aria-label={t(M.loadingTemplate)} /> : null}
 			{detail.isError && form.templateId !== null ? (
