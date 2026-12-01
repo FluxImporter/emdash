@@ -2288,8 +2288,56 @@ const DIFF_PAIRS = [
 	[{ a: true }, { a: true }],
 	[{ a: 1 }, { a: true }],
 	["x", ["x"]],
+	// Unicode: no normalisation (NFC é against NFD e + U+0301), astral characters as one code
+	// point, and stored objects whose JSON text holds non-ASCII, astral, U+2028, control
+	// characters, quotes and slashes.
+	["\u00e9", "e\u0301"],
+	["\u00e9", "\u00e9"],
+	["\u{1F600}", "\u{1F600}"],
+	["\u{1F600}", "\u{1F601}"],
+	[{ a: "\u00e9" }, '{"a":"\u00e9"}'],
+	[{ a: "\u00e9" }, '{"a":"\\u00e9"}'],
+	[{ a: "\u{1F600}" }, '{"a":"\u{1F600}"}'],
+	[{ a: "\u2028" }, '{"a":"\u2028"}'],
+	[{ a: '\u0001\n"' }, '{"a":"\\u0001\\n\\""}'],
+	[{ a: "a/b" }, '{"a":"a/b"}'],
+	[{ "\u00e9": 1 }, { "e\u0301": 1 }],
+	// Dates: EmDash runs on workerd, whose clock zone is UTC, so a date-time without a zone is
+	// read as UTC; Date.parse also reads a space for T, offsets without a colon, slashes, and
+	// English month names. Out-of-range instants and malformed forms are NaN.
+	["2026-12-01T06:00:00", "2026-12-01T06:00:00.000Z"],
+	["2026-12-01 06:00:00", "2026-12-01T06:00:00.000Z"],
+	["2026-12-01 06:00", "2026-12-01T06:00:00.000Z"],
+	["2026-12-01 08:00:00+02:00", "2026-12-01T06:00:00.000Z"],
+	["2026-12-01T08:00:00+0200", "2026-12-01T06:00:00.000Z"],
+	["2026-12-01 06:00:00 UTC", "2026-12-01T06:00:00.000Z"],
+	["2026-12-01T08:00:00+02", "2026-12-01T06:00:00.000Z"],
+	["2026-12-01T08:00:00+02", "2026-12-01T08:00:00+02"],
+	["2026/12/01", "2026-12-01T00:00:00.000Z"],
+	["2026/12/01 06:00:00", "2026-12-01T06:00:00.000Z"],
+	["12/01/2026", "2026-12-01T00:00:00.000Z"],
+	["Dec 1, 2026", "2026-12-01T00:00:00.000Z"],
+	["1 December 2026 06:00", "2026-12-01T06:00:00.000Z"],
+	["Tue, 01 Dec 2026 06:00:00 GMT", "2026-12-01T06:00:00.000Z"],
+	["20261201", "2026-12-01T00:00:00.000Z"],
+	["2026-12-32 00:00:00", "2026-12-01T00:00:00.000Z"],
+	["2026-12-01T24:00:00Z", "2026-12-02T00:00:00.000Z"],
+	["+275760-09-13T00:00:00.000Z", "+275760-09-13T00:00:00.000Z"],
+	["+275760-09-13T00:00:00.001Z", "+275760-09-13T00:00:00.001Z"],
+	["-000001-01-01T00:00:00Z", "-000001-01-01T00:00:00.000Z"],
+	// Integers above 2^53: JSON numbers are doubles, so 2^53 + 1 is 2^53 and 2^64 is a double.
+	[2 ** 53, 2 ** 53 + 1],
+	[2 ** 53, "9007199254740993"],
+	[2 ** 64, 2 ** 64],
+	// An empty array is not an empty object; deep compares the keys of objects inside arrays
+	// in any order.
+	[[], {}],
+	[{}, []],
+	[[{ a: 1, b: 2 }], [{ b: 2, a: 1 }]],
 ];
 const DIFF_HOWS = ["plain", "instant", "boolean", "deep"];
+// Date.parse reads a date-time without a zone in the host's zone; workerd's is UTC.
+process.env.TZ = "UTC";
 const diffCases = DIFF_PAIRS.flatMap(([before, after]) =>
 	DIFF_HOWS.map((how) => ({ before, after, how, same: engine.same(before, after, how) })),
 );
