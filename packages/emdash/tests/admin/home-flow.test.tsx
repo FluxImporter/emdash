@@ -357,7 +357,7 @@ describe("the Imports home, assembled", () => {
 		const dialog = await screen.findByRole("dialog", { name: "New schedule" });
 		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Nightly products");
 		await choose(user, "Template", "Products feed");
-		await choose(user, "URL source", "Feed");
+		await choose(user, "Source", "Feed");
 		expect(within(dialog).getByRole("radio", { name: "Daily" })).toBeChecked();
 		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

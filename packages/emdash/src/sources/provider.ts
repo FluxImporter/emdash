@@ -103,6 +103,7 @@ export interface ProviderFormField {
 	/** A config key, or a secret's name when `type` is "secret" or "secret-textarea". */
 	name: string;
 	label: string;
+	/** "number" is a whole number (a port): the admin refuses "22.5" and "1e3". */
 	type: "text" | "number" | "boolean" | "textarea" | "secret" | "secret-textarea";
 	required?: boolean;
 	default?: string | number | boolean;

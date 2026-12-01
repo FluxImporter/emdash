@@ -140,7 +140,7 @@ function sameMissing(
 /**
  * Create or edit a schedule (spec "Create and edit", plan Ruling 13). Create sends every field;
  * edit only the changed ones, with `templateRevision` whenever `templateId` changes. A template
- * with `rules.missing` asks what to do with missing entries. Without a template or a URL source,
+ * with `rules.missing` asks what to do with missing entries. Without a template or a source,
  * it says what to create first and goes to that tab.
  */
 export function ScheduleDialog(props: {
@@ -244,7 +244,7 @@ function LoadError(props: { error: unknown; retrying: boolean; onRetry(): void }
 	);
 }
 
-/** No template or no URL source: what to create first, with the tab that makes it. */
+/** No template or no source: what to create first, with the tab that makes it. */
 function NothingToSchedule(props: { onClose(): void }) {
 	const t = useT();
 	const { goTo } = useHome();

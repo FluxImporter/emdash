@@ -175,10 +175,10 @@ export const M = {
 	empty: { id: "fluximporter.home-schedules.empty", message: "No schedules yet" },
 	emptyHint: {
 		id: "fluximporter.home-schedules.empty-hint",
-		message: "A schedule runs a saved template on a saved URL source, on a timer.",
+		message: "A schedule runs a saved template on a saved source, on a timer.",
 	},
 	noTemplate: { id: "fluximporter.home-schedules.no-template", message: "No template saved yet" },
-	noSource: { id: "fluximporter.home-schedules.no-source", message: "No URL source yet" },
+	noSource: { id: "fluximporter.home-schedules.no-source", message: "No source yet" },
 	addSource: { id: "fluximporter.home-schedules.add-source", message: "Add a source" },
 	colSchedule: { id: "fluximporter.home-schedules.col-schedule", message: "Schedule" },
 	colSource: { id: "fluximporter.home-schedules.col-source", message: "Source" },
@@ -279,11 +279,11 @@ export const M = {
 	editTitle: { id: "fluximporter.home-schedules.edit-title", message: "Edit {name}" },
 	dialogSentence: {
 		id: "fluximporter.home-schedules.dialog-sentence",
-		message: "A schedule fetches a URL source and imports it with a saved template.",
+		message: "A schedule fetches a saved source and imports it with a saved template.",
 	},
 	nothingToSchedule: {
 		id: "fluximporter.home-schedules.nothing-to-schedule",
-		message: "Save a template and add a URL source first.",
+		message: "Save a template and add a source first.",
 	},
 	goTemplates: { id: "fluximporter.home-schedules.go-templates", message: "Go to Templates" },
 	goSources: { id: "fluximporter.home-schedules.go-sources", message: "Go to Sources" },
@@ -297,14 +297,14 @@ export const M = {
 	},
 	name: { id: "fluximporter.home-schedules.name", message: "Name" },
 	template: { id: "fluximporter.home-schedules.template", message: "Template" },
-	source: { id: "fluximporter.home-schedules.source", message: "URL source" },
+	source: { id: "fluximporter.home-schedules.source", message: "Source" },
 	templatePlaceholder: {
 		id: "fluximporter.home-schedules.template-placeholder",
 		message: "Choose a template",
 	},
 	sourcePlaceholder: {
 		id: "fluximporter.home-schedules.source-placeholder",
-		message: "Choose a URL source",
+		message: "Choose a source",
 	},
 	when: { id: "fluximporter.home-schedules.when", message: "When it runs" },
 	kindHourly: { id: "fluximporter.home-schedules.kind-hourly", message: "Hourly" },
@@ -361,7 +361,7 @@ export const M = {
 	},
 	sourceRequired: {
 		id: "fluximporter.home-schedules.source-required",
-		message: "Choose a URL source.",
+		message: "Choose a source.",
 	},
 	minuteInvalid: {
 		id: "fluximporter.home-schedules.minute-invalid",
@@ -405,8 +405,8 @@ export const N = {
 	},
 	sourcesSaved: {
 		id: "fluximporter.home-schedules.sources-saved",
-		one: "{count} URL source saved",
-		other: "{count} URL sources saved",
+		one: "{count} source saved",
+		other: "{count} sources saved",
 	},
 	runLogSentence: {
 		id: "fluximporter.home-schedules.run-log-sentence",

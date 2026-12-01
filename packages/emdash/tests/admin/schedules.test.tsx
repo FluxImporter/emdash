@@ -299,11 +299,11 @@ describe("the Schedules tab", () => {
 		renderTab();
 		expect(await screen.findByRole("heading", { name: "No schedules yet" })).toBeVisible();
 		expect(
-			screen.getByText("A schedule runs a saved template on a saved URL source, on a timer."),
+			screen.getByText("A schedule runs a saved template on a saved source, on a timer."),
 		).toBeVisible();
 		expect(screen.queryByRole("table")).toBeNull();
 		expect(await screen.findByText("2 templates saved")).toBeVisible();
-		expect(await screen.findByText("2 URL sources saved")).toBeVisible();
+		expect(await screen.findByText("2 sources saved")).toBeVisible();
 		// One New schedule: in the empty state, not also on the summary line.
 		expect(screen.getAllByRole("button", { name: "New schedule" })).toHaveLength(1);
 		expect(screen.getByText("0 schedules")).toBeVisible();
@@ -327,7 +327,7 @@ describe("the Schedules tab", () => {
 			/^No template saved yet · Go to Templates$/,
 		);
 		expect(screen.getByRole("button", { name: "Add a source" }).closest("li")).toHaveTextContent(
-			/^No URL source yet · Add a source$/,
+			/^No source yet · Add a source$/,
 		);
 		await user.click(screen.getByRole("button", { name: "Add a source" }));
 		const dialog = await screen.findByRole("dialog", { name: "Add a source" });
@@ -341,7 +341,7 @@ describe("the Schedules tab", () => {
 		expect(bodyOf(calls, "sources/create")).toEqual([
 			{ name: "Feed", url: "https://feed.example.com/products.json" },
 		]);
-		expect(await screen.findByText("1 URL source saved")).toBeVisible();
+		expect(await screen.findByText("1 source saved")).toBeVisible();
 		// Its link is gone: focus moves on to what comes next, not to the page.
 		await waitFor(() => expect(screen.getByRole("button", { name: "New schedule" })).toHaveFocus());
 	});
@@ -408,7 +408,7 @@ describe("the Schedules tab", () => {
 		expect(screen.queryByText(/Scheduled runs wait/)).toBeNull();
 	});
 
-	it("creates a daily schedule from a template at its listed revision and a URL source", async () => {
+	it("creates a daily schedule from a template at its listed revision and a source", async () => {
 		const data: Data = { schedules: [] };
 		const created = schedule({
 			id: "SC9",
@@ -424,16 +424,21 @@ describe("the Schedules tab", () => {
 		await user.click(screen.getByRole("button", { name: "New schedule" }));
 		const dialog = await screen.findByRole("dialog", { name: "New schedule" });
 		expect(within(dialog).getByText("Times are in UTC, as EmDash runs schedules.")).toBeVisible();
+		expect(
+			within(dialog).getByText(
+				"A schedule fetches a saved source and imports it with a saved template.",
+			),
+		).toBeVisible();
 		// Nothing chosen yet: each select says what to choose, never an empty box (Task 16).
 		expect(within(dialog).getByRole("combobox", { name: "Template" })).toHaveTextContent(
 			"Choose a template",
 		);
-		expect(within(dialog).getByRole("combobox", { name: "URL source" })).toHaveTextContent(
-			"Choose a URL source",
+		expect(within(dialog).getByRole("combobox", { name: "Source" })).toHaveTextContent(
+			"Choose a source",
 		);
 		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Nightly products");
 		await choose(user, "Template", "Products feed");
-		await choose(user, "URL source", "Feed");
+		await choose(user, "Source", "Feed");
 		expect(within(dialog).getByRole("radio", { name: "Daily" })).toBeChecked();
 		expect(within(dialog).getByLabelText("Time (UTC)")).toHaveValue("06:00");
 		expect(within(dialog).getByRole("radio", { name: "Publish them" })).toBeChecked();
@@ -488,10 +493,10 @@ describe("the Schedules tab", () => {
 		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
 		expect(within(dialog).getByText("Enter a name.")).toBeVisible();
 		expect(within(dialog).getByText("Choose a template.")).toBeVisible();
-		expect(within(dialog).getByText("Choose a URL source.")).toBeVisible();
+		expect(within(dialog).getByText("Choose a source.")).toBeVisible();
 		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Weekly prices");
 		await choose(user, "Template", "Prices");
-		await choose(user, "URL source", "Other feed");
+		await choose(user, "Source", "Other feed");
 		await user.click(within(dialog).getByRole("radio", { name: "Hourly" }));
 		const minute = within(dialog).getByRole("spinbutton", { name: "Minute past the hour" });
 		await user.clear(minute);
@@ -537,7 +542,7 @@ describe("the Schedules tab", () => {
 		const dialog = await screen.findByRole("dialog", { name: "New schedule" });
 		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Nightly");
 		await choose(user, "Template", "Prices");
-		await choose(user, "URL source", "Feed");
+		await choose(user, "Source", "Feed");
 		await waitFor(() => expect(bodyOf(calls, "templates/get")).toEqual([{ id: "T2" }]));
 		expect(within(dialog).queryByRole("radio", { name: "As the template sets" })).toBeNull();
 		await choose(user, "Template", "Products feed");
@@ -585,7 +590,7 @@ describe("the Schedules tab", () => {
 			const dialog = await screen.findByRole("dialog", { name: "New schedule" });
 			await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Nightly");
 			await choose(user, "Template", "Products feed");
-			await choose(user, "URL source", "Feed");
+			await choose(user, "Source", "Feed");
 			await user.click(await within(dialog).findByRole("radio", { name: choice }));
 			if (percent !== null) {
 				// The template sets no threshold: EmDash's default, 25, is the most.
@@ -617,7 +622,7 @@ describe("the Schedules tab", () => {
 		const dialog = await screen.findByRole("dialog", { name: "New schedule" });
 		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Odd");
 		await choose(user, "Template", "Products feed");
-		await choose(user, "URL source", "Feed");
+		await choose(user, "Source", "Feed");
 		await user.click(within(dialog).getByRole("radio", { name: "Custom" }));
 		const cron = within(dialog).getByRole("textbox", { name: "Cron expression (UTC)" });
 		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
@@ -654,7 +659,7 @@ describe("the Schedules tab", () => {
 		const dialog = await screen.findByRole("dialog", { name: "New schedule" });
 		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Nightly");
 		await choose(user, "Template", "Products feed");
-		await choose(user, "URL source", "Feed");
+		await choose(user, "Source", "Feed");
 		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
 		expect(
 			await within(dialog).findByText(
@@ -675,7 +680,7 @@ describe("the Schedules tab", () => {
 			await screen.findByText("No schedules yet");
 			await user.click(screen.getByRole("button", { name: "New schedule" }));
 			const dialog = await screen.findByRole("dialog", { name: "New schedule" });
-			expect(within(dialog).getByText("Save a template and add a URL source first.")).toBeVisible();
+			expect(within(dialog).getByText("Save a template and add a source first.")).toBeVisible();
 			expect(within(dialog).queryByRole("textbox", { name: "Name" })).toBeNull();
 			expect(within(dialog).getByRole("button", { name: "Go to Templates" })).toBeVisible();
 			await user.click(within(dialog).getByRole("button", { name: button }));

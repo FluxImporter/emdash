@@ -309,6 +309,14 @@ export function SourcesTab() {
 					<h2 className="text-base font-semibold text-kumo-default">{t(M.sourcesTitle)}</h2>
 					<p className="text-sm text-kumo-default">{t(M.sourcesHint)}</p>
 				</div>
+				{kinds.isError ? (
+					<LoadFailed
+						title={t(M.kindsFailed)}
+						error={kinds.error}
+						retrying={kinds.isFetching}
+						onRetry={() => void kinds.refetch()}
+					/>
+				) : null}
 				{fetchError === null ? null : <Banner variant="alert" description={fetchError} />}
 				{sources.data.length === 0 ? (
 					<Empty size="sm" icon={<LinkIcon aria-hidden="true" size={28} />} title={t(M.empty)} />
