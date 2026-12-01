@@ -394,6 +394,38 @@ function checkPicture(picture: string): void {
 	}
 }
 
+/** JSONata's `$fromMillis` picture when it is given none (ISO 8601). */
+const ISO_PICTURE = "[Y0001]-[M01]-[D01]T[H01]:[m01]:[s01].[f001][Z01:01t]";
+
+/**
+ * Splits a `$fromMillis` picture into its markers and the literal text between them, with the
+ * scan of `checkPicture`; `zone` marks a timezone marker (`Z` or `z`). Undefined when a marker
+ * isn't closed, which JSONata reports.
+ */
+function pictureParts(picture: string): { text: string; zone: boolean }[] | undefined {
+	const parts: { text: string; zone: boolean }[] = [];
+	let literal = "";
+	let pos = 0;
+	while (pos < picture.length) {
+		if (picture[pos] !== "[" || picture[pos + 1] === "[") {
+			const width = picture[pos] === "[" ? 2 : 1;
+			literal += picture.slice(pos, pos + width);
+			pos += width;
+			continue;
+		}
+		const close = picture.indexOf("]", pos);
+		if (close === -1) return undefined;
+		if (literal !== "") parts.push({ text: literal, zone: false });
+		literal = "";
+		const text = picture.slice(pos, close + 1);
+		const component = text.slice(1).trimStart()[0];
+		parts.push({ text, zone: component === "Z" || component === "z" });
+		pos = close + 1;
+	}
+	if (literal !== "") parts.push({ text: literal, zone: false });
+	return parts;
+}
+
 /**
  * Deepest nesting of arrays an expression may read. JSONata looks a field name up through nested
  * arrays by recursing and copying every level, natively: 99,999 leaves under 997 levels took 1.85 s
@@ -711,11 +743,16 @@ export function compileExpression(
 		function (
 			this: jsonata.Focus,
 			str: string | undefined,
-			pattern: string,
-			replacement: string,
+			pattern: string | undefined,
+			replacement: string | undefined,
 			limit?: number,
 		) {
-			if (str === undefined) return undefined;
+			// No result for a missing argument, as for JSONata's other functions (its own `$replace`
+			// fails with a TypeError on a missing pattern, and inserts "undefined" for a missing
+			// replacement).
+			if (str === undefined || pattern === undefined || replacement === undefined) {
+				return undefined;
+			}
 			if (pattern === "" || (limit !== undefined && limit < 0)) {
 				// JSONata's own errors (D3010, D3011).
 				const args = [str, pattern, replacement, ...(limit === undefined ? [] : [limit])];
@@ -741,7 +778,14 @@ export function compileExpression(
 
 	expr.registerFunction(
 		"split",
-		function (this: jsonata.Focus, str: string | undefined, separator: string, limit?: number) {
+		function (
+			this: jsonata.Focus,
+			str: string | undefined,
+			separator: string | undefined,
+			limit?: number,
+		) {
+			// No result for a missing separator (JSONata's own `$split` fails with a TypeError).
+			if (separator === undefined) return undefined;
 			if (str !== undefined) {
 				const max = typeof limit === "number" && limit >= 0 ? limit : Number.POSITIVE_INFINITY;
 				const pieces =
@@ -789,10 +833,35 @@ export function compileExpression(
 		"<s-s?:n>",
 	);
 
+	// jsonata-js 2.2.2 splits a timezone `-hhmm` into floor(-hhmm / 100) hours and a negative
+	// remainder, so a negative offset that isn't a whole hour (`-0330`) moves the time an hour too
+	// far and prints the wrong offset. Such a timestamp is formatted one part of the picture at a
+	// time: the date and time parts in UTC from the shifted timestamp, and the timezone markers with
+	// the positive offset (which JSONata gets right) and their sign flipped.
 	expr.registerFunction(
 		"fromMillis",
-		function (this: jsonata.Focus, millis: unknown, picture?: string, timezone?: string) {
+		async function (this: jsonata.Focus, millis: unknown, picture?: string, timezone?: string) {
 			if (picture !== undefined) checkPicture(picture);
+			// biome-ignore lint/correctness/useParseIntRadix: JSONata parses the offset without one.
+			const offset = timezone === undefined ? 0 : Number.parseInt(timezone);
+			const parts =
+				typeof millis === "number" && offset < 0 && offset % 100 !== 0
+					? pictureParts(picture ?? ISO_PICTURE)
+					: undefined;
+			if (parts !== undefined) {
+				const minutes = Math.trunc(-offset / 100) * 60 + (-offset % 100);
+				const local = (millis as number) - minutes * 60_000;
+				let result = "";
+				for (const part of parts) {
+					if (part.zone) {
+						const positive = await original("fromMillis", this, [0, part.text, String(-offset)]);
+						result += String(positive).replace("+", "-");
+					} else {
+						result += String(await original("fromMillis", this, [local, part.text]));
+					}
+				}
+				return result;
+			}
 			const args = [millis, picture, timezone];
 			while (args.length > 1 && args[args.length - 1] === undefined) args.pop();
 			return original("fromMillis", this, args);

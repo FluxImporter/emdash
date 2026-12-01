@@ -13037,7 +13037,7 @@
 		},
 		"expected": {
 			"status": "ok",
-			"value": "06:00"
+			"value": "07:00"
 		}
 	},
 	{
@@ -21740,8 +21740,8 @@
 			"uni": "Ünïcödé 😀 é"
 		},
 		"expected": {
-			"status": "error",
-			"message": "Cannot read properties of undefined (reading 'length')"
+			"status": "ok",
+			"undefined": true
 		}
 	},
 	{
@@ -25586,8 +25586,8 @@
 			}
 		},
 		"expected": {
-			"status": "error",
-			"message": "Cannot read properties of undefined (reading 'length')"
+			"status": "ok",
+			"undefined": true
 		}
 	},
 	{
@@ -25600,8 +25600,8 @@
 			}
 		},
 		"expected": {
-			"status": "error",
-			"message": "Cannot read properties of undefined (reading 'length')"
+			"status": "ok",
+			"undefined": true
 		}
 	},
 	{
@@ -25631,8 +25631,8 @@
 			}
 		},
 		"expected": {
-			"status": "error",
-			"message": "Cannot read properties of undefined (reading 'apply')"
+			"status": "ok",
+			"undefined": true
 		}
 	},
 	{
@@ -25645,8 +25645,8 @@
 			}
 		},
 		"expected": {
-			"status": "error",
-			"message": "Cannot read properties of undefined (reading 'apply')"
+			"status": "ok",
+			"undefined": true
 		}
 	},
 	{
