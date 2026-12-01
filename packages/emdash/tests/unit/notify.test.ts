@@ -4,11 +4,16 @@ import { type Job, TOO_FEW_RECORDS } from "../../src/engine/types.js";
 import { launch } from "../../src/plugin/launch.js";
 import {
 	type FailedRow,
+	JOB_NOTIFICATIONS_KEPT,
+	keepLaunchNotifications,
 	NO_PROVIDER,
+	NOTIFICATIONS_KEPT,
 	NOTIFY_MAX_RECIPIENTS,
 	type NotificationKind,
+	type NotificationRecord,
 	type ScheduleNotify,
 	shouldAlert,
+	sourceLabel,
 	summaryMessage,
 } from "../../src/plugin/notify.js";
 import { type PumpDeps, pumpTick } from "../../src/plugin/pump.js";
@@ -363,5 +368,140 @@ describe("summaryMessage (Task 31)", () => {
 		expect(text).toContain("Summary:\n  No changes\n");
 		expect(text).not.toMatch(/<[a-z]/i);
 		expect(text).toContain("Next run: not scheduled");
+	});
+});
+
+describe("run notifications after review (Task 31, fix round 1)", () => {
+	it("does not alert again when a busy launch comes between two failures (Minor 1)", async () => {
+		const t = await setup({ notify: { recipients: ["a@example.com"], summary: "off" } });
+		await t.markDue();
+		expect(await launch(t.deps, await t.schedule())).toBe("failed");
+		// An Admin's real import on the same source makes the next launch busy.
+		const admin = jobRow("ADMIN", { status: "running", feedSourceId: "S1", sourceId: "S1" });
+		await t.base.jobs.put("ADMIN", admin);
+		await t.markDue();
+		expect(await launch(t.deps, await t.schedule())).toBe("busy");
+		expect((await t.schedule()).lastLaunch?.outcome).toBe("busy");
+		await t.base.jobs.delete("ADMIN");
+		await t.markDue();
+		expect(await launch(t.deps, await t.schedule())).toBe("failed");
+		expect(kinds(t.sent)).toEqual(["fetch_failed"]);
+		// The third failure still pauses and alerts.
+		await t.markDue();
+		expect(await launch(t.deps, await t.schedule())).toBe("paused");
+		expect(kinds(t.sent)).toEqual(["fetch_failed", "schedule_paused"]);
+	});
+
+	it("never puts a job error's message in an email: its code and a fixed sentence only (Minor 2)", async () => {
+		const t = await setup({ notify: { recipients: ["a@example.com"], summary: "problems" } });
+		const message =
+			"fetch https://api.example.com/v2/items?token=s3cr3t-T0KEN failed: 401 for user admin@corp.example";
+		await t.base.jobs.put(
+			"J1",
+			finished("J1", { status: "failed", error: { code: "internal", message } }),
+		);
+		await pumpTick(t.deps);
+		const text = t.sent.map((m) => `${m.subject}\n${m.text}`).join("\n");
+		expect(t.sent).toHaveLength(1);
+		expect(text).toContain(
+			"Error: the import stopped after repeated unexpected errors (internal).",
+		);
+		for (const leak of ["s3cr3t", "api.example.com", "token=", "admin@corp.example", "401"]) {
+			expect(text).not.toContain(leak);
+		}
+		// A code that is not shaped like one is not echoed either.
+		const odd = await setup({ notify: { recipients: ["a@example.com"], summary: "problems" } });
+		const error = { code: "https://x.example/?k=v", message: "boom" };
+		await odd.base.jobs.put("J1", finished("J1", { status: "failed", error }));
+		await pumpTick(odd.deps);
+		expect(odd.sent[0]?.text).toContain("Error: the import stopped with an error.");
+		expect(odd.sent[0]?.text).not.toContain("x.example");
+	});
+
+	it("keeps TOO_FEW_RECORDS' counts, which the engine builds from numbers only (Minor 2)", () => {
+		const job = finished("J1", {
+			status: "failed",
+			error: {
+				code: TOO_FEW_RECORDS,
+				message: "The source has 3 records; this import needs at least 50",
+			},
+			counted: { offset: 9, seq: 3, records: 3 },
+		});
+		const { text } = summaryMessage(job, scheduleRow("A"), SITE);
+		expect(text).toContain(
+			"Error: the source had fewer records than this import needs (TOO_FEW_RECORDS). The source has 3 records; this import needs at least 50.",
+		);
+	});
+
+	it("keeps the last 20 launch alerts whole, with 10 recipients each (Minor 3)", async () => {
+		const { deps } = await scheduleDeps();
+		await deps.schedules.put("A", scheduleRow("A"));
+		const ten = Array.from({ length: NOTIFY_MAX_RECIPIENTS }, (_, i) => `ops${i}@example.com`);
+		const alert = (n: number): NotificationRecord[] =>
+			ten.map((to) => ({
+				kind: n % 2 === 0 ? "fetch_failed" : "schedule_paused",
+				to,
+				at: new Date(NOW + n * 60_000).toISOString(),
+				ok: true,
+			}));
+		for (let n = 0; n < 25; n++) await keepLaunchNotifications(deps.schedules, "A", alert(n));
+		const kept = (await deps.schedules.get("A"))?.notifications ?? [];
+		expect(NOTIFICATIONS_KEPT).toBe(20);
+		expect(kept).toHaveLength(20 * NOTIFY_MAX_RECIPIENTS);
+		// Newest first, and the oldest kept alert (the 6th) has all its recipients.
+		expect(kept.slice(0, 10)).toEqual(alert(24));
+		expect(kept.slice(-10)).toEqual(alert(5));
+	});
+
+	it("keeps an alert whole when the newest pushes the oldest out, with 3 recipients (Minor 3)", async () => {
+		const { deps } = await scheduleDeps();
+		const three = ["a@example.com", "b@example.com", "c@example.com"];
+		const alert = (n: number): NotificationRecord[] =>
+			three.map((to) => ({
+				kind: "fetch_failed",
+				to,
+				at: new Date(NOW + n).toISOString(),
+				ok: true,
+			}));
+		await deps.schedules.put("A", scheduleRow("A"));
+		for (let n = 0; n < 21; n++) await keepLaunchNotifications(deps.schedules, "A", alert(n));
+		const kept = (await deps.schedules.get("A"))?.notifications ?? [];
+		expect(kept).toHaveLength(60);
+		expect(kept.slice(-3)).toEqual(alert(1));
+	});
+
+	it("keeps only the newest notifications on a job an Admin retried many times (Minor 5)", async () => {
+		const t = await setup({ notify: { recipients: ["a@example.com"], summary: "always" } });
+		const old: NotificationRecord[] = Array.from({ length: 40 }, (_, i) => ({
+			kind: "summary",
+			to: `old${i}@example.com`,
+			at: "2026-11-17T10:00:00.000Z",
+			ok: true,
+		}));
+		await t.base.jobs.put("J1", finished("J1", { notifications: old }));
+		await pumpTick(t.deps);
+		const kept = (await t.base.jobs.get("J1"))?.notifications ?? [];
+		expect(JOB_NOTIFICATIONS_KEPT).toBe(2 * NOTIFY_MAX_RECIPIENTS);
+		expect(kept).toHaveLength(JOB_NOTIFICATIONS_KEPT);
+		// The newest last: this ending's record, after the 19 newest of the older ones.
+		expect(kept.at(-1)).toEqual({ kind: "summary", to: "a@example.com", at: AT, ok: true });
+		expect(kept[0]?.to).toBe("old21@example.com");
+		expect(t.sent).toHaveLength(1);
+	});
+
+	it("shows a source URL's host only, never its path, query or credentials (Minor 9)", async () => {
+		const url = "https://feed-user:p4ss@feeds.example.com:8443/v1/items.csv?token=s3cr3t#frag";
+		const { deps } = await scheduleDeps();
+		await deps.sources.put("S9", sourceRow("S9", { name: "Supplier feed", url }));
+		expect(await sourceLabel(deps.sources, "S9")).toBe("Supplier feed (feeds.example.com)");
+		// And in the email a run sends.
+		const t = await setup({ notify: { recipients: ["a@example.com"], summary: "always" } });
+		await t.base.sources.put("S1", sourceRow("S1", { name: "Supplier feed", url }));
+		await t.base.jobs.put("J1", finished("J1"));
+		await pumpTick(t.deps);
+		expect(t.sent[0]?.text).toContain("Source: Supplier feed (feeds.example.com)\n");
+		for (const leak of ["s3cr3t", "p4ss", "feed-user", "items.csv", "8443", "token"]) {
+			expect(t.sent[0]?.text).not.toContain(leak);
+		}
 	});
 });

@@ -7,7 +7,12 @@
  */
 import { JobError } from "../engine/jobs.js";
 import type { KvCollection } from "../engine/ports.js";
-import type { Job, NotificationKind, NotificationRecord } from "../engine/types.js";
+import {
+	type Job,
+	type NotificationKind,
+	type NotificationRecord,
+	TOO_FEW_RECORDS,
+} from "../engine/types.js";
 import { hostOf } from "../sources/net.js";
 import {
 	type CronPort,
@@ -28,8 +33,16 @@ export type AlertKind = Exclude<NotificationKind, "summary">;
 
 /** The most addresses a schedule emails (shared with the WordPress plugin). */
 export const NOTIFY_MAX_RECIPIENTS = 10;
-/** Emails about launches that made no job, kept on the schedule. */
+/**
+ * Alerts about launches that made no job, kept on the schedule: whole alerts, each with all its
+ * recipients' records, so at most `NOTIFICATIONS_KEPT × NOTIFY_MAX_RECIPIENTS` records.
+ */
 export const NOTIFICATIONS_KEPT = 20;
+/**
+ * Records kept on a job, the newest: two endings' worth, so an Admin's retries never grow it
+ * without bound, and the latest ending (which `sentFor` reads) is always whole.
+ */
+export const JOB_NOTIFICATIONS_KEPT = 2 * NOTIFY_MAX_RECIPIENTS;
 /** Failed rows a summary lists. */
 export const FAILED_ROWS_LISTED = 10;
 /** The error recorded when the site has no email provider (EmDash then gives no `ctx.email`). */
@@ -260,6 +273,38 @@ function subjectOf(
 		: `Import problem: ${where} · ${ALERT_SUBJECTS[kind]}`;
 }
 
+/**
+ * A job error's sentence for an email, chosen by its code (Task 31 review, Minor 2). Emails leave
+ * the site, and an engine message can hold anything an exception said (a URL with a token, a
+ * host, an address), so no message goes out but `TOO_FEW_RECORDS`', which the engine builds from
+ * two numbers only (`tooFewMessage` in `src/engine/batch.ts`).
+ */
+const JOB_ERRORS: Readonly<Record<string, string>> = {
+	[TOO_FEW_RECORDS]: "the source had fewer records than this import needs",
+	csv_syntax: "the source could not be read",
+	source_syntax: "the source could not be read",
+	source_missing: "the file for this import is no longer available",
+	invalid_template: "the import settings no longer fit the collection",
+	internal: "the import stopped after repeated unexpected errors",
+};
+const SAFE_CODE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+/** `TOO_FEW_RECORDS`' message as the engine writes it: two numbers and fixed words. */
+const TOO_FEW_MESSAGE = /^The source has [\d,]+ records?; this import needs at least [\d,]+$/;
+
+function errorLine(error: { code: string; message: string }): string {
+	const words = Object.hasOwn(JOB_ERRORS, error.code) ? JOB_ERRORS[error.code] : undefined;
+	if (words === undefined || !SAFE_CODE.test(error.code)) {
+		return SAFE_CODE.test(error.code)
+			? `Error: the import stopped with an error (${error.code}).`
+			: "Error: the import stopped with an error.";
+	}
+	const counts =
+		error.code === TOO_FEW_RECORDS && TOO_FEW_MESSAGE.test(error.message)
+			? ` ${error.message}.`
+			: "";
+	return `Error: ${words} (${error.code}).${counts}`;
+}
+
 /** The next run in UTC; none while the schedule is paused or has no task. */
 function nextRun(details: { nextRunAt?: string | null; pause?: PauseReason }): string {
 	if (details.nextRunAt) return reportTime(details.nextRunAt);
@@ -277,9 +322,7 @@ function summaryLines(
 	const lines = [
 		`${oneLine(schedule.name)} finished an import at ${reportTime(job.updatedAt)}: ${OUTCOME_WORDS[outcome]}.`,
 	];
-	if (job.status === "failed" && job.error !== null) {
-		lines.push(`Error: ${said(job.error.message, 300)}`);
-	}
+	if (job.status === "failed" && job.error !== null) lines.push(errorLine(job.error));
 	lines.push("", "Summary:");
 	const counts = COUNTS.flatMap(([key, label]) => {
 		const n = job.counters[key] ?? 0;
@@ -445,9 +488,29 @@ export async function nextRunOf(cron: CronPort, scheduleId: string): Promise<str
 }
 
 /**
- * Puts a launch's notifications at the head of the schedule's (the last `NOTIFICATIONS_KEPT`).
- * Not conditional on the claim: it changes nothing a launch or route reads. False when the row is
- * gone or every attempt lost.
+ * The records of the newest `alerts` alerts, newest first: one alert is the run of records with
+ * the same `at` and `kind`, so an alert is never cut short of some of its recipients.
+ */
+function newestAlerts(
+	records: readonly NotificationRecord[],
+	alerts: number,
+): NotificationRecord[] {
+	let seen = 0;
+	let end = 0;
+	for (let i = 0; i < records.length; i++) {
+		const r = records[i] as NotificationRecord;
+		const prev = records[i - 1];
+		if (prev === undefined || prev.at !== r.at || prev.kind !== r.kind) seen++;
+		if (seen > alerts) break;
+		end = i + 1;
+	}
+	return records.slice(0, end);
+}
+
+/**
+ * Puts a launch's notifications at the head of the schedule's, keeping the last
+ * `NOTIFICATIONS_KEPT` alerts whole. Not conditional on the claim: it changes nothing a launch
+ * or route reads. False when the row is gone or every attempt lost.
  */
 export async function keepLaunchNotifications(
 	schedules: KvCollection<ScheduleRow>,
@@ -457,8 +520,8 @@ export async function keepLaunchNotifications(
 	for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
 		const read = await schedules.getVersioned(id);
 		if (!read) return false;
-		const notifications = [...records, ...(read.value.notifications ?? [])].slice(
-			0,
+		const notifications = newestAlerts(
+			[...records, ...(read.value.notifications ?? [])],
 			NOTIFICATIONS_KEPT,
 		);
 		const next = { ...read.value, notifications };

@@ -17,7 +17,7 @@ import {
 } from "../../src/plugin/schedules.js";
 import { nextBatch, tickLimits } from "../../src/plugin/service.js";
 import type { Services } from "../../src/plugin/services.js";
-import { setup as engineSetup, importRows } from "./rollback-fixture.js";
+import { setup as engineSetup, importRows, records } from "./rollback-fixture.js";
 import { jobRow, NOW, scheduleDeps, scheduleRow, sourceRow } from "./schedule-fakes.js";
 
 // nextBatch as it is, with its calls recorded: pumpDeps is where the tick caps are applied.
@@ -741,5 +741,30 @@ describe("pumpDeps", () => {
 		} finally {
 			delete global.FixedLengthStream;
 		}
+	});
+
+	it("failedRows reads a job's failed rows from the real engine, by seq, at most limit (Task 31 fix round 1)", async () => {
+		const engine = engineSetup().deps;
+		const job = await importRows(engine, [
+			{ sku: "A1", name: "Desk" },
+			{ sku: "", name: "No key" },
+			{ sku: "A3", name: "Chair" },
+			{ sku: "", name: "No key either" },
+		]);
+		expect(job.counters).toMatchObject({ created: 2, failed: 2 });
+		const { ctx, services } = hookParts();
+		const parts = { ...services, deps: engine } as unknown as Services;
+		const failed = (await records(engine, job.id)).filter((r) => r.status === "failed");
+		const expected = failed.map((r) => ({
+			key: r.sourceKey,
+			seq: r.seq,
+			message: (r.errors ?? [])
+				.map((e) => (e.field === undefined ? e.message : `${e.field}: ${e.message}`))
+				.join("; "),
+		}));
+		expect(expected.map((r) => r.seq)).toEqual([1, 3]);
+		expect(expected.every((r) => r.message !== "")).toBe(true);
+		expect(await pumpDeps(ctx, parts).failedRows(job.id, 10)).toEqual(expected);
+		expect(await pumpDeps(ctx, parts).failedRows(job.id, 1)).toEqual(expected.slice(0, 1));
 	});
 });

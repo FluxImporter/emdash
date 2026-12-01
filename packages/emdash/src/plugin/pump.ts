@@ -11,6 +11,7 @@ import { type LaunchDeps, type LaunchOutcome, launch, launchDeps } from "./launc
 import {
 	FAILED_ROWS_LISTED,
 	type FailedRow,
+	JOB_NOTIFICATIONS_KEPT,
 	nextRunOf,
 	runMessage,
 	runNoticeKind,
@@ -188,7 +189,10 @@ async function keepOnJob(
 	for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
 		const read = await jobs.getVersioned(id);
 		if (!read || !FINISHED.includes(read.value.status)) return;
-		const notifications = [...(read.value.notifications ?? []), ...records];
+		// The newest only (Task 31 review, Minor 5): this ending's records are always kept.
+		const notifications = [...(read.value.notifications ?? []), ...records].slice(
+			-JOB_NOTIFICATIONS_KEPT,
+		);
 		const next: Job = { ...read.value, notifications };
 		if ((await jobs.compareAndSet(id, read.revision, next)).applied) return;
 	}
