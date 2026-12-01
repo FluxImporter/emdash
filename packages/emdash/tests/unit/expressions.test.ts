@@ -733,5 +733,50 @@ describe("compileExpression", () => {
 				message: `$fromMillis pictures are limited to ${PICTURE_MAX_LENGTH} characters`,
 			});
 		});
+
+		// 1709209845123 is 2024-02-29T12:30:45.123Z. jsonata-js 2.2.2 takes an hour too many off a
+		// negative offset that isn't a whole hour, in the time and in the offset it prints.
+		it.each([
+			["+0530", "18:00", "2024-02-29T18:00:45.123+05:30"],
+			["-0330", "09:00", "2024-02-29T09:00:45.123-03:30"],
+			["-0530", "07:00", "2024-02-29T07:00:45.123-05:30"],
+			["+0545", "18:15", "2024-02-29T18:15:45.123+05:45"],
+			["-0930", "03:00", "2024-02-29T03:00:45.123-09:30"],
+			["-0045", "11:45", "2024-02-29T11:45:45.123-00:45"],
+			["-0300", "09:30", "2024-02-29T09:30:45.123-03:00"],
+		])("formats $fromMillis with the offset %s", async (zone, time, iso) => {
+			const input = { zone };
+			expect(await evaluate("$fromMillis(1709209845123, '[H01]:[m01]', zone)", input)).toEqual({
+				ok: true,
+				value: time,
+			});
+			expect(await evaluate("$fromMillis(1709209845123, undefined, zone)", input)).toEqual({
+				ok: true,
+				value: iso,
+			});
+		});
+
+		it("prints a negative offset that isn't a whole hour in every zone marker", async () => {
+			const picture = "[D01] [H01]:[m01] [Z0001] [Z01:01] [Z] [ z ] [Z01] [[Z]] +[Z]";
+			expect(await evaluate(`$fromMillis(0, '${picture}', '-0930')`)).toEqual({
+				ok: true,
+				value: "31 14:30 -0930 -09:30 -09:30 GMT-09:30 -09:30 [Z] +-09:30",
+			});
+			expect(await evaluate(`$fromMillis(0, '${picture}', '+0930')`)).toEqual({
+				ok: true,
+				value: "01 09:30 +0930 +09:30 +09:30 GMT+09:30 +09:30 [Z] ++09:30",
+			});
+		});
+
+		it.each([
+			"$replace('abc', 'b', nope)",
+			"$replace('abc', nope, 'x')",
+			"$replace('abc', 'x', nope)",
+			"$replace('abc', nope, nope, 1)",
+			"$split('a,b', nope)",
+			"$split('a,b', nope, 1)",
+		])("gives no result for %s, a missing argument", async (text) => {
+			expect(await evaluate(text)).toEqual({ ok: true, value: undefined });
+		});
 	});
 });
