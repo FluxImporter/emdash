@@ -36,6 +36,7 @@ behaviour change the new outputs ask for.
 | `templates/wordpress-posts-csv.json`, `templates/wordpress-posts-csv.remap.json` | The posts template above as the WordPress plugin exports it after its re-map to WordPress targets (the WordPress repo's `TemplateRoundTripTest` checks its export equals this file), and its import back into EmDash through the re-map step, on a site whose `posts` collection has the template's fields. |
 | `cron-cases.json` | Schedule expressions as `cronProblem` judges them (`plugin/cron-syntax.ts`), and the next runs of each accepted one as EmDash computes them. |
 | `paging-cases.json` | Paged URL sources (`source.paging`, `template-format.md` §10) as EmDash's fetcher reads them (`sources/fetcher.ts`, `sources/paging.ts`): the requests made and the merged staged file, or the error code. |
+| `diff-cases.json` | Whether a stored value equals a mapped one under each comparison (`same`, `engine/diff.ts`), which decides whether a record is `update` or `unchanged`. |
 
 ### `jsonata-cases.json`
 
@@ -156,3 +157,16 @@ the merge at `source.records`, the size limit over all pages, and these readings
 - **The merged JSON** is `JSON.stringify` of page 1's document with the records array replaced. It keeps page 1's key
   order and doesn't escape `/` or non-ASCII characters, which `wp_json_encode` with `JSON_UNESCAPED_SLASHES |
   JSON_UNESCAPED_UNICODE` matches for the strings and integers in these cases.
+
+### `diff-cases.json`
+
+An array of `{ before, after, how, same }`. `before` is the value an entry holds, `after` the mapped value, `how` the
+comparison (`plain`, `instant`, `boolean` or `deep`, as `comparisonsOf` picks it from the target field's type), and
+`same` what `same(before, after, how)` answers. Each pair is judged under all four comparisons. JSON has no
+`undefined` or `-0`, so neither appears: `same` reads a missing `before` as `null`, and `-0` as `0`.
+
+The readings worth knowing: `instant` compares two texts as the instants `Date.parse` reads, and anything else by
+identity; `boolean` and `deep` accept `1` and `0` for a mapped `true` and `false` (EmDash stores booleans so); `deep`
+compares objects with keys in any order and arrays in order; `plain` accepts a stored object for mapped text that is
+exactly its `JSON.stringify` (keys in stored order, no spaces), since EmDash reads such text back parsed.
+

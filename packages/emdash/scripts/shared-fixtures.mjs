@@ -32,6 +32,7 @@ export { templateForSave } from "./src/plugin/templates.ts";
 export { applyRemap, remapNeeds } from "./src/engine/remap.ts";
 export { CRON_MAX_LENGTH, cronProblem } from "./src/plugin/cron-syntax.ts";
 export { downloadSource } from "./src/sources/fetcher.ts";
+export { same } from "./src/engine/diff.ts";
 export { UrlSourceError } from "./src/sources/net.ts";
 `;
 
@@ -2214,6 +2215,85 @@ for (const code of [
 		throw new Error(`no paging case gives ${code}`);
 }
 files.set("paging-cases.json", json(pagingCases));
+
+// ---------------------------------------------------------------------------------------------
+// diff-cases.json: whether a stored value equals a mapped one under each comparison, as
+// engine/diff.ts same() decides it (what makes a record "update" or "unchanged").
+// ---------------------------------------------------------------------------------------------
+
+/** [before, after] pairs: each is judged under every comparison. JSON has no undefined or -0. */
+const DIFF_PAIRS = [
+	[null, null],
+	[null, ""],
+	["", null],
+	[null, 0],
+	[null, false],
+	["a", "a"],
+	["a", "A"],
+	["a", "a "],
+	["", ""],
+	["1", 1],
+	[1, "1"],
+	[1, 1],
+	[1, 1.0000001],
+	[0.1, 0.1],
+	[1e21, 1e21],
+	[0, false],
+	[1, true],
+	[0, true],
+	[true, true],
+	[false, false],
+	[true, false],
+	["true", true],
+	["1", true],
+	["0", false],
+	["2026-12-01T06:00:00.000Z", "2026-12-01T06:00:00Z"],
+	["2026-12-01T06:00:00.000Z", "2026-12-01T06:00:00.000Z"],
+	["2026-12-01T08:00:00+02:00", "2026-12-01T06:00:00.000Z"],
+	["2026-12-01T06:00:00.001Z", "2026-12-01T06:00:00.000Z"],
+	["2026-12-01", "2026-12-01T00:00:00.000Z"],
+	["not a date", "not a date"],
+	["not a date", "2026-12-01T06:00:00.000Z"],
+	[1764568800000, "2026-12-01T06:00:00.000Z"],
+	[1764568800000, 1764568800000],
+	[
+		["red", "blue"],
+		["red", "blue"],
+	],
+	[
+		["red", "blue"],
+		["blue", "red"],
+	],
+	[["red"], ["red", "blue"]],
+	[[], []],
+	[[], null],
+	[
+		{ a: 1, b: [1, { c: 2 }] },
+		{ b: [1, { c: 2 }], a: 1 },
+	],
+	[{ a: 1 }, { a: 1, b: null }],
+	[{ a: null }, { b: null }],
+	[[1], { 0: 1 }],
+	[{}, {}],
+	[{}, null],
+	[{ a: 1 }, '{"a":1}'],
+	[{ a: 1, b: 2 }, '{"b":2,"a":1}'],
+	[{ a: 1, b: 2 }, '{"a":1,"b":2}'],
+	[[1, 2], "[1,2]"],
+	[[1, 2], "[1, 2]"],
+	['{"a":1}', '{"a":1}'],
+	['{"a":1}', { a: 1 }],
+	[1, { a: 1 }],
+	[true, { a: true }],
+	[{ a: true }, { a: true }],
+	[{ a: 1 }, { a: true }],
+	["x", ["x"]],
+];
+const DIFF_HOWS = ["plain", "instant", "boolean", "deep"];
+const diffCases = DIFF_PAIRS.flatMap(([before, after]) =>
+	DIFF_HOWS.map((how) => ({ before, after, how, same: engine.same(before, after, how) })),
+);
+files.set("diff-cases.json", json(diffCases));
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md is written by hand.
