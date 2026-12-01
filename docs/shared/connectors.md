@@ -290,6 +290,9 @@ fetches.
   listing when the server supports it, else from `MDTM` for each matching file, else the server reports none.
 - **SQL Server.** The query runs every time. The connector computes the SHA-256 of the JSON Lines bytes (lowercase hex)
   and compares it with the last fetch's: equal means unchanged.
+- **Paged URL sources.** A source with `source.paging` (`docs/shared/template-format.md` §10) is unchanged when the
+  SHA-256 of the merged staged file equals the last fetch's. `ETag` and `Last-Modified` aren't used for a paged fetch:
+  no validator is sent and none is stored.
 
 ### 4.1 On EmDash
 
@@ -318,6 +321,8 @@ returns `changed: true` with the new file and `state`.
   applies its own to what Relay returns.
 - A file whose listed size is over the limit is refused with `TOO_LARGE` before downloading. A download or a JSON Lines
   result that grows past the limit is stopped and refused with `TOO_LARGE`.
+- A paged URL source (`source.paging`) counts every page toward this limit, and every page toward the 120 s total in
+  section 6.
 - A failed fetch leaves no staged file and doesn't change the last successful fetch, so nothing is imported from a
   partial file.
 
