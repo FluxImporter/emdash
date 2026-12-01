@@ -1,0 +1,84 @@
+{
+	"format": "fluximporter.template",
+	"formatVersion": 1,
+	"exportedAt": "2026-11-30T12:00:00.000Z",
+	"generator": {
+		"plugin": "flux-importer",
+		"version": "0.0.0-fixture"
+	},
+	"name": "Posts from CSV",
+	"description": "Posts with categories, tags and publish times.",
+	"template": {
+		"version": 1,
+		"source": {
+			"format": "csv",
+			"filter": "$trim(title) != ''"
+		},
+		"collection": "posts",
+		"locale": "en",
+		"key": {
+			"from": "id"
+		},
+		"slug": {
+			"from": "title"
+		},
+		"fields": {
+			"post_title": {
+				"from": "title",
+				"type": "text"
+			},
+			"post_excerpt": {
+				"expr": "$trim(summary)",
+				"type": "text"
+			},
+			"meta:reading_minutes": {
+				"from": "minutes",
+				"type": "number"
+			},
+			"meta:featured": {
+				"from": "featured",
+				"type": "boolean"
+			},
+			"post_content": {
+				"from": "body",
+				"type": "portableText",
+				"format": "markdown"
+			}
+		},
+		"taxonomies": {
+			"category": {
+				"from": "categories",
+				"separator": ";",
+				"hierarchy": ">",
+				"create": true
+			},
+			"post_tag": {
+				"from": "tags",
+				"match": "label",
+				"create": true
+			}
+		},
+		"publishAt": {
+			"from": "published",
+			"format": "yyyy-MM-dd HH:mm",
+			"tz": "site"
+		},
+		"rules": {
+			"mode": "upsert",
+			"updateFields": [
+				"post_title",
+				"post_excerpt",
+				"meta:reading_minutes",
+				"taxonomies.category"
+			],
+			"protectEdited": true
+		},
+		"target": {
+			"entity": "post",
+			"postType": "post"
+		},
+		"bylines": {
+			"from": "author"
+		}
+	}
+}

@@ -681,4 +681,46 @@ describe("templates/import of a template made on WordPress (template-format.md Â
 		const updated = deps.content.entries.get(first.rows[0]!.entryId!)!;
 		expect([updated.data.title, updated.data.price]).toEqual(["The First Book", 14]);
 	});
+
+	it("imports the posts template the WordPress plugin exported back into its collection", async () => {
+		const fixtures = new URL("../../../../docs/shared/fixtures/templates/", import.meta.url);
+		const read = (name: string) => JSON.parse(readFileSync(new URL(name, fixtures), "utf8"));
+		const file = read("wordpress-posts-csv.json");
+		const pinned = read("wordpress-posts-csv.remap.json");
+		const original = read("emdash-posts-csv.json").template;
+		expect(file).toMatchObject({
+			generator: { plugin: "flux-importer" },
+			template: { collection: "posts", locale: "en" },
+		});
+		const posts = templateSetup({
+			collections: {
+				posts: [
+					{ slug: "title", type: "string" },
+					{ slug: "excerpt", type: "string" },
+					{ slug: "reading_minutes", type: "number" },
+					{ slug: "featured", type: "boolean" },
+					{ slug: "content", type: "portableText" },
+				],
+			},
+		});
+
+		// A file another platform wrote keeps its collection, so only the fields the collection
+		// lacks are asked: the WordPress targets, the meta: keys as names EmDash can't use.
+		const asked = await failure(importTemplate(posts.deps, "u1", { file }));
+		expect(asked).toMatchObject({ code: "REMAP_REQUIRED", details: pinned.needs });
+		const { template: saved } = await importTemplate(posts.deps, "u1", {
+			file,
+			remap: pinned.remap,
+		});
+		expect(saved.template).toEqual(pinned.template);
+
+		// Back on EmDash it is the template the posts fixture exported, with target and bylines
+		// kept: only the field keys and the updateFields entries naming them made the trip.
+		const { target, bylines, ...rest } = saved.template as typeof saved.template & {
+			bylines?: unknown;
+		};
+		expect(target).toEqual({ entity: "post", postType: "post" });
+		expect(bylines).toEqual({ from: "author" });
+		expect(JSON.parse(JSON.stringify(rest))).toEqual(original);
+	});
 });

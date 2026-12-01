@@ -1,0 +1,127 @@
+{
+	"needs": {
+		"collection": false,
+		"locale": false,
+		"fields": [
+			{
+				"key": "post_title",
+				"type": "text",
+				"reason": "remap"
+			},
+			{
+				"key": "post_excerpt",
+				"type": "text",
+				"reason": "remap"
+			},
+			{
+				"key": "meta:reading_minutes",
+				"type": "number",
+				"reason": "invalid-name"
+			},
+			{
+				"key": "meta:featured",
+				"type": "boolean",
+				"reason": "invalid-name"
+			},
+			{
+				"key": "post_content",
+				"type": "portableText",
+				"reason": "remap"
+			}
+		],
+		"taxonomies": [],
+		"updateFields": [
+			"post_title",
+			"post_excerpt",
+			"meta:reading_minutes",
+			"taxonomies.category"
+		]
+	},
+	"remap": {
+		"collection": "posts",
+		"locale": "en",
+		"fields": {
+			"post_title": "title",
+			"post_excerpt": "excerpt",
+			"meta:reading_minutes": "reading_minutes",
+			"meta:featured": "featured",
+			"post_content": "content"
+		},
+		"taxonomies": {
+			"post_tag": "tag"
+		}
+	},
+	"template": {
+		"version": 1,
+		"source": {
+			"format": "csv",
+			"filter": "$trim(title) != ''"
+		},
+		"target": {
+			"entity": "post",
+			"postType": "post"
+		},
+		"collection": "posts",
+		"locale": "en",
+		"key": {
+			"from": "id"
+		},
+		"slug": {
+			"from": "title"
+		},
+		"fields": {
+			"title": {
+				"from": "title",
+				"type": "text"
+			},
+			"excerpt": {
+				"expr": "$trim(summary)",
+				"type": "text"
+			},
+			"reading_minutes": {
+				"from": "minutes",
+				"type": "number"
+			},
+			"featured": {
+				"from": "featured",
+				"type": "boolean"
+			},
+			"content": {
+				"from": "body",
+				"type": "portableText",
+				"format": "markdown"
+			}
+		},
+		"taxonomies": {
+			"category": {
+				"from": "categories",
+				"separator": ";",
+				"hierarchy": ">",
+				"create": true
+			},
+			"tag": {
+				"from": "tags",
+				"match": "label",
+				"create": true
+			}
+		},
+		"bylines": {
+			"from": "author"
+		},
+		"publishAt": {
+			"from": "published",
+			"format": "yyyy-MM-dd HH:mm",
+			"tz": "site"
+		},
+		"rules": {
+			"mode": "upsert",
+			"updateFields": [
+				"title",
+				"excerpt",
+				"reading_minutes",
+				"taxonomies.category"
+			],
+			"protectEdited": true
+		}
+	}
+}
