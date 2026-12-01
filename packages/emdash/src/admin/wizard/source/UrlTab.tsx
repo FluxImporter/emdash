@@ -91,7 +91,7 @@ function TakenOffer({
 						run(async () => {
 							const { uploadId, bytes } = await api.fetchSource({ id: row.id });
 							await pick(
-								{ kind: "saved", uploadId, label: row.name, bytes },
+								{ kind: "saved", uploadId, label: row.name, bytes, sourceId: row.id },
 								formatOfUrl(row.url ?? ""),
 							);
 						})
@@ -146,7 +146,10 @@ export function UrlTab(props: TabProps) {
 			}
 			void queryClient.invalidateQueries({ queryKey: queryKeys.sources });
 			const { uploadId, bytes } = await api.fetchSource({ id: row.id });
-			await pick({ kind: "url", uploadId, label: row.name, bytes }, formatOfUrl(row.url ?? ""));
+			await pick(
+				{ kind: "url", uploadId, label: row.name, bytes, sourceId: row.id },
+				formatOfUrl(row.url ?? ""),
+			);
 		});
 
 	const names = credentials.data?.filter((c) => c.kind !== "secret").map((c) => c.name) ?? [];

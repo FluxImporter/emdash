@@ -21,7 +21,10 @@ export type UrlSourceErrorCode =
 	| "HTTP_ERROR"
 	| "TOO_MANY_REDIRECTS"
 	| "TOO_LARGE"
-	| "LENGTH_REQUIRED";
+	| "LENGTH_REQUIRED"
+	// A paged source (`source.paging`, sources/paging.ts).
+	| "TOO_MANY_PAGES"
+	| "PAGING_OTHER_HOST";
 
 /** The error a server named in the body of a failed reply. */
 export interface RemoteError {

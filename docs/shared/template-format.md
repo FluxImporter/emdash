@@ -625,6 +625,8 @@ source is fetched once, as before.
 | `page` | `param`, `start` | The source URL with `param` set to the page number. The first request uses `start` (an integer from 0, default 1) and each next one adds 1. |
 | `offset` | `param`, `size`, `sizeParam` | The source URL with `param` set to the offset and `sizeParam` set to `size` (an integer from 1 to 10,000). The first request uses offset 0 and each next one adds `size`, even when a page returned fewer than `size` records. |
 
+`start` and `sizeParam` are optional. Without `sizeParam` no size parameter is sent, and `size` only moves the offset.
+
 `maxPages` is an integer from 1 to 1,000, default 100, valid for every kind.
 
 **Problems.** Each is a template problem at the path shown, with the code the platform uses for a malformed template

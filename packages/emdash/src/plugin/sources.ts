@@ -2,6 +2,7 @@ import type { PluginContext, StorageCollection } from "emdash";
 import { kvCollection } from "../emdash/storage.js";
 import { EmDashUploads, type UploadStorage } from "../emdash/uploads.js";
 import type { KvCollection } from "../engine/ports.js";
+import { sourceSchema } from "../engine/template.js";
 import type { Job } from "../engine/types.js";
 import {
 	type DownloadResult,
@@ -17,6 +18,7 @@ import {
 	UrlSourceError,
 	type UrlSourceErrorCode,
 } from "../sources/net.js";
+import type { PagedSource } from "../sources/paging.js";
 import {
 	extensionKv,
 	isUrlKind,
@@ -153,6 +155,12 @@ export interface FetchOutcome {
 	uploadId: string;
 	bytes: number;
 	sha256: string;
+	/**
+	 * The page requests a URL source's fetch made: 1 without the template's `source.paging`, so a
+	 * fetch without a template (`sources/fetch`, a sample) reads page 1 only. Absent for a source
+	 * provider's fetch.
+	 */
+	pagesRead?: number;
 }
 
 export interface SkippedJob {
@@ -171,6 +179,10 @@ const STATUS: Record<UrlSourceErrorCode, number> = {
 	TOO_MANY_REDIRECTS: 502,
 	TOO_LARGE: 413,
 	LENGTH_REQUIRED: 502,
+	// Task 32: more pages than `maxPages` is a source that grew too big, as TOO_LARGE is; a next
+	// URL on another origin is refused before it is requested, as URL_BLOCKED is.
+	TOO_MANY_PAGES: 413,
+	PAGING_OTHER_HOST: 400,
 };
 
 /** The `sources` storage collection declared in the plugin definition. */
@@ -532,8 +544,26 @@ async function storedCredential(deps: SourceDeps, name: string): Promise<StoredC
 	return credential;
 }
 
-/** A URL source's fetch: `downloadSource` with its credential. */
-async function fetchUrl(deps: SourceDeps, source: SourceRow, force: boolean) {
+/**
+ * The paged fetch a template's source block asks for (Task 32), or undefined: none without
+ * `source.paging`, and none for a source block that does not parse (a job then reports it).
+ */
+export function pagedSourceOf(template: unknown): PagedSource | undefined {
+	if (typeof template !== "object" || template === null || !("source" in template)) return;
+	const parsed = sourceSchema.safeParse(template.source);
+	if (!parsed.success || parsed.data.paging === undefined) return;
+	const { format, records, paging } = parsed.data;
+	if (format !== "json" && format !== "jsonl") return;
+	return { paging, format, ...(records === undefined ? {} : { records }) };
+}
+
+/** A URL source's fetch: `downloadSource` with its credential, every page when `paged`. */
+async function fetchUrl(
+	deps: SourceDeps,
+	source: SourceRow,
+	force: boolean,
+	paged: PagedSource | undefined,
+) {
 	const stored =
 		source.credential === undefined ? undefined : await storedCredential(deps, source.credential);
 	// A secret now behind a URL source's name counts as a missing credential, which pauses a
@@ -557,6 +587,7 @@ async function fetchUrl(deps: SourceDeps, source: SourceRow, force: boolean) {
 		{
 			url: source.url as string,
 			force,
+			...(paged ? { paged } : {}),
 			...(credential ? { credential } : {}),
 			...(source.lastFetch ? { previous: source.lastFetch } : {}),
 		},
@@ -786,12 +817,15 @@ async function fetchFromProvider(
 /**
  * Fetches a source into a staged upload (a URL source through `downloadSource`, another kind
  * through its provider), saves the result as `lastFetch` or the failure as `lastError`, and
- * deletes the previous staged file when a changed fetch replaced it and no job reads it.
+ * deletes the previous staged file when a changed fetch replaced it and no job reads it. `paged`
+ * is the template's `source.paging` (a URL source only: a provider's source never pages); without
+ * it a URL source's fetch reads page 1, and `pagesRead` says so.
  */
 export async function fetchSource(
 	deps: SourceDeps,
 	id: string,
 	force = false,
+	paged?: PagedSource,
 ): Promise<FetchOutcome> {
 	const read = await deps.sources.getVersioned(id);
 	if (!read) throw new ServiceError("NOT_FOUND", `Source ${id} not found`, 404);
@@ -800,7 +834,7 @@ export async function fetchSource(
 	let result: DownloadResult & { pin?: Record<string, string> };
 	try {
 		result = isUrlKind(source.kind)
-			? await fetchUrl(deps, source, force)
+			? await fetchUrl(deps, source, force, paged)
 			: await fetchFromProvider(deps, source, force);
 	} catch (e) {
 		const error = toServiceError(e);
@@ -840,8 +874,14 @@ export async function fetchSource(
 	if (result.changed && previous !== undefined && previous !== result.fetch.uploadId) {
 		await deleteUploadIfUnused(deps, previous).catch(() => {});
 	}
-	const { uploadId, bytes, sha256 } = result.fetch;
-	return { changed: result.changed, uploadId, bytes, sha256 };
+	const { uploadId, bytes, sha256, pages } = result.fetch;
+	return {
+		changed: result.changed,
+		uploadId,
+		bytes,
+		sha256,
+		...(pages === undefined ? {} : { pagesRead: pages }),
+	};
 }
 
 /**
@@ -913,10 +953,16 @@ export async function clearLastImport(
 export async function jobFromSource(
 	deps: SourceDeps,
 	sourceId: string,
-	options: { force: boolean; dryRun: boolean; template: ImportTemplate | null },
+	options: {
+		force: boolean;
+		dryRun: boolean;
+		template: ImportTemplate | null;
+		/** The template's `source.paging`, when it has one. */
+		paged?: PagedSource | undefined;
+	},
 	create: (uploadId: string, sourceId: string) => Promise<Job>,
 ): Promise<Job | SkippedJob> {
-	const fetched = await fetchSource(deps, sourceId, options.force);
+	const fetched = await fetchSource(deps, sourceId, options.force, options.paged);
 	const source = await getSource(deps, sourceId);
 	if (
 		!options.force &&

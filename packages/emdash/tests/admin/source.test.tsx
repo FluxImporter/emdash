@@ -355,7 +355,107 @@ describe("the Source step", () => {
 			uploadId: FETCHED_ID,
 			label: "example.com/feeds/products.json",
 			bytes: 10,
+			sourceId: SOURCE_ROW.id,
 		});
+	});
+
+	/** Fetches SOURCE_ROW (a JSON feed) from the From a URL tab. */
+	async function fetchJsonFeed(user: {
+		click(e: Element): Promise<void>;
+		type(e: Element, t: string): Promise<void>;
+	}) {
+		await user.click(screen.getByRole("tab", { name: "From a URL" }));
+		await user.type(screen.getByRole("textbox", { name: "Address" }), SOURCE_ROW.url);
+		await user.click(screen.getByRole("button", { name: "Fetch" }));
+		await waitFor(() => expect(readState().keys).toEqual(["sku"]));
+	}
+
+	it("sets paging on the URL source step", async () => {
+		const { calls } = routes({
+			"credentials/list": () => [],
+			"sources/create": () => SOURCE_ROW,
+			"sources/fetch": () => ({ changed: true, uploadId: FETCHED_ID, bytes: 10, sha256: "x" }),
+			"sources/sample": () => ({ records: [{ sku: "A" }], paths: ["sku"] }),
+		});
+		const { user } = renderSource();
+		await fetchJsonFeed(user);
+		const pages = screen.getByRole("group", { name: "Pages" });
+		const kind = within(pages).getByRole("combobox", { name: "Next page" });
+		const choose = async (label: string) => {
+			await user.click(kind);
+			await user.click(await screen.findByRole("option", { name: label }));
+		};
+		await choose("From the Link header");
+		await waitFor(() => expect(readState().sourceBlock.paging).toEqual({ kind: "link" }));
+		// Paging changes no sample: page 1 is what was sampled.
+		expect(calls.filter((c) => c.route === "sources/sample")).toHaveLength(1);
+
+		await choose("A next URL in the response");
+		await waitFor(() =>
+			expect(readState().sourceBlock.paging).toEqual({ kind: "next", path: "next" }),
+		);
+		const path = within(pages).getByRole("textbox", { name: "Next URL path" });
+		await user.clear(path);
+		await user.type(path, "links.next{Enter}");
+		await waitFor(() =>
+			expect(readState().sourceBlock.paging).toEqual({ kind: "next", path: "links.next" }),
+		);
+
+		await choose("A page number");
+		await waitFor(() =>
+			expect(readState().sourceBlock.paging).toEqual({ kind: "page", param: "page" }),
+		);
+		await user.type(within(pages).getByRole("spinbutton", { name: "First page" }), "0{Enter}");
+		await waitFor(() =>
+			expect(readState().sourceBlock.paging).toEqual({ kind: "page", param: "page", start: 0 }),
+		);
+
+		await choose("An offset");
+		await waitFor(() =>
+			expect(readState().sourceBlock.paging).toEqual({
+				kind: "offset",
+				param: "offset",
+				size: 100,
+			}),
+		);
+		await user.type(within(pages).getByRole("textbox", { name: "Size parameter" }), "limit{Enter}");
+		const most = within(pages).getByRole("spinbutton", { name: "Most pages" });
+		await user.type(most, "50{Enter}");
+		await waitFor(() =>
+			expect(readState().sourceBlock.paging).toEqual({
+				kind: "offset",
+				param: "offset",
+				size: 100,
+				sizeParam: "limit",
+				maxPages: 50,
+			}),
+		);
+		// Out of range: kept out of the template.
+		await user.clear(most);
+		await user.type(most, "1001{Enter}");
+		expect(readState().sourceBlock.paging).toMatchObject({ maxPages: 50 });
+
+		await choose("No paging: one request");
+		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "json" }));
+	});
+
+	it("offers paging only for a URL source read as JSON or JSON Lines", async () => {
+		routes({
+			"credentials/list": () => [],
+			"sources/create": () => SOURCE_ROW,
+			"sources/fetch": () => ({ changed: true, uploadId: FETCHED_ID, bytes: 10, sha256: "x" }),
+			"sources/sample": () => ({ records: [{ sku: "A" }], paths: ["sku"] }),
+		});
+		const { user } = renderSource();
+		chooseFile("feed.json", "[]");
+		await waitFor(() => expect(readState().keys).not.toBeNull());
+		expect(screen.queryByRole("group", { name: "Pages" })).toBeNull();
+
+		await fetchJsonFeed(user);
+		expect(screen.getByRole("group", { name: "Pages" })).toBeInTheDocument();
+		await user.click(screen.getByRole("combobox", { name: "Format" }));
+		await user.click(await screen.findByRole("option", { name: "CSV" }));
+		await waitFor(() => expect(screen.queryByRole("group", { name: "Pages" })).toBeNull());
 	});
 
 	it("offers the saved source when the name is taken (CONFLICT 409)", async () => {
@@ -967,6 +1067,7 @@ describe("the Source step", () => {
 			uploadId: FETCHED_ID,
 			label: "example.com/feeds/products.json",
 			bytes: 10,
+			sourceId: SOURCE_ROW.id,
 		});
 	});
 

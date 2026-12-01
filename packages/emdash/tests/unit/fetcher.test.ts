@@ -101,6 +101,7 @@ describe("downloadSource", () => {
 				sha256: sha(BODY),
 				bytes: BODY.length,
 				uploadId: expect.any(String),
+				pages: 1,
 			},
 		});
 		expect(staged()).toEqual([[uploadKey(result.fetch.uploadId), BODY]]);
@@ -508,5 +509,352 @@ describe("downloadSource on Workers", () => {
 		const { response } = counted("z".repeat(301));
 		const { deps } = setup(response, { workers: true, limits: { maxBytes: 300 } });
 		expect((await failure(run(deps))).code).toBe("TOO_LARGE");
+	});
+});
+
+describe("downloadSource with paging", () => {
+	const API = "https://api.example.com";
+	const CREDENTIAL = { header: "Authorization", value: "Bearer t0k" };
+
+	type PageHandler = (url: URL, headers: Headers) => Response | Promise<Response>;
+
+	/** A fake API: `pages` answers its host; `otherHost` answers every other host. */
+	function paged(
+		pages: PageHandler,
+		opts: { limits?: Partial<FetchLimits>; workers?: boolean } = {},
+	) {
+		const storage = new FakeStorage();
+		const requested: string[] = [];
+		const headersSeen: Array<Record<string, string>> = [];
+		const otherHost = { requests: [] as string[] };
+		const deps: FetcherDeps = {
+			storage,
+			net: {
+				allowPrivateNetwork: false,
+				resolver: async (host) =>
+					host === "private.example.com" ? ["10.0.0.1"] : ["93.184.215.14"],
+				fetch: async (input, init) => {
+					const url = new URL(String(input));
+					const headers = new Headers(init?.headers);
+					if (url.origin !== API) {
+						otherHost.requests.push(url.href);
+						return new Response("[]", { headers: { "content-type": "application/json" } });
+					}
+					requested.push(`${url.pathname}${url.search}`);
+					headersSeen.push(Object.fromEntries(headers.entries()));
+					return pages(url, headers);
+				},
+			},
+			limits: {
+				maxBytes: 10_000,
+				headersMs: 15_000,
+				totalMs: 120_000,
+				bufferBytes: 5_000,
+				...opts.limits,
+			},
+			workers: opts.workers ?? false,
+			now: () => NOW,
+		};
+		const staged = () => [...storage.files.values()].map((f) => new TextDecoder().decode(f.bytes));
+		return { deps, storage, requested, headersSeen, otherHost, staged };
+	}
+
+	const json = (body: unknown, headers: Record<string, string> = {}) =>
+		new Response(JSON.stringify(body), {
+			headers: { "content-type": "application/json", ...headers },
+		});
+
+	/** Pages 1 to `last` at `?p=`, each with two records and a Link to the next. */
+	const linked = (last: number) => (url: URL) => {
+		const p = Number(url.searchParams.get("p") ?? "1");
+		const link = p < last ? { link: `</c?p=${p + 1}>; rel="next"` } : {};
+		return json({ items: [`${p}a`, `${p}b`] }, link);
+	};
+
+	const download = (
+		deps: FetcherDeps,
+		input: Partial<DownloadInput> & Pick<DownloadInput, "paged">,
+	) =>
+		downloadSource(deps, { url: `${API}/c?p=1`, force: false, credential: CREDENTIAL, ...input });
+
+	it("follows a Link rel=next header until there is none", async () => {
+		const { deps, requested, headersSeen, staged } = paged(linked(3));
+		const result = await download(deps, {
+			paged: { paging: { kind: "link" }, format: "json", records: "items" },
+		});
+		expect(requested).toEqual(["/c?p=1", "/c?p=2", "/c?p=3"]);
+		// The credential goes with every page; no page sends a validator.
+		expect(headersSeen).toEqual([0, 1, 2].map(() => ({ authorization: "Bearer t0k" })));
+		const merged = '{"items":["1a","1b","2a","2b","3a","3b"]}';
+		expect(staged()).toEqual([merged]);
+		expect(result).toEqual({
+			changed: true,
+			fetch: {
+				at: "2026-10-26T09:00:00.000Z",
+				status: 200,
+				sha256: sha(merged),
+				bytes: merged.length,
+				uploadId: expect.any(String),
+				pages: 3,
+			},
+		});
+	});
+
+	it("follows a next URL from the body at path", async () => {
+		const { deps, requested } = paged((url) => {
+			const cursor = url.searchParams.get("cursor");
+			if (cursor === null) return json({ data: [1], links: { next: "/c?cursor=x" } });
+			if (cursor === "x") return json({ data: [2], links: { next: `${API}/c?cursor=y` } });
+			return json({ data: [3], links: { next: null } });
+		});
+		await download(deps, {
+			url: `${API}/c`,
+			paged: { paging: { kind: "next", path: "links.next" }, format: "json", records: "data" },
+		});
+		expect(requested).toEqual(["/c", "/c?cursor=x", "/c?cursor=y"]);
+	});
+
+	it("stops a page or offset source on the first page with no records", async () => {
+		const rows = (url: URL, param: string, per: number) => {
+			const at = Number(url.searchParams.get(param));
+			return json({ rows: at < 2 * per ? [at] : [] });
+		};
+		const byPage = paged((url) => rows(url, "page", 1));
+		await download(byPage.deps, {
+			url: `${API}/c`,
+			paged: { paging: { kind: "page", param: "page", start: 0 }, format: "json", records: "rows" },
+		});
+		expect(byPage.requested).toHaveLength(3);
+		expect(byPage.requested).toEqual(["/c?page=0", "/c?page=1", "/c?page=2"]);
+		expect(byPage.staged()).toEqual(['{"rows":[0,1]}']);
+
+		const byOffset = paged((url) => rows(url, "skip", 10));
+		await download(byOffset.deps, {
+			url: `${API}/c?q=x`,
+			paged: {
+				paging: { kind: "offset", param: "skip", size: 10, sizeParam: "limit" },
+				format: "json",
+				records: "rows",
+			},
+		});
+		expect(byOffset.requested).toEqual([
+			"/c?q=x&skip=0&limit=10",
+			"/c?q=x&skip=10&limit=10",
+			"/c?q=x&skip=20&limit=10",
+		]);
+	});
+
+	it("merges JSON Lines pages", async () => {
+		const { deps, staged } = paged((url) => {
+			const p = Number(url.searchParams.get("p"));
+			return new Response(p <= 2 ? `{"n":${p}}\n\n{"n":${p}.5}` : "\n");
+		});
+		await download(deps, {
+			paged: { paging: { kind: "page", param: "p" }, format: "jsonl" },
+		});
+		expect(staged()).toEqual(['{"n":1}\n{"n":1.5}\n{"n":2}\n{"n":2.5}\n']);
+	});
+
+	it("fails TOO_MANY_PAGES when maxPages is reached and the next page has records", async () => {
+		const { deps, requested, staged } = paged(linked(3));
+		const error = await failure(
+			download(deps, {
+				paged: { paging: { kind: "link", maxPages: 2 }, format: "json", records: "items" },
+			}),
+		);
+		expect(error).toMatchObject({ code: "TOO_MANY_PAGES" });
+		expect(requested).toHaveLength(3);
+		expect(staged()).toEqual([]);
+	});
+
+	it("succeeds with exactly maxPages pages and an empty extra page", async () => {
+		const { deps, requested, staged } = paged((url) => {
+			const p = Number(url.searchParams.get("p"));
+			return json({ items: p <= 2 ? [p] : [] });
+		});
+		await download(deps, {
+			paged: {
+				paging: { kind: "page", param: "p", maxPages: 2 },
+				format: "json",
+				records: "items",
+			},
+		});
+		expect(requested).toHaveLength(3);
+		expect(staged()).toEqual(['{"items":[1,2]}']);
+	});
+
+	it("refuses a next URL on another origin and sends it no credential", async () => {
+		const otherHostNext = paged(() =>
+			json({ items: [1] }, { link: '<https://other.example.com/c?p=2>; rel="next"' }),
+		);
+		const error = await failure(
+			download(otherHostNext.deps, {
+				paged: { paging: { kind: "link" }, format: "json", records: "items" },
+			}),
+		);
+		expect(error).toMatchObject({ code: "PAGING_OTHER_HOST" });
+		expect(otherHostNext.otherHost.requests).toHaveLength(0);
+		expect(otherHostNext.staged()).toEqual([]);
+	});
+
+	it("checks every page's redirects: no credential to another origin, no private address", async () => {
+		const redirected = paged((url) => {
+			if (url.searchParams.get("p") === "2") {
+				return new Response(null, {
+					status: 302,
+					headers: { location: "https://cdn.example.com/p2" },
+				});
+			}
+			return json({ items: [1] }, { link: "</c?p=2>; rel=next" });
+		});
+		const seen: Array<string | null> = [];
+		const fetch = redirected.deps.net.fetch;
+		redirected.deps.net.fetch = async (input, init) => {
+			seen.push(new Headers(init?.headers).get("authorization"));
+			return fetch(input, init);
+		};
+		await download(redirected.deps, {
+			paged: { paging: { kind: "link" }, format: "json", records: "items" },
+		});
+		expect(redirected.otherHost.requests).toEqual(["https://cdn.example.com/p2"]);
+		expect(seen).toEqual(["Bearer t0k", "Bearer t0k", null]);
+
+		const blocked = paged((url) =>
+			url.searchParams.get("p") === "2"
+				? new Response(null, { status: 302, headers: { location: "https://private.example.com/" } })
+				: json({ items: [1] }, { link: "</c?p=2>; rel=next" }),
+		);
+		const error = await failure(
+			download(blocked.deps, {
+				paged: { paging: { kind: "link" }, format: "json", records: "items" },
+			}),
+		);
+		expect(error.code).toBe("URL_BLOCKED");
+	});
+
+	it("counts every page toward maxSourceBytes", async () => {
+		// Each page is under the limit; together they are over it.
+		const bigPages = paged(
+			(url) => {
+				const p = Number(url.searchParams.get("p"));
+				return json({ items: p <= 5 ? ["x".repeat(300)] : [] });
+			},
+			{ limits: { maxBytes: 1000 } },
+		);
+		const error = await failure(
+			download(bigPages.deps, {
+				paged: { paging: { kind: "page", param: "p" }, format: "json", records: "items" },
+			}),
+		);
+		expect(error).toMatchObject({ code: "TOO_LARGE" });
+		expect(bigPages.requested).toHaveLength(4);
+		expect(bigPages.staged()).toEqual([]);
+	});
+
+	it("counts every page toward the 120 s total", async () => {
+		const slow = paged(
+			async (url) => {
+				await new Promise((r) => setTimeout(r, 25));
+				return linked(10)(url);
+			},
+			{ limits: { totalMs: 60 } },
+		);
+		const error = await failure(
+			download(slow.deps, {
+				paged: { paging: { kind: "link" }, format: "json", records: "items" },
+			}),
+		);
+		expect(error).toEqual(
+			new UrlSourceError("FETCH_FAILED", "The download did not finish within 0.06 s"),
+		);
+		expect(slow.requested.length).toBeLessThan(10);
+	});
+
+	it("fails the whole fetch on any page's HTTP error or invalid JSON", async () => {
+		const failing = paged((url) =>
+			url.searchParams.get("p") === "2"
+				? new Response("down", { status: 500 })
+				: json({ items: [1] }, { link: "</c?p=2>; rel=next" }),
+		);
+		const error = await failure(
+			download(failing.deps, {
+				paged: { paging: { kind: "link" }, format: "json", records: "items" },
+			}),
+		);
+		expect(error).toMatchObject({ code: "HTTP_ERROR", httpStatus: 500 });
+		expect(failing.staged()).toEqual([]);
+
+		const invalid = paged((url) =>
+			url.searchParams.get("p") === "2"
+				? new Response("{nope")
+				: json({ items: [1] }, { link: "</c?p=2>; rel=next" }),
+		);
+		const parse = await failure(
+			download(invalid.deps, {
+				paged: { paging: { kind: "link" }, format: "json", records: "items" },
+			}),
+		);
+		expect(parse.code).toBe("FETCH_FAILED");
+		expect(invalid.staged()).toEqual([]);
+	});
+
+	it("is unchanged when the merged hash is, and sends no If-None-Match", async () => {
+		const { deps, headersSeen, staged } = paged((url) => {
+			const p = Number(url.searchParams.get("p") ?? "1");
+			return json(
+				{ items: [p] },
+				{ etag: '"v1"', ...(p < 2 ? { link: "</c?p=2>; rel=next" } : {}) },
+			);
+		});
+		const input = {
+			paged: { paging: { kind: "link" } as const, format: "json" as const, records: "items" },
+		};
+		const first = await download(deps, input);
+		expect(first.fetch.etag).toBeUndefined();
+		// A previous fetch with validators (one made without paging) sends none either.
+		const previous = {
+			...first.fetch,
+			etag: '"v1"',
+			lastModified: "Mon, 26 Oct 2026 08:00:00 GMT",
+		};
+		headersSeen.length = 0;
+		const result = await download(deps, { ...input, previous });
+		expect(result.changed).toBe(false);
+		expect(headersSeen[0]?.["if-none-match"]).toBeUndefined();
+		expect(headersSeen[0]?.["if-modified-since"]).toBeUndefined();
+		expect(result.fetch).toEqual({ ...first.fetch, pages: 2 });
+		expect(staged()).toHaveLength(1);
+	});
+
+	it("stages a merged file larger than the bytes received", async () => {
+		// Exponent notation grows when JSON.stringify writes it out in full.
+		const { deps, staged } = paged(
+			(url) =>
+				url.searchParams.get("p") === "1"
+					? new Response(`{"items":[${Array(40).fill("1e20").join(",")}]}`)
+					: json({ items: [] }),
+			{ limits: { maxBytes: 300 } },
+		);
+		const result = await download(deps, {
+			paged: { paging: { kind: "page", param: "p" }, format: "json", records: "items" },
+		});
+		expect(result.fetch.bytes).toBeGreaterThan(800);
+		expect(staged()[0]).toContain("100000000000000000000");
+	});
+
+	it("stages the merged file on Workers with its length", async () => {
+		const { deps, storage, staged } = paged(linked(2), {
+			workers: true,
+			limits: { bufferBytes: 10 },
+		});
+		await download(deps, { paged: { paging: { kind: "link" }, format: "json", records: "items" } });
+		expect(staged()).toEqual(['{"items":["1a","1b","2a","2b"]}']);
+		expect(storage.bodies).toEqual(["stream"]);
+	});
+
+	it("notes one page for a fetch without paging", async () => {
+		const { deps } = paged(() => json({ items: [1] }, { link: "</c?p=2>; rel=next" }));
+		const result = await downloadSource(deps, { url: `${API}/c?p=1`, force: false });
+		expect(result.fetch.pages).toBe(1);
 	});
 });

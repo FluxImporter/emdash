@@ -1,6 +1,7 @@
 import { DateTime, IANAZone } from "luxon";
 import { z } from "zod";
 import { parseSourceUrl } from "../sources/net.js";
+import { PAGING_MAX_PAGES, PAGING_MAX_SIZE } from "../sources/paging.js";
 import { resolvePath } from "../sources/paths.js";
 import {
 	CSV_SOURCE,
@@ -311,10 +312,47 @@ const rulesSchema = z
 		path: ["missing"],
 	});
 
+const pagingParam = z.string().min(1);
+const maxPages = z.number().int().min(1).max(PAGING_MAX_PAGES).optional();
+
+/**
+ * `source.paging` (docs/shared/template-format.md §10, sources/paging.ts): how a URL source's API
+ * gives its next page. Each kind takes only its own keys; `param` and `sizeParam` differ.
+ */
+export const pagingSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("link"), maxPages }).strict(),
+	z.object({ kind: z.literal("next"), path: column, maxPages }).strict(),
+	z
+		.object({
+			kind: z.literal("page"),
+			param: pagingParam,
+			start: z.number().int().min(0).optional(),
+			maxPages,
+		})
+		.strict(),
+	z
+		.object({
+			kind: z.literal("offset"),
+			param: pagingParam,
+			size: z.number().int().min(1).max(PAGING_MAX_SIZE),
+			sizeParam: pagingParam.optional(),
+			maxPages,
+		})
+		.strict()
+		.refine((o) => o.sizeParam !== o.param, {
+			message: "sizeParam must differ from param",
+			path: ["sizeParam"],
+		}),
+]);
+
+/** The formats `source.paging` is valid for. */
+const PAGED_FORMATS: readonly string[] = ["json", "jsonl"];
+
 /**
  * The template's `source` block. Which formats take `records`, `sheet` and `headerRow` is checked
  * by `checkSource` (sources/readers.ts), so a misplaced one is reported as `invalid_source`.
- * `filter` is a JSONata expression evaluated per record, for every format.
+ * `filter` is a JSONata expression evaluated per record, for every format. `paging` (0.10.0) is
+ * for JSON and JSON Lines; it only changes how a URL source is fetched.
  */
 export const sourceSchema = z
 	.object({
@@ -323,8 +361,13 @@ export const sourceSchema = z
 		sheet: z.union([z.string().min(1).max(100), z.number().int().min(1)]).optional(),
 		headerRow: z.number().int().min(1).max(XLSX_MAX_ROWS).optional(),
 		filter: expression.optional(),
+		paging: pagingSchema.optional(),
 	})
-	.strict();
+	.strict()
+	.refine((s) => s.paging === undefined || PAGED_FORMATS.includes(s.format), {
+		message: "source.paging is only allowed for json and jsonl",
+		path: ["paging"],
+	});
 
 /** A WordPress post type or taxonomy name: `a-z`, `0-9`, `_` and `-`. */
 const WORDPRESS_NAME_RE = /^[a-z0-9_-]+$/;

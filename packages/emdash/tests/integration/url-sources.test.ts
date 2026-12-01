@@ -184,6 +184,133 @@ describe("URL sources on Node", () => {
 		expect(feeds.log("/products.xlsx").map((r) => r.status)).toEqual([200, 304]);
 	});
 
+	describe("paged API sources (template-format.md §10)", () => {
+		/** Products 0 to `total - 1`, `size` a page at `?page=` from 1, as JSON. */
+		const productPages = (total: number, size: number) => (query: URLSearchParams) => {
+			const page = Number(query.get("page"));
+			const items = [];
+			for (let i = (page - 1) * size; i < Math.min(page * size, total); i++) {
+				items.push({
+					sku: `PG-${i}`,
+					Name: `Paged ${i}`,
+					Price: `${i}.25`,
+					Released: "01/03/2026",
+					Handle: `paged-${i}`,
+				});
+			}
+			return { body: JSON.stringify({ meta: { page }, data: { items } }) };
+		};
+		const pagedTemplate = (paging: Record<string, unknown>) => ({
+			...template("it_url"),
+			source: { format: "json", records: "data.items", paging },
+		});
+		let api: SourceRow;
+
+		it("imports every page through the credential, one merged file", async () => {
+			feeds.feeds.set("/api/products", {
+				body: "",
+				authorization: TOKEN,
+				pages: productPages(7, 3),
+			});
+			api = await client.plugin<SourceRow>("sources/create", {
+				name: "Paged API",
+				url: feeds.url("/api/products?sort=sku"),
+				credential: "feed-token",
+			});
+			const job = await createJob(api.id, {
+				template: pagedTemplate({ kind: "page", param: "page" }),
+			});
+			if ("skipped" in job) throw new Error("expected a job");
+			const done = await client.runToEnd(job.id);
+			expect(done).toMatchObject({ status: "completed", counters: { created: 7, failed: 0 } });
+			expect(feeds.log("/api/products").map((r) => [r.url, r.headers.authorization])).toEqual([
+				["/api/products?sort=sku&page=1", TOKEN],
+				["/api/products?sort=sku&page=2", TOKEN],
+				["/api/products?sort=sku&page=3", TOKEN],
+				["/api/products?sort=sku&page=4", TOKEN],
+			]);
+			const stored = await client.plugin<SourceRow>("sources/get", { id: api.id });
+			expect(stored.lastFetch).toMatchObject({ status: 200, pages: 4, records: 7 });
+			expect(stored.lastFetch?.etag).toBeUndefined();
+		});
+
+		it("skips a re-run when the merged file is unchanged, sending no validator", async () => {
+			const before = feeds.log("/api/products").length;
+			const skipped = await createJob(api.id, {
+				template: pagedTemplate({ kind: "page", param: "page" }),
+			});
+			expect(skipped).toMatchObject({ skipped: "unchanged", sourceId: api.id });
+			const again = feeds.log("/api/products").slice(before);
+			expect(again).toHaveLength(4);
+			expect(again.every((r) => r.headers["if-none-match"] === undefined)).toBe(true);
+		});
+
+		it("follows relative Link headers", async () => {
+			feeds.feeds.set("/api/linked", {
+				body: "",
+				pages: (query) => {
+					const page = Number(query.get("page") ?? "1");
+					const items = productPages(4, 2)(new URLSearchParams({ page: String(page) }));
+					return {
+						...items,
+						headers: page < 2 ? { link: `</api/linked?page=${page + 1}>; rel="next"` } : {},
+					};
+				},
+			});
+			const linked = await client.plugin<SourceRow>("sources/create", {
+				name: "Linked API",
+				url: feeds.url("/api/linked"),
+			});
+			const job = await createJob(linked.id, { template: pagedTemplate({ kind: "link" }) });
+			if ("skipped" in job) throw new Error("expected a job");
+			expect(await client.runToEnd(job.id)).toMatchObject({
+				status: "completed",
+				counters: { failed: 0 },
+			});
+			expect(feeds.log("/api/linked").map((r) => r.url)).toEqual([
+				"/api/linked",
+				"/api/linked?page=2",
+			]);
+		});
+
+		it("fails with TOO_MANY_PAGES (413) past maxPages, staging nothing, saved as lastError", async () => {
+			const error = await failure(
+				createJob(api.id, {
+					template: pagedTemplate({ kind: "page", param: "page", maxPages: 2 }),
+					force: true,
+				}),
+			);
+			expect(error).toMatchObject({ status: 413, code: "TOO_MANY_PAGES" });
+			const stored = await client.plugin<SourceRow>("sources/get", { id: api.id });
+			expect(stored.lastError).toMatchObject({ code: "TOO_MANY_PAGES" });
+			expect(stored.lastFetch).toMatchObject({ pages: 4 });
+		});
+
+		it("a fetch without a template reads page 1 and says so", async () => {
+			const fetched = await client.plugin<{ pagesRead: number }>("sources/fetch", {
+				id: api.id,
+				force: true,
+			});
+			expect(fetched.pagesRead).toBe(1);
+			expect(feeds.log("/api/products").at(-1)?.url).toBe("/api/products?sort=sku");
+		});
+
+		it("a fetch with the wizard's source block reads every page", async () => {
+			const fetched = await client.plugin<{ pagesRead: number }>("sources/fetch", {
+				id: api.id,
+				source: { format: "json", records: "data.items", paging: { kind: "page", param: "page" } },
+			});
+			expect(fetched.pagesRead).toBe(4);
+			const error = await failure(
+				client.plugin("sources/fetch", {
+					id: api.id,
+					source: { format: "csv", paging: { kind: "link" } },
+				}),
+			);
+			expect(error).toMatchObject({ status: 400 });
+		});
+	});
+
 	it("fails with HTTP_ERROR for a 404 and saves it as the source's lastError", async () => {
 		const missing = await client.plugin<SourceRow>("sources/create", {
 			name: "Missing feed",

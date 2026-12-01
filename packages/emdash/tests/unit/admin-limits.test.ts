@@ -18,6 +18,11 @@ import { MAX_SCHEDULES } from "../../src/plugin/schedules.js";
 import { APPLY_FIELD_TYPES, MAX_APPLY_FIELDS } from "../../src/plugin/schema-apply.js";
 import { JOB_PAGE, PASTE_MAX_BYTES, SAMPLE_MAX } from "../../src/plugin/service.js";
 import { TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX } from "../../src/plugin/templates.js";
+import {
+	PAGING_DEFAULT_PAGES,
+	PAGING_MAX_PAGES,
+	PAGING_MAX_SIZE,
+} from "../../src/sources/paging.js";
 import { URL_KIND } from "../../src/sources/provider.js";
 import { SOURCE_FORMATS } from "../../src/sources/reader.js";
 
@@ -32,6 +37,9 @@ describe("src/admin/limits.ts", () => {
 		expect(limits.BATCH_SIZE_MAX).toBe(BATCH_SIZE_MAX);
 		expect(limits.MIN_RECORDS_MAX).toBe(MIN_RECORDS_MAX);
 		expect(limits.NOTIFY_MAX_RECIPIENTS).toBe(NOTIFY_MAX_RECIPIENTS);
+		expect(limits.PAGING_MAX_PAGES).toBe(PAGING_MAX_PAGES);
+		expect(limits.PAGING_DEFAULT_PAGES).toBe(PAGING_DEFAULT_PAGES);
+		expect(limits.PAGING_MAX_SIZE).toBe(PAGING_MAX_SIZE);
 	});
 
 	it("copies the patterns", () => {

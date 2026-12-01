@@ -21,6 +21,7 @@ import { StepHeader } from "../StepHeader.js";
 import { sampleColumns } from "../sample.js";
 import { reachable, type SourceChoice } from "../state.js";
 import { COUNT, M } from "./messages.js";
+import { offersPaging, PagingSettings } from "./PagingSettings.js";
 import { type Paste, PasteTab, pasteFits } from "./PasteTab.js";
 import { SamplePreview } from "./SamplePreview.js";
 import { SavedSourceTab } from "./SavedSourceTab.js";
@@ -190,6 +191,16 @@ export function SourceStep() {
 		if (choice === null) return;
 		if (b.format !== block.format) setAssumed(false);
 		setBlock(b);
+		// Paging changes what a job fetches, not page 1, which is what was sampled.
+		const { paging: _new, ...rest } = b;
+		const { paging: _old, ...before } = block;
+		if (
+			JSON.stringify(rest) === JSON.stringify(before) &&
+			latest.current.source?.uploadId === choice.uploadId
+		) {
+			dispatch({ type: "sourceBlockChanged", sourceBlock: b, columns: latest.current.columns });
+			return;
+		}
 		run(() => sample(choice, b));
 	};
 
@@ -263,6 +274,9 @@ export function SourceStep() {
 					<TemplatePicker enabled={usable} busy={busy} run={run} />
 				</div>
 			</div>
+			{offersPaging(choice, block) ? (
+				<PagingSettings block={block} busy={busy} onChange={changeBlock} />
+			) : null}
 			{sampled === null ? null : <SamplePreview columns={sampled} format={block.format} />}
 			<p className="text-sm text-kumo-default">
 				{t(M.wordpress)} <Link href={WORDPRESS_IMPORTER}>{t(M.wordpressLink)}</Link>

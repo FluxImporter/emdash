@@ -52,6 +52,11 @@ export const UPLOAD_ID_PATTERN = "[0-9A-HJKMNP-TV-Z]{26}[0-9a-f]{32}";
 /** `src/sources/reader.ts`: the source formats. */
 export const SOURCE_FORMATS = ["csv", "json", "jsonl", "xml", "xlsx"] as const;
 
+/** `src/sources/paging.ts`: a paged URL source's page limits. */
+export const PAGING_MAX_PAGES = 1000;
+export const PAGING_DEFAULT_PAGES = 100;
+export const PAGING_MAX_SIZE = 10_000;
+
 /** `src/plugin/schema-apply.ts`: the field types `schema/apply` creates, in its order. */
 export const APPLY_FIELD_TYPES: readonly string[] = [
 	"string",

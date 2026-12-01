@@ -13,7 +13,7 @@ import { DRY_RUN_KEY, useWizard } from "../context.js";
 import { PublishingLine } from "../Publishing.js";
 import { useStepLinked } from "../StepBar.js";
 import { StepHeader } from "../StepHeader.js";
-import { jobInput } from "../state.js";
+import { jobInput, pagedFetchFor } from "../state.js";
 import { COUNT, M } from "./messages.js";
 import { RecordsTable } from "./RecordsTable.js";
 
@@ -167,7 +167,20 @@ export function PreviewStep() {
 		let live = true;
 		const draft = state;
 		once(DRY_RUN_KEY, async () => {
-			const input = jobInput(draft, true);
+			let input = jobInput(draft, true);
+			// Task 32: a paged URL source is fetched again with the draft's paging, so the dry run,
+			// and the real run after it, read every page.
+			const paged = pagedFetchFor(draft);
+			if (paged !== null) {
+				const fetched = await api.fetchSource(paged);
+				dispatch({
+					type: "sourceFetched",
+					uploadId: fetched.uploadId,
+					bytes: fetched.bytes,
+					paging: paged.source.paging,
+				});
+				input = { ...input, uploadId: fetched.uploadId };
+			}
 			const created = await api.createJob(input);
 			dispatch({
 				type: "dryRunStarted",

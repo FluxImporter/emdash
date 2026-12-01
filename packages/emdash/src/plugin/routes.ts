@@ -11,6 +11,7 @@ import { JobError, withoutPlannedTerms } from "../engine/jobs.js";
 import { createRollback } from "../engine/rollback.js";
 import { MAX_UPDATE_FIELDS, OWNER_PATTERN, OWNER_RULE } from "../engine/template.js";
 import { type JobStatus, MIN_RECORDS_MAX, type RecordStatus } from "../engine/types.js";
+import { PAGING_MAX_PAGES, PAGING_MAX_SIZE } from "../sources/paging.js";
 import { type ProviderForm, SOURCE_KIND, type SourceProviders } from "../sources/provider.js";
 import { SOURCE_FORMATS, XLSX_MAX_ROWS } from "../sources/reader.js";
 import {
@@ -86,6 +87,7 @@ import {
 	getSource,
 	listSources,
 	noteFetchRecords,
+	pagedSourceOf,
 	updateSource,
 } from "./sources.js";
 import { type SuggestDeps, suggestMapping } from "./suggest.js";
@@ -209,6 +211,33 @@ const templateRemap = z.object({
  * The template's `sourceSchema` (engine/template.ts) rebuilt with astro/zod, a different Zod
  * than the engine's; definition.test.ts checks both accept and reject the same blocks.
  */
+const pagingParam = z.string().min(1);
+const maxPages = z.number().int().min(1).max(PAGING_MAX_PAGES).optional();
+const paging = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("link"), maxPages }).strict(),
+	z.object({ kind: z.literal("next"), path: z.string().min(1), maxPages }).strict(),
+	z
+		.object({
+			kind: z.literal("page"),
+			param: pagingParam,
+			start: z.number().int().min(0).optional(),
+			maxPages,
+		})
+		.strict(),
+	z
+		.object({
+			kind: z.literal("offset"),
+			param: pagingParam,
+			size: z.number().int().min(1).max(PAGING_MAX_SIZE),
+			sizeParam: pagingParam.optional(),
+			maxPages,
+		})
+		.strict()
+		.refine((o) => o.sizeParam !== o.param, {
+			message: "sizeParam must differ from param",
+			path: ["sizeParam"],
+		}),
+]);
 const source = z
 	.object({
 		format: format.default("csv"),
@@ -216,8 +245,13 @@ const source = z
 		sheet: z.union([z.string().min(1).max(100), z.number().int().min(1)]).optional(),
 		headerRow: z.number().int().min(1).max(XLSX_MAX_ROWS).optional(),
 		filter: z.string().min(1).optional(),
+		paging: paging.optional(),
 	})
-	.strict();
+	.strict()
+	.refine((s) => s.paging === undefined || s.format === "json" || s.format === "jsonl", {
+		message: "source.paging is only allowed for json and jsonl",
+		path: ["paging"],
+	});
 
 /** A route's services: the caller is always the actor (`withServices` refuses a call without one). */
 type RouteServices = Services & { actor: ActorInfo };
@@ -943,10 +977,19 @@ export const routes: Record<string, PluginRoute> = {
 		withServices(ctx, ({ sources }) => listSources(sources, ctx.input.cursor)),
 	),
 
-	"sources/fetch": route(z.object({ id: sourceId, force: z.boolean().optional() }), (ctx) =>
-		withServices(ctx, ({ sources }) =>
-			fetchSource(sources, ctx.input.id, ctx.input.force ?? false),
-		),
+	// Task 32: with the wizard's `source` block, a paged URL source reads every page; without
+	// one it reads page 1.
+	"sources/fetch": route(
+		z.object({ id: sourceId, force: z.boolean().optional(), source: source.optional() }),
+		(ctx) =>
+			withServices(ctx, ({ sources }) =>
+				fetchSource(
+					sources,
+					ctx.input.id,
+					ctx.input.force ?? false,
+					pagedSourceOf({ source: ctx.input.source }),
+				),
+			),
 	),
 
 	// M6d: the agent's view of URL sources: hosts and codes only (spec Ruling 38).

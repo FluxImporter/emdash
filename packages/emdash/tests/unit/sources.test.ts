@@ -230,6 +230,7 @@ describe("fetchSource", () => {
 			uploadId: expect.any(String),
 			bytes: BODY.length,
 			sha256: sha(BODY),
+			pagesRead: 1,
 		});
 		expect(sent[0]?.headers).toEqual({ authorization: "Bearer t" });
 		expect((await getSource(deps, "S1")).lastFetch).toEqual({
@@ -239,6 +240,7 @@ describe("fetchSource", () => {
 			sha256: sha(BODY),
 			bytes: BODY.length,
 			uploadId: result.uploadId,
+			pages: 1,
 		});
 		expect(files()).toEqual([uploadKey(result.uploadId)]);
 	});
@@ -532,6 +534,86 @@ describe("update and delete races", () => {
 		for (const key of ["credential", "lastFetch", "lastError", "lastImport"]) {
 			expect(cleared).not.toHaveProperty(key);
 		}
+	});
+});
+
+describe("fetchSource with paging", () => {
+	const API = "https://api.example.com/c";
+	const pages = (url: string) => {
+		const p = Number(new URL(url).searchParams.get("page"));
+		return Response.json({ items: p <= 2 ? [p] : [] });
+	};
+
+	it("a fetch without a template reads page 1 and says so", async () => {
+		const { deps, routes, sent } = setup();
+		routes.set(API, () =>
+			Response.json({ items: [1] }, { headers: { link: `<${API}?p=2>; rel=next` } }),
+		);
+		await createSource(deps, { name: "A", url: API });
+		expect((await fetchSource(deps, "S1")).pagesRead).toBe(1);
+		expect(sent).toHaveLength(1);
+		expect((await getSource(deps, "S1")).lastFetch?.pages).toBe(1);
+	});
+
+	it("reads every page with the template's paging", async () => {
+		const { deps, routes } = setup();
+		for (const p of [1, 2, 3]) routes.set(`${API}?page=${p}`, () => pages(`${API}?page=${p}`));
+		await createSource(deps, { name: "A", url: API });
+		const paged = {
+			paging: { kind: "page", param: "page" },
+			format: "json",
+			records: "items",
+		} as const;
+		const result = await fetchSource(deps, "S1", false, paged);
+		expect(result).toMatchObject({ changed: true, pagesRead: 3 });
+		expect((await getSource(deps, "S1")).lastFetch).toMatchObject({ pages: 3 });
+		expect(result.bytes).toBe('{"items":[1,2]}'.length);
+	});
+
+	it("answers TOO_MANY_PAGES with 413 and PAGING_OTHER_HOST with 400, saved as lastError", async () => {
+		const { deps, routes } = setup();
+		for (const p of [1, 2, 3]) routes.set(`${API}?page=${p}`, () => pages(`${API}?page=${p}`));
+		await createSource(deps, { name: "A", url: API });
+		const tooMany = {
+			paging: { kind: "page", param: "page", maxPages: 1 },
+			format: "json",
+			records: "items",
+		} as const;
+		await expect(fetchSource(deps, "S1", false, tooMany)).rejects.toMatchObject({
+			code: "TOO_MANY_PAGES",
+			status: 413,
+		});
+		expect((await getSource(deps, "S1")).lastError?.code).toBe("TOO_MANY_PAGES");
+
+		routes.set(API, () =>
+			Response.json(
+				{ items: [1] },
+				{ headers: { link: "<https://evil.example.com/c>; rel=next" } },
+			),
+		);
+		const link = { paging: { kind: "link" }, format: "json", records: "items" } as const;
+		await expect(fetchSource(deps, "S1", false, link)).rejects.toMatchObject({
+			code: "PAGING_OTHER_HOST",
+			status: 400,
+		});
+	});
+
+	it("jobFromSource fetches with the paging it is given", async () => {
+		const { deps, routes } = setup();
+		for (const p of [1, 2, 3]) routes.set(`${API}?page=${p}`, () => pages(`${API}?page=${p}`));
+		await createSource(deps, { name: "A", url: API });
+		const paged = {
+			paging: { kind: "page", param: "page" },
+			format: "json",
+			records: "items",
+		} as const;
+		await jobFromSource(
+			deps,
+			"S1",
+			{ force: false, dryRun: false, template: { fingerprint: "inline-T" }, paged },
+			async (uploadId) => jobUsing(uploadId, "created"),
+		);
+		expect((await getSource(deps, "S1")).lastFetch).toMatchObject({ pages: 3 });
 	});
 });
 

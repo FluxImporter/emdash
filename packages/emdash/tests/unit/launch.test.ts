@@ -348,6 +348,8 @@ describe('launch (spec "Launch")', () => {
 		],
 		["url_blocked", new ServiceError("URL_BLOCKED", "blocked", 400)],
 		["too_large", new ServiceError("TOO_LARGE", "too large", 413)],
+		["too_large", new ServiceError("TOO_MANY_PAGES", "more than 100 pages", 413)],
+		["url_blocked", new ServiceError("PAGING_OTHER_HOST", "next page elsewhere", 400)],
 		["invalid_template", new JobError("invalid_template", "Template is invalid")],
 		["invalid_template", new JobError("invalid_options", "Options are invalid")],
 		["invalid_template", new JobError("invalid_source", "Missing column sku")],
