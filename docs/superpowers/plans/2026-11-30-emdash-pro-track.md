@@ -1,6 +1,6 @@
 # EmDash / Flux Importer Pro track (weeks 2-4) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking. Four streams run in parallel from day one (see "Parallel execution"); inside a stream, tasks run in order unless a task says otherwise. Stream E is owner-gated and runs last. Each task stands alone: its Interfaces block names everything it uses from other tasks.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking. Four streams run in parallel from day one (see "Parallel execution"); inside a stream, tasks run in order unless a task says otherwise. Stream E is owner-gated and runs last. Stream F (added 2026-12-01) holds the generic import gaps of `docs/superpowers/specs/2026-12-01-generic-gaps-design.md`. Each task stands alone: its Interfaces block names everything it uses from other tasks.
 
 **Goal:** Flux Importer Pro on sale for EmDash: core 0.9.0 with the week-1 follow-ups, the private connector package, `@fluximporter/emdash-pro` with activation and gating, Flux Relay on GHCR with a Workers parity run, licence downloads and the key email, Paddle checkout on the site, and the switch to Paddle live.
 
@@ -75,7 +75,8 @@
 - Plugin repo: `docs/shared/*.md`, the spec (Task 1); `packages/emdash/src/engine/template.ts`, new `src/engine/remap.ts`, `src/plugin/template-files.ts`, `routes.ts` (Task 2); `src/admin/home/templates/ImportTemplateDialog.tsx`, new `RemapStep.tsx` (Task 3); `src/sources/fetcher.ts`, `src/plugin/sources.ts`, `src/admin/home/sources/display.ts` (Task 4); `src/plugin/credentials.ts`, `routes.ts`, `src/admin/home/sources/Credentials.tsx` (Task 5); `src/sources/provider.ts`, `sources.ts`, `suggest.ts`, `routes.ts` (Task 6); `provider.ts`, `definition.ts`, `services.ts`, `sources.ts`, `src/astro/integration.ts`, `src/index.ts` (Task 7); `src/admin/home/sources/*`, `src/admin/wizard/source/SavedSourceTab.tsx` (Task 8); `package.json`, `src/meta.ts` (Task 9); `tests/integration-cf/relay.test.ts` (Task 21).
 - Licence service: `wrangler.jsonc`, `src/paddle.ts`, `src/checkout.ts`, `src/licences.ts`, new `src/download.ts`, `src/retention.ts`, `src/email.ts`, `migrations/0003`-`0006`, `scripts/publish-release.mjs`, `README.md` (Tasks 10-14).
 - Pro repo (new): `packages/connectors/src/{config,errors,glob,limits,files,ftp,sftp,sqlserver,index}.ts`, `test/servers/compose.yaml`; `packages/emdash-pro/src/{index,index.workerd,providers,licence/*,routes}.ts`, `src/admin/index.tsx`, `src/astro/upload.ts`; `packages/relay/src/{config,staging,scheduler,server,licence,main}.ts`, `Dockerfile`; `.github/workflows/{ci,relay}.yml`; `scripts/relay-parity.sh` (Tasks 15-22).
-- Site: `src/components/legal/Terms.astro`, `src/data/faq.ts` (Task 23); `src/data/checkout.ts`, `src/components/pricing/{Pricing.astro,checkout.ts,CheckoutThanks.astro,thanks.ts}`, `src/content/docs/pricing/thanks.mdx`, `public/_headers` (Task 24); `src/content/docs/emdash/pro/*.md`, `src/data/pricing.ts` (Task 25); launch edits (Task 27).
+- Site: `src/components/legal/Terms.astro`, `src/data/faq.ts` (Task 23); `src/data/checkout.ts`, `src/components/pricing/{Pricing.astro,checkout.ts,CheckoutThanks.astro,thanks.ts}`, `src/content/docs/pricing/thanks.mdx`, `public/_headers` (Task 24); `src/content/docs/emdash/pro/*.md`, `src/data/pricing.ts` (Task 25); launch edits (Task 27); `src/data/integrations.ts` (Task 37); docs pages (Tasks 29, 36, 38).
+- Plugin repo, Stream F: `docs/shared/template-format.md`, `docs/shared/connectors.md` (Tasks 28, 39); `tests/integration/content-hooks.test.ts` (Task 29); `src/plugin/schedules.ts`, `src/engine/jobs.ts` (Task 30); new `src/plugin/notify.ts`, `launch.ts`, `pump.ts`, `definition.ts` (Task 31); new `src/sources/paging.ts`, `fetcher.ts`, `scripts/shared-fixtures.mjs` (Task 32); `routes.ts` `schedules/trigger` (Task 33); `routes.ts`, `src/engine/batch.ts`, `src/admin/home/jobs/*` (Task 34); new `src/admin/entry/*`, `src/admin/index.tsx` (Task 35); `src/engine/portable-text.ts` (Task 36); new `src/sources/oauth.ts`, `credentials.ts` (Task 40); new `src/engine/children.ts`, `src/admin/wizard/map/*` (Tasks 41-42).
 
 ## Parallel execution
 
@@ -86,8 +87,21 @@
 | C Pro | pro | 15 → 16, 17 (parallel) → 18 → 19 → 20 → 21 → 22 | Task 18 needs Tasks 5, 6, 7 merged (develops against the local core via `link:`); Task 21 needs Tasks 4 and 20; Task 22 needs Tasks 9 (0.9.0 on npm), 12 and 19 |
 | D Site | site | 23, 24 (parallel) → 25 | Task 24 needs Task 10 (sandbox URL); Task 25 needs Tasks 19, 20, 22 |
 | E Launch | all | 26 → 27 | Everything above; owner go-ahead at each step |
+| F Generic gaps, now | plugin | 28, 29 | Nothing; both may merge before 0.9.0 |
+| F Generic gaps, before launch | plugin, site | 30 → 31; 32 and 36 after 28; 33; 34 → 35; 37; then 38 | Tasks 30-36 merge after Task 9 tags `v0.9.0`; Task 37 waits on the owner's answer (spec open question 2); Task 38 needs Tasks 30-36 and the owner's go-ahead for the tag. Stream F's `test:integration` and `test:cf` runs don't overlap Task 21's |
+| F Generic gaps, after launch | plugin | 39 → 40; 39 → 41 → 42 | Task 27 (launch) |
 
 Migration numbers in the licence service are fixed per task (0003 Task 11, 0004 Task 12, 0005 Task 13, 0006 Task 14), so Stream B stays sequential.
+
+## Cross-track dependencies (generic gaps, 2026-12-01)
+
+| Needed by (WordPress track) | What this plan provides | If late |
+| --- | --- | --- |
+| Task 12 amendment (featured image), Tasks 25 and 28 | Task 28: `post_thumbnail`, `allowedTags` and `source.paging` in the shared contract | Task 12 ships without `post_thumbnail`, and a follow-up PR adds it. Tasks 25 and 28 wait. |
+| Task 28 (paging) | Task 32: `docs/shared/fixtures/paging-cases.json` | WordPress tests against its own cases, and the parity test is added when the fixture lands. |
+| Tasks 33 and 34 (after launch) | Task 39 (contract), and Task 41's `children-cases.json` | They wait. |
+
+The WordPress plan's Tasks 9-11 amendments (the `flux_importer/*` hooks) and Tasks 26-27, 29-32 need nothing from this plan beyond the spec.
 
 ---
 
@@ -762,6 +776,538 @@ it("shows the fallback without polling when the page has no transaction id", asy
 - [ ] **Step 4:** Owner's choice: one real Pro Site purchase and refund to prove live end to end (licence made, key email arrives, download works, refund revokes). Commit on `launch`; PR "Open Flux Importer Pro checkout"; merge; check live; the owner emails `FLUXFOUNDER` to the waitlist.
 - [ ] **Step 5:** Confirm `FLUXFOUNDER`'s `expires_at` matches the real launch day + 60; correct it in Paddle live if the day moved.
 
+## Stream F: generic import gaps (`/home/dan/Code/misc/emdash-fluximporter`; Task 37 in the site)
+
+**Spec:** `docs/superpowers/specs/2026-12-01-generic-gaps-design.md` (added 2026-12-01). The owner decided that every
+gap the CoursesWP analysis found that isn't specific to courses goes into Flux Importer on both platforms. These tasks
+are the EmDash side and the two shared-contract PRs; the WordPress side is in `2026-11-30-wordpress-track.md`
+(amendments to its Tasks 9-12, and its Tasks 25-34).
+
+**Order.**
+
+- **Now:** Tasks 28 and 29. They are documentation and tests, so they can merge before 0.9.0.
+- **Before launch:** Tasks 30-36. They can be developed now, but they merge after Task 9 tags `v0.9.0`, so 0.9.0's
+  release notes stay true. Task 37 waits on the owner. Task 38 releases 0.10.0.
+- **After launch:** Tasks 39-42, in the first post-launch release.
+
+### Task 28: Shared contract: featured image, API paging and allowed tags
+
+**Files:** Modify `docs/shared/template-format.md` (§1 table, §3, §5, a new section for `source.paging`),
+`docs/shared/connectors.md` (§4, §5).
+
+**Interfaces:** Produces the contract text that WordPress Tasks 12 (amendment), 25 and 28 and EmDash Tasks 32 and 36
+implement: the core post field `post_thumbnail`, `source.paging`, the `portableText` option `allowedTags`, and the
+codes `thumbnail_not_supported`, `TOO_MANY_PAGES` and `PAGING_OTHER_HOST`. The spec's "Contract changes" section gives
+the content.
+
+- [ ] **Step 1: §1 and §5.** Add three rows to the "What this document adds" table. Add one line to §5 saying an older
+  plugin refuses a template that uses them, with the first release that accepts each key (EmDash 0.10.0; WordPress
+  1.0.0 or the release that ships the task).
+- [ ] **Step 2: §3, `post_thumbnail`.** Write the row and rules:
+  - only the `image` type, only `"entity": "post"`;
+  - `set_post_thumbnail()`, and `delete_post_thumbnail()` on an empty value;
+  - `thumbnail_not_supported` at job creation when the post type lacks `thumbnail` support;
+  - on EmDash, an `image` mapping into an `image` field is the counterpart, and §6's re-map asks for one.
+- [ ] **Step 3: The paging section.** Cover:
+  - the four kinds and `maxPages`;
+  - the stop rules and the merged staged file;
+  - `json` and `jsonl` only, and no effect on uploads and connector sources;
+  - same-origin next URLs (`PAGING_OTHER_HOST`), and `TOO_MANY_PAGES`;
+  - one example per kind.
+- [ ] **Step 4: `allowedTags` in §5's `portableText` row.** Give the fixed tag set, the `html`/`markdown` rule, unwrap
+  with `removed_markup`, and the rule that it never widens.
+- [ ] **Step 5: `connectors.md` §4 and §5.** Add one line each: a paged fetch is unchanged when the merged SHA-256 is,
+  validators aren't used, and every page counts toward the size limit and the 120 s total.
+- [ ] **Step 6:** Run `pnpm format`. Commit on `shared-contract-generic-gaps`. Open the PR "Settle the shared contract
+  for featured images, API paging and allowed tags", then merge it.
+
+### Task 29: Content hooks for other plugins: test and document
+
+**Files:** Create `packages/emdash/tests/integration/content-hooks.test.ts` and a listener plugin at
+`tests/integration/fixtures/hook-listener/`, registered by the integration server's config
+(`tests/integration/server.ts`). In the site, create `src/content/docs/emdash/guides/other-plugins.md` and add it to the
+sidebar.
+
+**Interfaces:** Produces the documented promise to other EmDash plugins: `content:afterSave` and `content:afterDelete`
+see the entries an import writes and the missing phase trashes; `content.data.flux_source_id` tells them apart. There
+is no job-finished event on EmDash (spec, "Refinements").
+
+- [ ] **Step 1: Write the failing tests.**
+```ts
+it("content:afterSave sees each entry an import creates and updates", async () => expect(listener.saves.map((s) => [s.isNew, s.content.data.flux_source_id])).toEqual([[true, "a"], [true, "b"], [false, "a"]]));
+it("content:afterDelete sees an entry the missing phase trashes, with permanent false", async () => expect(listener.deletes).toEqual([{ collection: "posts", id: trashedId, permanent: false }]));
+it("a dry run fires no content hook", async () => expect(listener.saves).toHaveLength(0));
+it("a rollback's restores and deletes reach the hooks", async () => expect(listener.events.map((e) => e.hook)).toEqual(["content:afterSave", "content:afterDelete"]));
+```
+- [ ] **Step 2:** Run `pnpm --filter @fluximporter/emdash test:integration -- content-hooks`. Expected: FAIL (no
+  listener yet).
+- [ ] **Step 3: Add the listener and run again.**
+  - If a hook doesn't fire for the runtime's writes, stop and report to the controller with the failing case. The page
+    in Step 4 then says hooks are WordPress-only on EmDash, and the spec's item 5 row gets that reason.
+  - Don't change engine code in this task.
+- [ ] **Step 4: Write the guide page.** "For other plugins": which hooks fire, the event fields, `flux_source_id`, that
+  they fire at least once (so handlers must be idempotent), that dry runs fire nothing, and that there's no job-finished
+  event. Link the EmDash hook reference.
+- [ ] **Step 5:** Run the plugin's Definition of done plus `test:integration`, and the site's Definition of done. Commit
+  on `content-hooks-for-plugins`. Open the PRs "Test and document the content hooks imports fire" (plugin) and
+  "Document how other plugins see imported entries" (site), then merge both.
+
+### Task 30: Fail a run when the source has too few records (`minRecords`)
+
+**Files:**
+- Modify `packages/emdash/src/plugin/schedules.ts` (`ScheduleRow.minRecords`, create and update inputs) and
+  `src/plugin/routes.ts` (`createInput.minRecords`).
+- Modify `src/engine/jobs.ts` (a counting pass before the first batch), `src/plugin/launch.ts` (a schedule passes it on),
+  `src/admin/home/schedules/ScheduleDialog.tsx` and `messages.ts`.
+- Tests: `tests/unit/jobs.test.ts`, `tests/unit/schedule.test.ts`, `tests/admin/schedules.test.tsx`.
+
+**Interfaces:** Produces:
+```ts
+export const MIN_RECORDS_MAX = 1_000_000;
+// ScheduleRow gains:  minRecords?: number;      jobs/create input gains:  minRecords?: number (1..MIN_RECORDS_MAX)
+// A job below it ends "failed" with error { code: "TOO_FEW_RECORDS", message: "The source has 3 records; this import needs at least 50" }
+```
+Task 31 alerts on `TOO_FEW_RECORDS`.
+
+- [ ] **Step 1: Write the failing tests.**
+```ts
+it("fails TOO_FEW_RECORDS before writing anything", async () => { const job = await runReal({ minRecords: 50 }, threeRecords); expect(job).toMatchObject({ status: "failed", error: { code: "TOO_FEW_RECORDS" } }); expect(await entryCount()).toBe(0); });
+it("does not run the missing phase below minRecords", async () => expect((await runReal({ minRecords: 50 }, threeRecordsWithMissing)).counters.removed).toBe(0));
+it("a dry run reports TOO_FEW_RECORDS too", async () => expect((await runDry({ minRecords: 50 }, threeRecords)).error.code).toBe("TOO_FEW_RECORDS"));
+it("refuses 0 and MIN_RECORDS_MAX + 1", () => { expect(parse({ minRecords: 0 }).success).toBe(false); expect(parse({ minRecords: 1_000_001 }).success).toBe(false); });
+it("a schedule passes minRecords to its job", async () => expect((await launchJob(scheduleWith({ minRecords: 10 }))).options.minRecords).toBe(10));
+it("the schedule dialog sets Fail when fewer than N records", …expect(api.updateSchedule).toHaveBeenCalledWith(expect.objectContaining({ minRecords: 50 })));
+```
+- [ ] **Step 2:** Run the three files. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - The count reads the staged file through the readers (`sources/readers.ts`) with the template's `source` block and
+    filter, before any write.
+  - The schedule dialog's field reads "Fail the run when the source has fewer than [N] records". It is empty by
+    default.
+- [ ] **Step 4:** The tests pass; run the plugin's Definition of done.
+- [ ] **Step 5:** Commit on `min-records-guard`. Open the PR "Fail a run when the source has too few records", then
+  merge it.
+
+### Task 31: Run notifications
+
+**Files:**
+- Create `packages/emdash/src/plugin/notify.ts`.
+- Modify:
+  - `src/plugin/schedules.ts` (`notify`, the last 20 launch notifications);
+  - `src/plugin/launch.ts` (alerts on a failed launch and on a pause);
+  - `src/plugin/pump.ts` (a summary when a scheduled job ends);
+  - `src/engine/types.ts` (`Job.notifications`);
+  - `src/plugin/definition.ts` (capability `email:send`, and the comment that justifies it);
+  - `src/plugin/routes.ts` (schedule inputs; `jobs/get` returns `notifications`);
+  - `src/admin/home/schedules/ScheduleDialog.tsx`, `RunLog.tsx` and `messages.ts`.
+- Tests: `tests/unit/notify.test.ts`, `tests/unit/schedule.test.ts`, `tests/admin/schedules.test.tsx`,
+  `tests/integration/schedules.test.ts`.
+
+**Interfaces:** Consumes Task 30 (`TOO_FEW_RECORDS`). Produces:
+```ts
+export const NOTIFY_MAX_RECIPIENTS = 10;
+export interface ScheduleNotify { recipients: string[]; summary: "always" | "problems" | "off" }
+export type NotificationKind = "summary" | "fetch_failed" | "source_syntax" | "too_few_records" | "schedule_paused";
+export interface NotificationRecord { kind: NotificationKind; to: string; at: string; ok: boolean; error?: string }
+/** True on the first failure of a kind after a success, and when the schedule pauses; false on a repeat. */
+export function shouldAlert(previous: ScheduleRow["lastLaunch"], kind: NotificationKind, pausing: boolean): boolean;
+export function summaryMessage(job: Job, schedule: ScheduleRow, site: { name: string; url: string }): { subject: string; text: string };
+```
+One `ctx.email.send({ to, subject, text })` per recipient, so addresses stay private. Checked in the EmDash docs:
+`email:send` gives `ctx.email.send()`, the message is `{ to, cc?, replyTo?, subject, text, html? }`, and sending needs
+an active email provider (Settings → Email). What `send()` does with no provider isn't in the docs. Step 3 finds out in
+`sites/dev` and records whatever it does as a failed notification ("No email provider is set up in Settings → Email").
+
+- [ ] **Step 1: Write the failing tests.**
+```ts
+it("sends a summary to each recipient after a scheduled job", async () => expect(sent.map((m) => m.to)).toEqual(["a@example.com", "b@example.com"]));
+it("sends nothing on a clean run when summary is problems", async () => expect(sent).toHaveLength(0));
+it("a failed record makes it a problem run and lists at most 10 failed rows", async () => expect(sent[0].text.match(/^ {2}- /gm)).toHaveLength(10));
+it("alerts once on the first fetch failure and again when the schedule pauses", async () => expect(kinds(sent)).toEqual(["fetch_failed", "schedule_paused"]));
+it("does not alert on a retry that fails the same way", () => expect(shouldAlert({ outcome: "failed", code: "HTTP_ERROR" } as never, "fetch_failed", false)).toBe(false));
+it("alerts on TOO_FEW_RECORDS and on a source syntax error", async () => expect(kinds(sent)).toEqual(["too_few_records", "source_syntax"]));
+it("records each notification on the job, a failed send included", async () => expect((await getJob(deps, id)).notifications).toEqual([{ kind: "summary", to: "a@example.com", at: NOW, ok: false, error: "No email provider is set up in Settings → Email" }]));
+it("never notifies for a dry run or a wizard job", async () => expect(sent).toHaveLength(0));
+it("refuses 11 recipients and an invalid address", () => expect(issues(scheduleInput({ notify: { recipients: [...eleven], summary: "always" } }))).toEqual(["notify.recipients"]));
+it("edits recipients and the summary switch", …expect(api.updateSchedule).toHaveBeenCalledWith(expect.objectContaining({ notify: { recipients: ["ops@example.com"], summary: "problems" } })));
+it("the run log shows who was told", …expect(row).toHaveTextContent("Emailed ops@example.com"));
+```
+Integration test (`tests/integration/schedules.test.ts`): a scheduled run against the feed server with recipients
+reaches the dev console provider (`GET /_emdash/api/dev/emails`) with the summary subject.
+- [ ] **Step 2:** Run the four files. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - **The summary** follows the earlier proposal's digest example:
+    - subject "Import report: <schedule> · <site name> · <date>";
+    - the non-zero counts, or "No changes";
+    - failed rows with key and message;
+    - the source;
+    - the next run in UTC;
+    - a link to the job built from `ctx.site.url`.
+  - **Alert subjects** start "Import problem:".
+  - **Text** is plain text only; there is no HTML part.
+  - **A failed send** never fails the job or the launch.
+- [ ] **Step 4:** The tests pass. Run the plugin's Definition of done plus `test:integration`. Take screenshots of the
+  schedule dialog's Notifications section in both themes at 1280 and 390, with no horizontal scroll.
+- [ ] **Step 5:** Commit on `run-notifications`. Open the PR "Email a summary and alerts for scheduled imports", then
+  merge it.
+
+### Task 32: Paging through API results for URL sources
+
+**Files:**
+- Create `packages/emdash/src/sources/paging.ts`.
+- Modify:
+  - `src/engine/template.ts` (`pagingSchema` in `sourceSchema`);
+  - `src/sources/fetcher.ts` (paged fetch; no validators when paged);
+  - `src/plugin/sources.ts` (`fetchSource` takes the template's paging; without a template it reads page 1 and notes it
+    in `lastFetch`);
+  - the wizard's URL source step under `src/admin/wizard/source/` (a "Pages" section);
+  - `scripts/shared-fixtures.mjs` (writes `docs/shared/fixtures/paging-cases.json`).
+- Tests: `tests/unit/paging.test.ts`, `tests/unit/fetcher.test.ts`, `tests/unit/template.test.ts`,
+  `tests/integration/url-sources.test.ts` (feed server pages), `tests/admin/source.test.tsx`.
+
+**Interfaces:** Consumes Task 28's contract. Produces:
+```ts
+export const PAGING_MAX_PAGES = 1000;
+export const PAGING_DEFAULT_PAGES = 100;
+export type Paging =
+	| { type: "link"; maxPages?: number }
+	| { type: "next"; path: string; maxPages?: number }
+	| { type: "page"; param: string; start?: number; maxPages?: number }
+	| { type: "offset"; param: string; size: number; sizeParam?: string; maxPages?: number };
+export function nextPageUrl(paging: Paging, current: URL, page: { headers: Headers; body: unknown; records: number; index: number }, origin: string): URL | null; // throws PAGING_OTHER_HOST
+export function mergePages(format: "json" | "jsonl", records: string | undefined, pages: readonly Uint8Array[]): Uint8Array;
+```
+`UrlSourceError` gains the codes `TOO_MANY_PAGES` and `PAGING_OTHER_HOST`. `paging-cases.json` holds
+`{ paging, pages, expected: { urls, merged } | { error } }` cases for WordPress Task 28.
+
+- [ ] **Step 1: Write the failing tests.**
+```ts
+it("follows a Link rel=next header until there is none", async () => expect(requested).toEqual(["/c?p=1", "/c?p=2", "/c?p=3"]));
+it("follows a next URL from the body at path, relative or absolute", () => expect(nextPageUrl({ type: "next", path: "links.next" }, u("/c"), page({ links: { next: "/c?cursor=x" } }), ORIGIN)?.href).toBe("https://api.example.com/c?cursor=x"));
+it("stops a page or offset source on the first page with no records", async () => expect(requested).toHaveLength(3));
+it("merges pages into page 1's document at source.records", () => expect(JSON.parse(text(mergePages("json", "data.items", [p1, p2])))).toEqual({ data: { items: [1, 2, 3, 4] }, meta: { page: 1 } }));
+it("fails TOO_MANY_PAGES when maxPages is reached and a next page exists", async () => expect(await fetchError({ maxPages: 2 })).toMatchObject({ code: "TOO_MANY_PAGES" }));
+it("refuses a next URL on another origin and sends it no credential", async () => { expect(await fetchError(otherHostNext)).toMatchObject({ code: "PAGING_OTHER_HOST" }); expect(otherHost.requests).toHaveLength(0); });
+it("counts every page toward maxSourceBytes", async () => expect(await fetchError(bigPages)).toMatchObject({ code: "TOO_LARGE" }));
+it("is unchanged when the merged hash is, and sends no If-None-Match", async () => { expect(result.changed).toBe(false); expect(headersSeen[0]["if-none-match"]).toBeUndefined(); });
+it("refuses paging with format csv", () => expect(issuePath(templateSchema.safeParse(csvWithPaging))).toEqual(["source", "paging"]));
+it("a fetch without a template reads page 1 and says so", async () => expect((await fetchSource(deps, id)).pagesRead).toBe(1));
+it("sets paging on the URL source step", …expect(state.template.source.paging).toEqual({ type: "link" }));
+```
+- [ ] **Step 2:** Run the five files. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - Each page goes through `net.ts`'s guard and redirect checks.
+  - The credential header is sent only to the source's origin.
+  - The 120 s total is summed over pages.
+  - Add the paging cases to the generator and run it.
+- [ ] **Step 4:** The tests pass. Run the plugin's Definition of done plus `test:integration`, and
+  `node packages/emdash/scripts/shared-fixtures.mjs && git diff --stat docs/shared/fixtures`. Expected: only
+  `paging-cases.json` is new, and a second run gives no diff.
+- [ ] **Step 5:** Commit on `url-source-paging`. Open the PR "Page through API results for URL sources", then merge it.
+
+### Task 33: A push trigger for schedules
+
+**Files:**
+- Modify `packages/emdash/src/plugin/schedules.ts` (`triggerTokenHash`, `lastTriggerAt`) and `src/plugin/routes.ts`:
+  - `schedules/trigger`: public, `POST`, `request: { body: "none", headers: ["x-flux-trigger-token"] }`;
+  - `schedules/trigger-token`: private; create, rotate or revoke.
+- Modify `src/admin/home/schedules/ScheduleDialog.tsx` and `messages.ts`.
+- Tests: `tests/unit/schedule-routes.test.ts`, `tests/admin/schedules.test.tsx`, `tests/integration/schedules.test.ts`.
+
+**Interfaces:** Produces:
+- `POST /_emdash/api/plugins/fluximporter/schedules/trigger?id=<scheduleId>`, with the header `X-Flux-Trigger-Token`.
+- Answers:
+  - `202 { due: <at> }`;
+  - `401 UNAUTHORIZED`, the same for a wrong token, no token and an unknown schedule;
+  - `409 SCHEDULE_PAUSED`;
+  - `429 TOO_MANY_TRIGGERS` with `Retry-After`, within 60 s of the last accepted trigger.
+- `TRIGGER_TOKEN_BYTES = 32`.
+- `createTriggerToken(deps, scheduleId): Promise<{ token: string }>`: shown once; only its SHA-256 is stored.
+
+Checked in the EmDash docs: a `public: true` route skips authentication, and requests without `Origin` (servers) are
+allowed. Only headers named in `request.headers` reach the handler. Credential headers (`Authorization`) can't be
+declared, hence the custom header.
+
+- [ ] **Step 1: Write the failing tests.**
+```ts
+it("sets the schedule due on a valid token and answers 202", async () => { expect((await trigger(id, token)).status).toBe(202); expect((await getSchedule(deps, id)).due).toEqual({ at: NOW }); });
+it("answers 401 alike for a wrong token, no token and an unknown schedule", async () => expect([await trigger(id, "x"), await trigger(id), await trigger("nope", token)].map((r) => r.status)).toEqual([401, 401, 401]));
+it("stores only the token's hash", async () => expect(JSON.stringify(await rawSchedule(id))).not.toContain(token));
+it("answers 429 with Retry-After for a second trigger within 60 s", async () => expect((await trigger(id, token)).headers.get("Retry-After")).toBe("60"));
+it("answers 409 SCHEDULE_PAUSED for a paused schedule", async () => expect(await errorOf(trigger(paused, token))).toMatchObject({ status: 409, code: "SCHEDULE_PAUSED" }));
+it("rotating the token makes the old one fail", async () => expect((await trigger(id, oldToken)).status).toBe(401));
+it("shows the trigger URL and the token once", …expect(screen.getByRole("textbox", { name: "Trigger token" })).toHaveValue(token));
+```
+Integration: a trigger followed by the pump starts exactly one job, and a second trigger during the run doesn't start
+another (the schedule's launch claim).
+- [ ] **Step 2:** Run the three files. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - Compare tokens in constant time over the hashes.
+  - The trigger reuses `schedules/run`'s `due` path, so it never bypasses the launch claim or the pause rules.
+  - The dialog explains: "Give this URL and token to a service that can call a webhook. Keep the token secret; it can
+    start this schedule."
+- [ ] **Step 4:** The tests pass. Run the plugin's Definition of done plus `test:integration`. Take screenshots of the
+  dialog section in both themes at 1280 and 390.
+- [ ] **Step 5:** Commit on `schedule-push-trigger`. Open the PR "Let a webhook start a schedule", then merge it.
+
+### Task 34: Re-run on the last staged file, and re-import one record
+
+**Files:**
+- Modify:
+  - `packages/emdash/src/plugin/routes.ts` (`createInput`: `reuseStaged`, `onlyKey`);
+  - `src/plugin/sources.ts` (`jobFromSource` without a fetch);
+  - `src/engine/jobs.ts` and `src/engine/batch.ts` (the key filter; the missing phase off);
+  - `src/admin/home/jobs/actions.ts`, `JobRow.tsx` and `messages.ts`.
+- Tests: `tests/unit/sources.test.ts`, `tests/unit/jobs.test.ts`, `tests/admin/jobs.test.tsx`.
+
+**Interfaces:** Produces:
+```ts
+// jobs/create input gains:
+reuseStaged?: boolean; // with sourceId only, never with force: the source's latest staged file, no fetch
+onlyKey?: string;      // 1-200 characters: only records whose key equals it; the missing phase is off
+// errors: 409 NO_STAGED_FILE; 400 VALIDATION_ERROR for reuseStaged without sourceId or with force
+// a dry run with onlyKey and no matching record ends with the problem KEY_NOT_FOUND
+```
+Task 35's panel calls `onlyKey`.
+
+- [ ] **Step 1: Write the failing tests.**
+```ts
+it("reuseStaged creates the job from the latest staged file without a fetch", async () => { await create({ sourceId, reuseStaged: true, dryRun: true }); expect(feed.requests).toHaveLength(0); });
+it("reuseStaged answers NO_STAGED_FILE when the file is gone", async () => expect(await createError({ sourceId: cleaned, reuseStaged: true })).toMatchObject({ code: "NO_STAGED_FILE", status: 409 }));
+it("a re-run on the same file is never skipped as unchanged", async () => expect(await create({ sourceId, reuseStaged: true, dryRun: false })).not.toHaveProperty("skipped"));
+it("onlyKey plans only the records with that key", async () => expect((await dryRun({ onlyKey: "isbn-2" })).records.map((r) => r.sourceKey)).toEqual(["isbn-2"]));
+it("onlyKey turns the missing phase off", async () => expect((await realRun({ onlyKey: "isbn-2" }, withMissing)).counters.removed).toBe(0));
+it("onlyKey with no matching record ends the dry run with KEY_NOT_FOUND", async () => expect((await dryRun({ onlyKey: "nope" })).error.code).toBe("KEY_NOT_FOUND"));
+it("Run again on the same file starts a dry run from the staged file", …expect(api.createJob).toHaveBeenCalledWith(expect.objectContaining({ reuseStaged: true, dryRun: true })));
+```
+- [ ] **Step 2:** Run the three files. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - The Jobs tab offers "Run again on the same file" on a source job whose staged file still exists.
+  - A real run still needs its finished dry run.
+- [ ] **Step 4:** The tests pass; run the plugin's Definition of done.
+- [ ] **Step 5:** Commit on `rerun-staged-and-one-record`. Open the PR "Re-run on the last fetched file and re-import
+  one record", then merge it.
+
+### Task 35: Import info on entries: an editor panel and a list column
+
+**Files:**
+- Create `packages/emdash/src/admin/entry/ImportPanel.tsx`, `ImportColumn.tsx` and `messages.ts`.
+- Modify `src/admin/index.tsx` (exports `contentEditorPanels` and `contentListColumns`) and `src/plugin/routes.ts`
+  (`entries/info`).
+- Tests: `tests/unit/entry-info.test.ts`, `tests/admin/entry-info.test.tsx`.
+
+**Interfaces:** Consumes Task 34 (`onlyKey`). Produces route `entries/info`:
+`{ collection, locale, ids: string[] (1-100) } → { [id]: { template: string; schedule?: string; jobId: string; status: RecordStatus; at: string; key: string } }`.
+Entries Flux never wrote are absent.
+
+Checked in the EmDash docs ("React admin extensions"): a native plugin's trusted admin module may export
+`contentEditorPanels` (a section in a saved entry's settings sidebar) and `contentListColumns` (read-only cells, hidden
+below 672 px). Both need `adminEntry` and `admin.entry`, which the plugin has. The docs don't say which EmDash release
+added them.
+
+- [ ] **Step 1: Check the EmDash version.** Check that the pinned `emdash` and `@emdash-cms/admin` export
+  `ContentEditorPanelExtension` and `ContentListColumnExtension`. If they don't, stop and report: the task then needs
+  an EmDash peer bump, which the controller decides. Then check that record rows can be found by entry ID with an index
+  (`STORAGE` in `src/plugin/definition.ts`). If not, add the index in this task.
+- [ ] **Step 2: Write the failing tests.**
+```ts
+it("answers the latest import of each entry for up to 100 ids in one call", async () => expect(Object.keys(await info(ids50))).toHaveLength(50));
+it("leaves out entries Flux never wrote", async () => expect(await info([manual])).toEqual({}));
+it("refuses 101 ids", async () => expect(await infoError(ids101)).toMatchObject({ code: "VALIDATION_ERROR" }));
+it("the panel shows the import, last job, status and a link to its log", …expect(screen.getByRole("link", { name: "Open the run log" })).toHaveAttribute("href", expect.stringContaining(jobId)));
+it("the panel's Re-import starts a dry run with onlyKey and links to it", …expect(api.createJob).toHaveBeenCalledWith(expect.objectContaining({ onlyKey: "isbn-2", dryRun: true })));
+it("the panel is hidden for an entry Flux doesn't own", …expect(isVisible(manualEntry)).resolves.toBe(false));
+it("the column shows the last import time and fetches once per page of rows", …expect(api.entriesInfo).toHaveBeenCalledTimes(1));
+```
+- [ ] **Step 3:** Run the two files. Expected: FAIL.
+- [ ] **Step 4: Implement.**
+  - The panel reads "Imported by <template>, last run <When> · <status>", with links to the job and to "Re-import this
+    entry".
+  - The column is "Last import". Batch the visible IDs, as the docs' column example does.
+- [ ] **Step 5:** The tests pass. Run the plugin's Definition of done. Take screenshots of the panel and the column in
+  `sites/dev`, in both themes at 1280, and of the panel at 390.
+- [ ] **Step 6:** Commit on `entry-import-info`. Open the PR "Show import info on entries", then merge it.
+
+### Task 36: Allowed tags for rich text fields
+
+**Files:** Modify `packages/emdash/src/engine/template.ts` (`portableText.allowedTags`) and
+`src/engine/portable-text.ts` (unwrap before conversion). Tests: `tests/unit/portable-text.test.ts`,
+`tests/unit/template.test.ts`. In the site, modify `src/content/docs/emdash/reference/template-format.md`.
+
+**Interfaces:** Consumes Task 28's contract. Produces `ALLOWED_TAG_SET` (the fixed set) and the option
+`allowedTags?: string[]` on `portableText` with `format` `html` or `markdown`.
+
+- [ ] **Step 1: Write the failing tests.**
+```ts
+it("accepts allowedTags with html and markdown, and refuses it with text", () => expect(issuePath(parseField({ type: "portableText", format: "text", from: "d", allowedTags: ["p"] }))).toEqual(["allowedTags"]));
+it("refuses a tag outside the fixed set", () => expect(issuePath(parseField({ ...html, allowedTags: ["script"] }))).toEqual(["allowedTags", 0]));
+it("unwraps a tag outside the list and keeps its text, with removed_markup", () => expect(convert("<h2>Hi</h2><p>x</p>", { allowedTags: ["p"] })).toMatchObject({ text: ["Hi", "x"], warnings: [{ code: "removed_markup" }] }));
+it("drops images when img is not listed, with no download", () => expect(convert('<p><img src="https://x/a.png">t</p>', { allowedTags: ["p"] }).images).toHaveLength(0));
+it("with unknownMarkup fail, a removed tag fails the field", () => expect(convert("<h2>Hi</h2>", { allowedTags: ["p"], unknownMarkup: "fail" }).error.code).toBe("unknown_markup"));
+it("without allowedTags the output is unchanged", () => expect(convert(SAMPLE, {})).toEqual(convertBefore(SAMPLE)));
+```
+- [ ] **Step 2:** Run the two files. Expected: FAIL.
+- [ ] **Step 3: Implement.** Add the option to the template-format reference page in the site repo.
+- [ ] **Step 4:** The tests pass. Run the plugin's and the site's Definitions of done.
+- [ ] **Step 5:** Commit on `portable-text-allowed-tags` in both repos. Open the PRs "Limit rich text to chosen tags
+  per field" (plugin) and "Document allowedTags" (site), then merge both.
+
+### Task 37: Site: OAuth for APIs moves to the free plugin (owner-gated)
+
+**Waits on:** the owner's answer to the spec's open question 2 (and question 1, if it changes the pricing line).
+
+**Files:** In the site, modify `src/data/integrations.ts` (row `api-oauth`: `plan: "Free"`, still `status: "Planned"`).
+If the owner's answer to question 1 changes the "Pro operations features" line, also modify `src/data/pricing.ts`
+(`PRO.includes`) and `src/data/faq.ts` (line 18).
+
+- [ ] **Step 1:** Make the edits. Run the site's Definition of done. Check `/integrations/` and `/pricing/` in the
+  build output.
+- [ ] **Step 2:** Commit on `oauth-to-free`. Open the PR "Move OAuth for APIs to the free plugin", then merge it.
+
+### Task 38: Release 0.10.0
+
+**Files:** Modify `packages/emdash/package.json` (`version`) and `src/meta.ts` (`FLUX_IMPORTER_VERSION`). In the site,
+update the docs under `src/content/docs/emdash/` (notifications, `minRecords`, paging, the trigger, re-run and re-import,
+the entry panel, `allowedTags`).
+
+**Interfaces:** Consumes Tasks 30-36 merged after `v0.9.0`. Produces `@fluximporter/emdash@0.10.0` on npm.
+
+- [ ] **Step 1: Check the EmDash version.** Run `npm view emdash version`. If it is newer than the pinned peer, stop and
+  report to the controller.
+- [ ] **Step 2: Run everything.** On `main`, run `pnpm format && pnpm typecheck && pnpm lint && pnpm test &&
+  pnpm test:integration && pnpm test:cf && pnpm test:build`. Expected: all pass. Then do a browser pass of the new
+  screens (schedule dialog sections, the Jobs action, the panel and column) in both themes.
+- [ ] **Step 3: Write the release notes** in v0.9.0's format. Under "Upgrading", say:
+  - the plugin now declares `email:send`, and notifications need an email provider;
+  - it adds one public route, `schedules/trigger`;
+  - a template using `source.paging` or `allowedTags` needs 0.10.0.
+- [ ] **Step 4: Open the PRs.** Bump to 0.10.0. Open the site docs PR. Commit on `release-0.10.0` and open the PR
+  "Release 0.10.0" with the notes in the body. Merge it after CI.
+- [ ] **Step 5: Tag only with the owner's go-ahead.**
+  - Ask the owner for the go-ahead to push tag `v0.10.0`.
+  - Only then push the tag and watch `release.yml`.
+  - Check that `npm view @fluximporter/emdash version` is `0.10.0`.
+  - Create the GitHub release and run the site's `sync-version.yml`.
+
+### Task 39: Shared contract: child records and OAuth client credentials (after launch)
+
+**Files:** Modify `docs/shared/template-format.md` (a new child-records section; §1 table; §5; §6 for re-mapping
+`children`) and `docs/shared/connectors.md` (a URL-source credential kind `oauth2-client`).
+
+**Interfaces:** Produces the contract for EmDash Tasks 40-42 and WordPress Tasks 33-34. The spec's "Second contract
+PR" gives the starting shape.
+
+- [ ] **Step 1: Write the child-records section.**
+  - The `children` map, each child's `from` array path, `key`, destination (`collection` and `locale`, or `target`),
+    `fields` and `parent`.
+  - Missing children are trashed per parent.
+  - Limits: 2 maps, and 1,000 children per record.
+  - How a child's errors count toward the parent's record status.
+  - What a rollback does.
+  - A course with sessions as the example.
+  - Settle the open points with the controller before writing; record each as a numbered decision in §9.
+- [ ] **Step 2: Write the OAuth credential section.**
+  - The `oauth2-client` fields.
+  - The client-credentials grant (RFC 6749 §4.4), and the token cached until 60 s before `expires_in`.
+  - `Authorization: Bearer`.
+  - The token URL checked like a source URL.
+  - The token endpoint's `error` code shown as `AUTH_FAILED: <error>`, never the secret.
+- [ ] **Step 3:** Run `pnpm format`. Commit on `shared-contract-children-oauth`. Open the PR "Settle child records and
+  OAuth credentials in the shared contract", then merge it.
+
+### Task 40: OAuth 2.0 client credentials for URL sources (after launch)
+
+**Files:**
+- Modify:
+  - `packages/emdash/src/plugin/credentials.ts` (kind `oauth2-client`);
+  - `src/sources/fetcher.ts` (Bearer from the token);
+  - a new `src/sources/oauth.ts` (the token fetch and its KV cache);
+  - `src/plugin/sources.ts`;
+  - `src/admin/home/sources/Credentials.tsx` and `messages.ts`.
+- Tests: `tests/unit/oauth.test.ts`, `tests/unit/credentials.test.ts`, `tests/admin/sources.test.tsx`,
+  `tests/integration/url-sources.test.ts` (the feed server gains a token endpoint).
+
+**Interfaces:** Consumes Task 39. Produces:
+```ts
+// StoredCredential gains:
+| { kind: "oauth2-client"; tokenUrl: string; clientId: string; clientSecret: string; scope?: string; audience?: string }
+export const OAUTH_TOKEN_SKEW_MS = 60_000;
+export function accessToken(deps: SourceDeps, credentialName: string): Promise<string>; // throws AUTH_FAILED, CREDENTIAL_MISSING
+```
+
+- [ ] **Step 1: Write the failing tests.**
+```ts
+it("fetches a token with the client-credentials grant and sends it as Bearer", async () => expect(feed.lastAuth).toBe("Bearer tok-1"));
+it("reuses the cached token until 60 s before it expires", async () => expect(tokenServer.calls).toBe(1));
+it("fetches a new token after a 401 once, then fails AUTH_FAILED", async () => expect(await fetchError()).toMatchObject({ code: "AUTH_FAILED" }));
+it("shows the token endpoint's error code and never the secret", async () => expect(JSON.stringify(await sourceRow())).not.toContain(SECRET));
+it("checks the token URL like a source URL", async () => expect(await setError({ tokenUrl: "http://169.254.169.254/" })).toMatchObject({ code: "BLOCKED" }));
+it("lists an OAuth credential without its secret", async () => expect(await listCredentials(s)).toContainEqual({ name: "api", kind: "oauth2-client" }));
+```
+- [ ] **Step 2:** Run the four files. Expected: FAIL.
+- [ ] **Step 3:** Implement. The Credentials dialog gains an "OAuth 2.0 (client credentials)" kind.
+- [ ] **Step 4:** The tests pass. Run the plugin's Definition of done plus `test:integration`. Take screenshots of the
+  dialog in both themes.
+- [ ] **Step 5:** Commit on `oauth-client-credentials`. Open the PR "Sign in to APIs with OAuth client credentials",
+  then merge it.
+
+### Task 41: Child records: engine and jobs (after launch)
+
+**Files:**
+- Create `packages/emdash/src/engine/children.ts`.
+- Modify:
+  - `src/engine/template.ts` (`children`);
+  - `src/engine/batch.ts` (write children after their parent, linked by the parent's ID);
+  - `src/engine/missing.ts` (scoped per parent);
+  - `src/engine/journal.ts` and `src/engine/rollback.ts`;
+  - `src/engine/fingerprints.ts` (per child).
+- Tests: `tests/unit/children.test.ts`, `tests/integration/children.test.ts`.
+- A short design `docs/superpowers/specs/<date>-child-records-design.md` (Step 1).
+
+**Interfaces:** Consumes Task 39. Produces:
+- the `children` template key;
+- record rows for children (`RecordRow.parentSeq`);
+- the counters `childrenCreated`, `childrenUpdated` and `childrenRemoved`;
+- `docs/shared/fixtures/children-cases.json` for WordPress Task 34.
+
+- [ ] **Step 1: Write the design.** Cover batch sizing (a parent and its children are written in one batch), the
+  per-child fingerprints, and what a failed child does to its parent. Get the controller's approval.
+- [ ] **Step 2: Write the failing tests.**
+```ts
+it("writes children as entries of their collection, linked to the parent", async () => expect(sessions.map((s) => s.data.course)).toEqual([parentId, parentId]));
+it("a changed child updates only that child", async () => expect(counters).toMatchObject({ childrenUpdated: 1, childrenCreated: 0 }));
+it("a child that leaves the feed is trashed, scoped to its parent", async () => expect(trashed).toEqual([oldSessionId]));
+it("rollback restores and deletes children with their parent", async () => expect(await sessionsAfterRollback()).toEqual(before));
+it("more than 1,000 children fails the record", async () => expect(row.errors[0].code).toBe("too_many_children"));
+it("a dry run plans children without writing", async () => expect(await entryCount("sessions")).toBe(0));
+```
+- [ ] **Step 3:** Run them. Expected: FAIL.
+- [ ] **Step 4:** Implement the change and add the cases to the shared fixtures. Then run the plugin's Definition of
+  done plus `test:integration`.
+- [ ] **Step 5:** Commit on `child-records-engine`. Open the PR "Import child records as their own entries", then merge
+  it.
+
+### Task 42: Child records: wizard and run screens (after launch)
+
+**Files:** Modify the wizard's Map step (`src/admin/wizard/map/`, a "Child records" section), Preview (child rows under
+their parent), the Jobs tab and the run log (child counts). Tests: `tests/admin/map.test.tsx`,
+`tests/admin/preview.test.tsx`, `tests/admin/jobs.test.tsx`.
+
+**Interfaces:** Consumes Task 41.
+
+- [ ] **Step 1: Write the failing tests.**
+```ts
+it("adds a child map from an array path the sample has", …expect(state.template.children.sessions.from).toBe("sessions"));
+it("asks for the child collection, key and parent link", …expect(screen.getByRole("combobox", { name: "Link to the parent through" })).toBeVisible());
+it("shows child rows under their parent in Preview", …expect(within(parentRow).getAllByRole("row")).toHaveLength(3));
+it("shows child counts in the run summary", …expect(summary).toHaveTextContent("4 sessions created"));
+```
+- [ ] **Step 2:** Run the three files. Expected: FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** The tests pass. Run the plugin's Definition of done. Take screenshots in both themes at 1280 and 390.
+- [ ] **Step 5:** Commit on `child-records-admin`. Open the PR "Map and preview child records in the wizard", then
+  merge it.
+
 ---
 
 ## Owner actions this plan waits on
@@ -771,8 +1317,9 @@ it("shows the fallback without polling when the page has no transaction id", asy
 3. The sandbox client token for Paddle.js, and the sandbox card purchase (Task 24, handoff owner action 2).
 4. Live Paddle: approve `fluximporter.com` as a checkout domain and request `digital-goods` (handoff action 4); go-ahead for the live catalog and `FLUXFOUNDER`; the live API key and webhook secret entered with `wrangler secret put`; plan changes off in the customer portal; the launch day (Tasks 26-27).
 5. The go-ahead to push `relay-v1.0.0`, and setting the GHCR package public (Task 20).
-6. Terms: keep or drop "we work to fix bugs" (Task 23 leaves it); the lawyer review of the lost-data exclusion and the Iași courts clause (recommended, not blocking).
+6. Answers to the generic-gaps spec's open questions: notifications free or Pro (Task 31 builds them free); OAuth for APIs moving to core (Task 37); the Flux Courses add-on's price and platform order (no task yet). The go-ahead to push `v0.10.0` (Task 38).
+7. Terms: keep or drop "we work to fix bugs" (Task 23 leaves it); the lawyer review of the lost-data exclusion and the Iași courts clause (recommended, not blocking).
 
 ## Not in this plan
 
-the WordPress Pro add-on and its zip uploads (WordPress track; Task 12 serves `wordpress/<version>.zip` and `GET /v1/update/wordpress`); D1 `regex` and D2 `portableText` on WordPress; MySQL and PostgreSQL connectors; a Portable Text layout counterpart to `blocks`; the licence service's "Can wait" list in the handoff.
+the WordPress Pro add-on and its zip uploads (WordPress track; Task 12 serves `wordpress/<version>.zip` and `GET /v1/update/wordpress`); D1 `regex` and D2 `portableText` on WordPress; MySQL and PostgreSQL connectors; a Portable Text layout counterpart to `blocks`; the licence service's "Can wait" list in the handoff. The Flux Courses add-on (`docs/superpowers/specs/2026-12-01-flux-courses-addon-design.md`, a stub with no tasks); the generic gaps' non-goals (SOAP, pushing one template to many sites, push ingestion, an EmDash job-finished event).

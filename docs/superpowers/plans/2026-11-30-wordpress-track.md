@@ -1,6 +1,6 @@
 # WordPress track (weeks 2-4) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. This is a track plan. Tasks 1-3, 14-15 and 20-24 are built from this document. Each parity slice task (4-13 for slices 1-10, 16-19 for slices 11-14) starts by writing the slice's own spec and plan in the WordPress repo, and its implementer then works from that plan. Each task stands alone: its Interfaces block names everything it uses from other tasks. "Parallel execution" says what runs together.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. This is a track plan. Tasks 1-3, 14-15, 20-24 and 25-33 are built from this document. Each parity slice task (4-13 for slices 1-10, 16-19 for slices 11-14, 34 for slice 15) starts by writing the slice's own spec and plan in the WordPress repo, and its implementer then works from that plan. Each task stands alone: its Interfaces block names everything it uses from other tasks. "Parallel execution" says what runs together.
 
 **Goal:** The free Flux Importer plugin for WordPress does what the EmDash plugin (0.9.0) does, within what WordPress allows. It reads and writes the shared template format and is submitted to wordpress.org. The Flux Importer Pro add-on adds FTP, FTPS and SFTP directly, and SQL Server through Flux Relay, behind the shared licence.
 
@@ -138,6 +138,11 @@ The spec, the handoff and the owner left these open.
 | Task 20 | The bucket and path where the Pro zip is uploaded, and how a buyer downloads the first zip from fluximporter.com without a key in the URL. | The release workflow attaches the zip to a GitHub release, and the owner uploads it by hand. |
 | Task 8, round trip WordPress → EmDash | The EmDash re-map step (`template-format.md` §8 item 2). | The WordPress side ships its fixture. The EmDash side tests it when its step lands. |
 | Task 6, Relay through slice 3 | Range support in Relay's `GET /v1/sources/<name>`, offered as an addition to `connectors.md` §8.4. | A Relay result that can't be fetched within one step fails with `TIMEOUT` on hosts with short limits (P5). |
+| Task 12 amendment, Tasks 25 and 28 | The EmDash/Pro plan's Task 28: `post_thumbnail`, `source.paging` and `allowedTags` in `template-format.md` (and paging lines in `connectors.md` §4-§5). | Task 12 ships without `post_thumbnail`, and a follow-up PR adds it. Tasks 25 and 28 wait. |
+| Task 28 | The EmDash/Pro plan's Task 32: `docs/shared/fixtures/paging-cases.json`. | The parity test is added when the fixture lands. |
+| Tasks 33 and 34 (after launch) | The EmDash/Pro plan's Task 39 (contract), and Task 41's `children-cases.json`. | They wait. |
+
+Generic gaps (2026-12-01, spec `2026-12-01-generic-gaps-design.md`): how a `json` mapping is stored in meta is already settled in `template-format.md` §3 ("Values written to meta", PR #81, from Task 4), so no task repeats it. The hook amendments to Tasks 9-11, and Tasks 26-27 and 29-32, need nothing from the EmDash/Pro plan.
 
 Controller rulings on these (2026-11-30): the EmDash/Pro plan now owns `GET /v1/update/wordpress` (its Task 12, with the answer shape proposed here), the first zip download (a Bearer-key download button on the checkout success page, its Task 24) and Relay `Range` (its Task 20).
 
@@ -151,6 +156,7 @@ Controller rulings on these (2026-11-30): the EmDash/Pro plan now owns `GET /v1/
 | W2 | The connector spike's Docker servers (`spikes/connectors/servers.md`) still start. The FTPS variant with a self-signed certificate accepts cURL with `CURLOPT_CAINFO` set to that certificate, and refuses it without. | Task 21, Step 1 |
 | W3 | WordPress 6.5+ has `update_plugins_{$hostname}`, the `Requires Plugins` header and `WpOrg\Requests\IdnaEncoder`. | Task 20, Step 1, from developer.wordpress.org |
 | W4 | Whether the Abilities API and the MCP adapter are documented and stable for the WordPress version the plugin targets. | Task 19, Step 1 |
+| W5 | How `@wordpress/env` runs a multisite install for the real-WordPress suite. | Task 32, Step 1 |
 
 ## File map
 
@@ -174,6 +180,13 @@ Controller rulings on these (2026-11-30): the EmDash/Pro plan now owns `GET /v1/
   | `src/Media/` | | 12 |
   | `src/Blocks/` | | 13 |
   | `src/Cli/` | | 4 |
+  | `src/Jobs/Hooks.php`, `docs/hooks.md` | the `flux_importer/*` hooks | 9-11 (amendments) |
+  | `src/Notifications/` | run notifications | 27 |
+  | `src/Sources/Url/Paging.php` | API paging | 28 |
+  | `src/Schedules/TriggerEndpoint.php` | the push trigger | 29 |
+  | `src/Admin/ImportMetaBox.php`, `ImportListColumn.php` | import info on posts | 31 |
+  | `src/Multisite/` | multisite | 32 |
+  | `src/Security/OAuthClient.php` | OAuth client credentials | 33 |
   | `assets/admin/js/imports/` | Imports home and wizard; this replaces `main`, `create-import` and `run-import` | 14, 15 |
   | `tests/WordPress/` | the real-WordPress suite | 2 |
   | `tests/Fixtures/shared/` | the copied shared fixtures | 2 |
@@ -200,6 +213,14 @@ Controller rulings on these (2026-11-30): the EmDash/Pro plan now owns `GET /v1/
   - Task 17 (slice 12) after slice 7;
   - Task 18 (slice 13) after Task 15;
   - Task 19 (slice 14) after slices 5 and 6.
+- **Stream E, generic gaps (2026-12-01):**
+  - Task 25 after Task 4 and the EmDash/Pro plan's Task 28;
+  - Task 26 after Tasks 7 and 9, then Task 27;
+  - Task 28 after Task 6 and the EmDash/Pro plan's Task 28;
+  - Task 29 after Task 7;
+  - Task 30 after Tasks 9 and 11, then Task 31 (also after Task 14);
+  - Task 32 after slices 1-8, before Task 24's Step 3;
+  - after launch: Tasks 33 and 34, after the EmDash/Pro plan's Task 39.
 - **Finish:** Task 24 after slices 1-10 and Tasks 14-15 merge. Its preparation steps (1-3) can start in week 3.
 - **Target weeks:**
   - week 2: Tasks 1-3, 14 and 20, and slice 1;
@@ -619,6 +640,39 @@ final class RecordRow { public string $status; /* RecordStatus */ public ?string
 - **Unchanged.** A record counts as `unchanged` when its mapped fingerprints equal those stored, so kses and `wp_unique_post_slug` can't make it look changed (Review Focus 1).
 - **Resuming.** A killed step resumes from the last record written. `put()` is idempotent, and a record in `writing` is repaired by its fingerprint.
 
+**Amendment (2026-12-01): hooks for other plugins** (spec `2026-12-01-generic-gaps-design.md`, item 5). The rewrite's
+old engine hooks go away with this slice, so this slice adds the stable ones. The add-on `Flux Courses` and themes
+build on them.
+
+- **Files:** `src/Jobs/Hooks.php`; `docs/hooks.md` in the WordPress repo (the reference page: each hook's name,
+  arguments, when it fires and an example); tests in `tests/WordPress/Jobs/HooksTest.php`.
+- **Interfaces:**
+```php
+final class Hooks { public const RECORD_WRITTEN = 'flux_importer/record_written'; public const RECORD_REMOVED = 'flux_importer/record_removed';
+    public const JOB_FINISHED = 'flux_importer/job_finished';
+    /** @param array{entity:string,action:string,job_id:int,template_id:string,schedule_id:?int,owner:string,key:?string,changes:list<array{field:string,before:mixed,after:mixed}>} $context */
+    public static function recordWritten(int $objectId, array $context): void;   /* catches \Throwable from listeners */
+    public static function recordRemoved(int $objectId, array $context): void;
+    /** @param array{status:string,counters:array<string,int>,template_id:string,schedule_id:?int,origin:string,kind:string} $summary */
+    public static function jobFinished(int $jobId, array $summary): void; }
+```
+- **Acceptance:**
+  - **When they fire.** `do_action(Hooks::RECORD_WRITTEN, $id, $context)` runs after each create (`action`
+    `create`) or update (`update`), once the entity, its meta and terms and its journal row are written.
+    `Hooks::JOB_FINISHED` runs once when a job reaches `completed`, `failed` or `cancelled`, with `kind` `import`.
+  - **Dry runs** fire nothing.
+  - **Delivery** is at least once: a step killed after the hook may fire it again for that record on resume.
+    `docs/hooks.md` says listeners must be idempotent.
+  - **A throwing listener** gives the record the warning `hook_failed` (EmDash's warning shape). The write stands and
+    the job goes on.
+  - **Stability.** Names and argument shapes are stable from 1.0.0. A new context key may be added; none is removed.
+- **Tests,** added to Step 2:
+  - `HooksTest::test_record_written_fires_after_create_and_update_with_context`;
+  - `test_not_fired_on_dry_run`;
+  - `test_job_finished_fires_once_with_counters`;
+  - `test_throwing_listener_warns_hook_failed_and_write_stands`;
+  - `test_killed_step_fires_again_only_for_the_unfinished_record`.
+
 - [ ] **Step 1: Write the slice spec and plan.** Write `parity-06-dry-run`.
 - [ ] **Step 2: Write the failing tests.**
   - `DiffTest::test_matches_emdash_same_cases`, over the new shared fixture `diff-cases.json`, generated from `engine/diff.ts` `same()`;
@@ -653,6 +707,18 @@ final class RecordRow { public string $status; /* RecordStatus */ public ?string
   - keeps, and counts, any entity edited since the run, with EmDash's `kept` semantics.
 - **Created attachments.** A rollback deletes attachments the run created that nothing else uses.
 - **Retention.** Journal rows are pruned after 30 days.
+
+**Amendment (2026-12-01): rollback fires the hooks** (spec item 5). It uses `Hooks` from Task 9's amendment, so an
+add-on that keeps its own table stays in step after a rollback.
+
+- **Acceptance:**
+  - A restored entity fires `Hooks::RECORD_WRITTEN` with `action` `restore`. That includes an entity brought back from
+    the trash.
+  - A deleted created entity fires `Hooks::RECORD_REMOVED` with `action` `delete`.
+  - The rollback job ends with `Hooks::JOB_FINISHED`, `kind` `rollback`.
+  - A dry rollback fires nothing.
+- **Tests,** added to Step 2: `RollbackTest::test_rollback_fires_restore_and_delete_hooks` and
+  `test_dry_rollback_fires_no_hook`.
 
 - [ ] **Step 1: Write the slice spec and plan.** Write `parity-07-journal-rollback`.
 - [ ] **Step 2: Write the failing tests.** WordPress suite, all in `RollbackTest`:
@@ -689,6 +755,15 @@ final class RecordRow { public string $status; /* RecordStatus */ public ?string
   - The phase refuses when the share of owned entries missing passes `maxPercent` (default 25), and when two URL sources share an owner.
   - A trashed entry whose key comes back is the `missing_trashed` conflict.
   - Rollback restores the phase's work.
+
+**Amendment (2026-12-01): the missing phase fires `record_removed`** (spec item 5).
+
+- **Acceptance:**
+  - Each entry the missing phase trashes or unpublishes fires `Hooks::RECORD_REMOVED`, with `action` `trash` or
+    `unpublish`.
+  - A refused phase (over `maxPercent`) fires nothing.
+- **Tests,** added to Step 2: `MissingTest::test_missing_phase_fires_record_removed` and
+  `test_refused_phase_fires_nothing`.
 
 - [ ] **Step 1: Write the slice spec and plan.** Write `parity-08-record-rules`.
 - [ ] **Step 2: Write the failing tests.**
@@ -728,6 +803,24 @@ final class MediaImporter { public function fromUrl(string $url, ?string $alt, b
 - **Images inside HTML.** In `portableText` HTML (P8), each `<img src>` goes through the media pipeline when `images: "import"`, and its `src` is rewritten. Failures follow `imageErrors`.
 - **Rollback.** Attachments a run created are journaled for rollback.
 - **The P6 refusal** of `image` and `file` is removed.
+
+**Amendment (2026-12-01): the featured image** (spec item 3). Needs the EmDash/Pro plan's Task 28 (the contract PR
+adding `post_thumbnail` to `template-format.md` §3) merged first. If it is late, this slice ships without the target,
+and a follow-up PR adds it.
+
+- **Acceptance:**
+  - `post_thumbnail` is a core post field. It accepts only an `image` mapping and only for `"entity": "post"`. Any
+    other type is a validation problem at `fields.post_thumbnail.type`.
+  - The attachment from `MediaImporter::fromUrl()` is set with `set_post_thumbnail()`. An empty value calls
+    `delete_post_thumbnail()`.
+  - A post type without `post_type_supports($type, 'thumbnail')` is refused at job creation with
+    `thumbnail_not_supported`.
+  - It is fingerprinted, protected and journaled like any field: `updateFields`, `protectEdited` and rollback restore
+    the previous `_thumbnail_id`.
+- **Tests,** added to Step 2: `ThumbnailTest::test_image_mapping_sets_post_thumbnail`;
+  `test_empty_value_removes_thumbnail`; `test_non_image_type_on_post_thumbnail_refused`;
+  `test_post_type_without_thumbnail_support_refused`; `test_rollback_restores_previous_thumbnail`;
+  `test_unchanged_image_keeps_thumbnail_without_download`.
 
 - [ ] **Step 1: Write the slice spec and plan.** Write `parity-09-media`.
 - [ ] **Step 2: Write the failing tests.** WordPress suite:
@@ -1100,6 +1193,15 @@ final class Domain { public static function current(): string; /* P18 */ }
 
 **Interfaces:** Consumes every merged task. Produces `flux-importer-<version>.zip` and the submission.
 
+**Amendment (2026-12-01)** (spec `2026-12-01-generic-gaps-design.md`).
+
+- The `__return_true` checklist line names two token-checked endpoints: the cron endpoint and Task 29's trigger
+  endpoint.
+- The checklist adds: "Task 32's multisite checks pass: network activation, a new site, a deleted site, and uninstall
+  on a network".
+- `readme.txt`'s FAQ says notifications go only to the addresses the admin enters (Task 27).
+- `docs/hooks.md` (Task 9's amendment) ships in the zip as `HOOKS.md`.
+
 - [ ] **Step 1: Write the readme.**
   - Fields: `Contributors`, `Tags` (at most 5), `Requires at least: 6.5`, `Tested up to` (the current WordPress release), `Requires PHP: 8.1`, `Stable tag`, `License: GPLv2 or later`, and a short description of at most 150 characters.
   - Sections: Description, Installation, FAQ, Screenshots, Changelog.
@@ -1122,6 +1224,434 @@ final class Domain { public static function current(): string; /* P18 */ }
 - [ ] **Step 4: Submit (owner).** The owner submits the zip at wordpress.org/plugins/developers/add/ under their account, asks for the slug `flux-importer`, and answers review emails. Fixes go through PRs on this repo.
 - [ ] **Step 5: Release.** Tag `v1.0.0` in the WordPress repo, and attach the zip to the GitHub release so fluximporter.com can offer it while review is pending (spec "Launch").
 
+## Generic import gaps (added 2026-12-01)
+
+**Spec:** `docs/superpowers/specs/2026-12-01-generic-gaps-design.md`. Every gap the CoursesWP analysis found that isn't
+specific to courses goes into Flux Importer on both platforms (owner, 2026-12-01). The EmDash side, and the two
+shared-contract PRs, are in the EmDash/Pro plan's Stream F (its Tasks 28-42). Some items amend Tasks 9-12 and 24
+above. The rest are Tasks 25-34 below.
+
+- **Before launch:** Tasks 25-32. They ship in 1.0.0 when merged before Task 24's Step 5, otherwise in 1.0.x. Only
+  Task 32 gates the submission, through Task 24's checklist.
+- **After launch:** Tasks 33-34.
+- **Names shared with EmDash, as written:** `notify`, `minRecords`, `TOO_FEW_RECORDS`, `reuseStaged`, `onlyKey`,
+  `NO_STAGED_FILE`, `KEY_NOT_FOUND`, `X-Flux-Trigger-Token`, `TOO_MANY_PAGES`, `PAGING_OTHER_HOST`.
+
+### Task 25: Allowed tags for rich text fields
+
+**Files:** `src/Template/PortableTextHtml.php` and `src/Template/TemplateValidator.php`; tests in
+`tests/Unit/Template/PortableTextHtmlTest.php` and `tests/WordPress/Template/AllowedTagsTest.php`.
+
+**Interfaces:**
+- Consumes `PortableTextHtml` and `TemplateValidator` (Task 4), and the contract from the EmDash/Pro plan's Task 28.
+- Produces `PortableTextHtml::ALLOWED_TAG_SET`, and the `allowedTags` option on `portableText` mappings with `format`
+  `html` or `markdown`.
+
+**Reference:** `template-format.md` §5, the `portableText` row (after the EmDash/Pro plan's Task 28); P8; EmDash Task 36
+for the behaviour.
+
+**Acceptance:**
+- **Narrowing kses.** The allowed tags are the intersection of `allowedTags` and `wp_kses_post`'s list, with that
+  list's attributes for each tag. The option never widens it.
+- **A tag outside the list** is unwrapped, its text kept, with the warning `removed_markup`. With `unknownMarkup:
+  "fail"`, the record fails with `unknown_markup`.
+- **Images.** Without `img`, images are dropped before the media pipeline, so nothing downloads.
+- **Validation.** `allowedTags` with `format: "text"`, or with a tag outside the fixed set, is a problem at
+  `fields.<name>.allowedTags`.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `PortableTextHtmlTest`:
+    - `test_allowed_tags_narrow_kses`;
+    - `test_tag_outside_list_unwrapped_text_kept_removed_markup`;
+    - `test_unknown_markup_fail_fails_record`;
+    - `test_never_widens_wp_kses_post`;
+  - `AllowedTagsTest`:
+    - `test_img_outside_list_dropped_without_download`;
+    - `test_allowed_tags_refused_with_text_format`;
+    - `test_tag_outside_fixed_set_refused`.
+- [ ] **Step 2: Watch them fail.** Run `vendor/bin/phpunit --filter 'PortableTextHtml|AllowedTags'`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Verify.** Run the Definition of done plus the same filter. Expected: all pass.
+- [ ] **Step 5: Open and merge the PR.** Use branch `portable-text-allowed-tags`; PR "Limit rich text to chosen tags per
+  field".
+
+### Task 26: Fail a run when the source has too few records
+
+**Files:**
+- `src/Schedules/ScheduleRepository.php` (column `min_records`, at the next DB version);
+- `src/Jobs/JobRunner.php` (a counting pass before the first write);
+- `src/Api/Endpoints/SchedulesEndpoint.php` and `JobsEndpoint.php`;
+- the schedule dialog in `assets/admin/js/imports/home/schedules/`;
+- tests in `tests/Unit/Jobs/MinRecordsTest.php`, `tests/WordPress/Jobs/MinRecordsTest.php` and the dialog's
+  `__tests__/`.
+
+**Interfaces:**
+- Consumes `JobRunner` (Task 9) and the schedules (Task 7).
+- Produces:
+  - the job option and schedule setting `minRecords` (1 to 1,000,000);
+  - a job below it ends `failed` with the error `TOO_FEW_RECORDS`, which Task 27 alerts on:
+```php
+final class MinRecords { public const MAX = 1000000; /** @return ?array{code:string,message:string} */ public static function check(int $count, ?int $min): ?array; }
+```
+
+**Reference:** spec "Platform notes", item 2; EmDash Task 30 (same messages).
+
+**Acceptance:**
+- **The count** comes from the readers with the template's `source` and filter, before any write.
+- **Below `minRecords`:**
+  - nothing is written;
+  - the missing phase doesn't run;
+  - the job fails with "The source has 3 records; this import needs at least 50".
+- **Dry runs** report the same problem.
+- **The setting** is empty by default.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `MinRecordsTest::test_check_below_at_and_above_minimum`;
+  - `test_min_records_out_of_range_refused`;
+  - WordPress suite:
+    - `MinRecordsTest::test_job_below_min_records_fails_too_few_records_and_writes_nothing`;
+    - `test_missing_phase_not_run_below_min_records` (lands with Task 11 if Task 11 merges later);
+    - `test_dry_run_reports_too_few_records`;
+    - `test_schedule_passes_min_records_to_its_job`;
+  - Jest: `ScheduleDialog.test.jsx`, `sets Fail when fewer than N records`.
+- [ ] **Step 2: Watch them fail.** Run `vendor/bin/phpunit --filter 'MinRecords'` and `npm test -- schedules`.
+  Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Verify.** Run the Definition of done plus the filters, and the browser walk. Expected: all pass.
+- [ ] **Step 5: Open and merge the PR.** Use branch `min-records-guard`; PR "Fail a run when the source has too few
+  records".
+
+### Task 27: Run notifications
+
+**Files:**
+- `src/Notifications/` (`Notifier`, `SummaryMessage`, `AlertPolicy`, `NotificationRepository`, with table
+  `fluximporter_notifications` at the next DB version);
+- hooks into `src/Schedules/Scheduler.php` (launch failures, pauses) and `src/Jobs/JobRunner.php` (job end);
+- `SchedulesEndpoint` (the `notify` setting) and `JobsEndpoint` (the job's notifications);
+- the schedule dialog and the Run log in `assets/admin/js/imports/home/schedules/`;
+- tests in `tests/Unit/Notifications/` and `tests/WordPress/Notifications/`.
+
+**Interfaces:**
+- Consumes the schedules (Task 7), `JobRunner` and `RecordRepository` (Task 9), and `TOO_FEW_RECORDS` (Task 26).
+- Produces:
+```php
+final class Notifier { public function jobFinished(int $jobId): void; public function launchFailed(int $scheduleId, string $code, string $message): void;
+    public function schedulePaused(int $scheduleId, string $reason): void; }
+final class AlertPolicy { /** First failure of a kind after a success, or a pause; never a repeat. */
+    public static function shouldAlert(?array $lastLaunch, string $kind, bool $pausing): bool; }
+```
+- The schedule setting `notify`: `{ recipients: list<string> (0-10, is_email), summary: 'always'|'problems'|'off' }`.
+- Notification kinds: `summary`, `fetch_failed`, `source_syntax`, `too_few_records`, `schedule_paused`.
+- One row per send: `{ job_id?, schedule_id, kind, recipient, sent_at, ok, error? }`.
+
+**Reference:** spec "Platform notes", item 1; EmDash Task 31 (same subjects, body and alert rules); the earlier
+proposal's "Client-facing email digest" for the summary layout.
+
+**Acceptance:**
+- **Sending.** One plain-text `wp_mail()` per recipient. The subject is "Import report: <schedule> · <site name> ·
+  <date>", or for an alert "Import problem: …". The body has the non-zero counts (or "No changes"), at most 10 failed
+  rows with key and message, the source, the next run in UTC, and a link to the job.
+- **Which runs.** `summary: "problems"` sends only when the job failed, a record failed, or the missing phase refused.
+  Alerts follow `AlertPolicy`. Dry runs and wizard jobs never notify.
+- **Failures.** A failed send is recorded (from `wp_mail`'s `false` or the `wp_mail_failed` error) and never fails the
+  job or the launch.
+- **wordpress.org.** Mail goes only to addresses the admin entered (Task 24's readme FAQ says so).
+
+- [ ] **Step 1: Write the failing tests.**
+  - `AlertPolicyTest`:
+    - `test_alert_once_then_on_pause`;
+    - `test_no_alert_on_repeated_same_failure`;
+  - `SummaryMessageTest`:
+    - `test_hides_zero_counts_and_reads_no_changes`;
+    - `test_lists_at_most_10_failed_rows`;
+  - WordPress suite, capturing mail through `pre_wp_mail`:
+    - `NotifierTest::test_summary_sent_to_each_recipient_after_scheduled_job`;
+    - `test_problems_only_skips_clean_run`;
+    - `test_too_few_records_and_source_syntax_alert`;
+    - `test_each_send_recorded_with_failure`;
+    - `test_dry_run_and_wizard_jobs_never_notify`;
+    - `test_more_than_10_recipients_refused`;
+  - Jest:
+    - `edits recipients and the summary switch`;
+    - `run log shows who was told`.
+- [ ] **Step 2: Watch them fail.** Run `vendor/bin/phpunit --filter 'Notif|AlertPolicy|SummaryMessage'` and
+  `npm test -- schedules`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Verify.** Run the Definition of done plus the filters, and the browser walk with a schedule's
+  Notifications section. Expected: all pass.
+- [ ] **Step 5: Open and merge the PR.** Use branch `run-notifications`; PR "Email a summary and alerts for scheduled
+  imports".
+
+### Task 28: Paging through API results for URL sources
+
+**Files:**
+- `src/Sources/Url/Paging.php`;
+- `src/Sources/Url/UrlProvider.php` (paged fetch steps);
+- `src/Template/TemplateValidator.php` (`source.paging`);
+- the wizard's Source step in `assets/admin/js/imports/wizard/source/` (a "Pages" section);
+- `tests/Fixtures/shared/paging-cases.json`, synced with `bin/sync-shared-fixtures.sh`;
+- tests in `tests/Unit/Sources/Url/` and `tests/WordPress/Sources/`.
+
+**Interfaces:**
+- Consumes `UrlProvider`, `FetchStepInput`, `FetchStepResult` and `UrlGuard` (Task 6), and the contract from the
+  EmDash/Pro plan's Task 28.
+- Produces:
+```php
+final class Paging { public const MAX_PAGES = 1000; public const DEFAULT_PAGES = 100;
+    /** @throws ProviderError PAGING_OTHER_HOST */ public static function nextUrl(array $paging, string $current, array $headers, mixed $body, int $records, int $index, string $origin): ?string;
+    public static function merge(string $format, ?string $recordsPath, array $pagePaths, string $outPath): void; }
+```
+- The fetch cursor holds `{ page, nextUrl, pagePaths }`, so a fetch resumes at a page boundary (P5).
+
+**Reference:** the paging section of `template-format.md` and `connectors.md` §4-§5 (after the EmDash/Pro plan's Task
+28); EmDash Task 32 and its `paging-cases.json`; the rewrite's `src/Sources/Api/ApiSource.php` (`pagination.type` `page`
+or `offset`, `param`, `limit`, `max_pages`), whose settings map onto `page`, `offset` and `maxPages`. There are no
+users, so no old settings are converted. Slice 1's migration note stays as it is.
+
+**Acceptance:**
+- **The kinds.** `link`, `next`, `page` and `offset`, with the stop rules and `maxPages` of the contract.
+- **Merging.** Pages are merged into page 1's document at `source.records` (for JSON Lines, lines in order) before the
+  staged file is moved in.
+- **Origin.** Every next URL goes through `UrlGuard` and must have the source's origin (`PAGING_OTHER_HOST`). The
+  credential header goes only there.
+- **Limits and errors:**
+  - every page counts toward the upload limit and the 120 s total;
+  - reaching `maxPages` with a next page left is `TOO_MANY_PAGES`;
+  - paging with a format other than `json` and `jsonl` is a validation problem.
+- **Change detection** uses the merged SHA-256 only.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `PagingCasesTest::test_paging_case`, over `paging-cases.json`;
+  - `PagingTest`:
+    - `test_link_header_next_followed`;
+    - `test_next_url_from_body_path`;
+    - `test_page_and_offset_stop_on_empty_page`;
+    - `test_too_many_pages_fails`;
+    - `test_other_origin_next_refused_and_no_credential_sent`;
+    - `test_every_page_counts_toward_upload_limit`;
+    - `test_unchanged_by_merged_hash`;
+    - `test_resumes_at_page_boundary_after_step_cut`;
+    - `test_paging_refused_for_csv`.
+- [ ] **Step 2: Watch them fail.** Run `vendor/bin/phpunit --filter 'Paging'`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Verify.** Run the Definition of done plus the filter, and the browser walk with a paged feed. Expected:
+  all pass.
+- [ ] **Step 5: Open and merge the PR.** Use branch `url-source-paging`; PR "Page through API results for URL sources".
+
+### Task 29: A push trigger for schedules
+
+**Files:**
+- `src/Schedules/TriggerEndpoint.php` (`POST flux-importer/v1/schedules/<id>/trigger`);
+- `ScheduleRepository` (`trigger_token_hash`, `last_trigger_at`);
+- `SchedulesEndpoint` (create, rotate or revoke the token);
+- the schedule dialog;
+- tests in `tests/Unit/Schedules/TriggerEndpointTest.php` and `tests/WordPress/Schedules/TriggerTest.php`.
+
+**Interfaces:** Consumes `Scheduler` and the schedule lock (Task 7). Produces:
+- the route, whose `permission_callback` is `__return_true`; it checks its own token, as the cron endpoint does;
+- the header `X-Flux-Trigger-Token`;
+- the answers `202 { due }`, `401 UNAUTHORIZED` (the same for a wrong token, no token and an unknown schedule),
+  `409 SCHEDULE_PAUSED`, and `429 TOO_MANY_TRIGGERS` with `Retry-After` within 60 s of the last accepted trigger.
+
+**Reference:** spec "Refinements" (a token, not a signature); Task 7's cron token; EmDash Task 33.
+
+**Acceptance:**
+- **The token** is 32 random bytes, shown once, and stored as a SHA-256 hash. It is compared in constant time.
+- **A trigger** marks the schedule due and schedules a `flux_importer_tick` single event at once. It never bypasses the
+  lock or the pause rules, and the body is ignored.
+- **Task 24's checklist** names this endpoint next to the cron endpoint (Task 24's amendment).
+
+- [ ] **Step 1: Write the failing tests.**
+  - `TriggerEndpointTest`:
+    - `test_valid_token_sets_due_and_answers_202`;
+    - `test_wrong_missing_token_or_unknown_schedule_answer_401_alike`;
+    - `test_token_stored_hashed_and_shown_once`;
+    - `test_second_trigger_within_60s_is_429_with_retry_after`;
+    - `test_paused_schedule_is_409`;
+    - `test_rotated_token_refuses_old`;
+  - WordPress suite: `TriggerTest::test_trigger_then_tick_starts_one_job`.
+- [ ] **Step 2: Watch them fail.** Run `vendor/bin/phpunit --filter 'Trigger'`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Verify.** Run the Definition of done plus the filter. Expected: all pass.
+- [ ] **Step 5: Open and merge the PR.** Use branch `schedule-push-trigger`; PR "Let a webhook start a schedule".
+
+### Task 30: Re-run on the last staged file, and re-import one record
+
+**Files:** `src/Jobs/JobRunner.php` (the options `reuseStaged` and `onlyKey`), `JobsEndpoint`, the Jobs tab action in
+`assets/admin/js/imports/home/jobs/`; tests in `tests/WordPress/Jobs/RerunTest.php` and the Jobs tab's `__tests__/`.
+
+**Interfaces:**
+- Consumes `JobRunner` (Task 9), the source's staged file (Task 6) and the missing phase (Task 11).
+- Produces the job options:
+  - `reuseStaged` (with a saved source only, never with `force`). It refuses with `NO_STAGED_FILE` when the file is
+    gone.
+  - `onlyKey` (1 to 200 characters). A dry run that finds no record with the key ends with the problem `KEY_NOT_FOUND`.
+    Task 31's meta box uses it.
+
+**Reference:** spec "Platform notes", item 8; EmDash Task 34.
+
+**Acceptance:**
+- **`reuseStaged`** makes no request to the source and is never skipped as unchanged.
+- **`onlyKey`** maps only the records with that key, and always turns the missing phase off.
+- **A real run** still needs its finished dry run.
+- **The Jobs tab** offers "Run again on the same file" while the staged file exists.
+
+- [ ] **Step 1: Write the failing tests.**
+  - WordPress suite:
+    - `RerunTest::test_reuse_staged_makes_no_request`;
+    - `test_reuse_staged_no_file_is_409`;
+    - `test_rerun_never_skipped_as_unchanged`;
+    - `test_only_key_plans_one_record`;
+    - `test_only_key_turns_missing_phase_off`;
+    - `test_only_key_without_match_is_key_not_found`;
+  - Jest: `Run again on the same file starts a dry run`.
+- [ ] **Step 2: Watch them fail.** Run `npm run test:wp -- --filter 'Rerun'` and `npm test -- jobs`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Verify.** Run the Definition of done plus the filters. Expected: all pass.
+- [ ] **Step 5: Open and merge the PR.** Use branch `rerun-staged-and-one-record`; PR "Re-run on the last fetched file
+  and re-import one record".
+
+### Task 31: Import info on posts: a meta box and a list column
+
+**Files:**
+- `src/Admin/ImportMetaBox.php` and `src/Admin/ImportListColumn.php`;
+- `RecordRepository::latestForEntities()`, with an index on the records' entity column at the next DB version if Task
+  9's table has none;
+- a "Show a Last import column" setting per post type;
+- tests in `tests/WordPress/Admin/`.
+
+**Interfaces:**
+- Consumes `RecordRepository` (Task 9), the owner meta `_flux_importer_owner` (Task 11), `onlyKey` (Task 30) and the
+  Jobs tab links (Task 14).
+- Produces:
+```php
+final class RecordRepository { /** @param list<int> $ids @return array<int, array{job_id:int,status:string,at:string,key:?string,template_id:string}> */
+    public function latestForEntities(string $entity, array $ids): array; /* one query */ }
+```
+
+**Reference:** spec "Platform notes", item 9; EmDash Task 35 (same wording).
+
+**Acceptance:**
+- **The meta box** shows only on posts Flux owns. It reads "Imported by <template>, last run <time UTC> · <status>",
+  with links to the job's log and to "Re-import this post", which starts a dry run with `onlyKey` and opens it.
+- **The list column** is off by default and turned on per post type. It costs one query per list page.
+- **Output** is escaped, and the re-import action checks a nonce and `manage_options`.
+
+- [ ] **Step 1: Write the failing tests.** WordPress suite:
+  - `ImportMetaBoxTest::test_shows_owner_last_job_status_and_log_link`;
+  - `test_hidden_for_posts_flux_does_not_own`;
+  - `test_reimport_starts_dry_run_with_only_key`;
+  - `test_reimport_needs_nonce_and_capability`;
+  - `ImportListColumnTest::test_column_off_by_default_and_on_per_post_type`;
+  - `test_one_query_per_list_page`;
+  - `test_output_escaped`.
+- [ ] **Step 2: Watch them fail.** Run `npm run test:wp -- --filter 'ImportMetaBox|ImportListColumn'`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Verify.** Run the Definition of done plus the filter, and the browser walk with screenshots of the edit
+  screen and the list at 1280 and 782 px. Expected: all pass.
+- [ ] **Step 5: Open and merge the PR.** Use branch `post-import-info`; PR "Show import info on posts".
+
+### Task 32: Multisite
+
+**Files:** `src/Multisite/SiteLifecycle.php`, `src/Storage/Database/Migrator.php` (per-site install),
+`uninstall.php`, `.wp-env.multisite.json`; tests in `tests/WordPress/Multisite/`.
+
+**Interfaces:** Consumes every slice's migrations and Task 7's cron events. Produces
+`SiteLifecycle::register(): void`, which hooks `wp_initialize_site` and `wp_delete_site`.
+
+**Reference:** spec "Platform notes", item 13; the gap analysis rows H1-H2. Multisite network admin screens stay a
+non-goal (two-platforms spec).
+
+**Acceptance:**
+- **Network activation** creates the tables and options on every site. A site added while the plugin is network-active
+  gets them on `wp_initialize_site`.
+- **Deleting a site** with `wp_delete_site` drops its `fluximporter_` tables, options, scheduled events and its
+  `uploads/flux-importer/` directory.
+- **WP-Cron** ticks run per site, with each site's own schedules and locks.
+- **Uninstall** on a network loops over every site.
+- **Activating on one site** of a network touches only that site.
+
+- [ ] **Step 1: Check W5.** Check how `@wordpress/env` runs a multisite install (its config, or `wp core
+  multisite-convert` in the tests container), and record it.
+- [ ] **Step 2: Write the failing tests.** WordPress suite, on multisite:
+  - `SiteLifecycleTest::test_network_activation_creates_tables_on_every_site`;
+  - `test_new_site_gets_tables_when_network_active`;
+  - `test_deleted_site_tables_and_files_dropped`;
+  - `test_cron_tick_runs_per_site`;
+  - `test_uninstall_drops_every_sites_tables`;
+  - `test_single_site_activation_touches_one_site`.
+- [ ] **Step 3: Watch them fail.** Run `npm run test:wp:multisite`. Expected: FAIL.
+- [ ] **Step 4: Implement.** Add `test:wp:multisite` to CI.
+- [ ] **Step 5: Verify.** Run the Definition of done plus `test:wp:multisite`. Expected: all pass.
+- [ ] **Step 6: Open and merge the PR.** Use branch `multisite-support`; PR "Support WordPress multisite".
+
+### Task 33: OAuth 2.0 client credentials for URL sources (after launch)
+
+**Files:** `src/Security/OAuthClient.php`, `CredentialStore` (kind `oauth2-client`), `UrlProvider` (Bearer from the
+token), the Credentials dialog; tests in `tests/Unit/Security/OAuthClientTest.php` and
+`tests/WordPress/Sources/OAuthTest.php`.
+
+**Interfaces:**
+- Consumes `CredentialStore`, `SecretBox`, `UrlGuard` and `UrlProvider` (Task 6), and the contract from the EmDash/Pro
+  plan's Task 39.
+- Produces:
+```php
+final class OAuthClient { public const SKEW_SECONDS = 60; /** @throws ProviderError AUTH_FAILED|CREDENTIAL_MISSING */
+    public function accessToken(string $credentialName): string; /* cached in a transient, encrypted with SecretBox */ }
+```
+
+**Reference:** `connectors.md`'s `oauth2-client` section (after the EmDash/Pro plan's Task 39); EmDash Task 40.
+
+**Acceptance:**
+- **The grant.** It uses the client-credentials grant. The token is cached until 60 s before it expires.
+- **A 401 from the source** gets one new token and then fails with `AUTH_FAILED`, showing the token endpoint's `error`
+  code and never the secret.
+- **The token URL** passes `UrlGuard`.
+- **The secret** is write-only, like every credential (P14).
+
+- [ ] **Step 1: Write the failing tests.**
+  - `OAuthClientTest`:
+    - `test_client_credentials_grant_and_bearer_sent`;
+    - `test_token_cached_until_60s_before_expiry`;
+    - `test_one_refresh_on_401_then_auth_failed`;
+    - `test_secret_never_in_errors_or_logs`;
+    - `test_token_url_checked_by_url_guard`;
+  - WordPress suite: `OAuthTest::test_cached_token_undecryptable_fetches_new_one`.
+- [ ] **Step 2: Watch them fail.** Run `vendor/bin/phpunit --filter 'OAuth'`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Verify.** Run the Definition of done plus the filter. Expected: all pass.
+- [ ] **Step 5: Open and merge the PR.** Use branch `oauth-client-credentials`; PR "Sign in to APIs with OAuth client
+  credentials".
+
+### Task 34: Parity slice 15: child records (after launch)
+
+**Reference:** the child-records section of `template-format.md` (after the EmDash/Pro plan's Task 39); EmDash Tasks
+41-42 and their `children-cases.json`; Tasks 9-11 (jobs, journal, missing phase).
+
+**Acceptance:**
+- **Writing children.** Each child is an entity of its own `target` (a post type), linked to its parent through the
+  meta key the template names.
+- **Per child:**
+  - children are fingerprinted, journaled and rolled back each on its own;
+  - a changed child updates only that child;
+  - a child that leaves the feed is trashed, scoped to its parent.
+- **Hooks.** Children fire `Hooks::RECORD_WRITTEN` and `Hooks::RECORD_REMOVED` (Task 9's amendment) with
+  `context.parent_id`.
+- **Screens.** The wizard's Map and Preview steps show child maps and rows (as EmDash Task 42).
+
+- [ ] **Step 1: Write the slice spec and plan.** Write `parity-15-child-records`.
+- [ ] **Step 2: Write the failing parity tests.**
+  - `ChildCasesTest::test_children_case`, over `children-cases.json`;
+  - WordPress suite:
+    - `ChildRecordsTest::test_children_written_as_posts_linked_to_parent`;
+    - `test_changed_child_updates_only_that_child`;
+    - `test_child_leaving_feed_trashed_scoped_to_parent`;
+    - `test_rollback_restores_children`;
+    - `test_more_than_1000_children_fails_record`;
+    - `test_child_hooks_carry_parent_id`.
+- [ ] **Steps 3-5: Implement, verify and merge.** Implement and verify as in "How a parity slice task runs", running
+  `--filter 'Child'`. Then open and merge the PR "Parity slice 15: child records".
+
 ---
 
 ## Outside this plan
@@ -1129,3 +1659,5 @@ final class Domain { public static function current(): string; /* P18 */ }
 - The site work, which the spec's "Site and legal" lists: the WordPress page and the WordPress docs section on fluximporter.com, and the checkout. This plan supplies `readme.txt` and the slice specs as source material.
 - The licence service, and the Pro download and update routes (Cross-track dependencies).
 - The EmDash changes of `template-format.md` §8 and the handoff's "EmDash/Pro plan" items.
+- The Flux Courses add-on (`docs/superpowers/specs/2026-12-01-flux-courses-addon-design.md`): a stub with no tasks until the owner settles its price and platform order. It builds on Tasks 9-12's amendments and Tasks 26-32.
+- The generic gaps' non-goals: a SOAP adapter, pushing one template to many sites, push ingestion, and multisite network admin.
