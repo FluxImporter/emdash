@@ -41,6 +41,9 @@ What this document adds:
 | WordPress field targets (`post_title`, `meta:<key>`, `acf:<field>`, …) | keys of `fields` | [3](#3-field-targets-on-wordpress) |
 | Mapping type `blocks` | a value in `fields` | [4](#4-the-blocks-mapping-type) |
 | Filter operators of the WordPress rewrite as `source.filter` | `source.filter` | [7](#7-filter-operators-from-the-wordpress-rewrite) |
+| `post_thumbnail`, the featured image | a key of `fields` | [3](#3-field-targets-on-wordpress) |
+| `source.paging`, paged API sources | `source` | [10](#10-api-paging-sourcepaging) |
+| `allowedTags`, an option of the `portableText` mapping | a value in `fields` | [5](#5-keys-a-platform-doesnt-support) |
 
 The EmDash changes these additions need are listed in [8](#8-required-work).
 
@@ -101,7 +104,7 @@ On EmDash the keys of `fields` are collection field slugs. On WordPress they nam
 
 | Key form | Entity | Writes to |
 | --- | --- | --- |
-| A core field name | post | `post_title`, `post_content`, `post_excerpt`, `post_status`, `post_date`, `post_author`, `post_parent`, `menu_order` (`post_name` comes from the top-level `slug`) |
+| A core field name | post | `post_title`, `post_content`, `post_excerpt`, `post_status`, `post_date`, `post_author`, `post_parent`, `menu_order`, `post_thumbnail` (`post_name` comes from the top-level `slug`) |
 | A core field name | user | `user_login`, `user_email`, `user_pass`, `display_name`, `first_name`, `last_name`, `description`, `user_url`, `role` (`user_nicename` comes from the top-level `slug`) |
 | A core field name | term | `name`, `description`, `parent` (`slug` comes from the top-level `slug`) |
 | `meta:<key>` | all | The post's, user's or term's meta field `<key>`: 1 to 195 characters after `meta:`. |
@@ -147,6 +150,13 @@ Rules:
   `publish: true`, as on EmDash (`engine/jobs.ts:175`): a job with `publishAt` and `publish: false` is refused with
   `invalid_options`.
 - `blocks` (section 4) is valid only for `post_content` with `"entity": "post"`.
+- **`post_thumbnail`** is the post's featured image. It is valid only with the `image` mapping type and only for
+  `"entity": "post"`; any other type, or another entity, is a problem at the key's path. The `image` mapping does what
+  it does for any target (download, dedupe, reuse), and the attachment it makes is set with `set_post_thumbnail()`.
+  An empty value removes the featured image with `delete_post_thumbnail()`. A post type without `thumbnail` support is
+  a problem at job creation: `thumbnail_not_supported`. On EmDash the featured image is an ordinary `image` field of
+  the collection, not a core field, so an `image` mapping into an `image` field is the counterpart; the re-map step
+  (section 6) needs no change, because `post_thumbnail` is one more field to map.
 
 A complete WordPress template writing core fields, meta and an ACF field. It maps `post_status`, so it has no
 `publishAt`:
@@ -275,7 +285,9 @@ its description as escaped text.
 | Collection field slugs | Section "Field mappings" of the EmDash page. | Invalid unless the name is a core field of the entity. |
 | `"type": "blocks"` | Refused: not a mapping type EmDash has. | Section 4. |
 | A date format token WordPress doesn't implement (below) | Supported. | Refused: `unsupported_date_format`. |
-| `"type": "portableText"` | Supported. | Written as sanitised HTML (D2, section 9; WordPress track plan, Decision P8): `"html"` through `wp_kses_post`; `"markdown"` converted with CommonMark (`league/commonmark`), then `wp_kses_post`; `"text"` as paragraphs split on blank lines, with single line breaks as `<br>` and every value escaped. When kses removes markup the record gets the warning `removed_markup`, or with `unknownMarkup: "fail"` fails with `unknown_markup`. `baseUrl`, `images` and `imageErrors` keep their EmDash meaning. |
+| `"type": "portableText"` | Supported. | Written as sanitised HTML (D2, section 9; WordPress track plan, Decision P8): `"html"` through `wp_kses_post`; `"markdown"` converted with CommonMark (`league/commonmark`), then `wp_kses_post`; `"text"` as paragraphs split on blank lines, with single line breaks as `<br>` and every value escaped. When kses removes markup the record gets the warning `removed_markup`, or with `unknownMarkup: "fail"` fails with `unknown_markup`. `baseUrl`, `images` and `imageErrors` keep their EmDash meaning. The option `allowedTags` is described below. |
+| `post_thumbnail` | Not a field: map an `image` mapping to an `image` field instead (section 3). | Section 3. |
+| `source.paging` | Supported on 0.10.0 and later. | Section 10. |
 
 "Ignored and kept" means the key is validated as the EmDash page defines it, has no effect, and is written back
 unchanged on save and export.
@@ -301,6 +313,24 @@ letter, when the template is validated, with the problem `unsupported_date_forma
 | `'…'` | Literal text; `''` is a quote |
 
 The other characters are literal on both platforms. `"unix"` and `"unixMs"` work on both.
+
+**`allowedTags`.** An optional option of the `portableText` mapping, valid with `format` `"html"` or `"markdown"` (a
+problem with `"text"`). It is a list of lowercase tag names, each from this fixed set: `p`, `br`, `strong`, `b`, `em`,
+`i`, `u`, `s`, `a`, `ul`, `ol`, `li`, `blockquote`, `h2`, `h3`, `h4`, `h5`, `h6`, `code`, `pre`, `hr`, `img`. A name
+outside the set is invalid. For `"markdown"`, the list applies to the HTML the Markdown converts to. A tag outside the
+list is unwrapped: the tag goes and its text stays, and the record gets the warning `removed_markup` (or fails with
+`unknown_markup` under `unknownMarkup: "fail"`). The option only narrows what each platform already allows, and never
+widens it: on WordPress a tag `wp_kses_post` removes stays removed even when listed, and on EmDash a tag the Portable
+Text conversion has no block for stays dropped. An empty list unwraps every tag, so only the text stays.
+
+**First release.** A plugin older than the release below refuses a template that uses the key, as it refused `target`
+before 0.9.0:
+
+| Key | EmDash | WordPress |
+| --- | --- | --- |
+| `post_thumbnail` | Not applicable (an ordinary `image` field). | 1.0.0, or the release that ships the task. |
+| `source.paging` | 0.10.0 | 1.0.0, or the release that ships the task. |
+| `allowedTags` | 0.10.0 | 1.0.0, or the release that ships the task. |
 
 ## 6. Moving a template between platforms
 
@@ -542,3 +572,70 @@ Settled:
 - **D10 (settled).** The EmDash import changes are listed in section 8, owned by the EmDash/Pro track plan.
 - **D11 (settled).** The filter migration reproduces PHP's results for missing, `null`, blank and padded values where
   the expression language can express it, and warns on each rule a remaining difference can affect (section 7).
+
+## 10. API paging (`source.paging`)
+
+An optional key of `source`. It makes a URL source that returns one page at a time stage one file. It is valid when
+`source.format` is `"json"` or `"jsonl"` and the source is a URL. It has no effect on uploads and connector sources
+(`docs/shared/connectors.md`): they never page, and a template that has it still imports. Without `paging` a URL
+source is fetched once, as before.
+
+`paging` is an object with a `kind` and the keys that kind needs; other keys are invalid.
+
+| `kind` | Keys | The next request |
+| --- | --- | --- |
+| `link` | none | The URL in the `rel="next"` entry of the response's `Link` header. |
+| `next` | `path` | The string at `path` in the page's document (a path as in `from`, for example `meta.next`). |
+| `page` | `param`, `start` | The source URL with query parameter `param` set to the page number. The first request uses `start` (an integer from 0, default 1) and each next one adds 1. |
+| `offset` | `param`, `size`, `sizeParam` | The source URL with query parameter `param` set to the offset and `sizeParam` set to `size` (an integer from 1 to 10,000). The first request uses offset 0 and each next one adds `size`. |
+
+`maxPages` is an integer from 1 to 1,000, default 100, valid for every kind. It caps the number of pages fetched.
+
+**Stop rules.** The fetch stops after a page when any of these holds:
+
+- `link`: the response has no `rel="next"` link.
+- `next`: the value at `path` is `null`, missing or an empty string.
+- Every kind: the page has no records at `source.records`. That empty page adds nothing. For `page` and `offset` this
+  is the only stop rule.
+
+**Fetch size and time.** Every page counts toward the site's size limit and the 120 s total
+(`docs/shared/connectors.md` §5 and §6).
+
+**Merged staged file.** One file is staged, so everything after the fetch (readers, filters, the missing-entries
+phase) sees one source:
+
+- `json`: page 1's document, with the array at `source.records` replaced by every page's records in order.
+- `jsonl`: the pages' lines in order.
+
+**Same origin.** Every next URL, from a `link` header or from `path`, must have the source URL's origin (scheme, host
+and port). A next URL on another origin fails the fetch with `PAGING_OTHER_HOST`, so the credential header never goes
+to another host. A relative next URL is resolved against the page's URL. The `page` and `offset` kinds only change the
+query string, so they always stay on the origin.
+
+**Too many pages.** When `maxPages` is reached and a next page still exists, the fetch fails with `TOO_MANY_PAGES`
+and stages nothing, so a missing-entries phase can never run on a partial feed. A feed that ends exactly at
+`maxPages` pages succeeds.
+
+Examples, one per kind:
+
+```json
+{ "source": { "format": "json", "records": "items", "paging": { "kind": "link" } } }
+```
+
+```json
+{ "source": { "format": "json", "records": "data", "paging": { "kind": "next", "path": "meta.next", "maxPages": 50 } } }
+```
+
+```json
+{ "source": { "format": "json", "records": "results", "paging": { "kind": "page", "param": "page", "start": 1 } } }
+```
+
+```json
+{
+  "source": {
+    "format": "json",
+    "records": "products",
+    "paging": { "kind": "offset", "param": "skip", "size": 100, "sizeParam": "limit" }
+  }
+}
+```
