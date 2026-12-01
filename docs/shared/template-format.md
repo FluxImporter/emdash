@@ -124,6 +124,21 @@ Rules:
   becomes its JavaScript text (`1e21` gives `"1e+21"`, `0.30000000000000004` keeps its 17 digits) and a boolean
   `"true"` or `"false"`, not PHP's `(string)`. `docs/shared/fixtures/value-cases.json` pins these. PHP's `(string)` in
   section 7 applies only to the one-off filter migration.
+- **Values written to meta.** WordPress meta holds text or a serialised PHP value, so a `meta:<key>` target is
+  written as follows, and `get_post_meta()` (or `get_user_meta()`, `get_term_meta()`) with `$single` reads back:
+  - `text`, `slug`, `select` and `date`: the converted text.
+  - `number`: its JavaScript text (`39.5`, `1e+21`), the same text EmDash shows, never PHP's float-to-string.
+  - `boolean`: `"1"` for true and `"0"` for false.
+  - `multiSelect`: a PHP list of the option strings.
+  - `json`: an object or an array is written as a PHP array, which WordPress serialises, so the value reads back with
+    the structure EmDash holds in its `json` field: a JSON object as an associative array, a JSON array as a list,
+    and the numbers, booleans and `null` inside it as PHP `int` or `float`, `bool` and `null`. `{}` and `[]` both
+    read back as an empty array. A string, number or boolean at the top level is written as the rows above write
+    text, numbers and booleans.
+  - An empty value (`null`) deletes the meta key.
+
+  An `acf:<field>` target receives the same PHP value (a boolean as `true` or `false`, a number as `int` or `float`)
+  through `update_field()`, which stores it in the field type's own format; an empty value is written as `null`.
 - **`publishAt`** writes `post_date`, with the `future` status for a time in the future; a past or empty time
   publishes the post now, as on EmDash. A template with `publishAt` can't also map `post_date` or `post_status`:
   either one is a problem at the path `publishAt`.
@@ -259,10 +274,33 @@ its description as escaped text.
 | WordPress field targets (`post_title`, `meta:<key>`, `acf:<field>`, …) | Invalid: `fields` keys must be collection field slugs (`Invalid field name`) or fields of the collection. | Section 3. |
 | Collection field slugs | Section "Field mappings" of the EmDash page. | Invalid unless the name is a core field of the entity. |
 | `"type": "blocks"` | Refused: not a mapping type EmDash has. | Section 4. |
+| A date format token WordPress doesn't implement (below) | Supported. | Refused: `unsupported_date_format`. |
 | `"type": "portableText"` | Supported. | Written as sanitised HTML (D2, section 9; WordPress track plan, Decision P8): `"html"` through `wp_kses_post`; `"markdown"` converted with CommonMark (`league/commonmark`), then `wp_kses_post`; `"text"` as paragraphs split on blank lines, with single line breaks as `<br>` and every value escaped. When kses removes markup the record gets the warning `removed_markup`, or with `unknownMarkup: "fail"` fails with `unknown_markup`. `baseUrl`, `images` and `imageErrors` keep their EmDash meaning. |
 
 "Ignored and kept" means the key is validated as the EmDash page defines it, has no effect, and is written back
 unchanged on save and export.
+
+**Date formats.** A `date` mapping's `format` and `output`, and `publishAt`'s `format`, are Luxon formats. EmDash
+accepts every Luxon token. WordPress implements the tokens below, with Luxon's meaning, and refuses any other unquoted
+letter, when the template is validated, with the problem `unsupported_date_format` at the key's path
+(`fields.<name>.format`, `fields.<name>.output`, `publishAt.format`). That includes Luxon's localised macro tokens
+(`D`, `DD`, `DDD`, `DDDD`, `t`, `tt`, `ttt`, `tttt`, `T`, `TT`, `TTT`, `TTTT`, `f`, `ff`, `fff`, `ffff`, `F`, `FF`,
+`FFF`, `FFFF`), whose output depends on a locale, and letters Luxon would read as literal text: quote them
+(`yyyy-MM-dd'T'HH:mm`).
+
+| Tokens | Meaning |
+| --- | --- |
+| `y`, `yy`, `yyyy` | Year: as many digits as it has; two digits (read as 1961 to 2060); four digits |
+| `M`, `MM`, `MMM`, `MMMM`, `L`, `LL`, `LLL`, `LLLL` | Month: number, two digits, English short name (`Mar`), English long name (`March`) |
+| `d`, `dd`, `o`, `ooo` | Day of the month, two digits; day of the year, three digits |
+| `E`, `EEE`, `EEEE`, `c`, `ccc`, `cccc` | Weekday: number (Monday is 1), English short name, English long name |
+| `H`, `HH`, `h`, `hh`, `a` | Hour 0-23, two digits; hour 1-12, two digits; `AM` or `PM` |
+| `m`, `mm`, `s`, `ss`, `S`, `SSS` | Minute, second and millisecond, unpadded and padded |
+| `Z`, `ZZ`, `ZZZ`, `z` | Offset (`+5`, `+05:00`, `+0500`); IANA zone name |
+| `X`, `x` | Unix time in seconds; in milliseconds |
+| `'…'` | Literal text; `''` is a quote |
+
+The other characters are literal on both platforms. `"unix"` and `"unixMs"` work on both.
 
 ## 6. Moving a template between platforms
 
