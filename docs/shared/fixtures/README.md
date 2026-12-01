@@ -35,7 +35,7 @@ behaviour change the new outputs ask for.
 | `templates/wordpress-books-csv.json`, `templates/books.csv`, `templates/wordpress-books-csv.remap.json` | A template file as the WordPress plugin writes it, a CSV it imports, and its import into EmDash through the re-map step (`engine/remap.ts`). |
 | `templates/wordpress-posts-csv.json`, `templates/wordpress-posts-csv.remap.json` | The posts template above as the WordPress plugin exports it after its re-map to WordPress targets (the WordPress repo's `TemplateRoundTripTest` checks its export equals this file), and its import back into EmDash through the re-map step, on a site whose `posts` collection has the template's fields. |
 | `cron-cases.json` | Schedule expressions as `cronProblem` judges them (`plugin/cron-syntax.ts`), and the next runs of each accepted one as EmDash computes them. |
-| `paging-cases.json` | Paged URL sources (`source.paging`, `template-format.md` §10) as EmDash's fetcher reads them (`sources/fetcher.ts`, `sources/paging.ts`): the requests made and the merged staged file, or the error code. |
+| `paging-cases.json` | Paged URL sources (`source.paging`, `template-format.md` §10) as EmDash's fetcher reads them (`sources/fetcher.ts`, `sources/paging.ts`): the requests made with the headers each sent, and the merged staged file, the error code, or the template problem paths. |
 | `diff-cases.json` | Whether a stored value equals a mapped one under each comparison (`same`, `engine/diff.ts`), which decides whether a record is `update` or `unchanged`. |
 
 ### `jsonata-cases.json`
@@ -131,32 +131,50 @@ Sunday, also inside a stepped range (`5-7/2` is Friday and Sunday).
 
 ### `paging-cases.json`
 
-An array of `{ name, source, paging, pages, maxBytes?, expected }`. `source` is the URL source and its template block
-(`url`, `format`, `records`); `paging` is `source.paging`; `pages` are the replies to the requests, in the order they are
-made, each `{ status?, headers?, body }` (`status` 200 when absent; `body` is the reply's text). `maxBytes`, when present,
-is the size limit (`maxSourceBytes` on EmDash) for that case; the others are under any limit.
+An array of `{ name, source, credential?, previous?, paging, pages, maxBytes?, expected }`. `source` is the URL source
+and its template block (`url`, `format`, `records`); `paging` is `source.paging`. `credential`, when present, is
+`{ header }`: the source has a credential sent in that header (its value isn't in the fixture). `previous`, when
+present, is the source's last fetch's `{ etag, lastModified }`, whose file is gone. `pages` are the replies to the
+requests, in the order they are made, redirect hops included. Each is `{ status?, headers?, body? }` (`status` 200 when
+absent; `body` is the reply's text, empty when absent), or `{ fail }`, a request that fails in transport (a connection
+error). `headers` is an object, or an array of `[name, value]` pairs when a header field repeats (separate `Link`
+fields). `maxBytes`, when present, is the size limit (`maxSourceBytes` on EmDash) for that case; the others are under
+any limit.
 
-`expected` is either:
+`expected` is one of:
 
-- `{ urls, merged }`: the fetch succeeded. `urls` are the URLs requested, in order, each exactly as the fetcher built it
-  (`page` and `offset` keep every other parameter's text and the fragment); `merged` is the staged file's text.
-- `{ error, urls }`: the fetch failed with the code `error` and staged nothing. `urls` are the requests made before it
-  failed; a next URL on another origin (`PAGING_OTHER_HOST`) is never among them.
+- `{ urls, headers, merged }`: the fetch succeeded. `urls` are the URLs requested, in order, redirect hops included,
+  each exactly as the fetcher built it (`page` and `offset` keep every other parameter's text and the fragment).
+  `headers` are, for each request, the names of the headers it sent, lowercased and sorted. `merged` is the staged
+  file's text.
+- `{ error, urls, headers }`: the fetch failed with the code `error` and staged nothing. `urls` and `headers` are the
+  requests made before it failed; a next URL on another origin (`PAGING_OTHER_HOST`) is never among them.
+- `{ problems }`: the source block is a template problem (§10 "Problems"), so nothing is fetched and `pages` is empty.
+  `problems` are the problem paths, sorted and without duplicates. The messages are each platform's own.
 
-The cases cover each kind, the stop rules and `maxPages` (`TOO_MANY_PAGES`), same-origin next URLs, relative next URLs,
-the merge at `source.records`, the size limit over all pages, and these readings of §10 that EmDash settled:
+The cases cover each kind, the stop rules and `maxPages` (`TOO_MANY_PAGES`, on `page`, `link` and `next`, and a next
+URL that repeats), same-origin next URLs (another host, scheme or port; an internationalised host against its ASCII
+form), relative next URLs, separate `Link` header fields, redirects inside paging, the credential on every request and
+no validators, the merge at `source.records` (page 1's empty objects and arrays kept), the offset moving by the records
+each page returned, the size limit over all pages, a transport failure, the problem paths, and these readings, which
+§10 states:
 
-- **Failures on a page.** Invalid JSON, a page 1 without its records array, a later page whose records value is
-  neither an array, missing nor `null`, and a `next` value that isn't a string all fail with `FETCH_FAILED`. An HTTP
-  error is `HTTP_ERROR`, as without paging.
-- **`next` on JSON Lines.** A JSON Lines page has no document to read `path` from, so a `next` kind on a JSON Lines
-  source fails with `FETCH_FAILED` on its first page with records.
+- **Failures on a page.** Invalid JSON on any page, a page 1 without its records array, a later page whose records
+  value is neither an array, missing nor `null`, a `next` value that isn't a string, and a next URL that isn't a valid
+  URL all fail with `INVALID_SOURCE`, the code of an unreadable source without paging. `FETCH_FAILED` is a transport
+  failure. An HTTP error is `HTTP_ERROR`, as without paging.
+- **Redirects.** A page's redirects follow the fetcher's rules: the credential is dropped from the first hop to
+  another origin on, and a redirect to another host is followed, not refused as `PAGING_OTHER_HOST`. A relative next
+  URL resolves against the URL requested for the page, not where a redirect ended, and the same-origin check is
+  against the source URL.
+- **`next` on JSON Lines** is a template problem at `source.paging.kind`.
 - **JSON Lines lines.** A line is the bytes between two LFs. One of only spaces, tabs and CRs is blank; any other is
-  kept byte for byte, a CR before its LF included, and ended by an LF. A byte order mark at the start of a page is
-  dropped.
+  kept byte for byte, a CR before its LF included, and ended by an LF. A byte order mark at the start of each page is
+  dropped, as it is from a JSON page.
 - **The merged JSON** is `JSON.stringify` of page 1's document with the records array replaced. It keeps page 1's key
-  order and doesn't escape `/` or non-ASCII characters, which `wp_json_encode` with `JSON_UNESCAPED_SLASHES |
-  JSON_UNESCAPED_UNICODE` matches for the strings and integers in these cases.
+  order, keeps `{}` an object (decode WordPress pages as objects, not associative arrays), and doesn't escape `/` or
+  non-ASCII characters, which `wp_json_encode` with `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE` matches for the
+  strings and integers in these cases.
 
 ### `diff-cases.json`
 

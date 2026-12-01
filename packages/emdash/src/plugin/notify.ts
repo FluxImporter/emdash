@@ -230,6 +230,8 @@ const PAUSE_WORDS: Readonly<Record<PauseReason, string>> = {
 	credential_missing: "its source's credential no longer exists",
 	url_blocked: "its source's address cannot be fetched from the site",
 	too_large: "the feed was larger than the site accepts",
+	too_many_pages: "the feed had more pages than its template's Most pages",
+	paging_other_host: "the feed's next page was on another host than its source",
 	fetch_failed: "the feed could not be fetched several times in a row",
 	job_failed: "an import it ran failed",
 	cancelled: "an import it ran was cancelled",

@@ -38,9 +38,14 @@ export interface SourceChoice {
 	bytes?: number;
 	/** A URL source's ID (Task 32): only a URL source pages, and it can be fetched again. */
 	sourceId?: string;
-	/** The `source.paging` the upload was fetched with; absent when it is page 1 only. */
-	paging?: SourceBlock["paging"];
+	/**
+	 * The format, records path and `source.paging` the upload was fetched with (Ruling 34: a
+	 * change to any of them fetches again); absent when it is page 1 only.
+	 */
+	paged?: PagedBlock;
 }
+/** What a paged fetch's merged file depends on, from the source block. */
+export type PagedBlock = Pick<SourceBlock, "format" | "records" | "paging">;
 export interface ProposedField {
 	key: string;
 	slug: string;
@@ -113,7 +118,7 @@ export type WizardAction =
 	 * The URL source was fetched again with the draft's paging (Task 32): its upload now holds
 	 * those pages. The draft is unchanged.
 	 */
-	| { type: "sourceFetched"; uploadId: string; bytes: number; paging: SourceBlock["paging"] }
+	| { type: "sourceFetched"; uploadId: string; bytes: number; paged?: PagedBlock | undefined }
 	/** Fills target, rows, meta (origin template), options and the source block; step → preview. */
 	| { type: "templateLoaded"; base: NonNullable<WizardState["base"]> }
 	| { type: "targetChosen"; collection: string; locale: string; translationLocale: string | null }
@@ -321,14 +326,14 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 			};
 		case "sourceFetched": {
 			if (state.source === null) return state;
-			const { paging: _old, ...source } = state.source;
+			const { paged: _old, ...source } = state.source;
 			return {
 				...state,
 				source: {
 					...source,
 					uploadId: action.uploadId,
 					bytes: action.bytes,
-					...(action.paging === undefined ? {} : { paging: action.paging }),
+					...(action.paged === undefined ? {} : { paged: action.paged }),
 				},
 			};
 		}
@@ -920,14 +925,27 @@ export function ownerOf(state: WizardState): string {
 	});
 }
 
+/** The draft's paged fetch: its format, records path and paging, or undefined without paging. */
+export function pagedBlockOf(block: SourceBlock): PagedBlock | undefined {
+	if (block.paging === undefined) return undefined;
+	return {
+		format: block.format,
+		...(block.records === undefined ? {} : { records: block.records }),
+		paging: block.paging,
+	};
+}
+
 /**
  * The `sources/fetch` a dry run needs first (Task 32): the URL source again, with the draft's
- * `source.paging`, when its upload was fetched with other paging (page 1 only, as the Source step
- * fetches it). Null when the upload already fits, and for every other source.
+ * source block, when its upload was fetched with another format, records path or paging (page 1
+ * only, as the Source step fetches it; Ruling 34). Null when the upload already fits, and for
+ * every other source.
  */
 export function pagedFetchFor(state: WizardState): { id: string; source: SourceBlock } | null {
 	const id = state.source?.sourceId;
-	if (id === undefined || sameJson(state.sourceBlock.paging, state.source?.paging)) return null;
+	if (id === undefined || sameJson(pagedBlockOf(state.sourceBlock), state.source?.paged)) {
+		return null;
+	}
 	return { id, source: state.sourceBlock };
 }
 

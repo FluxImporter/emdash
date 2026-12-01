@@ -69,7 +69,10 @@ interface Settings {
 export function blockOf(s: Settings): SourceBlock {
 	const block: SourceBlock = { format: s.format };
 	if ((s.format === "json" || s.format === "xml") && s.records) block.records = s.records;
-	if ((s.format === "json" || s.format === "jsonl") && s.paging) block.paging = s.paging;
+	// A next URL is read from a JSON document, which JSON Lines has none of (Ruling 33).
+	if (s.paging && (s.format === "json" || (s.format === "jsonl" && s.paging.kind !== "next"))) {
+		block.paging = s.paging;
+	}
 	if (s.format === "xlsx") {
 		if (s.sheet !== undefined && s.sheet !== "") block.sheet = s.sheet;
 		if (s.headerRow !== undefined) block.headerRow = s.headerRow;
@@ -87,7 +90,10 @@ function headerRowOf(text: string): number | undefined {
 	return /^\d+$/.test(text) ? Number(text) : undefined;
 }
 
-/** A text setting, committed on blur or Enter. */
+/**
+ * A text setting, committed on blur or Enter. `onCommit` may refuse the value by returning why:
+ * the field keeps it, marked invalid with that text, until a value is accepted.
+ */
 export function TextSetting(props: {
 	label: string;
 	description: string;
@@ -97,18 +103,25 @@ export function TextSetting(props: {
 	min?: number;
 	max?: number;
 	disabled: boolean;
-	onCommit(value: string): void;
+	/** A string returned is why the value was refused. */
+	onCommit(value: string): unknown;
 }) {
 	const [draft, setDraft] = useState(props.value);
-	useEffect(() => setDraft(props.value), [props.value]);
+	const [error, setError] = useState<string | undefined>(undefined);
+	useEffect(() => {
+		setDraft(props.value);
+		setError(undefined);
+	}, [props.value]);
 	const commit = () => {
 		const value = draft.trim();
-		if (value !== props.value) props.onCommit(value);
+		const refused = value === props.value ? undefined : props.onCommit(value);
+		setError(typeof refused === "string" ? refused : undefined);
 	};
 	return (
 		<Input
 			label={props.label}
 			description={props.description}
+			{...(error === undefined ? {} : { error })}
 			type={props.type ?? "text"}
 			{...(props.type === "number" ? { min: props.min ?? 1 } : {})}
 			{...(props.type === "number" && props.max !== undefined ? { max: props.max } : {})}

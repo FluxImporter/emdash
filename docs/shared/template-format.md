@@ -623,9 +623,10 @@ source is fetched once, as before.
 | `link` | none | The target of the first `rel="next"` entry of the page's `Link` header(s). |
 | `next` | `path` | The string at `path` in the page's document (a path as in `from`, for example `meta.next`). |
 | `page` | `param`, `start` | The source URL with `param` set to the page number. The first request uses `start` (an integer from 0, default 1) and each next one adds 1. |
-| `offset` | `param`, `size`, `sizeParam` | The source URL with `param` set to the offset and `sizeParam` set to `size` (an integer from 1 to 10,000). The first request uses offset 0 and each next one adds `size`, even when a page returned fewer than `size` records. |
+| `offset` | `param`, `size`, `sizeParam` | The source URL with `param` set to the offset and `sizeParam` set to `size` (an integer from 1 to 10,000). The first request uses offset 0 and each next one adds the number of records the page returned, not `size`, so an API that returns fewer than `size` a page skips none. |
 
-`start` and `sizeParam` are optional. Without `sizeParam` no size parameter is sent, and `size` only moves the offset.
+`start` and `sizeParam` are optional. `size` is the page size requested, and is sent only as `sizeParam`: without
+`sizeParam` no size parameter is sent and `size` has no effect. The `offset` kind stops on an empty page (rule 1 below).
 
 `maxPages` is an integer from 1 to 1,000, default 100, valid for every kind.
 
@@ -633,9 +634,11 @@ source is fetched once, as before.
 (`INVALID_TEMPLATE` on EmDash):
 
 - `source.paging`: `format` isn't `json` or `jsonl`, or the value isn't an object.
-- `source.paging.kind`: missing or not one of the four.
+- `source.paging.kind`: missing or not one of the four, or `next` with `format` `jsonl` (a next URL is read from a JSON
+  document, and JSON Lines has none).
 - `source.paging.<key>`: a missing required key, a value of the wrong type or out of range, or any other key (for
-  example `path` on a `page` kind). `param` and `sizeParam` must differ (a problem at `source.paging.sizeParam`).
+  example `path` on a `page` kind, at `source.paging.path`; one problem per unknown key, reported along with any
+  other problem). `param` and `sizeParam` must differ (a problem at `source.paging.sizeParam`).
 - `source.paging.maxPages`: not an integer from 1 to 1,000.
 
 **Requests.** Every page request, the first included, sends the source's credential header and custom headers, and
@@ -650,7 +653,7 @@ the other parameters, their order and the fragment are kept; values are percent-
   all `Link` headers in order; the first entry with the `next` token wins, and its target is the text between `<` and
   `>`. No such entry means there is no next request.
 - `next`: `null`, a missing value or an empty string means there is no next request. Any other value that isn't a
-  string fails the fetch with `FETCH_FAILED`.
+  string fails the fetch with `INVALID_SOURCE`, as does a next URL that isn't a valid URL (from `path` or `Link`).
 - A relative next URL is resolved against the URL requested for that page, as RFC 3986 section 5 describes.
 - `page` and `offset` always have a next request.
 
@@ -669,14 +672,19 @@ So a feed of exactly `maxPages` pages succeeds, and `maxPages` caps the pages th
 phase) sees one source.
 
 - `json`: page 1's document with the array at `source.records` replaced by every page's records in order. With no
-  `source.records`, the document is the array: the merged file is one array of every page's records. On page 1 a
-  missing or non-array value fails the fetch as it does without paging. On a later page a missing or `null` value ends
-  the feed like an empty page; any other non-array value fails the fetch with `FETCH_FAILED`. Keys of page 2 and later
-  outside the records array are discarded. The merged file is written as compact JSON (`JSON.stringify` on EmDash;
+  `source.records`, the document is the array: the merged file is one array of every page's records. Page content
+  that can't be read as the template says fails the fetch with `INVALID_SOURCE`, the code an unreadable source has
+  without paging (EmDash pauses a schedule on it; `FETCH_FAILED` is kept for transport failures): invalid JSON on any
+  page, a missing or non-array value at `source.records` on page 1, and on a later page a value that is neither an
+  array, `null` nor missing. On a later page a missing or `null` value ends the feed like an empty page. A byte order
+  mark at the start of a page is dropped before parsing. Keys of page 2 and later outside the records array are
+  discarded. Page 1's other keys keep their order and values, an empty object `{}` staying an object. The merged file is written as compact JSON (`JSON.stringify` on EmDash;
   `wp_json_encode` with `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE` on WordPress), so equal content gives the same
   SHA-256.
-- `jsonl`: `source.records` doesn't apply. The merged file is the pages' non-blank lines in order, each ended by `\n`,
-  so a last line without a newline gets one before the next page is appended.
+- `jsonl`: `source.records` doesn't apply. A line is the bytes between two LFs (or the page's start or end). A line of
+  only spaces, tabs and CRs is blank and dropped. Every other line is kept byte for byte, a CR before its LF included,
+  and ended by an LF, so a last line without a newline gets one before the next page is appended. A byte order mark
+  at the start of each page is dropped. The merged file is the pages' kept lines in order.
 
 **Same origin.** Every next URL, from a `Link` header or from `path`, must have the source URL's origin. The origin is
 scheme (case-insensitive), host (case-insensitive, internationalised names as ASCII) and port, with the scheme's
@@ -685,12 +693,19 @@ included. The comparison is against the source URL's origin, not the origin a re
 `offset` kinds only change the query string, so they always stay on the origin.
 
 **Failure.** Any failure on any page (an HTTP error, invalid JSON, a size or time limit, or the codes below) fails the
-whole fetch and stages nothing.
+whole fetch and stages nothing. A platform that holds the pages in memory may cap them lower than the size limit, with
+`TOO_LARGE`: EmDash on Workers caps all pages together at the smaller of the size limit and 32 MiB, and each page at
+8 MiB.
 
 | Code | When |
 | --- | --- |
 | `PAGING_OTHER_HOST` | A next URL has another origin than the source URL. The fetch fails before the request is made, so no credential goes there. |
 | `TOO_MANY_PAGES` | `maxPages` pages with records were fetched and the next page also has records. It fails the fetch like `TOO_LARGE`, and appears where the other fetch errors do. A missing-entries phase never runs on a partial feed. |
+| `INVALID_SOURCE` | A page's content can't be read as the template says (see "Reading the next request" and "Merged staged file"). |
+
+A missing-entries phase never runs on a partial feed: a job whose template has `paging` and `rules.missing`, run on a
+file that is a URL source's fetch made without that paging (page 1 only, or other paging, format or records path), is
+refused. EmDash refuses it with `PARTIAL_FEED` (HTTP 409).
 
 Examples, one per kind:
 

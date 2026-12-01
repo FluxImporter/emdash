@@ -50,6 +50,8 @@ export type PauseReason =
 	| "credential_missing"
 	| "url_blocked"
 	| "too_large"
+	| "too_many_pages"
+	| "paging_other_host"
 	| "fetch_failed"
 	| "job_failed"
 	| "cancelled"

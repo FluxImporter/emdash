@@ -187,9 +187,43 @@ describe("PreviewStep", () => {
 			label: "api",
 			bytes: 99,
 			sourceId: "SRC1",
-			paging,
+			paged: { format: "json", paging },
 		});
 		expect(probe.state.dryRun).toEqual({ jobId: JOB_ID, uploadId: MERGED, total: 2 });
+	});
+
+	it("fetches again when the records path or format changed since the paged fetch (Ruling 34)", async () => {
+		const MERGED = `01JZ0000000000000000000009${"9".repeat(32)}`;
+		const paging = { kind: "link" } as const;
+		const { calls } = mockRoutes({
+			"sources/fetch": () => ({
+				changed: true,
+				uploadId: MERGED,
+				bytes: 99,
+				sha256: "x",
+				pagesRead: 2,
+			}),
+			"jobs/create": () => job(),
+			"jobs/next": () => completed({ created: 2 }),
+			"jobs/records": () => ({ items: [], hasMore: false }),
+		});
+		renderPreview({
+			...DRAFT,
+			source: {
+				kind: "saved",
+				uploadId: UPLOAD_ID,
+				label: "api",
+				sourceId: "SRC1",
+				paged: { format: "json", records: "data", paging },
+			},
+			sourceBlock: { format: "json", records: "data.items", paging },
+		});
+		await waitFor(() => expect(probe.state.dryRun?.total).toBe(2));
+		expect(calls[0]).toMatchObject({
+			route: "sources/fetch",
+			body: { id: "SRC1", source: { format: "json", records: "data.items", paging } },
+		});
+		expect(probe.state.source?.paged).toEqual({ format: "json", records: "data.items", paging });
 	});
 
 	it("reads an upload, or a URL source already fetched with the draft's paging, as it is", async () => {
@@ -201,7 +235,13 @@ describe("PreviewStep", () => {
 		});
 		renderPreview({
 			...DRAFT,
-			source: { kind: "saved", uploadId: UPLOAD_ID, label: "api", sourceId: "SRC1", paging },
+			source: {
+				kind: "saved",
+				uploadId: UPLOAD_ID,
+				label: "api",
+				sourceId: "SRC1",
+				paged: { format: "json", paging },
+			},
 			sourceBlock: { format: "json", paging },
 		});
 		await waitFor(() => expect(probe.state.dryRun?.total).toBe(2));

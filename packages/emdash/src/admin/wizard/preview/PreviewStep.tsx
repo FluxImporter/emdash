@@ -13,7 +13,7 @@ import { DRY_RUN_KEY, useWizard } from "../context.js";
 import { PublishingLine } from "../Publishing.js";
 import { useStepLinked } from "../StepBar.js";
 import { StepHeader } from "../StepHeader.js";
-import { jobInput, pagedFetchFor } from "../state.js";
+import { jobInput, pagedBlockOf, pagedFetchFor } from "../state.js";
 import { COUNT, M } from "./messages.js";
 import { RecordsTable } from "./RecordsTable.js";
 
@@ -177,7 +177,7 @@ export function PreviewStep() {
 					type: "sourceFetched",
 					uploadId: fetched.uploadId,
 					bytes: fetched.bytes,
-					paging: paged.source.paging,
+					paged: pagedBlockOf(paged.source),
 				});
 				input = { ...input, uploadId: fetched.uploadId };
 			}

@@ -34,6 +34,7 @@ export { CRON_MAX_LENGTH, cronProblem } from "./src/plugin/cron-syntax.ts";
 export { downloadSource } from "./src/sources/fetcher.ts";
 export { same } from "./src/engine/diff.ts";
 export { UrlSourceError } from "./src/sources/net.ts";
+export { sourceSchema } from "./src/engine/template.ts";
 `;
 
 async function loadEngine() {
@@ -1857,8 +1858,10 @@ files.set("cron-cases.json", json(cronCases));
 
 // ---------------------------------------------------------------------------------------------
 // paging-cases.json: paged URL sources (template-format.md §10) as EmDash's fetcher reads them
-// (downloadSource, sources/paging.ts): the requests made, in order, and the merged staged file,
-// or the fetch's error code. Each case's `pages` are the replies, in the order requested.
+// (downloadSource, sources/paging.ts): the requests made, in order, with the header names each
+// sent, and the merged staged file, or the fetch's error code. Each case's `pages` are the
+// replies, in the order requested, redirect hops included. A case whose source block is a
+// template problem makes no request and gives the problem paths (Ruling 34 I7).
 // ---------------------------------------------------------------------------------------------
 
 const API = "https://api.example.com";
@@ -1872,8 +1875,9 @@ const item = (n) => ({ id: n, name: `Item ${n}` });
 const PAGING_CASES = [
 	// link
 	{
-		name: "link: follows relative Link targets until a page has none",
+		name: "link: follows relative Link targets until a page has none, the credential on every request",
 		source: { url: `${API}/items?page=1`, format: "json", records: "items" },
+		credential: { header: "X-Api-Key" },
 		paging: { kind: "link" },
 		pages: [
 			jsonPage({ items: [item(1), item(2)] }, linkTo("/items?page=2")),
@@ -1894,6 +1898,32 @@ const PAGING_CASES = [
 			),
 			jsonPage({ items: [2] }, { link: `<https://API.Example.com:443/items?p=3>; rel=next` }),
 			jsonPage({ items: [3] }, { link: `<${API}/items?p=4>; rel="nextpage"` }),
+		],
+	},
+	{
+		name: "link: separate Link header fields are read in order, as one list",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "link" },
+		pages: [
+			{
+				headers: [
+					["link", `<${API}/items?p=0>; rel="prev"`],
+					["link", `<${API}/items?p=2>; rel="next"`],
+					["link", `<${API}/items?p=9>; rel="next"`],
+				],
+				body: JSON.stringify({ items: [1] }),
+			},
+			jsonPage({ items: [2] }),
+		],
+	},
+	{
+		name: "link: an internationalised host equals its ASCII form",
+		source: { url: "https://bücher.example/items", format: "json", records: "items" },
+		paging: { kind: "link" },
+		pages: [
+			jsonPage({ items: [1] }, linkTo("https://xn--bcher-kva.example/items?p=2")),
+			jsonPage({ items: [2] }, linkTo("https://BÜCHER.example:443/items?p=3")),
+			jsonPage({ items: [3] }),
 		],
 	},
 	{
@@ -1965,10 +1995,63 @@ const PAGING_CASES = [
 		pages: [jsonPage({ data: [1], next: "https://evil.example.net/items?c=2" })],
 	},
 	{
-		name: "next: JSON Lines has no document to read a next URL from",
-		source: { url: `${API}/items.jsonl`, format: "jsonl" },
+		name: "next: a next URL that isn't a valid URL fails the fetch as invalid content",
+		source: { url: `${API}/items`, format: "json", records: "data" },
 		paging: { kind: "next", path: "next" },
-		pages: [{ body: '{"id":1}\n' }],
+		pages: [jsonPage({ data: [1], next: "https://[api.example.com/items?c=2" })],
+	},
+	{
+		name: "next: a next URL that repeats is requested until maxPages, then fails with TOO_MANY_PAGES",
+		source: { url: `${API}/items`, format: "json", records: "data" },
+		paging: { kind: "next", path: "next", maxPages: 3 },
+		pages: [
+			jsonPage({ data: [1], next: "/items?c=same" }),
+			jsonPage({ data: [2], next: "/items?c=same" }),
+			jsonPage({ data: [2], next: "/items?c=same" }),
+			jsonPage({ data: [2], next: "/items?c=same" }),
+		],
+	},
+	// redirects
+	{
+		name: "redirects: a page may redirect; the credential is dropped past another origin, a relative next URL resolves against the URL requested, and the origin compared is the source's",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		credential: { header: "Authorization" },
+		paging: { kind: "link" },
+		pages: [
+			{ status: 301, headers: { location: "/v2/items" } },
+			jsonPage({ items: [1] }, linkTo("/items?p=2")),
+			{ status: 302, headers: { location: "https://cdn.example.com/cache/items?p=2" } },
+			jsonPage({ items: [2] }, linkTo("/items?p=3")),
+			jsonPage({ items: [3] }),
+		],
+	},
+	{
+		name: "redirects: a redirect to another host is followed, not refused as PAGING_OTHER_HOST",
+		source: { url: `${API}/items`, format: "jsonl" },
+		paging: { kind: "page", param: "page" },
+		pages: [
+			{ status: 307, headers: { location: "https://mirror.example.org/items?page=1" } },
+			{ body: '{"id":1}\n' },
+			{ body: "" },
+		],
+	},
+	// requests
+	{
+		name: "requests: no page sends a validator, even with a previous fetch's ETag and Last-Modified",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		credential: { header: "Authorization" },
+		previous: { etag: '"v1"', lastModified: "Mon, 30 Nov 2026 12:00:00 GMT" },
+		paging: { kind: "page", param: "page" },
+		pages: [
+			jsonPage({ items: [1] }, { etag: '"v2"', "last-modified": "Tue, 01 Dec 2026 12:00:00 GMT" }),
+			jsonPage({ items: [] }),
+		],
+	},
+	{
+		name: "requests: a transport failure on any page fails the fetch",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "page" },
+		pages: [jsonPage({ items: [1] }), { fail: "connection reset" }],
 	},
 	// page
 	{
@@ -1999,13 +2082,24 @@ const PAGING_CASES = [
 	},
 	// offset
 	{
-		name: "offset: sets the offset and sizeParam on every request; a short page still moves by size",
+		name: "offset: sets the offset and sizeParam on every request; the offset moves by the records each page returned",
 		source: { url: `${API}/products?fields=all`, format: "json", records: "products" },
 		paging: { kind: "offset", param: "skip", size: 2, sizeParam: "limit" },
 		pages: [
 			jsonPage({ products: [item(1), item(2)], total: 3 }),
 			jsonPage({ products: [item(3)], total: 3 }),
 			jsonPage({ products: [], total: 3 }),
+		],
+	},
+	{
+		name: "offset: an API that returns fewer than size a page skips none",
+		source: { url: `${API}/products`, format: "json", records: "products" },
+		paging: { kind: "offset", param: "offset", size: 5, sizeParam: "limit" },
+		pages: [
+			jsonPage({ products: [1, 2] }),
+			jsonPage({ products: [3, 4] }),
+			jsonPage({ products: [5] }),
+			jsonPage({ products: [] }),
 		],
 	},
 	{
@@ -2057,6 +2151,16 @@ const PAGING_CASES = [
 		],
 	},
 	{
+		name: "merge: page 1's empty objects and arrays outside the records stay as they are",
+		source: { url: `${API}/items`, format: "json", records: "data.items" },
+		paging: { kind: "page", param: "page" },
+		pages: [
+			{ body: '{"meta":{},"data":{"items":[1],"facets":{}},"tags":[],"links":{"self":{}}}' },
+			jsonPage({ meta: { page: 2 }, data: { items: [2], facets: { a: 1 } } }),
+			jsonPage({ data: { items: [] } }),
+		],
+	},
+	{
 		name: "merge: without source.records the pages' top-level arrays are joined",
 		source: { url: `${API}/items`, format: "json" },
 		paging: { kind: "page", param: "page" },
@@ -2093,6 +2197,22 @@ const PAGING_CASES = [
 		pages: [jsonPage({ items: [1] }), { body: '{"items": [2,' }],
 	},
 	{
+		name: "merge: invalid JSON on page 1 fails the fetch",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "link" },
+		pages: [{ body: "<html>Not JSON</html>" }],
+	},
+	{
+		name: "merge: a byte order mark at the start of each JSON page is dropped",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "page" },
+		pages: [
+			{ body: '\uFEFF{"items":[1]}' },
+			{ body: '\uFEFF{"items":[2]}' },
+			{ body: '{"items":[]}' },
+		],
+	},
+	{
 		name: "merge: an HTTP error on any page fails the fetch",
 		source: { url: `${API}/items`, format: "json", records: "items" },
 		paging: { kind: "page", param: "page" },
@@ -2113,6 +2233,55 @@ const PAGING_CASES = [
 		source: { url: `${API}/items.jsonl`, format: "jsonl" },
 		paging: { kind: "offset", param: "from", size: 2 },
 		pages: [{ body: '{"id":1}\n{"id":2}\n' }, { body: "\n \n" }],
+	},
+	// problems: the source block is refused before any request (only the paths are shared)
+	{
+		name: "problems: next with JSON Lines is refused at source.paging.kind",
+		source: { url: `${API}/items.jsonl`, format: "jsonl" },
+		paging: { kind: "next", path: "next" },
+		pages: [],
+	},
+	{
+		name: "problems: each unknown key at its own path, with the other problems",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", path: "next", extra: 1 },
+		pages: [],
+	},
+	{
+		name: "problems: a missing kind",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: {},
+		pages: [],
+	},
+	{
+		name: "problems: an unknown kind",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "cursor" },
+		pages: [],
+	},
+	{
+		name: "problems: paging on a CSV source",
+		source: { url: `${API}/items.csv`, format: "csv" },
+		paging: { kind: "link" },
+		pages: [],
+	},
+	{
+		name: "problems: sizeParam equal to param, and size out of range",
+		source: { url: `${API}/items`, format: "json" },
+		paging: { kind: "offset", param: "o", size: 10_001, sizeParam: "o" },
+		pages: [],
+	},
+	{
+		name: "problems: sizeParam equal to param",
+		source: { url: `${API}/items`, format: "json" },
+		paging: { kind: "offset", param: "o", size: 10, sizeParam: "o" },
+		pages: [],
+	},
+	{
+		name: "problems: maxPages out of range, start negative",
+		source: { url: `${API}/items`, format: "json" },
+		paging: { kind: "page", param: "p", start: -1, maxPages: 1001 },
+		pages: [],
 	},
 	// limits
 	{
@@ -2157,19 +2326,40 @@ function memoryStorage() {
 	};
 }
 
+/** The credential value the cases send; only its header's name is in the fixture. */
+const CREDENTIAL_VALUE = "fixture-secret";
+
+/** The template problem paths of a case's source block, or null when it is valid. */
+function pagingProblems(c) {
+	const { format, records } = c.source;
+	const block = { format, ...(records === undefined ? {} : { records }), paging: c.paging };
+	const parsed = engine.sourceSchema.safeParse(block);
+	if (parsed.success) return null;
+	const paths = parsed.error.issues.map((i) => ["source", ...i.path].join("."));
+	return [...new Set(paths)].sort();
+}
+
 async function pagingCase(c) {
+	const problems = pagingProblems(c);
+	if (problems !== null) {
+		if (c.pages.length > 0) throw new Error(`${c.name}: a refused source block has pages`);
+		return { ...c, expected: { problems } };
+	}
 	const storage = memoryStorage();
 	const urls = [];
+	const headers = [];
 	const deps = {
 		storage,
 		net: {
 			allowPrivateNetwork: false,
 			resolver: async () => ["93.184.215.14"],
-			fetch: async (input) => {
+			fetch: async (input, init) => {
 				urls.push(String(input));
+				headers.push([...new Headers(init?.headers).keys()].sort());
 				const reply = c.pages[urls.length - 1];
 				if (reply === undefined) throw new Error(`${c.name}: a request past the case's pages`);
-				return new Response(reply.body, {
+				if (reply.fail !== undefined) throw new TypeError(reply.fail);
+				return new Response(reply.body ?? null, {
 					status: reply.status ?? 200,
 					headers: reply.headers ?? {},
 				});
@@ -2186,15 +2376,36 @@ async function pagingCase(c) {
 	};
 	const { format, records, url } = c.source;
 	const paged = { paging: c.paging, format, ...(records === undefined ? {} : { records }) };
+	const input = {
+		url,
+		force: false,
+		paged,
+		...(c.credential === undefined
+			? {}
+			: { credential: { header: c.credential.header, value: CREDENTIAL_VALUE } }),
+		...(c.previous === undefined
+			? {}
+			: {
+					previous: {
+						...c.previous,
+						at: new Date(FIXED_NOW).toISOString(),
+						status: 200,
+						sha256: "0".repeat(64),
+						bytes: 1,
+						// An upload ID that isn't in storage: the previous file is gone.
+						uploadId: `01JZ0000000000000000000000${"0".repeat(32)}`,
+					},
+				}),
+	};
 	let expected;
 	try {
-		await engine.downloadSource(deps, { url, force: false, paged });
+		await engine.downloadSource(deps, input);
 		const [file] = [...storage.files.values()];
-		expected = { urls, merged: file.toString("utf8") };
+		expected = { urls, headers, merged: file.toString("utf8") };
 	} catch (e) {
 		if (!(e instanceof engine.UrlSourceError)) throw e;
 		if (storage.files.size > 0) throw new Error(`${c.name}: a failed fetch staged a file`);
-		expected = { error: e.code, urls };
+		expected = { error: e.code, urls, headers };
 	}
 	if (urls.length !== c.pages.length) {
 		throw new Error(`${c.name}: ${urls.length} requests for ${c.pages.length} pages`);
@@ -2207,12 +2418,16 @@ for (const c of PAGING_CASES) pagingCases.push(await pagingCase(c));
 for (const code of [
 	"TOO_MANY_PAGES",
 	"PAGING_OTHER_HOST",
+	"INVALID_SOURCE",
 	"FETCH_FAILED",
 	"HTTP_ERROR",
 	"TOO_LARGE",
 ]) {
 	if (!pagingCases.some((c) => c.expected.error === code))
 		throw new Error(`no paging case gives ${code}`);
+}
+if (!pagingCases.some((c) => c.expected.problems !== undefined)) {
+	throw new Error("no paging case gives template problems");
 }
 files.set("paging-cases.json", json(pagingCases));
 

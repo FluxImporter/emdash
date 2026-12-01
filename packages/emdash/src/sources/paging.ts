@@ -37,12 +37,41 @@ export interface PagedSource {
 export interface PageInfo {
 	headers: Headers;
 	body: unknown;
+	/** The records on this page. */
 	records: number;
+	/** The records on the pages before it. */
+	read: number;
 	/** The page's position in the fetch, from 0. */
 	index: number;
 }
 
-const failed = (message: string) => new UrlSourceError("FETCH_FAILED", message);
+/**
+ * A page whose content can't be read as the template says (invalid JSON, no records array, a
+ * next value that isn't a URL): the code an unreadable source has without paging, which a
+ * schedule pauses on, not a transient `FETCH_FAILED` (Ruling 33).
+ */
+const invalid = (message: string) => new UrlSourceError("INVALID_SOURCE", message);
+
+/**
+ * What a paged fetch's file depends on, as one string: the format, the records path and the
+ * paging, without `maxPages` (a fetch that succeeded read every page whatever it was) and with
+ * `start` defaulted. Saved on `LastFetch.paged`, so a job can tell a whole feed from page 1.
+ */
+export function pagedKey(source: PagedSource): string {
+	const { paging } = source;
+	const fields: Record<string, unknown> = { kind: paging.kind };
+	if (paging.kind === "next") fields.path = paging.path;
+	if (paging.kind === "page") {
+		fields.param = paging.param;
+		fields.start = paging.start ?? 1;
+	}
+	if (paging.kind === "offset") {
+		fields.param = paging.param;
+		fields.size = paging.size;
+		if (paging.sizeParam !== undefined) fields.sizeParam = paging.sizeParam;
+	}
+	return JSON.stringify([source.format, source.records ?? null, fields]);
+}
 
 /** `application/x-www-form-urlencoded`: alphanumerics and `*-._` stay, a space is `+`. */
 function formEncode(text: string): string {
@@ -83,21 +112,26 @@ export function withParam(url: URL, name: string, value: number): URL {
 	return out;
 }
 
-/** The URL of the request at `index` (from 0) of a `page` or `offset` kind. */
+/**
+ * The URL of the request at `index` (from 0) of a `page` or `offset` kind, after `read` records.
+ * An offset is the records read so far, not `index * size`: an API that returns fewer than `size`
+ * a page (its own maximum) skips none (Ruling 33).
+ */
 function numberedUrl(
 	paging: Extract<Paging, { kind: "page" | "offset" }>,
 	url: URL,
 	index: number,
+	read: number,
 ) {
 	if (paging.kind === "page") return withParam(url, paging.param, (paging.start ?? 1) + index);
-	const at = withParam(url, paging.param, index * paging.size);
+	const at = withParam(url, paging.param, read);
 	return paging.sizeParam === undefined ? at : withParam(at, paging.sizeParam, paging.size);
 }
 
 /** The first request: the source URL, with the page or offset parameters set. */
 export function firstPageUrl(paging: Paging, source: URL): URL {
 	return paging.kind === "page" || paging.kind === "offset"
-		? numberedUrl(paging, source, 0)
+		? numberedUrl(paging, source, 0, 0)
 		: new URL(source.href);
 }
 
@@ -180,20 +214,20 @@ export function nextPageUrl(
 	switch (paging.kind) {
 		case "page":
 		case "offset":
-			return numberedUrl(paging, current, number);
+			return numberedUrl(paging, current, number, page.read + page.records);
 		case "link":
 			target = linkNext(page.headers.get("link"));
 			break;
 		case "next": {
 			if (page.body === undefined) {
-				throw failed(
+				throw invalid(
 					`Page ${number} is JSON Lines, which has no document to read the next URL at "${paging.path}" from`,
 				);
 			}
 			const value = resolvePath(page.body, paging.path, "json");
 			if (value === undefined || value === null || value === "") return null;
 			if (typeof value !== "string") {
-				throw failed(`Page ${number}'s "${paging.path}" is ${kindOf(value)}, not a URL`);
+				throw invalid(`Page ${number}'s "${paging.path}" is ${kindOf(value)}, not a URL`);
 			}
 			target = value;
 			break;
@@ -204,7 +238,7 @@ export function nextPageUrl(
 	try {
 		next = new URL(target, current);
 	} catch {
-		throw failed(`Page ${number}'s next URL is not a valid URL`);
+		throw invalid(`Page ${number}'s next URL is not a valid URL`);
 	}
 	if (next.origin !== origin) {
 		const where = next.origin === "null" ? `a ${next.protocol} URL` : next.origin;
@@ -252,13 +286,15 @@ function parseJsonPage(bytes: Uint8Array, records: string | undefined, index: nu
 		// The decoder drops a byte order mark.
 		body = JSON.parse(decoder.decode(bytes));
 	} catch (e) {
-		throw failed(`Page ${number} is not valid JSON: ${e instanceof Error ? e.message : String(e)}`);
+		throw invalid(
+			`Page ${number} is not valid JSON: ${e instanceof Error ? e.message : String(e)}`,
+		);
 	}
 	const value = recordsValue(body, records);
 	if (Array.isArray(value)) return { body, records: value.length, items: value };
 	const at = records === undefined ? "The document" : `"${records}"`;
 	if (index === 0) {
-		throw failed(
+		throw invalid(
 			value === undefined
 				? `Page 1 has no "${records}"`
 				: `Page 1: ${at} is ${kindOf(value)}, not an array of records`,
@@ -266,7 +302,7 @@ function parseJsonPage(bytes: Uint8Array, records: string | undefined, index: nu
 	}
 	// A later page without records ends the feed like an empty page.
 	if (value === undefined || value === null) return { body, records: 0, items: [] };
-	throw failed(`Page ${number}: ${at} is ${kindOf(value)}, not an array of records`);
+	throw invalid(`Page ${number}: ${at} is ${kindOf(value)}, not an array of records`);
 }
 
 const LF = 0x0a;
@@ -297,7 +333,7 @@ function parseJsonlPage(bytes: Uint8Array): ParsedPage {
 /**
  * Parses a page once. JSON: the document and its records (at `records`, or the document itself);
  * page 1 must have an array there, and a later page with none, or `null`, has no records. JSON
- * Lines: its non-blank lines. Invalid JSON or a records value of another type is `FETCH_FAILED`.
+ * Lines: its non-blank lines. Invalid JSON or a records value of another type is `INVALID_SOURCE`.
  */
 export function parsePage(
 	format: PagedFormat,
@@ -386,7 +422,10 @@ function concat(chunks: readonly Uint8Array[], length: number): Uint8Array {
 	return out;
 }
 
-/** Merges whole pages, each parsed once, in order: the staged file of a paged fetch. */
+/**
+ * Merges whole pages, each parsed once, in order. A raw merge with no stop rules (an empty page
+ * doesn't end it): `readPages` is what a fetch uses.
+ */
 export function mergePages(
 	format: PagedFormat,
 	records: string | undefined,
@@ -434,6 +473,7 @@ export async function readPages(
 	let current = firstPageUrl(paging, url);
 	let index = 0;
 	let withRecords = 0;
+	let read = 0;
 	let status: number;
 	for (;;) {
 		const reply = await get(current);
@@ -451,9 +491,10 @@ export async function readPages(
 			);
 		}
 		withRecords++;
-		const info = { headers: reply.headers, body: page.body, records: page.records, index };
+		const info = { headers: reply.headers, body: page.body, records: page.records, read, index };
 		const next = nextPageUrl(paging, current, info, url.origin);
 		merger.add(page);
+		read += page.records;
 		index++;
 		if (next === null) break;
 		current = next;

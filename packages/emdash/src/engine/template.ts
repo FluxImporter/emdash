@@ -316,33 +316,51 @@ const pagingParam = z.string().min(1);
 const maxPages = z.number().int().min(1).max(PAGING_MAX_PAGES).optional();
 
 /**
+ * An object that takes only `shape`'s keys, reporting each other key at its own path
+ * (`source.paging.<key>`, §10, Ruling 34 I4) along with any other problem; `.strict()` would
+ * report them all at the object.
+ */
+function exactObject<Shape extends z.ZodRawShape>(shape: Shape) {
+	// Typed as the strict object it acts as: the check refuses every other key.
+	const strict = z.object(shape).strict();
+	return z
+		.object(shape)
+		.loose()
+		.superRefine(
+			(value, ctx) => {
+				for (const key of Object.keys(value)) {
+					if (!Object.hasOwn(shape, key)) {
+						ctx.addIssue({ code: "custom", path: [key], message: `Unknown key "${key}"` });
+					}
+				}
+			},
+			{ when: (payload) => typeof payload.value === "object" && payload.value !== null },
+		) as unknown as typeof strict;
+}
+
+/**
  * `source.paging` (docs/shared/template-format.md §10, sources/paging.ts): how a URL source's API
  * gives its next page. Each kind takes only its own keys; `param` and `sizeParam` differ.
  */
 export const pagingSchema = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal("link"), maxPages }).strict(),
-	z.object({ kind: z.literal("next"), path: column, maxPages }).strict(),
-	z
-		.object({
-			kind: z.literal("page"),
-			param: pagingParam,
-			start: z.number().int().min(0).optional(),
-			maxPages,
-		})
-		.strict(),
-	z
-		.object({
-			kind: z.literal("offset"),
-			param: pagingParam,
-			size: z.number().int().min(1).max(PAGING_MAX_SIZE),
-			sizeParam: pagingParam.optional(),
-			maxPages,
-		})
-		.strict()
-		.refine((o) => o.sizeParam !== o.param, {
-			message: "sizeParam must differ from param",
-			path: ["sizeParam"],
-		}),
+	exactObject({ kind: z.literal("link"), maxPages }),
+	exactObject({ kind: z.literal("next"), path: column, maxPages }),
+	exactObject({
+		kind: z.literal("page"),
+		param: pagingParam,
+		start: z.number().int().min(0).optional(),
+		maxPages,
+	}),
+	exactObject({
+		kind: z.literal("offset"),
+		param: pagingParam,
+		size: z.number().int().min(1).max(PAGING_MAX_SIZE),
+		sizeParam: pagingParam.optional(),
+		maxPages,
+	}).refine((o) => o.sizeParam !== o.param, {
+		message: "sizeParam must differ from param",
+		path: ["sizeParam"],
+	}),
 ]);
 
 /** The formats `source.paging` is valid for. */
@@ -367,6 +385,11 @@ export const sourceSchema = z
 	.refine((s) => s.paging === undefined || PAGED_FORMATS.includes(s.format), {
 		message: "source.paging is only allowed for json and jsonl",
 		path: ["paging"],
+	})
+	// Ruling 33: a next URL is read from a document, and JSON Lines has none.
+	.refine((s) => s.paging?.kind !== "next" || s.format !== "jsonl", {
+		message: 'A "next" kind reads its URL from a JSON document; use another kind for jsonl',
+		path: ["paging", "kind"],
 	});
 
 /** A WordPress post type or taxonomy name: `a-z`, `0-9`, `_` and `-`. */

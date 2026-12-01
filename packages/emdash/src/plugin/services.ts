@@ -26,6 +26,7 @@ import { ensureRetentionScheduled } from "./retention.js";
 import { type EmDashRuntime, withRuntime } from "./runtime.js";
 import { mediaMaxBytes, type StartJobInput, type UploadKeeper } from "./service.js";
 import {
+	assertWholeFeed,
 	jobFromSource,
 	latestSourceUploads,
 	pagedSourceOf,
@@ -239,5 +240,7 @@ export async function createJobFrom(
 	if (request.uploadId === undefined) {
 		throw new PluginRouteError("VALIDATION_ERROR", "Set exactly one of uploadId and sourceId", 400);
 	}
+	// Ruling 34 I6: never a missing-entries phase on page 1 of a paged feed.
+	await assertWholeFeed(sources.sources, request.uploadId, template, request.missing);
 	return start(request.uploadId);
 }

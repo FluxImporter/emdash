@@ -1,10 +1,13 @@
 [
 	{
-		"name": "link: follows relative Link targets until a page has none",
+		"name": "link: follows relative Link targets until a page has none, the credential on every request",
 		"source": {
 			"url": "https://api.example.com/items?page=1",
 			"format": "json",
 			"records": "items"
+		},
+		"credential": {
+			"header": "X-Api-Key"
 		},
 		"paging": {
 			"kind": "link"
@@ -31,6 +34,17 @@
 				"https://api.example.com/items?page=1",
 				"https://api.example.com/items?page=2",
 				"https://api.example.com/items?page=3"
+			],
+			"headers": [
+				[
+					"x-api-key"
+				],
+				[
+					"x-api-key"
+				],
+				[
+					"x-api-key"
+				]
 			],
 			"merged": "{\"items\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"},{\"id\":3,\"name\":\"Item 3\"},{\"id\":4,\"name\":\"Item 4\"}]}"
 		}
@@ -71,6 +85,96 @@
 				"https://api.example.com/items?p=2,3",
 				"https://api.example.com/items?p=3"
 			],
+			"headers": [
+				[],
+				[],
+				[]
+			],
+			"merged": "{\"items\":[1,2,3]}"
+		}
+	},
+	{
+		"name": "link: separate Link header fields are read in order, as one list",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"headers": [
+					[
+						"link",
+						"<https://api.example.com/items?p=0>; rel=\"prev\""
+					],
+					[
+						"link",
+						"<https://api.example.com/items?p=2>; rel=\"next\""
+					],
+					[
+						"link",
+						"<https://api.example.com/items?p=9>; rel=\"next\""
+					]
+				],
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"body": "{\"items\":[2]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items",
+				"https://api.example.com/items?p=2"
+			],
+			"headers": [
+				[],
+				[]
+			],
+			"merged": "{\"items\":[1,2]}"
+		}
+	},
+	{
+		"name": "link: an internationalised host equals its ASCII form",
+		"source": {
+			"url": "https://bücher.example/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"headers": {
+					"link": "<https://xn--bcher-kva.example/items?p=2>; rel=\"next\""
+				},
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"headers": {
+					"link": "<https://BÜCHER.example:443/items?p=3>; rel=\"next\""
+				},
+				"body": "{\"items\":[2]}"
+			},
+			{
+				"body": "{\"items\":[3]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://xn--bcher-kva.example/items",
+				"https://xn--bcher-kva.example/items?p=2",
+				"https://xn--bcher-kva.example/items?p=3"
+			],
+			"headers": [
+				[],
+				[],
+				[]
+			],
 			"merged": "{\"items\":[1,2,3]}"
 		}
 	},
@@ -95,6 +199,9 @@
 		"expected": {
 			"urls": [
 				"https://api.example.com/items"
+			],
+			"headers": [
+				[]
 			],
 			"merged": "{\"data\":{\"items\":[]},\"meta\":{\"total\":0}}"
 		}
@@ -121,6 +228,9 @@
 			"error": "PAGING_OTHER_HOST",
 			"urls": [
 				"https://api.example.com/items"
+			],
+			"headers": [
+				[]
 			]
 		}
 	},
@@ -146,6 +256,9 @@
 			"error": "PAGING_OTHER_HOST",
 			"urls": [
 				"https://api.example.com/items"
+			],
+			"headers": [
+				[]
 			]
 		}
 	},
@@ -171,6 +284,9 @@
 			"error": "PAGING_OTHER_HOST",
 			"urls": [
 				"https://api.example.com/items"
+			],
+			"headers": [
+				[]
 			]
 		}
 	},
@@ -206,6 +322,12 @@
 				"https://api.example.com/v1/items?cursor=c",
 				"https://api.example.com/v1/items?cursor=d"
 			],
+			"headers": [
+				[],
+				[],
+				[],
+				[]
+			],
 			"merged": "{\"data\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"},{\"id\":3,\"name\":\"Item 3\"},{\"id\":4,\"name\":\"Item 4\"}],\"meta\":{\"next\":\"?cursor=b\"}}"
 		}
 	},
@@ -233,6 +355,10 @@
 				"https://api.example.com/items",
 				"https://api.example.com/items?c=2"
 			],
+			"headers": [
+				[],
+				[]
+			],
 			"merged": "{\"data\":[1,2],\"links\":{\"next\":\"/items?c=2\"}}"
 		}
 	},
@@ -256,6 +382,9 @@
 			"urls": [
 				"https://api.example.com/items"
 			],
+			"headers": [
+				[]
+			],
 			"merged": "{\"data\":[1]}"
 		}
 	},
@@ -276,9 +405,12 @@
 			}
 		],
 		"expected": {
-			"error": "FETCH_FAILED",
+			"error": "INVALID_SOURCE",
 			"urls": [
 				"https://api.example.com/items"
+			],
+			"headers": [
+				[]
 			]
 		}
 	},
@@ -302,14 +434,18 @@
 			"error": "PAGING_OTHER_HOST",
 			"urls": [
 				"https://api.example.com/items"
+			],
+			"headers": [
+				[]
 			]
 		}
 	},
 	{
-		"name": "next: JSON Lines has no document to read a next URL from",
+		"name": "next: a next URL that isn't a valid URL fails the fetch as invalid content",
 		"source": {
-			"url": "https://api.example.com/items.jsonl",
-			"format": "jsonl"
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "data"
 		},
 		"paging": {
 			"kind": "next",
@@ -317,13 +453,241 @@
 		},
 		"pages": [
 			{
+				"body": "{\"data\":[1],\"next\":\"https://[api.example.com/items?c=2\"}"
+			}
+		],
+		"expected": {
+			"error": "INVALID_SOURCE",
+			"urls": [
+				"https://api.example.com/items"
+			],
+			"headers": [
+				[]
+			]
+		}
+	},
+	{
+		"name": "next: a next URL that repeats is requested until maxPages, then fails with TOO_MANY_PAGES",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "data"
+		},
+		"paging": {
+			"kind": "next",
+			"path": "next",
+			"maxPages": 3
+		},
+		"pages": [
+			{
+				"body": "{\"data\":[1],\"next\":\"/items?c=same\"}"
+			},
+			{
+				"body": "{\"data\":[2],\"next\":\"/items?c=same\"}"
+			},
+			{
+				"body": "{\"data\":[2],\"next\":\"/items?c=same\"}"
+			},
+			{
+				"body": "{\"data\":[2],\"next\":\"/items?c=same\"}"
+			}
+		],
+		"expected": {
+			"error": "TOO_MANY_PAGES",
+			"urls": [
+				"https://api.example.com/items",
+				"https://api.example.com/items?c=same",
+				"https://api.example.com/items?c=same",
+				"https://api.example.com/items?c=same"
+			],
+			"headers": [
+				[],
+				[],
+				[],
+				[]
+			]
+		}
+	},
+	{
+		"name": "redirects: a page may redirect; the credential is dropped past another origin, a relative next URL resolves against the URL requested, and the origin compared is the source's",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"credential": {
+			"header": "Authorization"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"status": 301,
+				"headers": {
+					"location": "/v2/items"
+				}
+			},
+			{
+				"headers": {
+					"link": "</items?p=2>; rel=\"next\""
+				},
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"status": 302,
+				"headers": {
+					"location": "https://cdn.example.com/cache/items?p=2"
+				}
+			},
+			{
+				"headers": {
+					"link": "</items?p=3>; rel=\"next\""
+				},
+				"body": "{\"items\":[2]}"
+			},
+			{
+				"body": "{\"items\":[3]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items",
+				"https://api.example.com/v2/items",
+				"https://api.example.com/items?p=2",
+				"https://cdn.example.com/cache/items?p=2",
+				"https://api.example.com/items?p=3"
+			],
+			"headers": [
+				[
+					"authorization"
+				],
+				[
+					"authorization"
+				],
+				[
+					"authorization"
+				],
+				[],
+				[
+					"authorization"
+				]
+			],
+			"merged": "{\"items\":[1,2,3]}"
+		}
+	},
+	{
+		"name": "redirects: a redirect to another host is followed, not refused as PAGING_OTHER_HOST",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "jsonl"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"status": 307,
+				"headers": {
+					"location": "https://mirror.example.org/items?page=1"
+				}
+			},
+			{
 				"body": "{\"id\":1}\n"
+			},
+			{
+				"body": ""
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://mirror.example.org/items?page=1",
+				"https://api.example.com/items?page=2"
+			],
+			"headers": [
+				[],
+				[],
+				[]
+			],
+			"merged": "{\"id\":1}\n"
+		}
+	},
+	{
+		"name": "requests: no page sends a validator, even with a previous fetch's ETag and Last-Modified",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"credential": {
+			"header": "Authorization"
+		},
+		"previous": {
+			"etag": "\"v1\"",
+			"lastModified": "Mon, 30 Nov 2026 12:00:00 GMT"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"headers": {
+					"etag": "\"v2\"",
+					"last-modified": "Tue, 01 Dec 2026 12:00:00 GMT"
+				},
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"body": "{\"items\":[]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2"
+			],
+			"headers": [
+				[
+					"authorization"
+				],
+				[
+					"authorization"
+				]
+			],
+			"merged": "{\"items\":[1]}"
+		}
+	},
+	{
+		"name": "requests: a transport failure on any page fails the fetch",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"fail": "connection reset"
 			}
 		],
 		"expected": {
 			"error": "FETCH_FAILED",
 			"urls": [
-				"https://api.example.com/items.jsonl"
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2"
+			],
+			"headers": [
+				[],
+				[]
 			]
 		}
 	},
@@ -355,6 +719,11 @@
 				"https://api.example.com/items?sort=name&q=a+b&tag=x%2Fy&page=2#top",
 				"https://api.example.com/items?sort=name&q=a+b&tag=x%2Fy&page=3#top"
 			],
+			"headers": [
+				[],
+				[],
+				[]
+			],
 			"merged": "{\"results\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"},{\"id\":3,\"name\":\"Item 3\"}],\"page\":1}"
 		}
 	},
@@ -382,6 +751,10 @@
 			"urls": [
 				"https://api.example.com/items?page=0&a=1&b",
 				"https://api.example.com/items?page=1&a=1&b"
+			],
+			"headers": [
+				[],
+				[]
 			],
 			"merged": "{\"results\":[1]}"
 		}
@@ -411,11 +784,15 @@
 				"https://api.example.com/items?page+no=5",
 				"https://api.example.com/items?page+no=6"
 			],
+			"headers": [
+				[],
+				[]
+			],
 			"merged": "{\"results\":[1]}"
 		}
 	},
 	{
-		"name": "offset: sets the offset and sizeParam on every request; a short page still moves by size",
+		"name": "offset: sets the offset and sizeParam on every request; the offset moves by the records each page returned",
 		"source": {
 			"url": "https://api.example.com/products?fields=all",
 			"format": "json",
@@ -442,9 +819,57 @@
 			"urls": [
 				"https://api.example.com/products?fields=all&skip=0&limit=2",
 				"https://api.example.com/products?fields=all&skip=2&limit=2",
-				"https://api.example.com/products?fields=all&skip=4&limit=2"
+				"https://api.example.com/products?fields=all&skip=3&limit=2"
+			],
+			"headers": [
+				[],
+				[],
+				[]
 			],
 			"merged": "{\"products\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"},{\"id\":3,\"name\":\"Item 3\"}],\"total\":3}"
+		}
+	},
+	{
+		"name": "offset: an API that returns fewer than size a page skips none",
+		"source": {
+			"url": "https://api.example.com/products",
+			"format": "json",
+			"records": "products"
+		},
+		"paging": {
+			"kind": "offset",
+			"param": "offset",
+			"size": 5,
+			"sizeParam": "limit"
+		},
+		"pages": [
+			{
+				"body": "{\"products\":[1,2]}"
+			},
+			{
+				"body": "{\"products\":[3,4]}"
+			},
+			{
+				"body": "{\"products\":[5]}"
+			},
+			{
+				"body": "{\"products\":[]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/products?offset=0&limit=5",
+				"https://api.example.com/products?offset=2&limit=5",
+				"https://api.example.com/products?offset=4&limit=5",
+				"https://api.example.com/products?offset=5&limit=5"
+			],
+			"headers": [
+				[],
+				[],
+				[],
+				[]
+			],
+			"merged": "{\"products\":[1,2,3,4,5]}"
 		}
 	},
 	{
@@ -472,8 +897,13 @@
 		"expected": {
 			"urls": [
 				"https://api.example.com/products?offset=0",
-				"https://api.example.com/products?offset=50",
-				"https://api.example.com/products?offset=100"
+				"https://api.example.com/products?offset=1",
+				"https://api.example.com/products?offset=2"
+			],
+			"headers": [
+				[],
+				[],
+				[]
 			],
 			"merged": "[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"}]"
 		}
@@ -507,6 +937,11 @@
 				"https://api.example.com/items?p=2",
 				"https://api.example.com/items?p=3"
 			],
+			"headers": [
+				[],
+				[],
+				[]
+			],
 			"merged": "{\"items\":[1,2]}"
 		}
 	},
@@ -539,6 +974,11 @@
 				"https://api.example.com/items?p=1",
 				"https://api.example.com/items?p=2",
 				"https://api.example.com/items?p=3"
+			],
+			"headers": [
+				[],
+				[],
+				[]
 			]
 		}
 	},
@@ -569,6 +1009,10 @@
 			"urls": [
 				"https://api.example.com/items",
 				"https://api.example.com/items?p=2"
+			],
+			"headers": [
+				[],
+				[]
 			]
 		}
 	},
@@ -591,6 +1035,9 @@
 		"expected": {
 			"urls": [
 				"https://api.example.com/items"
+			],
+			"headers": [
+				[]
 			],
 			"merged": "{\"items\":[1]}"
 		}
@@ -623,7 +1070,48 @@
 				"https://api.example.com/items?page=2",
 				"https://api.example.com/items?page=3"
 			],
+			"headers": [
+				[],
+				[],
+				[]
+			],
 			"merged": "{\"meta\":{\"page\":1,\"url\":\"https://a/b\"},\"data\":{\"items\":[{\"t\":\"é/ü\"},{\"t\":\"two\"},{\"t\":\"quote \\\" back \\\\ slash\"}],\"count\":1},\"z\":true}"
+		}
+	},
+	{
+		"name": "merge: page 1's empty objects and arrays outside the records stay as they are",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "data.items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "{\"meta\":{},\"data\":{\"items\":[1],\"facets\":{}},\"tags\":[],\"links\":{\"self\":{}}}"
+			},
+			{
+				"body": "{\"meta\":{\"page\":2},\"data\":{\"items\":[2],\"facets\":{\"a\":1}}}"
+			},
+			{
+				"body": "{\"data\":{\"items\":[]}}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2",
+				"https://api.example.com/items?page=3"
+			],
+			"headers": [
+				[],
+				[],
+				[]
+			],
+			"merged": "{\"meta\":{},\"data\":{\"items\":[1,2],\"facets\":{}},\"tags\":[],\"links\":{\"self\":{}}}"
 		}
 	},
 	{
@@ -653,6 +1141,11 @@
 				"https://api.example.com/items?page=2",
 				"https://api.example.com/items?page=3"
 			],
+			"headers": [
+				[],
+				[],
+				[]
+			],
 			"merged": "[1,2,\"three\",{\"four\":4}]"
 		}
 	},
@@ -679,6 +1172,10 @@
 			"urls": [
 				"https://api.example.com/items?page=1",
 				"https://api.example.com/items?page=2"
+			],
+			"headers": [
+				[],
+				[]
 			],
 			"merged": "{\"items\":[1]}"
 		}
@@ -707,6 +1204,10 @@
 				"https://api.example.com/items?page=1",
 				"https://api.example.com/items?page=2"
 			],
+			"headers": [
+				[],
+				[]
+			],
 			"merged": "{\"items\":[1]}"
 		}
 	},
@@ -730,10 +1231,14 @@
 			}
 		],
 		"expected": {
-			"error": "FETCH_FAILED",
+			"error": "INVALID_SOURCE",
 			"urls": [
 				"https://api.example.com/items?page=1",
 				"https://api.example.com/items?page=2"
+			],
+			"headers": [
+				[],
+				[]
 			]
 		}
 	},
@@ -754,9 +1259,12 @@
 			}
 		],
 		"expected": {
-			"error": "FETCH_FAILED",
+			"error": "INVALID_SOURCE",
 			"urls": [
 				"https://api.example.com/items?page=1"
+			],
+			"headers": [
+				[]
 			]
 		}
 	},
@@ -780,11 +1288,76 @@
 			}
 		],
 		"expected": {
-			"error": "FETCH_FAILED",
+			"error": "INVALID_SOURCE",
 			"urls": [
 				"https://api.example.com/items?page=1",
 				"https://api.example.com/items?page=2"
+			],
+			"headers": [
+				[],
+				[]
 			]
+		}
+	},
+	{
+		"name": "merge: invalid JSON on page 1 fails the fetch",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"body": "<html>Not JSON</html>"
+			}
+		],
+		"expected": {
+			"error": "INVALID_SOURCE",
+			"urls": [
+				"https://api.example.com/items"
+			],
+			"headers": [
+				[]
+			]
+		}
+	},
+	{
+		"name": "merge: a byte order mark at the start of each JSON page is dropped",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "﻿{\"items\":[1]}"
+			},
+			{
+				"body": "﻿{\"items\":[2]}"
+			},
+			{
+				"body": "{\"items\":[]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2",
+				"https://api.example.com/items?page=3"
+			],
+			"headers": [
+				[],
+				[],
+				[]
+			],
+			"merged": "{\"items\":[1,2]}"
 		}
 	},
 	{
@@ -812,6 +1385,10 @@
 			"urls": [
 				"https://api.example.com/items?page=1",
 				"https://api.example.com/items?page=2"
+			],
+			"headers": [
+				[],
+				[]
 			]
 		}
 	},
@@ -847,6 +1424,11 @@
 				"https://api.example.com/items.jsonl?p=2",
 				"https://api.example.com/items.jsonl?p=3"
 			],
+			"headers": [
+				[],
+				[],
+				[]
+			],
 			"merged": "{\"id\":1}\n{\"id\":2}\n{\"id\":3}\r\n{\"id\":4}\r\n{\"id\":5}\n"
 		}
 	},
@@ -874,7 +1456,156 @@
 				"https://api.example.com/items.jsonl?from=0",
 				"https://api.example.com/items.jsonl?from=2"
 			],
+			"headers": [
+				[],
+				[]
+			],
 			"merged": "{\"id\":1}\n{\"id\":2}\n"
+		}
+	},
+	{
+		"name": "problems: next with JSON Lines is refused at source.paging.kind",
+		"source": {
+			"url": "https://api.example.com/items.jsonl",
+			"format": "jsonl"
+		},
+		"paging": {
+			"kind": "next",
+			"path": "next"
+		},
+		"pages": [],
+		"expected": {
+			"problems": [
+				"source.paging.kind"
+			]
+		}
+	},
+	{
+		"name": "problems: each unknown key at its own path, with the other problems",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"path": "next",
+			"extra": 1
+		},
+		"pages": [],
+		"expected": {
+			"problems": [
+				"source.paging.extra",
+				"source.paging.param",
+				"source.paging.path"
+			]
+		}
+	},
+	{
+		"name": "problems: a missing kind",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {},
+		"pages": [],
+		"expected": {
+			"problems": [
+				"source.paging.kind"
+			]
+		}
+	},
+	{
+		"name": "problems: an unknown kind",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "cursor"
+		},
+		"pages": [],
+		"expected": {
+			"problems": [
+				"source.paging.kind"
+			]
+		}
+	},
+	{
+		"name": "problems: paging on a CSV source",
+		"source": {
+			"url": "https://api.example.com/items.csv",
+			"format": "csv"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [],
+		"expected": {
+			"problems": [
+				"source.paging"
+			]
+		}
+	},
+	{
+		"name": "problems: sizeParam equal to param, and size out of range",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json"
+		},
+		"paging": {
+			"kind": "offset",
+			"param": "o",
+			"size": 10001,
+			"sizeParam": "o"
+		},
+		"pages": [],
+		"expected": {
+			"problems": [
+				"source.paging.size",
+				"source.paging.sizeParam"
+			]
+		}
+	},
+	{
+		"name": "problems: sizeParam equal to param",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json"
+		},
+		"paging": {
+			"kind": "offset",
+			"param": "o",
+			"size": 10,
+			"sizeParam": "o"
+		},
+		"pages": [],
+		"expected": {
+			"problems": [
+				"source.paging.sizeParam"
+			]
+		}
+	},
+	{
+		"name": "problems: maxPages out of range, start negative",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "p",
+			"start": -1,
+			"maxPages": 1001
+		},
+		"pages": [],
+		"expected": {
+			"problems": [
+				"source.paging.maxPages",
+				"source.paging.start"
+			]
 		}
 	},
 	{
@@ -906,6 +1637,11 @@
 				"https://api.example.com/items?page=1",
 				"https://api.example.com/items?page=2",
 				"https://api.example.com/items?page=3"
+			],
+			"headers": [
+				[],
+				[],
+				[]
 			]
 		}
 	}
