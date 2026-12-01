@@ -1375,3 +1375,71 @@ describe("target (template-format.md §2)", () => {
 		}
 	});
 });
+
+describe("source.paging (template-format.md §10)", () => {
+	const base = {
+		version: 1,
+		collection: "products",
+		locale: "en",
+		key: { from: "sku" },
+		fields: { title: { from: "Name", type: "text" } },
+	};
+	const withPaging = (paging: unknown, format = "json") => ({
+		...base,
+		source: { format, records: format === "json" ? "items" : undefined, paging },
+	});
+	const csvWithPaging = { ...base, source: { format: "csv", paging: { kind: "link" } } };
+
+	it.each([
+		[{ kind: "link" }],
+		[{ kind: "link", maxPages: 1 }],
+		[{ kind: "next", path: "meta.next", maxPages: 1000 }],
+		[{ kind: "page", param: "page" }],
+		[{ kind: "page", param: "page", start: 0 }],
+		[{ kind: "offset", param: "skip", size: 100, sizeParam: "limit" }],
+		[{ kind: "offset", param: "skip", size: 10_000 }],
+	])("accepts %j", (paging) => {
+		expect(templateSchema.parse(withPaging(paging)).source.paging).toEqual(paging);
+		expect(templateSchema.safeParse(withPaging(paging, "jsonl")).success).toBe(true);
+	});
+
+	it("refuses paging with format csv", () => {
+		expect(issuePath(templateSchema.safeParse(csvWithPaging))).toEqual(["source", "paging"]);
+		for (const format of ["xml", "xlsx"]) {
+			expect(issuePath(templateSchema.safeParse(withPaging({ kind: "link" }, format)))).toEqual([
+				"source",
+				"paging",
+			]);
+		}
+	});
+
+	it.each([
+		["a value that isn't an object", "link", ["source", "paging"]],
+		["no kind", {}, ["source", "paging", "kind"]],
+		["an unknown kind", { kind: "cursor" }, ["source", "paging", "kind"]],
+		["a type key instead of kind", { type: "link" }, ["source", "paging", "kind"]],
+		["path on a page kind", { kind: "page", param: "p", path: "x" }, ["source", "paging"]],
+		["next without path", { kind: "next" }, ["source", "paging", "path"]],
+		["an empty path", { kind: "next", path: "" }, ["source", "paging", "path"]],
+		["page without param", { kind: "page" }, ["source", "paging", "param"]],
+		["a negative start", { kind: "page", param: "p", start: -1 }, ["source", "paging", "start"]],
+		["a fractional start", { kind: "page", param: "p", start: 1.5 }, ["source", "paging", "start"]],
+		["offset without size", { kind: "offset", param: "o" }, ["source", "paging", "size"]],
+		["a size of 0", { kind: "offset", param: "o", size: 0 }, ["source", "paging", "size"]],
+		[
+			"a size over 10,000",
+			{ kind: "offset", param: "o", size: 10_001 },
+			["source", "paging", "size"],
+		],
+		[
+			"sizeParam equal to param",
+			{ kind: "offset", param: "o", size: 5, sizeParam: "o" },
+			["source", "paging", "sizeParam"],
+		],
+		["maxPages of 0", { kind: "link", maxPages: 0 }, ["source", "paging", "maxPages"]],
+		["maxPages over 1,000", { kind: "link", maxPages: 1001 }, ["source", "paging", "maxPages"]],
+		["a string maxPages", { kind: "link", maxPages: "5" }, ["source", "paging", "maxPages"]],
+	])("refuses %s", (_name, paging, path) => {
+		expect(issuePath(templateSchema.safeParse(withPaging(paging)))).toEqual(path);
+	});
+});

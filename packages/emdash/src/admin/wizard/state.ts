@@ -36,6 +36,10 @@ export interface SourceChoice {
 	label: string;
 	/** The staged upload's size in bytes, as its route answered. */
 	bytes?: number;
+	/** A URL source's ID (Task 32): only a URL source pages, and it can be fetched again. */
+	sourceId?: string;
+	/** The `source.paging` the upload was fetched with; absent when it is page 1 only. */
+	paging?: SourceBlock["paging"];
 }
 export interface ProposedField {
 	key: string;
@@ -105,6 +109,11 @@ export type WizardAction =
 	| { type: "stepChanged"; step: StepId }
 	| { type: "sourceReady"; source: SourceChoice; sourceBlock: SourceBlock; columns: SampleColumn[] }
 	| { type: "sourceBlockChanged"; sourceBlock: SourceBlock; columns: SampleColumn[] | null }
+	/**
+	 * The URL source was fetched again with the draft's paging (Task 32): its upload now holds
+	 * those pages. The draft is unchanged.
+	 */
+	| { type: "sourceFetched"; uploadId: string; bytes: number; paging: SourceBlock["paging"] }
 	/** Fills target, rows, meta (origin template), options and the source block; step → preview. */
 	| { type: "templateLoaded"; base: NonNullable<WizardState["base"]> }
 	| { type: "targetChosen"; collection: string; locale: string; translationLocale: string | null }
@@ -186,6 +195,7 @@ const KEEPS_DRAFT = new Set<WizardAction["type"]>([
 	"warningsDismissed",
 	"dryRunStarted",
 	"dryRunFinished",
+	"sourceFetched",
 	"runStarted",
 	"jobReopened",
 	"templateSaved",
@@ -309,6 +319,19 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				meta: flagMissingKeys(state, action.columns),
 				suggestion: IDLE,
 			};
+		case "sourceFetched": {
+			if (state.source === null) return state;
+			const { paging: _old, ...source } = state.source;
+			return {
+				...state,
+				source: {
+					...source,
+					uploadId: action.uploadId,
+					bytes: action.bytes,
+					...(action.paging === undefined ? {} : { paging: action.paging }),
+				},
+			};
+		}
 		case "sourceBlockChanged":
 			return {
 				...state,
@@ -895,6 +918,17 @@ export function ownerOf(state: WizardState): string {
 		collection: state.target?.collection ?? "",
 		locale: state.target?.locale ?? "",
 	});
+}
+
+/**
+ * The `sources/fetch` a dry run needs first (Task 32): the URL source again, with the draft's
+ * `source.paging`, when its upload was fetched with other paging (page 1 only, as the Source step
+ * fetches it). Null when the upload already fits, and for every other source.
+ */
+export function pagedFetchFor(state: WizardState): { id: string; source: SourceBlock } | null {
+	const id = state.source?.sourceId;
+	if (id === undefined || sameJson(state.sourceBlock.paging, state.source?.paging)) return null;
+	return { id, source: state.sourceBlock };
 }
 
 /**

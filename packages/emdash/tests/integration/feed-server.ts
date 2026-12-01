@@ -4,6 +4,8 @@ import type { AddressInfo } from "node:net";
 
 export interface FeedRequest {
 	path: string;
+	/** The path and query requested. */
+	url: string;
 	headers: IncomingHttpHeaders;
 	status: number;
 }
@@ -21,6 +23,8 @@ export interface Feed {
 	contentType?: string | null;
 	/** Sends the headers and half the body, then the rest after this many milliseconds. */
 	delayMs?: number;
+	/** A paged API: answers each request's query with its own body and headers. */
+	pages?: (query: URLSearchParams) => { body: string; headers?: Record<string, string> };
 }
 
 /**
@@ -35,14 +39,16 @@ export class FeedServer {
 
 	async start(): Promise<void> {
 		const server = createServer((req, res) => {
-			const path = new URL(req.url ?? "/", "http://feed").pathname;
+			const requested = new URL(req.url ?? "/", "http://feed");
+			const path = requested.pathname;
+			const url = `${path}${requested.search}`;
 			const feed = this.feeds.get(path);
 			const send = (
 				status: number,
 				headers: Record<string, string> = {},
 				body?: string | Uint8Array,
 			) => {
-				this.requests.push({ path, headers: req.headers, status });
+				this.requests.push({ path, url, headers: req.headers, status });
 				const length =
 					body === undefined ? {} : { "content-length": String(Buffer.byteLength(body)) };
 				if ((feed?.chunked || feed?.delayMs) && status === 200 && body !== undefined) {
@@ -58,6 +64,10 @@ export class FeedServer {
 			if (!feed) return send(404, {}, "not found");
 			if (feed.authorization !== undefined && req.headers.authorization !== feed.authorization) {
 				return send(401, {}, "unauthorized");
+			}
+			if (feed.pages) {
+				const page = feed.pages(requested.searchParams);
+				return send(200, { "content-type": "application/json", ...page.headers }, page.body);
 			}
 			const tag = `"${createHash("sha256").update(feed.body).digest("hex").slice(0, 16)}"`;
 			if (feed.etag && req.headers["if-none-match"] === tag) return send(304, { etag: tag });

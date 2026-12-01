@@ -229,7 +229,9 @@ export const api = {
 			| { name: string; kind: string; config: Record<string, unknown> },
 	) => callRoute<SourceRow>("sources/create", i),
 	sourceKinds: () => callRoute<{ kinds: SourceKindInfo[] }>("sources/kinds", {}),
-	fetchSource: (i: { id: string; force?: boolean }) => callRoute<FetchOutcome>("sources/fetch", i),
+	/** With a `source` block, a paged URL source reads every page (Task 32); else page 1. */
+	fetchSource: (i: { id: string; force?: boolean; source?: SourceBlock }) =>
+		callRoute<FetchOutcome>("sources/fetch", i),
 	listSources: (i: { cursor?: string }, signal?: AbortSignal) =>
 		callRoute<Page<SourceRow>>("sources/list", i, signal),
 	listTemplates: (i: { collection?: string; cursor?: string }, signal?: AbortSignal) =>

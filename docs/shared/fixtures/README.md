@@ -34,6 +34,7 @@ behaviour change the new outputs ask for.
 | `templates/emdash-posts-csv.json`, `templates/posts.csv` | A template file exported by `exportTemplate` (`plugin/template-files.ts`), and a CSV it imports. |
 | `templates/wordpress-books-csv.json`, `templates/books.csv`, `templates/wordpress-books-csv.remap.json` | A template file as the WordPress plugin writes it, a CSV it imports, and its import into EmDash through the re-map step (`engine/remap.ts`). |
 | `cron-cases.json` | Schedule expressions as `cronProblem` judges them (`plugin/cron-syntax.ts`), and the next runs of each accepted one as EmDash computes them. |
+| `paging-cases.json` | Paged URL sources (`source.paging`, `template-format.md` §10) as EmDash's fetcher reads them (`sources/fetcher.ts`, `sources/paging.ts`): the requests made and the merged staged file, or the error code. |
 
 ### `jsonata-cases.json`
 
@@ -125,3 +126,32 @@ each computed from the one before. They are croner's (`new Cron(cron, { timezone
 library EmDash's `nextCronTime` uses, loaded as the installed EmDash resolves it. So a run is strictly after `from`,
 whole minutes only, in UTC; a day of month and a day of week that are both restricted match either, and `7` is
 Sunday, also inside a stepped range (`5-7/2` is Friday and Sunday).
+
+### `paging-cases.json`
+
+An array of `{ name, source, paging, pages, maxBytes?, expected }`. `source` is the URL source and its template block
+(`url`, `format`, `records`); `paging` is `source.paging`; `pages` are the replies to the requests, in the order they are
+made, each `{ status?, headers?, body }` (`status` 200 when absent; `body` is the reply's text). `maxBytes`, when present,
+is the size limit (`maxSourceBytes` on EmDash) for that case; the others are under any limit.
+
+`expected` is either:
+
+- `{ urls, merged }`: the fetch succeeded. `urls` are the URLs requested, in order, each exactly as the fetcher built it
+  (`page` and `offset` keep every other parameter's text and the fragment); `merged` is the staged file's text.
+- `{ error, urls }`: the fetch failed with the code `error` and staged nothing. `urls` are the requests made before it
+  failed; a next URL on another origin (`PAGING_OTHER_HOST`) is never among them.
+
+The cases cover each kind, the stop rules and `maxPages` (`TOO_MANY_PAGES`), same-origin next URLs, relative next URLs,
+the merge at `source.records`, the size limit over all pages, and these readings of §10 that EmDash settled:
+
+- **Failures on a page.** Invalid JSON, a page 1 without its records array, a later page whose records value is
+  neither an array, missing nor `null`, and a `next` value that isn't a string all fail with `FETCH_FAILED`. An HTTP
+  error is `HTTP_ERROR`, as without paging.
+- **`next` on JSON Lines.** A JSON Lines page has no document to read `path` from, so a `next` kind on a JSON Lines
+  source fails with `FETCH_FAILED` on its first page with records.
+- **JSON Lines lines.** A line is the bytes between two LFs. One of only spaces, tabs and CRs is blank; any other is
+  kept byte for byte, a CR before its LF included, and ended by an LF. A byte order mark at the start of a page is
+  dropped.
+- **The merged JSON** is `JSON.stringify` of page 1's document with the records array replaced. It keeps page 1's key
+  order and doesn't escape `/` or non-ASCII characters, which `wp_json_encode` with `JSON_UNESCAPED_SLASHES |
+  JSON_UNESCAPED_UNICODE` matches for the strings and integers in these cases.

@@ -153,6 +153,62 @@ describe("PreviewStep", () => {
 		expect(screen.getByRole("button", { name: "Run import" })).toBeEnabled();
 	});
 
+	it("fetches a paged URL source's every page first, and dry-runs that file (Task 32)", async () => {
+		const MERGED = `01JZ0000000000000000000009${"9".repeat(32)}`;
+		const paging = { kind: "page", param: "page" } as const;
+		const { calls } = mockRoutes({
+			"sources/fetch": () => ({
+				changed: true,
+				uploadId: MERGED,
+				bytes: 99,
+				sha256: "x",
+				pagesRead: 3,
+			}),
+			"jobs/create": () => job(),
+			"jobs/next": () => completed({ created: 2 }),
+			"jobs/records": () => ({ items: [], hasMore: false }),
+		});
+		renderPreview({
+			...DRAFT,
+			source: { kind: "url", uploadId: UPLOAD_ID, label: "api", bytes: 10, sourceId: "SRC1" },
+			sourceBlock: { format: "json", paging },
+		});
+		await waitFor(() => expect(probe.state.dryRun?.total).toBe(2));
+		expect(calls.map((c) => c.route).slice(0, 2)).toEqual(["sources/fetch", "jobs/create"]);
+		expect(calls[0]?.body).toEqual({ id: "SRC1", source: { format: "json", paging } });
+		expect(created(calls)[0]?.body).toMatchObject({
+			uploadId: MERGED,
+			template: { source: { format: "json", paging } },
+		});
+		// The wizard's source is now that file; the draft is unchanged.
+		expect(probe.state.source).toEqual({
+			kind: "url",
+			uploadId: MERGED,
+			label: "api",
+			bytes: 99,
+			sourceId: "SRC1",
+			paging,
+		});
+		expect(probe.state.dryRun).toEqual({ jobId: JOB_ID, uploadId: MERGED, total: 2 });
+	});
+
+	it("reads an upload, or a URL source already fetched with the draft's paging, as it is", async () => {
+		const paging = { kind: "link" } as const;
+		const { calls } = mockRoutes({
+			"jobs/create": () => job(),
+			"jobs/next": () => completed({ created: 2 }),
+			"jobs/records": () => ({ items: [], hasMore: false }),
+		});
+		renderPreview({
+			...DRAFT,
+			source: { kind: "saved", uploadId: UPLOAD_ID, label: "api", sourceId: "SRC1", paging },
+			sourceBlock: { format: "json", paging },
+		});
+		await waitFor(() => expect(probe.state.dryRun?.total).toBe(2));
+		expect(calls.some((c) => c.route === "sources/fetch")).toBe(false);
+		expect(created(calls)[0]?.body).toMatchObject({ uploadId: UPLOAD_ID });
+	});
+
 	it("creates the dry run from the saved template by id and revision when unedited", async () => {
 		const template = templateSchema.parse(DRAFT_TEMPLATE);
 		const ready = reducer(

@@ -105,6 +105,50 @@ export const M = {
 		id: "fluximporter.source.header-row-hint",
 		message: "The row that holds the column names. Leave empty for row 1.",
 	},
+	pages: { id: "fluximporter.source.pages", message: "Pages" },
+	pagesHint: {
+		id: "fluximporter.source.pages-hint",
+		message:
+			"For an API that returns its records a page at a time. The import, its dry run included, fetches every page as one feed; the sample here is page 1.",
+	},
+	pagingKind: { id: "fluximporter.source.paging-kind", message: "Next page" },
+	pagingNone: { id: "fluximporter.source.paging-none", message: "No paging: one request" },
+	pagingLink: { id: "fluximporter.source.paging-link", message: "From the Link header" },
+	pagingNext: { id: "fluximporter.source.paging-next", message: "A next URL in the response" },
+	pagingPage: { id: "fluximporter.source.paging-page", message: "A page number" },
+	pagingOffset: { id: "fluximporter.source.paging-offset", message: "An offset" },
+	pagingPath: { id: "fluximporter.source.paging-path", message: "Next URL path" },
+	pagingPathHint: {
+		id: "fluximporter.source.paging-path-hint",
+		message: "Where each page names the next one: dot-separated keys, e.g. meta.next.",
+	},
+	pagingPageParam: { id: "fluximporter.source.paging-page-param", message: "Page parameter" },
+	pagingOffsetParam: { id: "fluximporter.source.paging-offset-param", message: "Offset parameter" },
+	pagingParamHint: {
+		id: "fluximporter.source.paging-param-hint",
+		message: "The query parameter set on each request.",
+	},
+	pagingStart: { id: "fluximporter.source.paging-start", message: "First page" },
+	pagingStartHint: {
+		id: "fluximporter.source.paging-start-hint",
+		message: "The first page's number, 0 or more. Leave empty for 1.",
+	},
+	pagingSize: { id: "fluximporter.source.paging-size", message: "Page size" },
+	pagingSizeHint: {
+		id: "fluximporter.source.paging-size-hint",
+		message: "Records a page holds, 1 to {max}. Each request moves the offset by this.",
+	},
+	pagingSizeParam: { id: "fluximporter.source.paging-size-param", message: "Size parameter" },
+	pagingSizeParamHint: {
+		id: "fluximporter.source.paging-size-param-hint",
+		message: "Optional. A query parameter that asks for the page size on every request.",
+	},
+	pagingMax: { id: "fluximporter.source.paging-max", message: "Most pages" },
+	pagingMaxHint: {
+		id: "fluximporter.source.paging-max-hint",
+		message:
+			"1 to {max}; {default} when empty. A feed with more pages fails instead of importing part of it.",
+	},
 	filter: { id: "fluximporter.source.filter", message: "Row filter" },
 	filterHint: {
 		id: "fluximporter.source.filter-hint",

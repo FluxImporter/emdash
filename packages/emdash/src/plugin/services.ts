@@ -28,6 +28,7 @@ import { mediaMaxBytes, type StartJobInput, type UploadKeeper } from "./service.
 import {
 	jobFromSource,
 	latestSourceUploads,
+	pagedSourceOf,
 	type SkippedJob,
 	type SourceDeps,
 	sourcesCollection,
@@ -227,6 +228,9 @@ export async function createJobFrom(
 			dryRun: request.dryRun,
 			// The unchanged-content skip also compares the template (spec Ruling 29).
 			template: await jobTemplateRef(resolved),
+			// Task 32: a paged template fetches every page; the schema allows it for JSON and JSON
+			// Lines only.
+			paged: pagedSourceOf(template),
 		};
 		// A workbook is fetched only up to the XLSX file limit.
 		const limits = fetchLimitsFor(template, sources.limits, xlsx.maxXlsxBytes);

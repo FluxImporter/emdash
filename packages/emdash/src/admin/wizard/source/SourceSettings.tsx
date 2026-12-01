@@ -58,15 +58,18 @@ interface Settings {
 	sheet?: string | number | undefined;
 	headerRow?: number | undefined;
 	filter?: string | undefined;
+	paging?: SourceBlock["paging"];
 }
 
 /**
  * A source block with only the settings its format takes (`checkSource`): `records` for JSON and
- * XML, `sheet` and `headerRow` for XLSX, `filter` for every format. Empty settings are left out.
+ * XML, `sheet` and `headerRow` for XLSX, `paging` for JSON and JSON Lines, `filter` for every
+ * format. Empty settings are left out.
  */
 export function blockOf(s: Settings): SourceBlock {
 	const block: SourceBlock = { format: s.format };
 	if ((s.format === "json" || s.format === "xml") && s.records) block.records = s.records;
+	if ((s.format === "json" || s.format === "jsonl") && s.paging) block.paging = s.paging;
 	if (s.format === "xlsx") {
 		if (s.sheet !== undefined && s.sheet !== "") block.sheet = s.sheet;
 		if (s.headerRow !== undefined) block.headerRow = s.headerRow;
@@ -84,12 +87,15 @@ function headerRowOf(text: string): number | undefined {
 	return /^\d+$/.test(text) ? Number(text) : undefined;
 }
 
-/** A text setting, committed on blur or Enter (each commit re-samples). */
-function TextSetting(props: {
+/** A text setting, committed on blur or Enter. */
+export function TextSetting(props: {
 	label: string;
 	description: string;
 	value: string;
 	type?: "text" | "number";
+	/** A number's least value: 1 when not given. */
+	min?: number;
+	max?: number;
 	disabled: boolean;
 	onCommit(value: string): void;
 }) {
@@ -104,7 +110,8 @@ function TextSetting(props: {
 			label={props.label}
 			description={props.description}
 			type={props.type ?? "text"}
-			{...(props.type === "number" ? { min: 1 } : {})}
+			{...(props.type === "number" ? { min: props.min ?? 1 } : {})}
+			{...(props.type === "number" && props.max !== undefined ? { max: props.max } : {})}
 			value={draft}
 			disabled={props.disabled}
 			onChange={(e: ChangeEvent<HTMLInputElement>) => setDraft(e.target.value)}

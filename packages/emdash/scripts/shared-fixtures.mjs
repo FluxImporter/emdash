@@ -31,6 +31,8 @@ export { exportTemplate } from "./src/plugin/template-files.ts";
 export { templateForSave } from "./src/plugin/templates.ts";
 export { applyRemap, remapNeeds } from "./src/engine/remap.ts";
 export { CRON_MAX_LENGTH, cronProblem } from "./src/plugin/cron-syntax.ts";
+export { downloadSource } from "./src/sources/fetcher.ts";
+export { UrlSourceError } from "./src/sources/net.ts";
 `;
 
 async function loadEngine() {
@@ -1781,6 +1783,367 @@ if (CRON_EXPRESSIONS.at(-2).length !== engine.CRON_MAX_LENGTH) {
 	throw new Error("the 128-emoji case must be CRON_MAX_LENGTH code units long");
 }
 files.set("cron-cases.json", json(cronCases));
+
+// ---------------------------------------------------------------------------------------------
+// paging-cases.json: paged URL sources (template-format.md §10) as EmDash's fetcher reads them
+// (downloadSource, sources/paging.ts): the requests made, in order, and the merged staged file,
+// or the fetch's error code. Each case's `pages` are the replies, in the order requested.
+// ---------------------------------------------------------------------------------------------
+
+const API = "https://api.example.com";
+const jsonPage = (value, headers) => ({
+	...(headers === undefined ? {} : { headers }),
+	body: JSON.stringify(value),
+});
+const linkTo = (target, rel = "next") => ({ link: `<${target}>; rel="${rel}"` });
+const item = (n) => ({ id: n, name: `Item ${n}` });
+
+const PAGING_CASES = [
+	// link
+	{
+		name: "link: follows relative Link targets until a page has none",
+		source: { url: `${API}/items?page=1`, format: "json", records: "items" },
+		paging: { kind: "link" },
+		pages: [
+			jsonPage({ items: [item(1), item(2)] }, linkTo("/items?page=2")),
+			jsonPage({ items: [item(3)] }, linkTo("items?page=3")),
+			jsonPage({ items: [item(4)] }),
+		],
+	},
+	{
+		name: "link: the first entry whose rel holds the token next, case-insensitive, across entries",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "link" },
+		pages: [
+			jsonPage(
+				{ items: [1] },
+				{
+					link: `<${API}/items?p=1>; rel="prev", <${API}/items?p=2,3>; title="a, b"; REL="Next Last", <${API}/items?p=9>; rel=next`,
+				},
+			),
+			jsonPage({ items: [2] }, { link: `<https://API.Example.com:443/items?p=3>; rel=next` }),
+			jsonPage({ items: [3] }, { link: `<${API}/items?p=4>; rel="nextpage"` }),
+		],
+	},
+	{
+		name: "link: an empty first page stops the fetch; the staged file is page 1, compact",
+		source: { url: `${API}/items`, format: "json", records: "data.items" },
+		paging: { kind: "link" },
+		pages: [
+			{
+				headers: linkTo("/items?p=2"),
+				body: '{ "data": { "items": [ ] }, "meta": { "total": 0 } }',
+			},
+		],
+	},
+	{
+		name: "link: a next URL on another host is refused before it is requested",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "link" },
+		pages: [jsonPage({ items: [1] }, linkTo("https://cdn.example.com/items?p=2"))],
+	},
+	{
+		name: "link: http is another origin than https",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "link" },
+		pages: [jsonPage({ items: [1] }, linkTo("http://api.example.com/items?p=2"))],
+	},
+	{
+		name: "link: another port is another origin",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "link" },
+		pages: [jsonPage({ items: [1] }, linkTo("https://api.example.com:8443/items?p=2"))],
+	},
+	// next
+	{
+		name: "next: reads the next URL at path, relative or absolute, until it is null",
+		source: { url: `${API}/v1/items`, format: "json", records: "data" },
+		paging: { kind: "next", path: "meta.next" },
+		pages: [
+			jsonPage({ data: [item(1)], meta: { next: "?cursor=b" } }),
+			jsonPage({ data: [item(2)], meta: { next: "../v1/items?cursor=c" } }),
+			jsonPage({ data: [item(3)], meta: { next: `${API}/v1/items?cursor=d` } }),
+			jsonPage({ data: [item(4)], meta: { next: null } }),
+		],
+	},
+	{
+		name: "next: a missing value or an empty string means no next page",
+		source: { url: `${API}/items`, format: "json", records: "data" },
+		paging: { kind: "next", path: "links.next" },
+		pages: [
+			jsonPage({ data: [1], links: { next: "/items?c=2" } }),
+			jsonPage({ data: [2], links: { next: "" } }),
+		],
+	},
+	{
+		name: "next: a missing value on the first page means no next page",
+		source: { url: `${API}/items`, format: "json", records: "data" },
+		paging: { kind: "next", path: "links.next" },
+		pages: [jsonPage({ data: [1] })],
+	},
+	{
+		name: "next: a value that isn't a string fails the fetch",
+		source: { url: `${API}/items`, format: "json", records: "data" },
+		paging: { kind: "next", path: "meta.next" },
+		pages: [jsonPage({ data: [1], meta: { next: 2 } })],
+	},
+	{
+		name: "next: a next URL on another host is refused",
+		source: { url: `${API}/items`, format: "json", records: "data" },
+		paging: { kind: "next", path: "next" },
+		pages: [jsonPage({ data: [1], next: "https://evil.example.net/items?c=2" })],
+	},
+	{
+		name: "next: JSON Lines has no document to read a next URL from",
+		source: { url: `${API}/items.jsonl`, format: "jsonl" },
+		paging: { kind: "next", path: "next" },
+		pages: [{ body: '{"id":1}\n' }],
+	},
+	// page
+	{
+		name: "page: numbers pages from 1, keeps the other parameters and the fragment, stops on an empty page",
+		source: {
+			url: `${API}/items?sort=name&q=a+b&tag=x%2Fy#top`,
+			format: "json",
+			records: "results",
+		},
+		paging: { kind: "page", param: "page" },
+		pages: [
+			jsonPage({ results: [item(1), item(2)], page: 1 }),
+			jsonPage({ results: [item(3)], page: 2 }),
+			jsonPage({ results: [], page: 3 }),
+		],
+	},
+	{
+		name: "page: replaces every occurrence of the parameter, in the first one's place",
+		source: { url: `${API}/items?page=7&a=1&page=8&b`, format: "json", records: "results" },
+		paging: { kind: "page", param: "page", start: 0 },
+		pages: [jsonPage({ results: [1] }), jsonPage({ results: [] })],
+	},
+	{
+		name: "page: a parameter name is form-encoded",
+		source: { url: `${API}/items?page%20no=3`, format: "json", records: "results" },
+		paging: { kind: "page", param: "page no", start: 5 },
+		pages: [jsonPage({ results: [1] }), jsonPage({ results: [] })],
+	},
+	// offset
+	{
+		name: "offset: sets the offset and sizeParam on every request; a short page still moves by size",
+		source: { url: `${API}/products?fields=all`, format: "json", records: "products" },
+		paging: { kind: "offset", param: "skip", size: 2, sizeParam: "limit" },
+		pages: [
+			jsonPage({ products: [item(1), item(2)], total: 3 }),
+			jsonPage({ products: [item(3)], total: 3 }),
+			jsonPage({ products: [], total: 3 }),
+		],
+	},
+	{
+		name: "offset: without sizeParam no size parameter is sent",
+		source: { url: `${API}/products`, format: "json" },
+		paging: { kind: "offset", param: "offset", size: 50 },
+		pages: [jsonPage([item(1)]), jsonPage([item(2)]), jsonPage([])],
+	},
+	// maxPages and TOO_MANY_PAGES
+	{
+		name: "maxPages: exactly maxPages pages with records, then an empty page, succeeds",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "p", maxPages: 2 },
+		pages: [jsonPage({ items: [1] }), jsonPage({ items: [2] }), jsonPage({ items: [] })],
+	},
+	{
+		name: "maxPages: records on the extra page fail the fetch",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "p", maxPages: 2 },
+		pages: [jsonPage({ items: [1] }), jsonPage({ items: [2] }), jsonPage({ items: [3] })],
+	},
+	{
+		name: "maxPages: records on the extra page fail even when it names no next page",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "link", maxPages: 1 },
+		pages: [jsonPage({ items: [1] }, linkTo("/items?p=2")), jsonPage({ items: [2] })],
+	},
+	{
+		name: "maxPages: a link feed that ends at maxPages pages succeeds",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "link", maxPages: 1 },
+		pages: [jsonPage({ items: [1] })],
+	},
+	// the merged file
+	{
+		name: "merge: page 1's document with every page's records at source.records; later pages' other keys are dropped",
+		source: { url: `${API}/items`, format: "json", records: "data.items" },
+		paging: { kind: "page", param: "page" },
+		pages: [
+			{
+				body: '{"meta":{"page":1,"url":"https://a/b"},"data":{"items":[{"t":"é/ü"}],"count":1},"z":true}',
+			},
+			jsonPage({
+				meta: { page: 2 },
+				data: { items: [{ t: "two" }, { t: 'quote " back \\ slash' }] },
+				extra: 1,
+			}),
+			jsonPage({ meta: { page: 3 }, data: { items: [] } }),
+		],
+	},
+	{
+		name: "merge: without source.records the pages' top-level arrays are joined",
+		source: { url: `${API}/items`, format: "json" },
+		paging: { kind: "page", param: "page" },
+		pages: [{ body: "[ 1, 2 ]" }, { body: '["three",{"four":4}]' }, { body: "[]" }],
+	},
+	{
+		name: "merge: a later page without the records key ends the feed like an empty page",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "page" },
+		pages: [jsonPage({ items: [1] }), jsonPage({ error: "no more" })],
+	},
+	{
+		name: "merge: a later page whose records value is null ends the feed",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "page" },
+		pages: [jsonPage({ items: [1] }), jsonPage({ items: null })],
+	},
+	{
+		name: "merge: a later page whose records value is not an array fails the fetch",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "page" },
+		pages: [jsonPage({ items: [1] }), jsonPage({ items: { a: 1 } })],
+	},
+	{
+		name: "merge: page 1 without the records array fails the fetch",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "page" },
+		pages: [jsonPage({ data: [1] })],
+	},
+	{
+		name: "merge: invalid JSON on any page fails the fetch",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "page" },
+		pages: [jsonPage({ items: [1] }), { body: '{"items": [2,' }],
+	},
+	{
+		name: "merge: an HTTP error on any page fails the fetch",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "page" },
+		pages: [jsonPage({ items: [1] }), { status: 500, body: "down" }],
+	},
+	{
+		name: "jsonl: the pages' non-blank lines, each ended by a newline; a leading BOM is dropped",
+		source: { url: `${API}/items.jsonl`, format: "jsonl" },
+		paging: { kind: "link" },
+		pages: [
+			{ headers: linkTo("/items.jsonl?p=2"), body: '{"id":1}\n\n  \t\n{"id":2}' },
+			{ headers: linkTo("/items.jsonl?p=3"), body: '﻿{"id":3}\r\n{"id":4}\r\n' },
+			{ body: '{"id":5}\n' },
+		],
+	},
+	{
+		name: "jsonl: a page of blank lines is empty and ends the fetch",
+		source: { url: `${API}/items.jsonl`, format: "jsonl" },
+		paging: { kind: "offset", param: "from", size: 2 },
+		pages: [{ body: '{"id":1}\n{"id":2}\n' }, { body: "\n \n" }],
+	},
+	// limits
+	{
+		name: "limits: every page counts toward the size limit",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "page", param: "page" },
+		maxBytes: 100,
+		pages: [
+			jsonPage({ items: ["x".repeat(30)] }),
+			jsonPage({ items: ["y".repeat(30)] }),
+			jsonPage({ items: ["z".repeat(30)] }),
+		],
+	},
+];
+
+/** An in-memory `UploadStorage` holding what `stageUpload` writes. */
+function memoryStorage() {
+	const files = new Map();
+	return {
+		files,
+		async upload({ key, body }) {
+			const chunks = [];
+			if (body instanceof ReadableStream) {
+				for await (const chunk of body) chunks.push(chunk);
+			} else chunks.push(body);
+			const bytes = Buffer.concat(chunks.map((c) => Buffer.from(c)));
+			files.set(key, bytes);
+			return { key, url: `/media/${key}`, size: bytes.length };
+		},
+		async download() {
+			throw new Error("not used");
+		},
+		async delete(key) {
+			files.delete(key);
+		},
+		async exists(key) {
+			return files.has(key);
+		},
+		async list() {
+			return { files: [] };
+		},
+	};
+}
+
+async function pagingCase(c) {
+	const storage = memoryStorage();
+	const urls = [];
+	const deps = {
+		storage,
+		net: {
+			allowPrivateNetwork: false,
+			resolver: async () => ["93.184.215.14"],
+			fetch: async (input) => {
+				urls.push(String(input));
+				const reply = c.pages[urls.length - 1];
+				if (reply === undefined) throw new Error(`${c.name}: a request past the case's pages`);
+				return new Response(reply.body, {
+					status: reply.status ?? 200,
+					headers: reply.headers ?? {},
+				});
+			},
+		},
+		limits: {
+			maxBytes: c.maxBytes ?? 1_000_000,
+			headersMs: 15_000,
+			totalMs: 120_000,
+			bufferBytes: 1_000_000,
+		},
+		workers: false,
+		now: () => FIXED_NOW,
+	};
+	const { format, records, url } = c.source;
+	const paged = { paging: c.paging, format, ...(records === undefined ? {} : { records }) };
+	let expected;
+	try {
+		await engine.downloadSource(deps, { url, force: false, paged });
+		const [file] = [...storage.files.values()];
+		expected = { urls, merged: file.toString("utf8") };
+	} catch (e) {
+		if (!(e instanceof engine.UrlSourceError)) throw e;
+		if (storage.files.size > 0) throw new Error(`${c.name}: a failed fetch staged a file`);
+		expected = { error: e.code, urls };
+	}
+	if (urls.length !== c.pages.length) {
+		throw new Error(`${c.name}: ${urls.length} requests for ${c.pages.length} pages`);
+	}
+	return { ...c, expected };
+}
+
+const pagingCases = [];
+for (const c of PAGING_CASES) pagingCases.push(await pagingCase(c));
+for (const code of [
+	"TOO_MANY_PAGES",
+	"PAGING_OTHER_HOST",
+	"FETCH_FAILED",
+	"HTTP_ERROR",
+	"TOO_LARGE",
+]) {
+	if (!pagingCases.some((c) => c.expected.error === code))
+		throw new Error(`no paging case gives ${code}`);
+}
+files.set("paging-cases.json", json(pagingCases));
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md is written by hand.

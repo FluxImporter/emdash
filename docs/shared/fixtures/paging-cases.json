@@ -1,0 +1,912 @@
+[
+	{
+		"name": "link: follows relative Link targets until a page has none",
+		"source": {
+			"url": "https://api.example.com/items?page=1",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"headers": {
+					"link": "</items?page=2>; rel=\"next\""
+				},
+				"body": "{\"items\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"}]}"
+			},
+			{
+				"headers": {
+					"link": "<items?page=3>; rel=\"next\""
+				},
+				"body": "{\"items\":[{\"id\":3,\"name\":\"Item 3\"}]}"
+			},
+			{
+				"body": "{\"items\":[{\"id\":4,\"name\":\"Item 4\"}]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2",
+				"https://api.example.com/items?page=3"
+			],
+			"merged": "{\"items\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"},{\"id\":3,\"name\":\"Item 3\"},{\"id\":4,\"name\":\"Item 4\"}]}"
+		}
+	},
+	{
+		"name": "link: the first entry whose rel holds the token next, case-insensitive, across entries",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"headers": {
+					"link": "<https://api.example.com/items?p=1>; rel=\"prev\", <https://api.example.com/items?p=2,3>; title=\"a, b\"; REL=\"Next Last\", <https://api.example.com/items?p=9>; rel=next"
+				},
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"headers": {
+					"link": "<https://API.Example.com:443/items?p=3>; rel=next"
+				},
+				"body": "{\"items\":[2]}"
+			},
+			{
+				"headers": {
+					"link": "<https://api.example.com/items?p=4>; rel=\"nextpage\""
+				},
+				"body": "{\"items\":[3]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items",
+				"https://api.example.com/items?p=2,3",
+				"https://api.example.com/items?p=3"
+			],
+			"merged": "{\"items\":[1,2,3]}"
+		}
+	},
+	{
+		"name": "link: an empty first page stops the fetch; the staged file is page 1, compact",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "data.items"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"headers": {
+					"link": "</items?p=2>; rel=\"next\""
+				},
+				"body": "{ \"data\": { \"items\": [ ] }, \"meta\": { \"total\": 0 } }"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items"
+			],
+			"merged": "{\"data\":{\"items\":[]},\"meta\":{\"total\":0}}"
+		}
+	},
+	{
+		"name": "link: a next URL on another host is refused before it is requested",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"headers": {
+					"link": "<https://cdn.example.com/items?p=2>; rel=\"next\""
+				},
+				"body": "{\"items\":[1]}"
+			}
+		],
+		"expected": {
+			"error": "PAGING_OTHER_HOST",
+			"urls": [
+				"https://api.example.com/items"
+			]
+		}
+	},
+	{
+		"name": "link: http is another origin than https",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"headers": {
+					"link": "<http://api.example.com/items?p=2>; rel=\"next\""
+				},
+				"body": "{\"items\":[1]}"
+			}
+		],
+		"expected": {
+			"error": "PAGING_OTHER_HOST",
+			"urls": [
+				"https://api.example.com/items"
+			]
+		}
+	},
+	{
+		"name": "link: another port is another origin",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"headers": {
+					"link": "<https://api.example.com:8443/items?p=2>; rel=\"next\""
+				},
+				"body": "{\"items\":[1]}"
+			}
+		],
+		"expected": {
+			"error": "PAGING_OTHER_HOST",
+			"urls": [
+				"https://api.example.com/items"
+			]
+		}
+	},
+	{
+		"name": "next: reads the next URL at path, relative or absolute, until it is null",
+		"source": {
+			"url": "https://api.example.com/v1/items",
+			"format": "json",
+			"records": "data"
+		},
+		"paging": {
+			"kind": "next",
+			"path": "meta.next"
+		},
+		"pages": [
+			{
+				"body": "{\"data\":[{\"id\":1,\"name\":\"Item 1\"}],\"meta\":{\"next\":\"?cursor=b\"}}"
+			},
+			{
+				"body": "{\"data\":[{\"id\":2,\"name\":\"Item 2\"}],\"meta\":{\"next\":\"../v1/items?cursor=c\"}}"
+			},
+			{
+				"body": "{\"data\":[{\"id\":3,\"name\":\"Item 3\"}],\"meta\":{\"next\":\"https://api.example.com/v1/items?cursor=d\"}}"
+			},
+			{
+				"body": "{\"data\":[{\"id\":4,\"name\":\"Item 4\"}],\"meta\":{\"next\":null}}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/v1/items",
+				"https://api.example.com/v1/items?cursor=b",
+				"https://api.example.com/v1/items?cursor=c",
+				"https://api.example.com/v1/items?cursor=d"
+			],
+			"merged": "{\"data\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"},{\"id\":3,\"name\":\"Item 3\"},{\"id\":4,\"name\":\"Item 4\"}],\"meta\":{\"next\":\"?cursor=b\"}}"
+		}
+	},
+	{
+		"name": "next: a missing value or an empty string means no next page",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "data"
+		},
+		"paging": {
+			"kind": "next",
+			"path": "links.next"
+		},
+		"pages": [
+			{
+				"body": "{\"data\":[1],\"links\":{\"next\":\"/items?c=2\"}}"
+			},
+			{
+				"body": "{\"data\":[2],\"links\":{\"next\":\"\"}}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items",
+				"https://api.example.com/items?c=2"
+			],
+			"merged": "{\"data\":[1,2],\"links\":{\"next\":\"/items?c=2\"}}"
+		}
+	},
+	{
+		"name": "next: a missing value on the first page means no next page",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "data"
+		},
+		"paging": {
+			"kind": "next",
+			"path": "links.next"
+		},
+		"pages": [
+			{
+				"body": "{\"data\":[1]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items"
+			],
+			"merged": "{\"data\":[1]}"
+		}
+	},
+	{
+		"name": "next: a value that isn't a string fails the fetch",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "data"
+		},
+		"paging": {
+			"kind": "next",
+			"path": "meta.next"
+		},
+		"pages": [
+			{
+				"body": "{\"data\":[1],\"meta\":{\"next\":2}}"
+			}
+		],
+		"expected": {
+			"error": "FETCH_FAILED",
+			"urls": [
+				"https://api.example.com/items"
+			]
+		}
+	},
+	{
+		"name": "next: a next URL on another host is refused",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "data"
+		},
+		"paging": {
+			"kind": "next",
+			"path": "next"
+		},
+		"pages": [
+			{
+				"body": "{\"data\":[1],\"next\":\"https://evil.example.net/items?c=2\"}"
+			}
+		],
+		"expected": {
+			"error": "PAGING_OTHER_HOST",
+			"urls": [
+				"https://api.example.com/items"
+			]
+		}
+	},
+	{
+		"name": "next: JSON Lines has no document to read a next URL from",
+		"source": {
+			"url": "https://api.example.com/items.jsonl",
+			"format": "jsonl"
+		},
+		"paging": {
+			"kind": "next",
+			"path": "next"
+		},
+		"pages": [
+			{
+				"body": "{\"id\":1}\n"
+			}
+		],
+		"expected": {
+			"error": "FETCH_FAILED",
+			"urls": [
+				"https://api.example.com/items.jsonl"
+			]
+		}
+	},
+	{
+		"name": "page: numbers pages from 1, keeps the other parameters and the fragment, stops on an empty page",
+		"source": {
+			"url": "https://api.example.com/items?sort=name&q=a+b&tag=x%2Fy#top",
+			"format": "json",
+			"records": "results"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "{\"results\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"}],\"page\":1}"
+			},
+			{
+				"body": "{\"results\":[{\"id\":3,\"name\":\"Item 3\"}],\"page\":2}"
+			},
+			{
+				"body": "{\"results\":[],\"page\":3}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?sort=name&q=a+b&tag=x%2Fy&page=1#top",
+				"https://api.example.com/items?sort=name&q=a+b&tag=x%2Fy&page=2#top",
+				"https://api.example.com/items?sort=name&q=a+b&tag=x%2Fy&page=3#top"
+			],
+			"merged": "{\"results\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"},{\"id\":3,\"name\":\"Item 3\"}],\"page\":1}"
+		}
+	},
+	{
+		"name": "page: replaces every occurrence of the parameter, in the first one's place",
+		"source": {
+			"url": "https://api.example.com/items?page=7&a=1&page=8&b",
+			"format": "json",
+			"records": "results"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page",
+			"start": 0
+		},
+		"pages": [
+			{
+				"body": "{\"results\":[1]}"
+			},
+			{
+				"body": "{\"results\":[]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page=0&a=1&b",
+				"https://api.example.com/items?page=1&a=1&b"
+			],
+			"merged": "{\"results\":[1]}"
+		}
+	},
+	{
+		"name": "page: a parameter name is form-encoded",
+		"source": {
+			"url": "https://api.example.com/items?page%20no=3",
+			"format": "json",
+			"records": "results"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page no",
+			"start": 5
+		},
+		"pages": [
+			{
+				"body": "{\"results\":[1]}"
+			},
+			{
+				"body": "{\"results\":[]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page+no=5",
+				"https://api.example.com/items?page+no=6"
+			],
+			"merged": "{\"results\":[1]}"
+		}
+	},
+	{
+		"name": "offset: sets the offset and sizeParam on every request; a short page still moves by size",
+		"source": {
+			"url": "https://api.example.com/products?fields=all",
+			"format": "json",
+			"records": "products"
+		},
+		"paging": {
+			"kind": "offset",
+			"param": "skip",
+			"size": 2,
+			"sizeParam": "limit"
+		},
+		"pages": [
+			{
+				"body": "{\"products\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"}],\"total\":3}"
+			},
+			{
+				"body": "{\"products\":[{\"id\":3,\"name\":\"Item 3\"}],\"total\":3}"
+			},
+			{
+				"body": "{\"products\":[],\"total\":3}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/products?fields=all&skip=0&limit=2",
+				"https://api.example.com/products?fields=all&skip=2&limit=2",
+				"https://api.example.com/products?fields=all&skip=4&limit=2"
+			],
+			"merged": "{\"products\":[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"},{\"id\":3,\"name\":\"Item 3\"}],\"total\":3}"
+		}
+	},
+	{
+		"name": "offset: without sizeParam no size parameter is sent",
+		"source": {
+			"url": "https://api.example.com/products",
+			"format": "json"
+		},
+		"paging": {
+			"kind": "offset",
+			"param": "offset",
+			"size": 50
+		},
+		"pages": [
+			{
+				"body": "[{\"id\":1,\"name\":\"Item 1\"}]"
+			},
+			{
+				"body": "[{\"id\":2,\"name\":\"Item 2\"}]"
+			},
+			{
+				"body": "[]"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/products?offset=0",
+				"https://api.example.com/products?offset=50",
+				"https://api.example.com/products?offset=100"
+			],
+			"merged": "[{\"id\":1,\"name\":\"Item 1\"},{\"id\":2,\"name\":\"Item 2\"}]"
+		}
+	},
+	{
+		"name": "maxPages: exactly maxPages pages with records, then an empty page, succeeds",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "p",
+			"maxPages": 2
+		},
+		"pages": [
+			{
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"body": "{\"items\":[2]}"
+			},
+			{
+				"body": "{\"items\":[]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?p=1",
+				"https://api.example.com/items?p=2",
+				"https://api.example.com/items?p=3"
+			],
+			"merged": "{\"items\":[1,2]}"
+		}
+	},
+	{
+		"name": "maxPages: records on the extra page fail the fetch",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "p",
+			"maxPages": 2
+		},
+		"pages": [
+			{
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"body": "{\"items\":[2]}"
+			},
+			{
+				"body": "{\"items\":[3]}"
+			}
+		],
+		"expected": {
+			"error": "TOO_MANY_PAGES",
+			"urls": [
+				"https://api.example.com/items?p=1",
+				"https://api.example.com/items?p=2",
+				"https://api.example.com/items?p=3"
+			]
+		}
+	},
+	{
+		"name": "maxPages: records on the extra page fail even when it names no next page",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link",
+			"maxPages": 1
+		},
+		"pages": [
+			{
+				"headers": {
+					"link": "</items?p=2>; rel=\"next\""
+				},
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"body": "{\"items\":[2]}"
+			}
+		],
+		"expected": {
+			"error": "TOO_MANY_PAGES",
+			"urls": [
+				"https://api.example.com/items",
+				"https://api.example.com/items?p=2"
+			]
+		}
+	},
+	{
+		"name": "maxPages: a link feed that ends at maxPages pages succeeds",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link",
+			"maxPages": 1
+		},
+		"pages": [
+			{
+				"body": "{\"items\":[1]}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items"
+			],
+			"merged": "{\"items\":[1]}"
+		}
+	},
+	{
+		"name": "merge: page 1's document with every page's records at source.records; later pages' other keys are dropped",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "data.items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "{\"meta\":{\"page\":1,\"url\":\"https://a/b\"},\"data\":{\"items\":[{\"t\":\"é/ü\"}],\"count\":1},\"z\":true}"
+			},
+			{
+				"body": "{\"meta\":{\"page\":2},\"data\":{\"items\":[{\"t\":\"two\"},{\"t\":\"quote \\\" back \\\\ slash\"}]},\"extra\":1}"
+			},
+			{
+				"body": "{\"meta\":{\"page\":3},\"data\":{\"items\":[]}}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2",
+				"https://api.example.com/items?page=3"
+			],
+			"merged": "{\"meta\":{\"page\":1,\"url\":\"https://a/b\"},\"data\":{\"items\":[{\"t\":\"é/ü\"},{\"t\":\"two\"},{\"t\":\"quote \\\" back \\\\ slash\"}],\"count\":1},\"z\":true}"
+		}
+	},
+	{
+		"name": "merge: without source.records the pages' top-level arrays are joined",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "[ 1, 2 ]"
+			},
+			{
+				"body": "[\"three\",{\"four\":4}]"
+			},
+			{
+				"body": "[]"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2",
+				"https://api.example.com/items?page=3"
+			],
+			"merged": "[1,2,\"three\",{\"four\":4}]"
+		}
+	},
+	{
+		"name": "merge: a later page without the records key ends the feed like an empty page",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"body": "{\"error\":\"no more\"}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2"
+			],
+			"merged": "{\"items\":[1]}"
+		}
+	},
+	{
+		"name": "merge: a later page whose records value is null ends the feed",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"body": "{\"items\":null}"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2"
+			],
+			"merged": "{\"items\":[1]}"
+		}
+	},
+	{
+		"name": "merge: a later page whose records value is not an array fails the fetch",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"body": "{\"items\":{\"a\":1}}"
+			}
+		],
+		"expected": {
+			"error": "FETCH_FAILED",
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2"
+			]
+		}
+	},
+	{
+		"name": "merge: page 1 without the records array fails the fetch",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "{\"data\":[1]}"
+			}
+		],
+		"expected": {
+			"error": "FETCH_FAILED",
+			"urls": [
+				"https://api.example.com/items?page=1"
+			]
+		}
+	},
+	{
+		"name": "merge: invalid JSON on any page fails the fetch",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"body": "{\"items\": [2,"
+			}
+		],
+		"expected": {
+			"error": "FETCH_FAILED",
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2"
+			]
+		}
+	},
+	{
+		"name": "merge: an HTTP error on any page fails the fetch",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"pages": [
+			{
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"status": 500,
+				"body": "down"
+			}
+		],
+		"expected": {
+			"error": "HTTP_ERROR",
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2"
+			]
+		}
+	},
+	{
+		"name": "jsonl: the pages' non-blank lines, each ended by a newline; a leading BOM is dropped",
+		"source": {
+			"url": "https://api.example.com/items.jsonl",
+			"format": "jsonl"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"headers": {
+					"link": "</items.jsonl?p=2>; rel=\"next\""
+				},
+				"body": "{\"id\":1}\n\n  \t\n{\"id\":2}"
+			},
+			{
+				"headers": {
+					"link": "</items.jsonl?p=3>; rel=\"next\""
+				},
+				"body": "﻿{\"id\":3}\r\n{\"id\":4}\r\n"
+			},
+			{
+				"body": "{\"id\":5}\n"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items.jsonl",
+				"https://api.example.com/items.jsonl?p=2",
+				"https://api.example.com/items.jsonl?p=3"
+			],
+			"merged": "{\"id\":1}\n{\"id\":2}\n{\"id\":3}\r\n{\"id\":4}\r\n{\"id\":5}\n"
+		}
+	},
+	{
+		"name": "jsonl: a page of blank lines is empty and ends the fetch",
+		"source": {
+			"url": "https://api.example.com/items.jsonl",
+			"format": "jsonl"
+		},
+		"paging": {
+			"kind": "offset",
+			"param": "from",
+			"size": 2
+		},
+		"pages": [
+			{
+				"body": "{\"id\":1}\n{\"id\":2}\n"
+			},
+			{
+				"body": "\n \n"
+			}
+		],
+		"expected": {
+			"urls": [
+				"https://api.example.com/items.jsonl?from=0",
+				"https://api.example.com/items.jsonl?from=2"
+			],
+			"merged": "{\"id\":1}\n{\"id\":2}\n"
+		}
+	},
+	{
+		"name": "limits: every page counts toward the size limit",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "page",
+			"param": "page"
+		},
+		"maxBytes": 100,
+		"pages": [
+			{
+				"body": "{\"items\":[\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"]}"
+			},
+			{
+				"body": "{\"items\":[\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"]}"
+			},
+			{
+				"body": "{\"items\":[\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"]}"
+			}
+		],
+		"expected": {
+			"error": "TOO_LARGE",
+			"urls": [
+				"https://api.example.com/items?page=1",
+				"https://api.example.com/items?page=2",
+				"https://api.example.com/items?page=3"
+			]
+		}
+	}
+]

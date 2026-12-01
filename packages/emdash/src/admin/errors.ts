@@ -44,6 +44,8 @@ export const WIZARD_ERROR_CODES: readonly string[] = [
 	"FETCH_FAILED",
 	"HTTP_ERROR",
 	"TOO_MANY_REDIRECTS",
+	"TOO_MANY_PAGES",
+	"PAGING_OTHER_HOST",
 	"CONFLICT",
 	// Templates
 	"NAME_TAKEN",
@@ -217,6 +219,16 @@ export const ERROR_MESSAGES: Readonly<Record<string, Msg>> = {
 	TOO_MANY_REDIRECTS: {
 		id: "fluximporter.error.too-many-redirects",
 		message: "The address redirected too many times.",
+	},
+	TOO_MANY_PAGES: {
+		id: "fluximporter.error.too-many-pages",
+		message:
+			"The feed has more pages than the template allows. Raise Most pages, or narrow the feed.",
+	},
+	PAGING_OTHER_HOST: {
+		id: "fluximporter.error.paging-other-host",
+		message:
+			"The feed's next page is on another site, so it was not fetched. Pages must come from the source's own address.",
 	},
 	CONFLICT: {
 		id: "fluximporter.error.conflict",

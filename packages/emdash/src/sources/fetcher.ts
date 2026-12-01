@@ -9,10 +9,12 @@ import {
 	fetchError,
 	guardedFetch,
 	type NetOptions,
+	parseSourceUrl,
 	type RemoteError,
 	UrlSourceError,
 	whenAborted,
 } from "./net.js";
+import { type PagedSource, type PageReply, readPages } from "./paging.js";
 
 export const MIB = 1024 * 1024;
 
@@ -54,6 +56,12 @@ export interface LastFetch {
 	 * no tool or overview ever shows it. URL sources have none.
 	 */
 	state?: Record<string, string | number>;
+	/**
+	 * The page requests a URL source's fetch made: 1 without `source.paging` (a fetch without a
+	 * template, such as `sources/fetch`, reads page 1 only). Absent on fetches saved before 0.10.0
+	 * and on a source provider's.
+	 */
+	pages?: number;
 }
 
 export interface Credential {
@@ -68,6 +76,11 @@ export interface DownloadInput {
 	previous?: LastFetch;
 	/** Skip the conditional headers and the hash comparison. */
 	force: boolean;
+	/**
+	 * The template's `source.paging` with its format and records path: every page is fetched and
+	 * merged into one staged file, and change detection uses only its SHA-256.
+	 */
+	paged?: PagedSource | undefined;
 }
 
 export interface DownloadResult {
@@ -132,6 +145,8 @@ function guardBody(
 
 const tooLarge = (limit: number) =>
 	new UrlSourceError("TOO_LARGE", `The response is larger than the limit of ${limit} bytes`);
+const pagesTooLarge = (limit: number) =>
+	new UrlSourceError("TOO_LARGE", `The pages are larger than the limit of ${limit} bytes in all`);
 
 /**
  * Workers, unknown length: reads the body into memory (at most `bufferBytes`), then stages it
@@ -226,44 +241,22 @@ export async function downloadSource(
 			? input.previous
 			: undefined;
 
-	const headers = new Headers();
+	if (input.paged) return downloadPaged(deps, input, input.paged, previous, uploads);
+
+	const headers = credentialHeaders(input.credential);
 	if (previous?.etag !== undefined) headers.set("if-none-match", previous.etag);
 	if (previous?.lastModified !== undefined) headers.set("if-modified-since", previous.lastModified);
 	const conditional = headers.has("if-none-match") || headers.has("if-modified-since");
-	if (input.credential) {
-		try {
-			headers.set(input.credential.header, input.credential.value);
-		} catch {
-			// The runtime's message may quote the value.
-			throw new UrlSourceError("FETCH_FAILED", "The credential header could not be sent");
-		}
-	}
 
-	const total = new AbortController();
+	const total = totalTimeout(limits);
 	const untilHeaders = new AbortController();
-	const totalTimer = setTimeout(
-		() =>
-			total.abort(
-				new UrlSourceError(
-					"FETCH_FAILED",
-					`The download did not finish within ${limits.totalMs / 1000} s`,
-				),
-			),
-		limits.totalMs,
-	);
-	const headersTimer = setTimeout(
-		() =>
-			untilHeaders.abort(
-				new UrlSourceError("FETCH_FAILED", `No response within ${limits.headersMs / 1000} s`),
-			),
-		limits.headersMs,
-	);
+	const headersTimer = headersTimeout(untilHeaders, limits);
 	try {
 		const response = await guardedFetch(
 			input.url,
 			{
 				headers,
-				signal: AbortSignal.any([total.signal, untilHeaders.signal]),
+				signal: AbortSignal.any([total.controller.signal, untilHeaders.signal]),
 				...(input.credential ? { credentialHeader: input.credential.header } : {}),
 			},
 			deps.net,
@@ -275,18 +268,16 @@ export async function downloadSource(
 			await response.body?.cancel().catch(() => {});
 			return {
 				changed: false,
-				fetch: { ...previous, at, status: 304, ...validators(response.headers, previous) },
+				fetch: {
+					...previous,
+					at,
+					status: 304,
+					...validators(response.headers, previous),
+					pages: 1,
+				},
 			};
 		}
-		if (response.status < 200 || response.status > 299) {
-			const remote = await readRemoteError(response);
-			throw new UrlSourceError(
-				"HTTP_ERROR",
-				`The server answered HTTP ${response.status}${remote ? `: ${remote.code}: ${remote.message}` : ""}`,
-				response.status,
-				remote,
-			);
-		}
+		await refuseFailure(response);
 
 		const length = bodyLength(response.headers);
 		if (length !== undefined && length > limits.maxBytes) {
@@ -294,7 +285,11 @@ export async function downloadSource(
 			throw tooLarge(limits.maxBytes);
 		}
 		const failure: { error?: UrlSourceError } = {};
-		const body = guardBody(response.body ?? new Blob([]).stream(), total.signal, failure);
+		const body = guardBody(
+			response.body ?? new Blob([]).stream(),
+			total.controller.signal,
+			failure,
+		);
 		let staged: StagedUpload;
 		try {
 			staged = await stageWithinLimits(deps, body, length);
@@ -311,20 +306,205 @@ export async function downloadSource(
 			sha256: staged.sha256,
 			bytes: staged.bytes,
 			uploadId: staged.uploadId,
+			pages: 1,
 		};
-		if (
-			previous &&
-			staged.sha256 === previous.sha256 &&
-			(await uploads.exists(previous.uploadId))
-		) {
-			await uploads.delete(staged.uploadId);
-			const records = previous.records === undefined ? {} : { records: previous.records };
-			return { changed: false, fetch: { ...fetched, uploadId: previous.uploadId, ...records } };
-		}
-		return { changed: true, fetch: fetched };
+		return await sameAsPrevious(uploads, fetched, previous);
 	} finally {
-		clearTimeout(totalTimer);
+		clearTimeout(total.timer);
 		clearTimeout(headersTimer);
+	}
+}
+
+/** The request headers with the source's credential, if any. */
+function credentialHeaders(credential: Credential | undefined): Headers {
+	const headers = new Headers();
+	if (credential) {
+		try {
+			headers.set(credential.header, credential.value);
+		} catch {
+			// The runtime's message may quote the value.
+			throw new UrlSourceError("FETCH_FAILED", "The credential header could not be sent");
+		}
+	}
+	return headers;
+}
+
+/** Aborts after `totalMs`, the limit for the whole fetch (every page of a paged one). */
+function totalTimeout(limits: FetchLimits) {
+	const controller = new AbortController();
+	const timer = setTimeout(
+		() =>
+			controller.abort(
+				new UrlSourceError(
+					"FETCH_FAILED",
+					`The download did not finish within ${limits.totalMs / 1000} s`,
+				),
+			),
+		limits.totalMs,
+	);
+	return { controller, timer };
+}
+
+/** Aborts `controller` after `headersMs`, the limit until a response's headers arrive. */
+function headersTimeout(controller: AbortController, limits: FetchLimits) {
+	return setTimeout(
+		() =>
+			controller.abort(
+				new UrlSourceError("FETCH_FAILED", `No response within ${limits.headersMs / 1000} s`),
+			),
+		limits.headersMs,
+	);
+}
+
+/** `HTTP_ERROR` for a status outside 2xx, with the error a JSON reply names. */
+async function refuseFailure(response: Response): Promise<void> {
+	if (response.status >= 200 && response.status <= 299) return;
+	const remote = await readRemoteError(response);
+	throw new UrlSourceError(
+		"HTTP_ERROR",
+		`The server answered HTTP ${response.status}${remote ? `: ${remote.code}: ${remote.message}` : ""}`,
+		response.status,
+		remote,
+	);
+}
+
+/**
+ * The fetch's result: unchanged, on the previous fetch's file (whose `records` it keeps), when
+ * the new file has the same SHA-256 and the previous one still exists; the new copy is deleted.
+ */
+async function sameAsPrevious(
+	uploads: EmDashUploads,
+	fetched: LastFetch,
+	previous: LastFetch | undefined,
+): Promise<DownloadResult> {
+	if (previous && fetched.sha256 === previous.sha256 && (await uploads.exists(previous.uploadId))) {
+		await uploads.delete(fetched.uploadId);
+		const records = previous.records === undefined ? {} : { records: previous.records };
+		return { changed: false, fetch: { ...fetched, uploadId: previous.uploadId, ...records } };
+	}
+	return { changed: true, fetch: fetched };
+}
+
+/** Reads a page's body whole, refusing it once it passes `max` bytes. */
+async function readPageBody(
+	body: ReadableStream<Uint8Array>,
+	signal: AbortSignal,
+	max: number,
+	limit: number,
+): Promise<Uint8Array> {
+	const reader = body.getReader();
+	const aborted = whenAborted(signal);
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	try {
+		for (;;) {
+			const { done, value } = await Promise.race([reader.read(), aborted]);
+			if (done) break;
+			size += value.byteLength;
+			if (size > max) throw pagesTooLarge(limit);
+			chunks.push(value);
+		}
+	} catch (e) {
+		reader.cancel().catch(() => {});
+		throw fetchError(e, signal, "The download failed");
+	}
+	if (chunks.length === 1) return chunks[0] as Uint8Array;
+	const bytes = new Uint8Array(size);
+	let at = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, at);
+		at += chunk.byteLength;
+	}
+	return bytes;
+}
+
+/** The merged file's chunks as a stream, each handed over once and then dropped. */
+function chunkStream(chunks: Uint8Array[]): ReadableStream<Uint8Array> {
+	return new ReadableStream<Uint8Array>(
+		{
+			pull(controller) {
+				const chunk = chunks.shift();
+				if (chunk) controller.enqueue(chunk);
+				else controller.close();
+			},
+			cancel() {
+				chunks.length = 0;
+			},
+		},
+		{ highWaterMark: 0 },
+	);
+}
+
+/**
+ * A paged fetch (`source.paging`, docs/shared/template-format.md §10 and connectors.md §4-§6):
+ * every page goes through `guardedFetch` (its address checks and redirect rules) with the
+ * credential, and none sends a validator. The 120 s total and `maxBytes` cover all pages
+ * together; each page has its own 15 s until its headers. The pages are merged in memory, at
+ * most `maxBytes` received in all, and staged as one file with its length; any failure stages
+ * nothing. Unchanged only when the merged SHA-256 equals the previous fetch's.
+ */
+async function downloadPaged(
+	deps: FetcherDeps,
+	input: DownloadInput,
+	paged: PagedSource,
+	previous: LastFetch | undefined,
+	uploads: EmDashUploads,
+): Promise<DownloadResult> {
+	const { limits } = deps;
+	const source = parseSourceUrl(input.url);
+	const headers = credentialHeaders(input.credential);
+	const total = totalTimeout(limits);
+	let received = 0;
+	const get = async (url: URL): Promise<PageReply> => {
+		const untilHeaders = new AbortController();
+		const headersTimer = headersTimeout(untilHeaders, limits);
+		try {
+			const response = await guardedFetch(
+				url.href,
+				{
+					headers,
+					signal: AbortSignal.any([total.controller.signal, untilHeaders.signal]),
+					...(input.credential ? { credentialHeader: input.credential.header } : {}),
+				},
+				deps.net,
+			);
+			clearTimeout(headersTimer);
+			await refuseFailure(response);
+			const left = limits.maxBytes - received;
+			const length = bodyLength(response.headers);
+			if (length !== undefined && length > left) {
+				await response.body?.cancel().catch(() => {});
+				throw pagesTooLarge(limits.maxBytes);
+			}
+			const body = response.body ?? new Blob([]).stream();
+			const bytes = await readPageBody(body, total.controller.signal, left, limits.maxBytes);
+			received += bytes.length;
+			return { status: response.status, headers: response.headers, bytes };
+		} finally {
+			clearTimeout(headersTimer);
+		}
+	};
+	try {
+		const read = await readPages(paged, source, get);
+		// The merged file can be larger than the bytes received (`1e3` is written `1000`): the
+		// limit is on what was received (connectors.md §5).
+		const staged = await stageUpload(
+			deps.storage,
+			chunkStream(read.chunks),
+			read.bytes,
+			read.bytes,
+		);
+		const fetched: LastFetch = {
+			at: new Date(deps.now()).toISOString(),
+			status: read.status,
+			sha256: staged.sha256,
+			bytes: staged.bytes,
+			uploadId: staged.uploadId,
+			pages: read.pages,
+		};
+		return await sameAsPrevious(uploads, fetched, previous);
+	} finally {
+		clearTimeout(total.timer);
 	}
 }
 

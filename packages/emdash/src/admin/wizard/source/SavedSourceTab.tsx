@@ -70,7 +70,13 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 							run(async () => {
 								const { uploadId, bytes } = await api.fetchSource({ id: row.id });
 								await pick(
-									{ kind: "saved", uploadId, label: row.name, bytes },
+									{
+										kind: "saved",
+										uploadId,
+										label: row.name,
+										bytes,
+										...(isUrlKind(row.kind) ? { sourceId: row.id } : {}),
+									},
 									formatOfSource(row),
 								);
 							})
