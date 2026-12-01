@@ -614,6 +614,21 @@ describe("the Run step", () => {
 		},
 	);
 
+	it("offers no Resume for a job failed with TOO_FEW_RECORDS, which fails again on the same file", async () => {
+		const message = "The source has 3 records; this import needs at least 50";
+		const failed = real({
+			status: "failed",
+			counters: counters(0),
+			error: { code: "TOO_FEW_RECORDS", message },
+		});
+		const { calls } = mockRoutes({ "jobs/get": () => failed, "jobs/next": () => failed });
+		renderRun(reopened, { restart: vi.fn() });
+		expect(await screen.findByText(message, { exact: false })).toBeVisible();
+		expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+		expect(screen.getByRole("button", { name: "New import" })).toBeVisible();
+		expect(named(calls, "jobs/resume")).toEqual([]);
+	});
+
 	it("offers New import once the job ends, and leaves See all imports to the page title", async () => {
 		const held = gate();
 		const answer = replies(real({ counters: counters(1) }), held.promise);

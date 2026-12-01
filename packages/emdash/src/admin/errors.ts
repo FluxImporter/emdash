@@ -621,12 +621,14 @@ export function describeRecordWarning(w: { code: string; message: string }): {
 }
 
 /**
- * Job errors a resume cannot cure: the file is gone, or the template no longer fits. Preview and
- * Run offer no resume for them (final review 2).
+ * Job errors a resume cannot cure: the file is gone, the template no longer fits, or the file has
+ * too few records (`minRecords`; the same file fails the same way). Preview and Run offer no
+ * resume for them (final review 2).
  */
 export const FINAL_JOB_ERRORS: ReadonlySet<string> = new Set([
 	"source_missing",
 	"invalid_template",
+	"TOO_FEW_RECORDS",
 ]);
 
 /** Job errors the Run step names (preflight F15); any other code shows `unknown`. */
