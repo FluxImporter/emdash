@@ -7,6 +7,11 @@ export const M = {
 		id: "fluximporter.home-sources.load-failed",
 		message: "Sources could not be loaded.",
 	},
+	/** `sources/kinds` failed: a connector's source shows its raw kind and has no Edit. */
+	kindsFailed: {
+		id: "fluximporter.home-sources.kinds-failed",
+		message: "Source kinds could not be loaded, so connector sources can't be edited.",
+	},
 	sourcesTitle: { id: "fluximporter.home-sources.sources-title", message: "Saved sources" },
 	sourcesHint: {
 		id: "fluximporter.home-sources.sources-hint",
@@ -66,7 +71,7 @@ export const M = {
 	editTitle: { id: "fluximporter.home-sources.edit-title", message: "Edit {name}" },
 	dialogSentence: {
 		id: "fluximporter.home-sources.dialog-sentence",
-		message: "A source is an address the site fetches the data from.",
+		message: "A source is where the site fetches its data from.",
 	},
 	fieldName: { id: "fluximporter.home-sources.field-name", message: "Name" },
 	fieldUrl: { id: "fluximporter.home-sources.field-url", message: "Address" },
@@ -91,6 +96,7 @@ export const M = {
 		message: "Remove the stored {label}",
 	},
 	keepSecret: { id: "fluximporter.home-sources.keep-secret", message: "Keep the stored {label}" },
+	wholeNumber: { id: "fluximporter.home-sources.whole-number", message: "Enter a whole number." },
 	/** A read-only value a fetch stores, such as SFTP's host key, before the first fetch. */
 	pinNone: { id: "fluximporter.home-sources.pin-none", message: "None yet." },
 	pinCleared: { id: "fluximporter.home-sources.pin-cleared", message: "Cleared when you save." },

@@ -37,7 +37,10 @@ function credentialMap(
 	);
 }
 
-/** The form's first values: the stored config's for an edit, each field's default for an add. */
+/**
+ * The form's first values: each field's default, or for an edit the stored config's value where
+ * it has one (a source made over the API may leave out a field that has a default).
+ */
 export function initialValues(
 	form: ProviderForm,
 	stored?: Readonly<Record<string, unknown>>,
@@ -45,7 +48,7 @@ export function initialValues(
 	const fields: Record<string, string | boolean> = {};
 	for (const f of form.fields) {
 		if (isSecret(f)) continue;
-		const value = stored === undefined ? f.default : stored[f.name];
+		const value = stored?.[f.name] === undefined ? f.default : stored[f.name];
 		fields[f.name] =
 			f.type === "boolean"
 				? value === true
@@ -56,9 +59,15 @@ export function initialValues(
 	return { fields, secrets: {}, cleared: [] };
 }
 
-/** A number field's text as a number; undefined when blank, NaN when it is not one. */
+/**
+ * A number field's text as a number; undefined when blank, NaN when it isn't a whole number in
+ * decimal digits (`Number` also takes "22.5", "1e3" and "0x16"). Every connector setting a form
+ * asks as a number (a port) is a whole number.
+ */
 function numberOf(text: string): number | undefined {
-	return text.trim() === "" ? undefined : Number(text);
+	const trimmed = text.trim();
+	if (trimmed === "") return undefined;
+	return /^-?\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
 }
 
 /**
@@ -315,6 +324,7 @@ export function ProviderFields(props: {
 		}
 		const text = typeof value === "string" ? value : "";
 		const help = f.help === undefined ? {} : { description: f.help };
+		const invalid = f.type === "number" && Number.isNaN(numberOf(text) ?? 0);
 		return f.type === "textarea" ? (
 			<Textarea
 				key={f.name}
@@ -331,7 +341,8 @@ export function ProviderFields(props: {
 				key={f.name}
 				label={f.label}
 				{...help}
-				{...(f.type === "number" ? { type: "number", inputMode: "numeric" } : {})}
+				{...(f.type === "number" ? { type: "number", inputMode: "numeric", step: 1 } : {})}
+				{...(invalid ? { error: t(M.wholeNumber) } : {})}
 				autoComplete="off"
 				spellCheck={false}
 				value={text}

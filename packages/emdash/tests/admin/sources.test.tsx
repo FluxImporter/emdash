@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HomeProvider } from "../../src/admin/home/Home.js";
@@ -1253,6 +1253,85 @@ describe("provider sources", () => {
 		await user.click(within(dialog).getByRole("button", { name: "Save" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(bodies(calls, "schedules/update")).toEqual([{ id: "SC1", revision: 4, enabled: true }]);
+	});
+
+	it("introduces the dialog in words that fit every kind", async () => {
+		const { user } = setup({ "sources/kinds": () => KINDS });
+		const dialog = await addOfKind(user, "SQL Server");
+		expect(
+			within(dialog).getByText("A source is where the site fetches its data from."),
+		).toBeVisible();
+		expect(within(dialog).queryByText(/address/)).toBeNull();
+	});
+
+	it("shows a field's default on edit when the stored config lacks it, and leaves it unset", async () => {
+		const { port: _port, ...config } = sftpRow().config as Record<string, unknown>;
+		const ftp = sftpRow({
+			kind: "ftp",
+			config: { ...config, credentials: { password: "nightly-stock-privatekey" } },
+		});
+		const { calls, user } = setup({
+			"sources/list": () => page([ftp]),
+			"sources/kinds": () => KINDS,
+			"credentials/list": () => SECRETS,
+			"sources/update": (body) => ({ ...ftp, ...(body as object) }),
+		});
+		expect(await screen.findByText("FTP · sftp.example.com")).toBeVisible();
+		await pick(user, "Nightly stock", "Edit");
+		const dialog = await screen.findByRole("dialog", { name: "Edit Nightly stock" });
+		expect(within(dialog).getByRole("spinbutton", { name: "Port" })).toHaveValue(21);
+		expect(within(dialog).getByRole("checkbox", { name: "Passive mode" })).toBeChecked();
+		const path = within(dialog).getByRole("textbox", { name: "Path" });
+		await user.clear(path);
+		await user.type(path, "outgoing/other.jsonl");
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		const sent = bodies(calls, "sources/update")[0] as { config: Record<string, unknown> };
+		expect(sent.config.path).toBe("outgoing/other.jsonl");
+		expect(sent.config).not.toHaveProperty("port");
+		expect(sent.config).not.toHaveProperty("passive");
+	});
+
+	it.each(["22.5", "1e3"])("refuses the port %s, which isn't a whole number", async (port) => {
+		const { user } = setup({ "sources/kinds": () => KINDS });
+		const dialog = await addOfKind(user, "SFTP");
+		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Nightly stock");
+		await user.type(within(dialog).getByRole("textbox", { name: "Host" }), "sftp.example.com");
+		await user.type(within(dialog).getByRole("textbox", { name: "User" }), "feeds");
+		await user.type(within(dialog).getByRole("textbox", { name: "Path" }), "outgoing/*.jsonl");
+		const save = within(dialog).getByRole("button", { name: "Save" });
+		expect(save).toBeEnabled();
+		const field = within(dialog).getByRole("spinbutton", { name: "Port" });
+		await user.clear(field);
+		// A number input's value is what the browser parsed; set the typed text as it would be.
+		fireEvent.change(field, { target: { value: port } });
+		expect(save).toBeDisabled();
+		expect(within(dialog).getByText("Enter a whole number.")).toBeVisible();
+		fireEvent.change(field, { target: { value: "2222" } });
+		expect(save).toBeEnabled();
+		expect(within(dialog).queryByText("Enter a whole number.")).toBeNull();
+	});
+
+	it("says so when the source kinds can't be read, and offers Try again", async () => {
+		let failing = true;
+		const { user } = setup({
+			"sources/list": () => page([sftpRow()]),
+			"sources/kinds": () => (failing ? fail("INTERNAL", "boom", 400) : KINDS),
+			"credentials/list": () => SECRETS,
+		});
+		expect(
+			await screen.findByText(
+				"Source kinds could not be loaded, so connector sources can't be edited.",
+			),
+		).toBeVisible();
+		failing = false;
+		await user.click(screen.getByRole("button", { name: "Try again" }));
+		expect(await screen.findByText("SFTP · sftp.example.com")).toBeVisible();
+		expect(
+			screen.queryByText("Source kinds could not be loaded, so connector sources can't be edited."),
+		).toBeNull();
+		await pick(user, "Nightly stock", "Edit");
+		expect(await screen.findByRole("dialog", { name: "Edit Nightly stock" })).toBeVisible();
 	});
 });
 
