@@ -39,6 +39,14 @@ export const PAUSE_MESSAGES = {
 		id: "fluximporter.home-schedules.pause-too-large",
 		message: "the feed was larger than the site accepts",
 	},
+	too_many_pages: {
+		id: "fluximporter.home-schedules.pause-too-many-pages",
+		message: "the feed had more pages than its template's Most pages",
+	},
+	paging_other_host: {
+		id: "fluximporter.home-schedules.pause-paging-other-host",
+		message: "the feed's next page was on another host than its source",
+	},
 	fetch_failed: {
 		id: "fluximporter.home-schedules.pause-fetch-failed",
 		message: "the feed could not be fetched several times in a row",

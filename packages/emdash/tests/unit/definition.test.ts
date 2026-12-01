@@ -524,6 +524,9 @@ describe("createPlugin", () => {
 			{ format: "json", paging: { kind: "link", maxPages: 1001 } },
 			{ format: "json", paging: { kind: "link", maxPages: 0 } },
 			{ format: "json", paging: "link" },
+			{ format: "jsonl", paging: { kind: "next", path: "n" } },
+			{ format: "jsonl", paging: { kind: "link" } },
+			{ format: "json", paging: { kind: "page", param: "p", path: "x" } },
 		];
 		for (const source of inputs) {
 			expect(

@@ -430,10 +430,21 @@ describe("the Source step", () => {
 				maxPages: 50,
 			}),
 		);
-		// Out of range: kept out of the template.
+		// Out of range: kept out of the template, and the field says why (Ruling 34).
 		await user.clear(most);
 		await user.type(most, "1001{Enter}");
 		expect(readState().sourceBlock.paging).toMatchObject({ maxPages: 50 });
+		expect(most).toHaveAttribute("aria-invalid", "true");
+		expect(most).toHaveAccessibleDescription(/Enter a whole number from 1 to 1,000\./);
+		await user.clear(most);
+		await user.type(most, "200{Enter}");
+		await waitFor(() => expect(readState().sourceBlock.paging).toMatchObject({ maxPages: 200 }));
+		expect(most).not.toHaveAttribute("aria-invalid", "true");
+		const sizeParam = within(pages).getByRole("textbox", { name: "Size parameter" });
+		await user.clear(sizeParam);
+		await user.type(sizeParam, "offset{Enter}");
+		expect(sizeParam).toHaveAccessibleDescription(/Use another name than the offset parameter\./);
+		expect(readState().sourceBlock.paging).toMatchObject({ sizeParam: "limit" });
 
 		await choose("No paging: one request");
 		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "json" }));
@@ -456,6 +467,31 @@ describe("the Source step", () => {
 		await user.click(screen.getByRole("combobox", { name: "Format" }));
 		await user.click(await screen.findByRole("option", { name: "CSV" }));
 		await waitFor(() => expect(screen.queryByRole("group", { name: "Pages" })).toBeNull());
+	});
+
+	it("offers no next URL in the response for JSON Lines, and drops it on a switch to JSON Lines", async () => {
+		routes({
+			"credentials/list": () => [],
+			"sources/create": () => SOURCE_ROW,
+			"sources/fetch": () => ({ changed: true, uploadId: FETCHED_ID, bytes: 10, sha256: "x" }),
+			"sources/sample": () => ({ records: [{ sku: "A" }], paths: ["sku"] }),
+		});
+		const { user } = renderSource();
+		await fetchJsonFeed(user);
+		const pages = screen.getByRole("group", { name: "Pages" });
+		await user.click(within(pages).getByRole("combobox", { name: "Next page" }));
+		await user.click(await screen.findByRole("option", { name: "A next URL in the response" }));
+		await waitFor(() => expect(readState().sourceBlock.paging).toMatchObject({ kind: "next" }));
+		await user.click(screen.getByRole("combobox", { name: "Format" }));
+		await user.click(await screen.findByRole("option", { name: "JSON Lines" }));
+		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "jsonl" }));
+		await user.click(
+			within(screen.getByRole("group", { name: "Pages" })).getByRole("combobox", {
+				name: "Next page",
+			}),
+		);
+		expect(await screen.findByRole("option", { name: "From the Link header" })).toBeVisible();
+		expect(screen.queryByRole("option", { name: "A next URL in the response" })).toBeNull();
 	});
 
 	it("offers the saved source when the name is taken (CONFLICT 409)", async () => {

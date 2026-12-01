@@ -18,7 +18,7 @@ import {
 	UrlSourceError,
 	type UrlSourceErrorCode,
 } from "../sources/net.js";
-import type { PagedSource } from "../sources/paging.js";
+import { type PagedSource, pagedKey } from "../sources/paging.js";
 import {
 	extensionKv,
 	isUrlKind,
@@ -183,6 +183,8 @@ const STATUS: Record<UrlSourceErrorCode, number> = {
 	// URL on another origin is refused before it is requested, as URL_BLOCKED is.
 	TOO_MANY_PAGES: 413,
 	PAGING_OTHER_HOST: 400,
+	// Ruling 33: a page that can't be read as the template says, as an unpaged source's is.
+	INVALID_SOURCE: 400,
 };
 
 /** The `sources` storage collection declared in the plugin definition. */
@@ -555,6 +557,49 @@ export function pagedSourceOf(template: unknown): PagedSource | undefined {
 	const { format, records, paging } = parsed.data;
 	if (format !== "json" && format !== "jsonl") return;
 	return { paging, format, ...(records === undefined ? {} : { records }) };
+}
+
+/** Whether a template has a missing-entries phase (`rules.missing`). */
+function hasMissingRule(template: unknown): boolean {
+	if (typeof template !== "object" || template === null || !("rules" in template)) return false;
+	const { rules } = template;
+	return typeof rules === "object" && rules !== null && "missing" in rules && !!rules.missing;
+}
+
+/**
+ * Refuses a job that would run a missing-entries phase on part of a paged feed (template-format.md
+ * §10, Ruling 34 I6): its template pages and has `rules.missing`, the job doesn't skip the phase
+ * (`missing: false`), and its upload is a URL source's latest fetch made without that paging, such
+ * as `sources/fetch` without `source` (page 1 only). Every entry on the other pages would read as
+ * missing. `PARTIAL_FEED` (409); any other upload is left alone.
+ */
+export async function assertWholeFeed(
+	sources: KvCollection<SourceRow>,
+	uploadId: string,
+	template: unknown,
+	missing: false | { maxPercent: number } | undefined,
+): Promise<void> {
+	if (missing === false || !hasMissingRule(template)) return;
+	const paged = pagedSourceOf(template);
+	if (paged === undefined) return;
+	let cursor: string | undefined;
+	do {
+		const result = await sources.query({ limit: PAGE, ...(cursor ? { cursor } : {}) });
+		for (const { data } of result.items) {
+			const fetch = data.lastFetch;
+			if (fetch?.uploadId !== uploadId || fetch.paged === pagedKey(paged)) continue;
+			const read =
+				fetch.paged === undefined
+					? `is page 1 of the source "${data.name}" only`
+					: `was fetched from the source "${data.name}" with another format, records path or paging than the template's`;
+			throw new ServiceError(
+				"PARTIAL_FEED",
+				`The file ${read}, so rules.missing would treat the entries it lacks as missing. Fetch the source with the template's source block, or create the job with sourceId`,
+				409,
+			);
+		}
+		cursor = result.hasMore ? result.cursor : undefined;
+	} while (cursor);
 }
 
 /** A URL source's fetch: `downloadSource` with its credential, every page when `paged`. */

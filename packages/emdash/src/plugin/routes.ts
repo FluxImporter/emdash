@@ -213,30 +213,43 @@ const templateRemap = z.object({
  */
 const pagingParam = z.string().min(1);
 const maxPages = z.number().int().min(1).max(PAGING_MAX_PAGES).optional();
+/** As engine/template.ts `exactObject`: each unknown key at its own path. */
+function exactObject<Shape extends z.ZodRawShape>(shape: Shape) {
+	// Typed as the strict object it acts as: the check refuses every other key.
+	const strict = z.object(shape).strict();
+	return z
+		.object(shape)
+		.loose()
+		.superRefine(
+			(value, ctx) => {
+				for (const key of Object.keys(value)) {
+					if (!Object.hasOwn(shape, key)) {
+						ctx.addIssue({ code: "custom", path: [key], message: `Unknown key "${key}"` });
+					}
+				}
+			},
+			{ when: (payload) => typeof payload.value === "object" && payload.value !== null },
+		) as unknown as typeof strict;
+}
 const paging = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal("link"), maxPages }).strict(),
-	z.object({ kind: z.literal("next"), path: z.string().min(1), maxPages }).strict(),
-	z
-		.object({
-			kind: z.literal("page"),
-			param: pagingParam,
-			start: z.number().int().min(0).optional(),
-			maxPages,
-		})
-		.strict(),
-	z
-		.object({
-			kind: z.literal("offset"),
-			param: pagingParam,
-			size: z.number().int().min(1).max(PAGING_MAX_SIZE),
-			sizeParam: pagingParam.optional(),
-			maxPages,
-		})
-		.strict()
-		.refine((o) => o.sizeParam !== o.param, {
-			message: "sizeParam must differ from param",
-			path: ["sizeParam"],
-		}),
+	exactObject({ kind: z.literal("link"), maxPages }),
+	exactObject({ kind: z.literal("next"), path: z.string().min(1), maxPages }),
+	exactObject({
+		kind: z.literal("page"),
+		param: pagingParam,
+		start: z.number().int().min(0).optional(),
+		maxPages,
+	}),
+	exactObject({
+		kind: z.literal("offset"),
+		param: pagingParam,
+		size: z.number().int().min(1).max(PAGING_MAX_SIZE),
+		sizeParam: pagingParam.optional(),
+		maxPages,
+	}).refine((o) => o.sizeParam !== o.param, {
+		message: "sizeParam must differ from param",
+		path: ["sizeParam"],
+	}),
 ]);
 const source = z
 	.object({
@@ -251,6 +264,10 @@ const source = z
 	.refine((s) => s.paging === undefined || s.format === "json" || s.format === "jsonl", {
 		message: "source.paging is only allowed for json and jsonl",
 		path: ["paging"],
+	})
+	.refine((s) => s.paging?.kind !== "next" || s.format !== "jsonl", {
+		message: 'A "next" kind reads its URL from a JSON document; use another kind for jsonl',
+		path: ["paging", "kind"],
 	});
 
 /** A route's services: the caller is always the actor (`withServices` refuses a call without one). */

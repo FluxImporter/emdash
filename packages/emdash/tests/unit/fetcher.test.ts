@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { uploadKey } from "../../src/emdash/uploads.js";
 import {
 	type DownloadInput,
@@ -7,9 +7,12 @@ import {
 	type FetcherDeps,
 	type FetchLimits,
 	type LastFetch,
+	MIB,
+	PAGED_PAGE_MAX_BYTES_WORKERS,
 	REMOTE_ERROR_MAX_BYTES,
 } from "../../src/sources/fetcher.js";
 import { UrlSourceError } from "../../src/sources/net.js";
+import { pagedKey } from "../../src/sources/paging.js";
 import { FakeStorage, WrappingStorage } from "./fakes.js";
 import { streamOf } from "./helpers.js";
 
@@ -596,6 +599,8 @@ describe("downloadSource with paging", () => {
 				bytes: merged.length,
 				uploadId: expect.any(String),
 				pages: 3,
+				// The paging it was fetched with (Ruling 34 I6).
+				paged: pagedKey({ paging: { kind: "link" }, format: "json", records: "items" }),
 			},
 		});
 	});
@@ -627,8 +632,15 @@ describe("downloadSource with paging", () => {
 		expect(byPage.requested).toHaveLength(3);
 		expect(byPage.requested).toEqual(["/c?page=0", "/c?page=1", "/c?page=2"]);
 		expect(byPage.staged()).toEqual(['{"rows":[0,1]}']);
+	});
 
-		const byOffset = paged((url) => rows(url, "skip", 10));
+	it("moves an offset by the records each page returned, never skipping any (Ruling 33)", async () => {
+		// 18 rows; the server returns at most 7 a page, whatever limit asks for.
+		const byOffset = paged((url) => {
+			const at = Number(url.searchParams.get("skip"));
+			const rows = Array.from({ length: Math.max(0, Math.min(7, 18 - at)) }, (_, i) => at + i);
+			return json({ rows });
+		});
 		await download(byOffset.deps, {
 			url: `${API}/c?q=x`,
 			paged: {
@@ -639,9 +651,13 @@ describe("downloadSource with paging", () => {
 		});
 		expect(byOffset.requested).toEqual([
 			"/c?q=x&skip=0&limit=10",
-			"/c?q=x&skip=10&limit=10",
-			"/c?q=x&skip=20&limit=10",
+			"/c?q=x&skip=7&limit=10",
+			"/c?q=x&skip=14&limit=10",
+			"/c?q=x&skip=18&limit=10",
 		]);
+		expect(JSON.parse(byOffset.staged()[0] ?? "{}").rows).toEqual(
+			Array.from({ length: 18 }, (_, i) => i),
+		);
 	});
 
 	it("merges JSON Lines pages", async () => {
@@ -794,7 +810,8 @@ describe("downloadSource with paging", () => {
 				paged: { paging: { kind: "link" }, format: "json", records: "items" },
 			}),
 		);
-		expect(parse.code).toBe("FETCH_FAILED");
+		// Bad page content is the unpaged code for an unreadable source (Ruling 33).
+		expect(parse.code).toBe("INVALID_SOURCE");
 		expect(invalid.staged()).toEqual([]);
 	});
 
@@ -843,13 +860,72 @@ describe("downloadSource with paging", () => {
 	});
 
 	it("stages the merged file on Workers with its length", async () => {
-		const { deps, storage, staged } = paged(linked(2), {
-			workers: true,
-			limits: { bufferBytes: 10 },
-		});
+		const { deps, storage, staged } = paged(linked(2), { workers: true });
 		await download(deps, { paged: { paging: { kind: "link" }, format: "json", records: "items" } });
 		expect(staged()).toEqual(['{"items":["1a","1b","2a","2b"]}']);
 		expect(storage.bodies).toEqual(["stream"]);
+	});
+
+	it("caps a paged fetch on Workers at the buffer limit when it is below maxBytes (Ruling 34 I1)", async () => {
+		// Four 21-byte pages: under maxBytes (10,000), over bufferBytes (50) together.
+		const capped = paged(linked(4), { workers: true, limits: { bufferBytes: 50 } });
+		const error = await failure(
+			download(capped.deps, {
+				paged: { paging: { kind: "link" }, format: "json", records: "items" },
+			}),
+		);
+		expect(error).toEqual(
+			new UrlSourceError("TOO_LARGE", "The pages are larger than the limit of 50 bytes in all"),
+		);
+		expect(capped.staged()).toEqual([]);
+		// Node has no such cap.
+		const node = paged(linked(4), { limits: { bufferBytes: 50 } });
+		await download(node.deps, {
+			paged: { paging: { kind: "link" }, format: "json", records: "items" },
+		});
+		expect(node.staged()).toHaveLength(1);
+	});
+
+	it("caps each page on Workers, so one page is never parsed whole past the isolate's memory", async () => {
+		const big = `{"items":["${"x".repeat(PAGED_PAGE_MAX_BYTES_WORKERS)}"]}`;
+		for (const headers of [{}, { "content-length": String(big.length) }]) {
+			const huge = paged(() => new Response(big, { headers }), {
+				workers: true,
+				limits: { maxBytes: 64 * MIB, bufferBytes: 64 * MIB },
+			});
+			const error = await failure(
+				download(huge.deps, {
+					paged: { paging: { kind: "page", param: "p" }, format: "json", records: "items" },
+				}),
+			);
+			expect(error).toEqual(
+				new UrlSourceError(
+					"TOO_LARGE",
+					`A page is larger than ${PAGED_PAGE_MAX_BYTES_WORKERS} bytes, the most one page may be on Workers`,
+				),
+			);
+		}
+	});
+
+	it("adds no abort listener per page to the fetch's signals", async () => {
+		const listeners = new Map<EventTarget, number>();
+		const original = EventTarget.prototype.addEventListener;
+		const counting = vi
+			.spyOn(EventTarget.prototype, "addEventListener")
+			.mockImplementation(function (this: EventTarget, type, listener, options) {
+				if (type === "abort") listeners.set(this, (listeners.get(this) ?? 0) + 1);
+				original.call(this, type, listener, options);
+			});
+		try {
+			const { deps, requested } = paged(linked(30));
+			await download(deps, {
+				paged: { paging: { kind: "link" }, format: "json", records: "items" },
+			});
+			expect(requested).toHaveLength(30);
+		} finally {
+			counting.mockRestore();
+		}
+		expect(Math.max(...listeners.values())).toBeLessThan(5);
 	});
 
 	it("notes one page for a fetch without paging", async () => {

@@ -14,9 +14,15 @@ import {
 	UrlSourceError,
 	whenAborted,
 } from "./net.js";
-import { type PagedSource, type PageReply, readPages } from "./paging.js";
+import { type PagedSource, type PageReply, pagedKey, readPages } from "./paging.js";
 
 export const MIB = 1024 * 1024;
+/**
+ * Workers: the most one page of a paged fetch may be. A page is parsed whole (its text and its
+ * object graph, often several times its size), so this keeps one page well inside the isolate's
+ * memory (Ruling 34 I1).
+ */
+export const PAGED_PAGE_MAX_BYTES_WORKERS = 8 * MIB;
 
 export interface FetchLimits {
 	/** `maxSourceBytes`, the upload limit. */
@@ -62,6 +68,12 @@ export interface LastFetch {
 	 * and on a source provider's.
 	 */
 	pages?: number;
+	/**
+	 * A paged fetch's `pagedKey` (sources/paging.ts): the format, records path and paging it was
+	 * fetched with. Absent on a fetch of page 1 only, so a job whose template pages can tell its
+	 * file is page 1 (Ruling 34 I6).
+	 */
+	paged?: string;
 }
 
 export interface Credential {
@@ -147,6 +159,11 @@ const tooLarge = (limit: number) =>
 	new UrlSourceError("TOO_LARGE", `The response is larger than the limit of ${limit} bytes`);
 const pagesTooLarge = (limit: number) =>
 	new UrlSourceError("TOO_LARGE", `The pages are larger than the limit of ${limit} bytes in all`);
+const pageTooLarge = (limit: number) =>
+	new UrlSourceError(
+		"TOO_LARGE",
+		`A page is larger than ${limit} bytes, the most one page may be on Workers`,
+	);
 
 /**
  * Workers, unknown length: reads the body into memory (at most `bufferBytes`), then stages it
@@ -385,15 +402,18 @@ async function sameAsPrevious(
 	return { changed: true, fetch: fetched };
 }
 
-/** Reads a page's body whole, refusing it once it passes `max` bytes. */
+/**
+ * Reads a page's body whole, refusing it with `tooBig` once it passes `max` bytes. `aborted` is
+ * the fetch's one promise for its total signal, so no page adds a listener to it.
+ */
 async function readPageBody(
 	body: ReadableStream<Uint8Array>,
 	signal: AbortSignal,
+	aborted: Promise<never>,
 	max: number,
-	limit: number,
+	tooBig: () => UrlSourceError,
 ): Promise<Uint8Array> {
 	const reader = body.getReader();
-	const aborted = whenAborted(signal);
 	const chunks: Uint8Array[] = [];
 	let size = 0;
 	try {
@@ -401,7 +421,7 @@ async function readPageBody(
 			const { done, value } = await Promise.race([reader.read(), aborted]);
 			if (done) break;
 			size += value.byteLength;
-			if (size > max) throw pagesTooLarge(limit);
+			if (size > max) throw tooBig();
 			chunks.push(value);
 		}
 	} catch (e) {
@@ -442,6 +462,10 @@ function chunkStream(chunks: Uint8Array[]): ReadableStream<Uint8Array> {
  * together; each page has its own 15 s until its headers. The pages are merged in memory, at
  * most `maxBytes` received in all, and staged as one file with its length; any failure stages
  * nothing. Unchanged only when the merged SHA-256 equals the previous fetch's.
+ *
+ * On Workers everything is held in the isolate's memory, so the pages together may be at most
+ * `bufferBytes` when that is below `maxBytes` (as an XLSX conversion is), and each page at most
+ * `PAGED_PAGE_MAX_BYTES_WORKERS` (Ruling 34 I1). Either is `TOO_LARGE`, saved as `lastError`.
  */
 async function downloadPaged(
 	deps: FetcherDeps,
@@ -454,6 +478,9 @@ async function downloadPaged(
 	const source = parseSourceUrl(input.url);
 	const headers = credentialHeaders(input.credential);
 	const total = totalTimeout(limits);
+	const aborted = whenAborted(total.controller.signal);
+	const allowed = deps.workers ? Math.min(limits.maxBytes, limits.bufferBytes) : limits.maxBytes;
+	const perPage = deps.workers ? PAGED_PAGE_MAX_BYTES_WORKERS : Number.POSITIVE_INFINITY;
 	let received = 0;
 	const get = async (url: URL): Promise<PageReply> => {
 		const untilHeaders = new AbortController();
@@ -470,14 +497,17 @@ async function downloadPaged(
 			);
 			clearTimeout(headersTimer);
 			await refuseFailure(response);
-			const left = limits.maxBytes - received;
+			const left = allowed - received;
+			// The smaller limit names the failure: one page, or the pages in all.
+			const tooBig = () => (perPage < left ? pageTooLarge(perPage) : pagesTooLarge(allowed));
 			const length = bodyLength(response.headers);
-			if (length !== undefined && length > left) {
+			if (length !== undefined && length > Math.min(left, perPage)) {
 				await response.body?.cancel().catch(() => {});
-				throw pagesTooLarge(limits.maxBytes);
+				throw tooBig();
 			}
 			const body = response.body ?? new Blob([]).stream();
-			const bytes = await readPageBody(body, total.controller.signal, left, limits.maxBytes);
+			const signal = total.controller.signal;
+			const bytes = await readPageBody(body, signal, aborted, Math.min(left, perPage), tooBig);
 			received += bytes.length;
 			return { status: response.status, headers: response.headers, bytes };
 		} finally {
@@ -501,6 +531,7 @@ async function downloadPaged(
 			bytes: staged.bytes,
 			uploadId: staged.uploadId,
 			pages: read.pages,
+			paged: pagedKey(paged),
 		};
 		return await sameAsPrevious(uploads, fetched, previous);
 	} finally {

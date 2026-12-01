@@ -24,7 +24,10 @@ export type UrlSourceErrorCode =
 	| "LENGTH_REQUIRED"
 	// A paged source (`source.paging`, sources/paging.ts).
 	| "TOO_MANY_PAGES"
-	| "PAGING_OTHER_HOST";
+	| "PAGING_OTHER_HOST"
+	// A paged source's page that can't be read as the template says (Ruling 33): the code an
+	// unreadable source has without paging.
+	| "INVALID_SOURCE";
 
 /** The error a server named in the body of a failed reply. */
 export interface RemoteError {

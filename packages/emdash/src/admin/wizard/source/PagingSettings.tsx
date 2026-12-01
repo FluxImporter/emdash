@@ -11,6 +11,9 @@ type Paging = NonNullable<SourceBlock["paging"]>;
 type Kind = Paging["kind"] | "none";
 
 const KINDS: readonly Kind[] = ["none", "link", "next", "page", "offset"];
+/** The kinds a format can use: a next URL is read from a JSON document (Ruling 33). */
+const kindsFor = (format: SourceBlock["format"]) =>
+	format === "jsonl" ? KINDS.filter((k) => k !== "next") : KINDS;
 const KIND_LABELS = {
 	none: M.pagingNone,
 	link: M.pagingLink,
@@ -51,7 +54,7 @@ export function offersPaging(choice: SourceChoice | null, block: SourceBlock): b
 /**
  * "Pages": the template's `source.paging` for a URL source (Task 32, template-format.md §10). A
  * change needs no new sample: the sample is page 1 either way. A value out of range is left out
- * of the template, and the field keeps showing it.
+ * of the template; the field keeps showing it, marked invalid with what it needs (Ruling 34).
  */
 export function PagingSettings(props: {
 	block: SourceBlock;
@@ -68,15 +71,22 @@ export function PagingSettings(props: {
 		const { paging: _old, ...rest } = block;
 		onChange(next === undefined ? rest : { ...rest, paging: next });
 	};
+	const range = (min: number, max: number) =>
+		t(M.pagingRange, { min: grouped(min), max: grouped(max) });
+	/** Applies a whole number from `min` to `max`, or says what the field needs. */
 	const number = (
 		text: string,
 		min: number,
 		max: number,
 		apply: (n: number | undefined) => void,
-	) => {
+		needs: string = range(min, max),
+	): string | undefined => {
 		const n = integerOf(text, min, max);
-		if (n !== null) apply(n);
+		if (n === null) return needs;
+		apply(n);
+		return undefined;
 	};
+	const kinds = kindsFor(block.format);
 	const without = <K extends string>(p: Paging, key: K) => {
 		const { [key]: _drop, ...rest } = p as Paging & Record<K, unknown>;
 		return rest as Paging;
@@ -92,13 +102,13 @@ export function PagingSettings(props: {
 					disabled={props.busy}
 					value={kind}
 					onValueChange={(v: unknown) => {
-						const next = KINDS.find((k) => k === v);
+						const next = kinds.find((k) => k === v);
 						if (next === undefined || next === kind) return;
 						set(next === "none" ? undefined : pagingOf(next, paging?.maxPages));
 					}}
-					items={KINDS.map((k) => ({ value: k, label: t(KIND_LABELS[k]) }))}
+					items={kinds.map((k) => ({ value: k, label: t(KIND_LABELS[k]) }))}
 				>
-					{KINDS.map((k) => (
+					{kinds.map((k) => (
 						<Select.Option key={k} value={k}>
 							{t(KIND_LABELS[k])}
 						</Select.Option>
@@ -111,7 +121,8 @@ export function PagingSettings(props: {
 						description={t(M.pagingPathHint)}
 						value={paging.path}
 						onCommit={(path) => {
-							if (path !== "") set({ ...paging, path });
+							if (path === "") return t(M.pagingRequired);
+							set({ ...paging, path });
 						}}
 					/>
 				) : null}
@@ -122,9 +133,11 @@ export function PagingSettings(props: {
 						description={t(M.pagingParamHint)}
 						value={paging.param}
 						onCommit={(param) => {
-							if (param !== "" && !(paging.kind === "offset" && param === paging.sizeParam)) {
-								set({ ...paging, param });
+							if (param === "") return t(M.pagingRequired);
+							if (paging.kind === "offset" && param === paging.sizeParam) {
+								return t(M.pagingNotSizeParam);
 							}
+							set({ ...paging, param });
 						}}
 					/>
 				) : null}
@@ -137,8 +150,13 @@ export function PagingSettings(props: {
 						description={t(M.pagingStartHint)}
 						value={paging.start === undefined ? "" : String(paging.start)}
 						onCommit={(text) =>
-							number(text, 0, Number.MAX_SAFE_INTEGER, (start) =>
-								set(start === undefined ? without(paging, "start") : { ...paging, start }),
+							number(
+								text,
+								0,
+								Number.MAX_SAFE_INTEGER,
+								(start) =>
+									set(start === undefined ? without(paging, "start") : { ...paging, start }),
+								t(M.pagingStartRange),
 							)
 						}
 					/>
@@ -153,7 +171,8 @@ export function PagingSettings(props: {
 							description={t(M.pagingSizeHint, { max: grouped(PAGING_MAX_SIZE) })}
 							value={String(paging.size)}
 							onCommit={(text) =>
-								number(text, 1, PAGING_MAX_SIZE, (size) => {
+								// The size is required: empty text is out of range too.
+								number(text === "" ? "0" : text, 1, PAGING_MAX_SIZE, (size) => {
 									if (size !== undefined) set({ ...paging, size });
 								})
 							}
@@ -165,7 +184,8 @@ export function PagingSettings(props: {
 							value={paging.sizeParam ?? ""}
 							onCommit={(sizeParam) => {
 								if (sizeParam === "") set(without(paging, "sizeParam"));
-								else if (sizeParam !== paging.param) set({ ...paging, sizeParam });
+								else if (sizeParam === paging.param) return t(M.pagingNotParam);
+								else set({ ...paging, sizeParam });
 							}}
 						/>
 					</>

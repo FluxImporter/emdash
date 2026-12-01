@@ -74,9 +74,10 @@ const PAUSES: Readonly<Record<string, PauseReason>> = {
 	URL_BLOCKED: "url_blocked",
 	TOO_LARGE: "too_large",
 	// Task 32: a feed with more pages than the template's maxPages, or one that pages to another
-	// host, stays that way until someone changes the template or the feed.
-	TOO_MANY_PAGES: "too_large",
-	PAGING_OTHER_HOST: "url_blocked",
+	// host, stays that way until someone changes the template or the feed (Ruling 34: each with
+	// its own reason, since the fix differs).
+	TOO_MANY_PAGES: "too_many_pages",
+	PAGING_OTHER_HOST: "paging_other_host",
 	INVALID_TEMPLATE: "invalid_template",
 	INVALID_OPTIONS: "invalid_template",
 	INVALID_SOURCE: "invalid_template",

@@ -5,6 +5,7 @@ import type { Job } from "../../src/engine/types.js";
 import { setCredential } from "../../src/plugin/credentials.js";
 import { ServiceError } from "../../src/plugin/service.js";
 import {
+	assertWholeFeed,
 	createSource,
 	deleteSource,
 	fetchSource,
@@ -595,6 +596,67 @@ describe("fetchSource with paging", () => {
 		await expect(fetchSource(deps, "S1", false, link)).rejects.toMatchObject({
 			code: "PAGING_OTHER_HOST",
 			status: 400,
+		});
+	});
+
+	describe("assertWholeFeed (Ruling 34 I6: no missing phase on a partial feed)", () => {
+		const paging = { kind: "page", param: "page" } as const;
+		const template = (extra: Record<string, unknown> = {}) => ({
+			version: 1,
+			source: { format: "json", records: "items", paging },
+			rules: { owner: "feed", missing: { action: "trash" } },
+			...extra,
+		});
+
+		async function fetched(paged?: boolean) {
+			const { deps, routes } = setup();
+			for (const p of [1, 2, 3]) routes.set(`${API}?page=${p}`, () => pages(`${API}?page=${p}`));
+			routes.set(API, () => Response.json({ items: [1] }));
+			await createSource(deps, { name: "A", url: API });
+			const result = paged
+				? await fetchSource(deps, "S1", false, { paging, format: "json", records: "items" })
+				: await fetchSource(deps, "S1");
+			return { deps, uploadId: result.uploadId };
+		}
+
+		it("refuses a paged template with rules.missing on a page-1 fetch", async () => {
+			const { deps, uploadId } = await fetched();
+			const error = await assertWholeFeed(deps.sources, uploadId, template(), undefined).catch(
+				(e: unknown) => e,
+			);
+			expect(error).toBeInstanceOf(ServiceError);
+			expect(error).toMatchObject({ code: "PARTIAL_FEED", status: 409 });
+			expect((error as Error).message).toContain("page 1");
+		});
+
+		it("refuses a fetch made with other paging, or another records path", async () => {
+			const { deps, uploadId } = await fetched(true);
+			const other = template({ source: { format: "json", records: "data", paging } });
+			await expect(assertWholeFeed(deps.sources, uploadId, other, undefined)).rejects.toMatchObject(
+				{
+					code: "PARTIAL_FEED",
+				},
+			);
+		});
+
+		it("allows the same paging, no missing phase, or an upload no source fetched", async () => {
+			const paged = await fetched(true);
+			await expect(
+				assertWholeFeed(paged.deps.sources, paged.uploadId, template(), undefined),
+			).resolves.toBeUndefined();
+			const page1 = await fetched();
+			for (const [t, missing] of [
+				[template(), false],
+				[template({ rules: { owner: "feed" } }), undefined],
+				[{ ...template(), source: { format: "json", records: "items" } }, undefined],
+			] as const) {
+				await expect(
+					assertWholeFeed(page1.deps.sources, page1.uploadId, t, missing),
+				).resolves.toBeUndefined();
+			}
+			await expect(
+				assertWholeFeed(page1.deps.sources, "not-a-fetch", template(), undefined),
+			).resolves.toBeUndefined();
 		});
 	});
 

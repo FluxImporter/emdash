@@ -93,6 +93,7 @@ const CODES: Record<UrlSourceError["code"], MediaErrorCode> = {
 	// A media fetch never pages.
 	TOO_MANY_PAGES: "media_fetch_failed",
 	PAGING_OTHER_HOST: "media_blocked",
+	INVALID_SOURCE: "media_fetch_failed",
 };
 
 function asMediaError(e: unknown, signal: AbortSignal): MediaError {

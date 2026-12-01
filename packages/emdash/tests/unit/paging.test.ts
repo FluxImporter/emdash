@@ -8,6 +8,7 @@ import {
 	PAGING_DEFAULT_PAGES,
 	PAGING_MAX_PAGES,
 	type Paging,
+	pagedKey,
 	withParam,
 } from "../../src/sources/paging.js";
 
@@ -17,8 +18,19 @@ const bytes = (value: unknown) =>
 	new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value));
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
-function page(body: unknown, headers: Record<string, string> = {}, index = 0) {
-	return { headers: new Headers(headers), body, records: 1, index };
+function page(
+	body: unknown,
+	headers: Record<string, string> = {},
+	index = 0,
+	counts: { records?: number; read?: number } = {},
+) {
+	return {
+		headers: new Headers(headers),
+		body,
+		records: counts.records ?? 1,
+		read: counts.read ?? 0,
+		index,
+	};
 }
 
 function thrown(f: () => unknown): UrlSourceError {
@@ -81,12 +93,12 @@ describe("nextPageUrl", () => {
 		}
 	});
 
-	it("fails FETCH_FAILED on a next value that isn't a string", () => {
+	it("fails INVALID_SOURCE on a next value that isn't a string", () => {
 		const next: Paging = { kind: "next", path: "meta.next" };
 		for (const value of [2, true, { href: "/c" }, ["/c"]]) {
 			expect(
 				thrown(() => nextPageUrl(next, u("/c"), page({ meta: { next: value } }), ORIGIN)).code,
-			).toBe("FETCH_FAILED");
+			).toBe("INVALID_SOURCE");
 		}
 	});
 
@@ -109,14 +121,23 @@ describe("nextPageUrl", () => {
 		}
 	});
 
-	it("numbers pages from start, and offsets by size, from the source URL", () => {
+	it("numbers pages from start, and moves an offset by the records read (Ruling 33)", () => {
 		const paged: Paging = { kind: "page", param: "page", start: 0 };
 		expect(nextPageUrl(paged, u("/c?page=0&q=a"), page({}, {}, 0), ORIGIN)?.href).toBe(
 			"https://api.example.com/c?page=1&q=a",
 		);
 		const offset: Paging = { kind: "offset", param: "skip", size: 50, sizeParam: "limit" };
-		expect(nextPageUrl(offset, u("/c?skip=0&limit=50"), page({}, {}, 1), ORIGIN)?.href).toBe(
-			"https://api.example.com/c?skip=100&limit=50",
+		// The second page returned 20 records, not 50: the next offset is 50 + 20.
+		const second = page({}, {}, 1, { records: 20, read: 50 });
+		expect(nextPageUrl(offset, u("/c?skip=50&limit=50"), second, ORIGIN)?.href).toBe(
+			"https://api.example.com/c?skip=70&limit=50",
+		);
+	});
+
+	it("fails INVALID_SOURCE for a next kind on JSON Lines, which has no document", () => {
+		const next: Paging = { kind: "next", path: "next" };
+		expect(thrown(() => nextPageUrl(next, u("/c"), page(undefined), ORIGIN)).code).toBe(
+			"INVALID_SOURCE",
 		);
 	});
 });
@@ -192,18 +213,25 @@ describe("mergePages", () => {
 		);
 	});
 
-	it("fails FETCH_FAILED when page 1 has no records array, or a later page has another value", () => {
+	it("fails INVALID_SOURCE when page 1 has no records array, a later page has another value, or JSON is invalid", () => {
 		expect(thrown(() => mergePages("json", "items", [bytes({ data: [] })])).code).toBe(
-			"FETCH_FAILED",
+			"INVALID_SOURCE",
 		);
 		expect(thrown(() => mergePages("json", undefined, [bytes({ items: [] })])).code).toBe(
-			"FETCH_FAILED",
+			"INVALID_SOURCE",
 		);
 		expect(
 			thrown(() => mergePages("json", "items", [bytes({ items: [1] }), bytes({ items: "x" })]))
 				.code,
-		).toBe("FETCH_FAILED");
-		expect(thrown(() => mergePages("json", "items", [bytes("{nope")])).code).toBe("FETCH_FAILED");
+		).toBe("INVALID_SOURCE");
+		expect(thrown(() => mergePages("json", "items", [bytes("{nope")])).code).toBe("INVALID_SOURCE");
+	});
+
+	it("keeps an empty object and key order in page 1's document", () => {
+		const p1 = bytes('{"meta":{},"items":[1],"tags":[]}');
+		expect(text(mergePages("json", "items", [p1, bytes({ items: [2] })]))).toBe(
+			'{"meta":{},"items":[1,2],"tags":[]}',
+		);
 	});
 
 	it("joins JSON Lines pages' non-blank lines, each ended by a newline", () => {
@@ -213,5 +241,24 @@ describe("mergePages", () => {
 			bytes(""),
 		]);
 		expect(text(merged)).toBe('{"a":1}\n{"a":2}\n{"a":3}\r\n');
+	});
+});
+
+describe("pagedKey", () => {
+	it("is the same for the same format, records path and paging, whatever the key order", () => {
+		const a = pagedKey({
+			format: "json",
+			records: "items",
+			paging: { kind: "page", param: "p", start: 0 },
+		});
+		const b = pagedKey({
+			paging: { start: 0, param: "p", kind: "page" },
+			records: "items",
+			format: "json",
+		});
+		expect(a).toBe(b);
+		expect(
+			pagedKey({ format: "json", records: "data", paging: { kind: "page", param: "p", start: 0 } }),
+		).not.toBe(a);
 	});
 });

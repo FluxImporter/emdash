@@ -46,6 +46,7 @@ export const WIZARD_ERROR_CODES: readonly string[] = [
 	"TOO_MANY_REDIRECTS",
 	"TOO_MANY_PAGES",
 	"PAGING_OTHER_HOST",
+	"PARTIAL_FEED",
 	"CONFLICT",
 	// Templates
 	"NAME_TAKEN",
@@ -229,6 +230,11 @@ export const ERROR_MESSAGES: Readonly<Record<string, Msg>> = {
 		id: "fluximporter.error.paging-other-host",
 		message:
 			"The feed's next page is on another site, so it was not fetched. Pages must come from the source's own address.",
+	},
+	PARTIAL_FEED: {
+		id: "fluximporter.error.partial-feed",
+		message:
+			"This file is only part of a paged feed, so the entries on its other pages would count as missing. Run the preview again to fetch every page.",
 	},
 	CONFLICT: {
 		id: "fluximporter.error.conflict",

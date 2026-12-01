@@ -1400,7 +1400,26 @@ describe("source.paging (template-format.md §10)", () => {
 		[{ kind: "offset", param: "skip", size: 10_000 }],
 	])("accepts %j", (paging) => {
 		expect(templateSchema.parse(withPaging(paging)).source.paging).toEqual(paging);
-		expect(templateSchema.safeParse(withPaging(paging, "jsonl")).success).toBe(true);
+		// A next URL is read from a document, which JSON Lines has none of (Ruling 33).
+		expect(templateSchema.safeParse(withPaging(paging, "jsonl")).success).toBe(
+			paging.kind !== "next",
+		);
+	});
+
+	it("refuses a next kind on JSON Lines at source.paging.kind", () => {
+		expect(
+			issuePath(templateSchema.safeParse(withPaging({ kind: "next", path: "next" }, "jsonl"))),
+		).toEqual(["source", "paging", "kind"]);
+	});
+
+	it("reports each unknown key at its own path, with any other problem (Ruling 34 I4)", () => {
+		const result = templateSchema.safeParse(withPaging({ kind: "page", path: "x", extra: 1 }));
+		expect(result.success).toBe(false);
+		expect(result.error?.issues.map((i) => i.path.join(".")).sort()).toEqual([
+			"source.paging.extra",
+			"source.paging.param",
+			"source.paging.path",
+		]);
 	});
 
 	it("refuses paging with format csv", () => {
@@ -1418,7 +1437,7 @@ describe("source.paging (template-format.md §10)", () => {
 		["no kind", {}, ["source", "paging", "kind"]],
 		["an unknown kind", { kind: "cursor" }, ["source", "paging", "kind"]],
 		["a type key instead of kind", { type: "link" }, ["source", "paging", "kind"]],
-		["path on a page kind", { kind: "page", param: "p", path: "x" }, ["source", "paging"]],
+		["path on a page kind", { kind: "page", param: "p", path: "x" }, ["source", "paging", "path"]],
 		["next without path", { kind: "next" }, ["source", "paging", "path"]],
 		["an empty path", { kind: "next", path: "" }, ["source", "paging", "path"]],
 		["page without param", { kind: "page" }, ["source", "paging", "param"]],

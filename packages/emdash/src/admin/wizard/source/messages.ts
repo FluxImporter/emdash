@@ -136,7 +136,8 @@ export const M = {
 	pagingSize: { id: "fluximporter.source.paging-size", message: "Page size" },
 	pagingSizeHint: {
 		id: "fluximporter.source.paging-size-hint",
-		message: "Records a page holds, 1 to {max}. Each request moves the offset by this.",
+		message:
+			"Records to ask for a page, 1 to {max}, sent as the size parameter. The offset moves by the records each page returns.",
 	},
 	pagingSizeParam: { id: "fluximporter.source.paging-size-param", message: "Size parameter" },
 	pagingSizeParamHint: {
@@ -148,6 +149,23 @@ export const M = {
 		id: "fluximporter.source.paging-max-hint",
 		message:
 			"1 to {max}; {default} when empty. A feed with more pages fails instead of importing part of it.",
+	},
+	pagingRange: {
+		id: "fluximporter.source.paging-range",
+		message: "Enter a whole number from {min} to {max}.",
+	},
+	pagingStartRange: {
+		id: "fluximporter.source.paging-start-range",
+		message: "Enter a whole number, 0 or more.",
+	},
+	pagingRequired: { id: "fluximporter.source.paging-required", message: "Enter a value." },
+	pagingNotSizeParam: {
+		id: "fluximporter.source.paging-not-size-param",
+		message: "Use another name than the size parameter.",
+	},
+	pagingNotParam: {
+		id: "fluximporter.source.paging-not-param",
+		message: "Use another name than the offset parameter.",
 	},
 	filter: { id: "fluximporter.source.filter", message: "Row filter" },
 	filterHint: {

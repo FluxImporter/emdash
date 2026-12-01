@@ -91,6 +91,8 @@ describe("pause and launch messages", () => {
 		"credential_missing",
 		"url_blocked",
 		"too_large",
+		"too_many_pages",
+		"paging_other_host",
 		"fetch_failed",
 		"job_failed",
 		"cancelled",
@@ -104,7 +106,7 @@ describe("pause and launch messages", () => {
 		const table: Readonly<Record<PauseReason, Msg>> = PAUSE_MESSAGES;
 		expect(Object.keys(table).sort()).toEqual([...REASONS].sort());
 		const sentences = new Set(REASONS.map((r) => pauseMessage(r).message));
-		expect(sentences.size).toBe(16);
+		expect(sentences.size).toBe(18);
 		for (const r of REASONS) expect(pauseMessage(r)).toBe(PAUSE_MESSAGES[r]);
 		expect(pauseMessage("from_the_future").message).toBe("for a reason this version does not know");
 		// An inherited name is not a reason.
