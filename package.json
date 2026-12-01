@@ -13,6 +13,7 @@
 		"test": "pnpm --filter @fluximporter/emdash test",
 		"test:integration": "pnpm --filter @fluximporter/emdash test:integration",
 		"test:cf": "pnpm --filter @fluximporter/emdash test:cf",
+		"test:relay": "pnpm --filter @fluximporter/emdash test:relay",
 		"test:build": "pnpm --filter @fluximporter/emdash test:build"
 	},
 	"devDependencies": {

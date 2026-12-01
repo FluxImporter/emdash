@@ -45,8 +45,13 @@ The workspace runs the plugin's TypeScript source directly, so there's no build 
 | `pnpm test:integration`                             | Imports against `sites/dev`, run with `astro dev`.                            |
 | `pnpm test:cf`                                      | The same flows against `sites/dev-cf` under workerd.                          |
 | `pnpm test:build`                                   | A production Cloudflare build of `sites/dev-cf`, run with `wrangler dev`.     |
+| `pnpm test:relay`                                   | `sites/dev-cf` importing FTP and SQL Server data through Flux Relay.          |
 
 `pnpm test:cf` serves `sites/dev-cf` on the port in `FLUX_CF_PORT`, or on a free port.
+
+`pnpm test:relay` is skipped unless `FLUX_RELAY_URL` and `FLUX_RELAY_TOKEN` name a running Relay.
+Flux Importer Pro's `scripts/relay-parity.sh` starts one (with its test servers and a public
+tunnel), sets both and runs it.
 
 ### Packaging
 
