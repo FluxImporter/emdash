@@ -1,0 +1,98 @@
+{
+	"source": {
+		"format": "xlsx"
+	},
+	"columns": [
+		"sku",
+		"Name",
+		"Price",
+		"Active",
+		"Note",
+		"Total",
+		"Status",
+		"Big",
+		"When"
+	],
+	"warnings": [
+		"1 cell right of the last header column (I) was ignored",
+		"1 row had only unreadable cells and was skipped (first at row 7)",
+		"2 cells could not be read and were imported as empty"
+	],
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"sku": "A-100",
+				"Name": "Desk lamp",
+				"Price": 39.5,
+				"Active": true,
+				"Note": "A-100 ok",
+				"Total": 79,
+				"Status": null,
+				"Big": "12345678901234567890",
+				"When": "2026-03-01T09:30:00",
+				"_row": 2
+			}
+		},
+		{
+			"seq": 1,
+			"value": {
+				"sku": "A-101",
+				"Name": "Floor lamp",
+				"Price": 1500,
+				"Active": false,
+				"Note": null,
+				"Total": null,
+				"Status": "Line one\r\nLine two",
+				"Big": 0,
+				"When": " padded ",
+				"_row": 3
+			}
+		},
+		{
+			"seq": 2,
+			"value": {
+				"sku": "Café & bar <3 😀",
+				"Name": "_x0041_ stays",
+				"Price": 0.1,
+				"Active": null,
+				"Note": null,
+				"Total": null,
+				"Status": null,
+				"Big": null,
+				"When": null,
+				"_row": 5
+			}
+		},
+		{
+			"seq": 3,
+			"value": {
+				"sku": "A-103",
+				"Name": null,
+				"Price": null,
+				"Active": null,
+				"Note": null,
+				"Total": null,
+				"Status": null,
+				"Big": null,
+				"When": null,
+				"_row": 6
+			}
+		},
+		{
+			"seq": 4,
+			"value": {
+				"sku": null,
+				"Name": "Runs",
+				"Price": 0,
+				"Active": true,
+				"Note": null,
+				"Total": null,
+				"Status": null,
+				"Big": null,
+				"When": null,
+				"_row": 8
+			}
+		}
+	]
+}

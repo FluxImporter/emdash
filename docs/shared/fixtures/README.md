@@ -79,13 +79,23 @@ The conversions are the EmDash engine's, value-to-text included: numbers as Java
 Each `<name>.expected.json` holds the `source` block the file is read with, and either:
 
 - `records`: each record's `seq` (from 0) and `value`, or its record-level `error.code` (`column_count`,
-  `invalid_record`), the other records going on; CSV also has `columns`, the header names as the reader gives them; or
+  `invalid_record`), the other records going on; CSV also has `columns`, the header names as the reader gives them,
+  and XLSX has `columns` and `warnings`, the conversion's job warnings in order (header renames, cells right of the
+  header, rows skipped, cells unreadable); or
 - `error.code`: the source is refused or stops (`csv_syntax`, `source_syntax`, `invalid_source`,
   `unsupported_encoding`, `xml_dtd_not_allowed`). Records read before the error aren't pinned.
 
 These pin the record shapes of the Source formats reference page
 (`fluximporter-site/src/content/docs/emdash/reference/source-formats.md`), which is normative on both platforms
-(`template-format.md` §1). Task 5 of the WordPress track plan adds the XLSX fixtures.
+(`template-format.md` §1).
+
+The `xlsx-*` workbooks are built by the script as Excel lays them out. Their records are those of the JSON Lines that
+`openXlsx` (`sources/xlsx.ts`) converts the chosen sheet to, read back with the `xlsx` reader, as a job reads them.
+A conversion that fails (`XlsxError`) is `invalid_source`, as job creation reports it (`plugin/xlsx.ts`). Every part is
+deflated as one block of fixed Huffman codes holding literals only, so the bytes don't depend on the zlib build.
+
+Key order follows JavaScript's: a header that is an array index (`2026`) comes first in the record, before the
+other names in column order (`xlsx-header-row-3`).
 
 ### `templates/`
 

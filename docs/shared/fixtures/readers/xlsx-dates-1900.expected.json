@@ -1,0 +1,206 @@
+{
+	"source": {
+		"format": "xlsx"
+	},
+	"columns": [
+		"case",
+		"value"
+	],
+	"warnings": [
+		"3 cells could not be read and were imported as empty"
+	],
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"case": "serial 1, format 14",
+				"value": "1900-01-01",
+				"_row": 2
+			}
+		},
+		{
+			"seq": 1,
+			"value": {
+				"case": "serial 59",
+				"value": "1900-02-28",
+				"_row": 3
+			}
+		},
+		{
+			"seq": 2,
+			"value": {
+				"case": "serial 60, 29 February 1900",
+				"value": null,
+				"_row": 4
+			}
+		},
+		{
+			"seq": 3,
+			"value": {
+				"case": "serial 61",
+				"value": "1900-03-01",
+				"_row": 5
+			}
+		},
+		{
+			"seq": 4,
+			"value": {
+				"case": "date and time, format 22",
+				"value": "2026-03-01T09:30:00",
+				"_row": 6
+			}
+		},
+		{
+			"seq": 5,
+			"value": {
+				"case": "time alone, format 22",
+				"value": "1899-12-31T18:00:00",
+				"_row": 7
+			}
+		},
+		{
+			"seq": 6,
+			"value": {
+				"case": "one second, format 22",
+				"value": "2026-03-01T00:00:01",
+				"_row": 8
+			}
+		},
+		{
+			"seq": 7,
+			"value": {
+				"case": "custom yyyy-mm-dd",
+				"value": "2026-03-01",
+				"_row": 9
+			}
+		},
+		{
+			"seq": 8,
+			"value": {
+				"case": "quoted text in the format",
+				"value": 46082,
+				"_row": 10
+			}
+		},
+		{
+			"seq": 9,
+			"value": {
+				"case": "built-in 46, elapsed",
+				"value": 1.5,
+				"_row": 11
+			}
+		},
+		{
+			"seq": 10,
+			"value": {
+				"case": "custom [h]:mm, elapsed",
+				"value": 1.25,
+				"_row": 12
+			}
+		},
+		{
+			"seq": 11,
+			"value": {
+				"case": "locale section then a time",
+				"value": "1899-12-31T12:00:00",
+				"_row": 13
+			}
+		},
+		{
+			"seq": 12,
+			"value": {
+				"case": "escapes and a colour section",
+				"value": -3.5,
+				"_row": 14
+			}
+		},
+		{
+			"seq": 13,
+			"value": {
+				"case": "built-in 45, mm:ss",
+				"value": "1899-12-31T00:01:00",
+				"_row": 15
+			}
+		},
+		{
+			"seq": 14,
+			"value": {
+				"case": "built-in 47",
+				"value": "1899-12-31T12:00:00",
+				"_row": 16
+			}
+		},
+		{
+			"seq": 15,
+			"value": {
+				"case": "East Asian 27",
+				"value": "2026-03-01",
+				"_row": 17
+			}
+		},
+		{
+			"seq": 16,
+			"value": {
+				"case": "quoted suffix",
+				"value": 46082,
+				"_row": 18
+			}
+		},
+		{
+			"seq": 17,
+			"value": {
+				"case": "negative serial",
+				"value": null,
+				"_row": 19
+			}
+		},
+		{
+			"seq": 18,
+			"value": {
+				"case": "after 9999",
+				"value": null,
+				"_row": 20
+			}
+		},
+		{
+			"seq": 19,
+			"value": {
+				"case": "31 December 9999",
+				"value": "9999-12-31",
+				"_row": 21
+			}
+		},
+		{
+			"seq": 20,
+			"value": {
+				"case": "date cell, t=d",
+				"value": "2026-03-01",
+				"_row": 22
+			}
+		},
+		{
+			"seq": 21,
+			"value": {
+				"case": "date as text",
+				"value": "2026-03-01",
+				"_row": 23
+			}
+		},
+		{
+			"seq": 22,
+			"value": {
+				"case": "no style",
+				"value": 46082,
+				"_row": 24
+			}
+		},
+		{
+			"seq": 23,
+			"value": {
+				"case": "style out of range",
+				"value": 46082,
+				"_row": 25
+			}
+		}
+	]
+}

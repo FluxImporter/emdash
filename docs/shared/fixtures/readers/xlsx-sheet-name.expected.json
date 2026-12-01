@@ -1,0 +1,19 @@
+{
+	"source": {
+		"format": "xlsx",
+		"sheet": "second SHEET"
+	},
+	"columns": [
+		"sku"
+	],
+	"warnings": [],
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"sku": "B-200",
+				"_row": 2
+			}
+		}
+	]
+}

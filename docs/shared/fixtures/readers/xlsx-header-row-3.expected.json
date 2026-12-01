@@ -1,0 +1,67 @@
+{
+	"source": {
+		"format": "xlsx",
+		"headerRow": 3
+	},
+	"columns": [
+		"id",
+		"Name",
+		"column_C",
+		"Name_2",
+		"Name_2_2",
+		"2026",
+		"column_G",
+		"id_2"
+	],
+	"warnings": [
+		"Column C has no header; it is named \"column_C\"",
+		"The header \"Name\" in column D repeats; it is named \"Name_2\"",
+		"The header \"Name_2\" in column E repeats; it is named \"Name_2_2\"",
+		"Column G has no header; it is named \"column_G\"",
+		"The header \"id\" in column H repeats; it is named \"id_2\""
+	],
+	"records": [
+		{
+			"seq": 0,
+			"value": {
+				"2026": 5,
+				"id": "1",
+				"Name": "Lamp",
+				"column_C": null,
+				"Name_2": "Lampe",
+				"Name_2_2": null,
+				"column_G": null,
+				"id_2": "x",
+				"_row": 4
+			}
+		},
+		{
+			"seq": 1,
+			"value": {
+				"2026": null,
+				"id": "2",
+				"Name": null,
+				"column_C": " ",
+				"Name_2": null,
+				"Name_2_2": "E",
+				"column_G": null,
+				"id_2": null,
+				"_row": 6
+			}
+		},
+		{
+			"seq": 2,
+			"value": {
+				"2026": null,
+				"id": "3",
+				"Name": null,
+				"column_C": null,
+				"Name_2": null,
+				"Name_2_2": null,
+				"column_G": true,
+				"id_2": null,
+				"_row": 9
+			}
+		}
+	]
+}

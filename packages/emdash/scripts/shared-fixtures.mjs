@@ -25,6 +25,7 @@ const ENTRY = `
 export { compileExpression, EXPRESSION_LIMITS } from "./src/engine/expressions.ts";
 export { fieldConverter, templatePaths, templateSchema } from "./src/engine/template.ts";
 export { checkSource, readerFor } from "./src/sources/readers.ts";
+export { openXlsx } from "./src/sources/xlsx.ts";
 export { dropBytes } from "./src/sources/csv.ts";
 export { exportTemplate } from "./src/plugin/template-files.ts";
 export { templateForSave } from "./src/plugin/templates.ts";
@@ -1032,6 +1033,480 @@ for (const fixture of readerFixtures) {
 		typeof fixture.input === "string" ? new TextEncoder().encode(fixture.input) : fixture.input;
 	files.set(`readers/${fixture.name}.${fixture.ext}`, Buffer.from(bytes));
 	const read = await readSource(fixture.source, bytes);
+	files.set(`readers/${fixture.name}.expected.json`, json({ source: fixture.source, ...read }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// readers/xlsx-*: workbooks, and the records of the JSON Lines that sources/xlsx.ts converts the
+// chosen sheet to (a job reads that copy with sources/readers.ts), with the header names and the
+// conversion's warnings. Every part is deflated as one fixed-Huffman block of literals, so the
+// bytes don't depend on the zlib build.
+// ---------------------------------------------------------------------------------------------
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+	let c = n;
+	for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+	return c >>> 0;
+});
+
+function crc32(bytes) {
+	let c = 0xffffffff;
+	for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+	return (c ^ 0xffffffff) >>> 0;
+}
+
+/** Raw deflate (RFC 1951): one final block with fixed Huffman codes, every byte a literal. */
+function deflateLiterals(bytes) {
+	const out = [];
+	let buffer = 0;
+	let count = 0;
+	const bit = (b) => {
+		buffer |= b << count;
+		if (++count === 8) {
+			out.push(buffer);
+			buffer = 0;
+			count = 0;
+		}
+	};
+	// Header bits go least significant first; Huffman codes most significant first.
+	const code = (value, length) => {
+		for (let i = length - 1; i >= 0; i--) bit((value >>> i) & 1);
+	};
+	bit(1); // BFINAL
+	bit(1); // BTYPE 01: fixed Huffman codes
+	bit(0);
+	for (const b of bytes) {
+		if (b < 144) code(0x30 + b, 8);
+		else code(0x190 + b - 144, 9);
+	}
+	code(0, 7); // end of block
+	if (count > 0) out.push(buffer);
+	return Buffer.from(out);
+}
+
+/** A zip archive of `{ name, data, method (8 by default, or 0), flags }` entries, dated 1980-01-01. */
+function zipArchive(entries) {
+	const parts = [];
+	const directory = [];
+	let offset = 0;
+	for (const entry of entries) {
+		const name = Buffer.from(entry.name, "utf8");
+		const data = Buffer.from(entry.data, "utf8");
+		const method = entry.method ?? 8;
+		const body = method === 8 ? deflateLiterals(data) : data;
+		const crc = crc32(data);
+		const local = Buffer.alloc(30);
+		local.writeUInt32LE(0x04034b50, 0);
+		local.writeUInt16LE(20, 4);
+		local.writeUInt16LE(entry.flags ?? 0, 6);
+		local.writeUInt16LE(method, 8);
+		local.writeUInt16LE(0x21, 12);
+		local.writeUInt32LE(crc, 14);
+		local.writeUInt32LE(body.length, 18);
+		local.writeUInt32LE(data.length, 22);
+		local.writeUInt16LE(name.length, 26);
+		const central = Buffer.alloc(46);
+		central.writeUInt32LE(0x02014b50, 0);
+		central.writeUInt16LE(20, 4);
+		central.writeUInt16LE(20, 6);
+		central.writeUInt16LE(entry.flags ?? 0, 8);
+		central.writeUInt16LE(method, 10);
+		central.writeUInt16LE(0x21, 14);
+		central.writeUInt32LE(crc, 16);
+		central.writeUInt32LE(body.length, 20);
+		central.writeUInt32LE(data.length, 24);
+		central.writeUInt16LE(name.length, 28);
+		central.writeUInt32LE(offset, 42);
+		parts.push(local, name, body);
+		directory.push(central, name);
+		offset += 30 + name.length + body.length;
+	}
+	const central = Buffer.concat(directory);
+	const end = Buffer.alloc(22);
+	end.writeUInt32LE(0x06054b50, 0);
+	end.writeUInt16LE(entries.length, 8);
+	end.writeUInt16LE(entries.length, 10);
+	end.writeUInt32LE(central.length, 12);
+	end.writeUInt32LE(offset, 16);
+	return Buffer.concat([...parts, central, end]);
+}
+
+const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
+const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const PKG_REL = "http://schemas.openxmlformats.org/package/2006/relationships";
+const X14AC = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac";
+const esc = (s) =>
+	s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * Builds an `.xlsx` workbook laid out as Excel writes it. `sheets` are `{ name, rows }` (the
+ * `<sheetData>` content), `{ name, chart: true }` for a chart sheet, and `target` overrides a
+ * sheet's relationship target. `strings` are `<si>` items (a plain string is written as
+ * `<si><t>…</t></si>`), `numFmts` custom formats by ID, `cellXfs` each style's `numFmtId`.
+ */
+function xlsx({ sheets, strings = [], numFmts = {}, cellXfs = [0], date1904 = false, flags = {} }) {
+	const n = sheets.length;
+	const partOf = (s, i) =>
+		s.target ?? `${s.chart ? "chartsheets" : "worksheets"}/sheet${i + 1}.xml`;
+	const entries = [
+		{
+			name: "[Content_Types].xml",
+			data:
+				`${DECL}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+				'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+				'<Default Extension="xml" ContentType="application/xml"/></Types>',
+		},
+		{
+			name: "_rels/.rels",
+			data: `${DECL}<Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+		},
+		{
+			name: "xl/workbook.xml",
+			data:
+				`${DECL}<workbook xmlns="${MAIN}" xmlns:r="${REL}">` +
+				`<workbookPr${date1904 ? ' date1904="1"' : ""} defaultThemeVersion="166925"/>` +
+				`<sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets>` +
+				'<calcPr calcId="191029"/></workbook>',
+		},
+		{
+			name: "xl/_rels/workbook.xml.rels",
+			data:
+				`${DECL}<Relationships xmlns="${PKG_REL}">` +
+				`<Relationship Id="rId${n + 1}" Type="${REL}/styles" Target="styles.xml"/>` +
+				sheets
+					.map(
+						(s, i) =>
+							`<Relationship Id="rId${i + 1}" Type="${REL}/${s.chart ? "chartsheet" : "worksheet"}" Target="${partOf(s, i)}"/>`,
+					)
+					.reverse()
+					.join("") +
+				(strings.length > 0
+					? `<Relationship Id="rId${n + 2}" Type="${REL}/sharedStrings" Target="sharedStrings.xml"/>`
+					: "") +
+				"</Relationships>",
+		},
+		...sheets.map((s, i) => ({
+			name: `xl/${partOf(s, i).replace(/^\/xl\//, "")}`,
+			data: s.chart
+				? `${DECL}<chartsheet xmlns="${MAIN}" xmlns:r="${REL}"><sheetPr/><drawing r:id="rId1"/></chartsheet>`
+				: `${DECL}<worksheet xmlns="${MAIN}" xmlns:r="${REL}" xmlns:x14ac="${X14AC}"><dimension ref="A1"/>` +
+					`<sheetFormatPr defaultRowHeight="14.4" x14ac:dyDescent="0.3"/>` +
+					(s.rows === "" ? "<sheetData/>" : `<sheetData>${s.rows}</sheetData>`) +
+					'<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>',
+		})),
+		{
+			name: "xl/styles.xml",
+			data:
+				`${DECL}<styleSheet xmlns="${MAIN}">` +
+				(Object.keys(numFmts).length > 0
+					? `<numFmts count="${Object.keys(numFmts).length}">${Object.entries(numFmts)
+							.map(([id, code]) => `<numFmt numFmtId="${id}" formatCode="${esc(code)}"/>`)
+							.join("")}</numFmts>`
+					: "") +
+				'<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>' +
+				`<cellXfs count="${cellXfs.length}">${cellXfs.map((id) => `<xf numFmtId="${id}" fontId="0" fillId="0" borderId="0" xfId="0"${id === 0 ? "" : ' applyNumberFormat="1"'}/>`).join("")}</cellXfs>` +
+				"</styleSheet>",
+		},
+		...(strings.length > 0
+			? [
+					{
+						name: "xl/sharedStrings.xml",
+						data:
+							`${DECL}<sst xmlns="${MAIN}" count="${strings.length}" uniqueCount="${strings.length}">` +
+							strings
+								.map((s) => (s.startsWith("<si>") ? s : `<si><t>${esc(s)}</t></si>`))
+								.join("") +
+							"</sst>",
+					},
+				]
+			: []),
+	];
+	return zipArchive(entries.map((e) => ({ ...e, flags: flags[e.name] ?? 0 })));
+}
+
+/** A row as Excel writes it; `r` null leaves the row number out. */
+const xrow = (r, cells) =>
+	`<row${r === null ? "" : ` r="${r}"`} spans="1:9" x14ac:dyDescent="0.3">${cells}</row>`;
+/** A shared string cell. */
+const cs = (ref, i) => `<c r="${ref}" t="s"><v>${i}</v></c>`;
+/** An inline string cell. */
+const ci = (ref, text) => `<c r="${ref}" t="inlineStr"><is><t>${esc(text)}</t></is></c>`;
+/** A number cell, with a style. */
+const cn = (ref, v, s) => `<c r="${ref}"${s === undefined ? "" : ` s="${s}"`}><v>${v}</v></c>`;
+
+/** One labelled value per row, from row 2: column A says what column B holds. */
+const labelled = (cases) =>
+	xrow(1, ci("A1", "case") + ci("B1", "value")) +
+	cases.map(([label, cell], i) => xrow(i + 2, ci(`A${i + 2}`, label) + cell(`B${i + 2}`))).join("");
+
+const VALUES_STRINGS = [
+	"sku",
+	"Name",
+	"Price",
+	"Active",
+	"Note",
+	"Total",
+	"Status",
+	"Big",
+	"When",
+	"A-100",
+	"Desk lamp",
+	'<si><r><rPr><b/></rPr><t>Floor</t></r><r><t xml:space="preserve"> lamp</t></r><rPh sb="0" eb="1"><t>フロア</t></rPh><phoneticPr fontId="1"/></si>',
+	"Line one_x000D_\nLine two",
+	'<si><t xml:space="preserve"> padded </t></si>',
+	"<si><t>Caf&#233; &amp; bar &lt;3 😀</t></si>",
+	"_x005F_x0041_ stays",
+];
+
+const VALUES_ROWS =
+	xrow(
+		1,
+		VALUES_STRINGS.slice(0, 9)
+			.map((_, i) => cs(`${"ABCDEFGHI"[i]}1`, i))
+			.join(""),
+	) +
+	xrow(
+		2,
+		cs("A2", 9) +
+			cs("B2", 10) +
+			cn("C2", "39.5") +
+			'<c r="D2" t="b"><v>1</v></c>' +
+			'<c r="E2" t="str"><f>CONCAT(A2," ok")</f><v>A-100 ok</v></c>' +
+			'<c r="F2"><f>C2*2</f><v>79</v></c>' +
+			'<c r="G2" t="e"><v>#N/A</v></c>' +
+			cn("H2", "12345678901234567890") +
+			'<c r="I2" t="d"><v>2026-03-01T09:30:00</v></c>',
+	) +
+	xrow(
+		3,
+		ci("A3", "A-101") +
+			cs("B3", 11) +
+			cn("C3", "1.5E3") +
+			'<c r="D3" t="b"><v>0</v></c>' +
+			'<c r="E3" t="str"><f>NOW()</f></c>' +
+			'<c r="F3" t="e"><f>1/0</f><v>#DIV/0!</v></c>' +
+			cs("G3", 12) +
+			cn("H3", "-0") +
+			cs("I3", 13),
+	) +
+	xrow(4, '<c r="A4" t="inlineStr"><is><t></t></is></c><c r="B4" t="e"><v>#REF!</v></c>') +
+	xrow(
+		5,
+		'<c t="s"><v>14</v></c><c t="s"><v>15</v></c><c><v>0.1</v></c>' +
+			'<c r="J5"/><c r="K5"><v>7</v></c>',
+	) +
+	xrow(6, ci("A6", "A-103") + cn("C6", "abc") + '<c r="D6" t="b"><v>2</v></c>') +
+	xrow(7, cs("A7", 99) + '<c r="B7" t="q"><v>1</v></c>') +
+	xrow(
+		null,
+		'<c r="A8" t="s"><v></v></c><c r="B8" t="inlineStr"><is><r><t>Ru</t></r><r><t>ns</t></r></is></c>' +
+			cn("C8", "0", 0) +
+			'<c r="D8" t="b"><v>true</v></c>',
+	);
+
+/** Style indexes of `DATE_STYLES`: General, then each numFmtId below. */
+const DATE_STYLES = [0, 14, 22, 164, 165, 46, 166, 167, 168, 45, 47, 27, 169];
+const DATE_FORMATS = {
+	164: "yyyy\\-mm\\-dd",
+	165: '"Day "0',
+	166: "[h]:mm",
+	167: "[$-409]h:mm\\ AM/PM;@",
+	168: "0.00_);[Red]\\(0.00\\)",
+	169: '#,##0" days"',
+};
+const style = (numFmtId) => DATE_STYLES.indexOf(numFmtId);
+
+const xlsxFixtures = [
+	{
+		name: "xlsx-values",
+		source: { format: "xlsx" },
+		input: xlsx({ sheets: [{ name: "Products", rows: VALUES_ROWS }], strings: VALUES_STRINGS }),
+	},
+	{
+		name: "xlsx-dates-1900",
+		source: { format: "xlsx" },
+		input: xlsx({
+			sheets: [
+				{
+					name: "Dates",
+					rows: labelled([
+						["serial 1, format 14", (r) => cn(r, 1, style(14))],
+						["serial 59", (r) => cn(r, 59, style(14))],
+						["serial 60, 29 February 1900", (r) => cn(r, 60, style(14))],
+						["serial 61", (r) => cn(r, 61, style(14))],
+						["date and time, format 22", (r) => cn(r, "46082.395833333336", style(22))],
+						["time alone, format 22", (r) => cn(r, "0.75", style(22))],
+						["one second, format 22", (r) => cn(r, "46082.000011574", style(22))],
+						["custom yyyy-mm-dd", (r) => cn(r, 46082, style(164))],
+						["quoted text in the format", (r) => cn(r, 46082, style(165))],
+						["built-in 46, elapsed", (r) => cn(r, "1.5", style(46))],
+						["custom [h]:mm, elapsed", (r) => cn(r, "1.25", style(166))],
+						["locale section then a time", (r) => cn(r, "0.5", style(167))],
+						["escapes and a colour section", (r) => cn(r, "-3.5", style(168))],
+						["built-in 45, mm:ss", (r) => cn(r, "0.000694444444444444", style(45))],
+						["built-in 47", (r) => cn(r, "0.5", style(47))],
+						["East Asian 27", (r) => cn(r, 46082, style(27))],
+						["quoted suffix", (r) => cn(r, 46082, style(169))],
+						["negative serial", (r) => cn(r, -1, style(14))],
+						["after 9999", (r) => cn(r, 2958466, style(14))],
+						["31 December 9999", (r) => cn(r, 2958465, style(14))],
+						["date cell, t=d", (r) => `<c r="${r}" t="d"><v>2026-03-01</v></c>`],
+						["date as text", (r) => ci(r, "2026-03-01")],
+						["no style", (r) => cn(r, 46082)],
+						["style out of range", (r) => cn(r, 46082, 99)],
+					]),
+				},
+			],
+			numFmts: DATE_FORMATS,
+			cellXfs: DATE_STYLES,
+		}),
+	},
+	{
+		name: "xlsx-dates-1904",
+		source: { format: "xlsx" },
+		input: xlsx({
+			sheets: [
+				{
+					name: "Dates",
+					rows: labelled([
+						["serial 0, format 15", (r) => cn(r, 0, 1)],
+						["serial 60, no leap-year bug", (r) => cn(r, 60, 1)],
+						["1 March 2026", (r) => cn(r, 44620, 1)],
+						["date and time, format 22", (r) => cn(r, "44620.75", 2)],
+						["format 14 redefined as 0.00", (r) => cn(r, 44620, 3)],
+						["negative serial", (r) => cn(r, -1, 1)],
+					]),
+				},
+			],
+			numFmts: { 14: "0.00" },
+			cellXfs: [0, 15, 22, 14],
+			date1904: true,
+		}),
+	},
+	{
+		name: "xlsx-header-row-3",
+		source: { format: "xlsx", headerRow: 3 },
+		input: xlsx({
+			sheets: [
+				{
+					name: "Price list",
+					rows:
+						xrow(1, ci("A1", "Price list, December")) +
+						xrow(2, ci("B2", "id") + ci("C2", "not the header")) +
+						xrow(
+							3,
+							ci("A3", " id ") +
+								ci("B3", "Name") +
+								ci("C3", "  ") +
+								ci("D3", "Name") +
+								ci("E3", "Name_2") +
+								cn("F3", 2026) +
+								ci("H3", "id"),
+						) +
+						xrow(
+							4,
+							ci("A4", "1") + ci("B4", "Lamp") + ci("D4", "Lampe") + cn("F4", 5) + ci("H4", "x"),
+						) +
+						xrow(5, "") +
+						xrow(null, ci("A6", "2") + ci("C6", " ") + ci("E6", "E")) +
+						xrow(9, ci("A9", "3") + '<c r="G9" t="b"><v>1</v></c>'),
+				},
+			],
+		}),
+	},
+	{
+		name: "xlsx-sheet-name",
+		source: { format: "xlsx", sheet: "second SHEET" },
+		input: xlsx({
+			sheets: [
+				{ name: "First", rows: xrow(1, ci("A1", "wrong")) + xrow(2, ci("A2", "sheet")) },
+				{ name: "Second Sheet", rows: xrow(1, ci("A1", "sku")) + xrow(2, ci("A2", "B-200")) },
+			],
+		}),
+	},
+	{
+		name: "xlsx-sheet-number",
+		source: { format: "xlsx", sheet: 2 },
+		input: xlsx({
+			sheets: [
+				{ name: "Summary", rows: xrow(1, ci("A1", "wrong")) + xrow(2, ci("A2", "sheet")) },
+				{ name: "Chart1", chart: true },
+				{
+					name: "Data",
+					target: "/xl/worksheets/data.xml",
+					rows:
+						xrow(1, ci("A1", "_row") + ci("B1", "value")) +
+						xrow(2, ci("A2", "first") + cn("B2", 1)) +
+						xrow(3, cn("B3", 2)),
+				},
+			],
+		}),
+	},
+	{
+		name: "xlsx-empty-sheet",
+		source: { format: "xlsx" },
+		input: xlsx({ sheets: [{ name: "Empty", rows: "" }] }),
+	},
+	{
+		name: "xlsx-missing-sheet",
+		source: { format: "xlsx", sheet: "Nope" },
+		input: xlsx({ sheets: [{ name: "Only", rows: xrow(1, ci("A1", "a")) }] }),
+	},
+	{
+		// An encrypted workbook is an OLE compound file, as an old .xls file is.
+		name: "xlsx-encrypted",
+		source: { format: "xlsx" },
+		input: Buffer.concat([
+			Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+			Buffer.alloc(504),
+		]),
+	},
+	{
+		name: "xlsx-encrypted-part",
+		source: { format: "xlsx" },
+		input: xlsx({
+			sheets: [{ name: "Sheet1", rows: xrow(1, ci("A1", "a")) + xrow(2, ci("A2", "b")) }],
+			flags: { "xl/worksheets/sheet1.xml": 1 },
+		}),
+	},
+	{
+		// A ZIP64 end-of-central-directory locator just before the end record.
+		name: "xlsx-zip64",
+		source: { format: "xlsx" },
+		input: (() => {
+			const archive = xlsx({ sheets: [{ name: "Sheet1", rows: xrow(1, ci("A1", "a")) }] });
+			const locator = Buffer.alloc(20);
+			locator.writeUInt32LE(0x07064b50, 0);
+			return Buffer.concat([
+				archive.subarray(0, archive.length - 22),
+				locator,
+				archive.subarray(-22),
+			]);
+		})(),
+	},
+];
+
+/** The converted sheet's records, header names and warnings, or `invalid_source`. */
+async function readXlsx(source, bytes) {
+	try {
+		const sheet = await engine.openXlsx(bytes, {
+			sheet: source.sheet,
+			headerRow: source.headerRow,
+		});
+		let lines = "";
+		for await (const line of sheet.lines) lines += `${line}\n`;
+		const read = await readSource(source, new TextEncoder().encode(lines));
+		return { columns: sheet.columns, warnings: sheet.warnings(), ...read };
+	} catch (e) {
+		if (e?.name !== "XlsxError" && e?.name !== "SourceError") throw e;
+		return { error: { code: "invalid_source" } };
+	}
+}
+
+for (const fixture of xlsxFixtures) {
+	files.set(`readers/${fixture.name}.xlsx`, fixture.input);
+	const read = await readXlsx(fixture.source, new Uint8Array(fixture.input));
 	files.set(`readers/${fixture.name}.expected.json`, json({ source: fixture.source, ...read }));
 }
 
