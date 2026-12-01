@@ -28,7 +28,7 @@ behaviour change the new outputs ask for.
 
 | File | Holds |
 | --- | --- |
-| `jsonata-cases.json` | 588 expressions, each with its input record and what the engine gives (`engine/expressions.ts`). |
+| `jsonata-cases.json` | 593 expressions, each with its input record and what the engine gives (`engine/expressions.ts`). |
 | `value-cases.json` | One mapping's conversion of one value (`fieldConverter`, `engine/template.ts`). |
 | `readers/<name>.<ext>`, `readers/<name>.expected.json` | A source file and the records the reader reads from it (`sources/readers.ts`). |
 | `templates/emdash-posts-csv.json`, `templates/posts.csv` | A template file exported by `exportTemplate` (`plugin/template-files.ts`), and a CSV it imports. |

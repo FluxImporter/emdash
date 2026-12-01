@@ -727,6 +727,12 @@ for (const e of [
 	"1 ?: 0 ? 'yes' : 'no'",
 	"$string(nope ?? 'd')",
 	"items.(tag ?: 'none')",
+	// They bind as tightly as `=`, above `and` and `or`: `true and 0 ?: 'x'` is `true and (0 ?: 'x')`.
+	"true and 0 ?: 'x'",
+	"false or 0 ?: 'x'",
+	"true and nope ?? 'x'",
+	"(true and 0) ?: 'x'",
+	"1 = 2 ?: 'x'",
 ])
 	add("defaults", e, { o: { b: 1 }, items: [{ tag: "a" }, { tag: "" }, {}] });
 
