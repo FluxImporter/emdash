@@ -1585,7 +1585,13 @@ non-goal (two-platforms spec).
 - [ ] **Step 5: Verify.** Run the Definition of done plus `test:wp:multisite`. Expected: all pass.
 - [ ] **Step 6: Open and merge the PR.** Use branch `multisite-support`; PR "Support WordPress multisite".
 
-### Task 33: OAuth 2.0 client credentials for URL sources (after launch)
+### Task 33: OAuth 2.0 client credentials for URL sources (after launch, Pro add-on)
+
+**Amendment (2026-12-01, owner):** OAuth stays Pro. This task moves into the WordPress Pro add-on
+(`FluxImporter/fluximporter-pro`, after Task 20) and is licence-gated through Task 20's `Gate`, like the connectors.
+The free plugin keeps only a refusal: a source whose credential is `oauth2-client` fails with the problem code
+`PRO_REQUIRED` ("needs Flux Importer Pro"), the same code as the EmDash core. Run notifications (Tasks 26 and 27)
+are confirmed free. Paths below are in the add-on unless they name the free plugin's `CredentialStore` or `UrlProvider`.
 
 **Files:** `src/Security/OAuthClient.php`, `CredentialStore` (kind `oauth2-client`), `UrlProvider` (Bearer from the
 token), the Credentials dialog; tests in `tests/Unit/Security/OAuthClientTest.php` and
@@ -1600,7 +1606,7 @@ final class OAuthClient { public const SKEW_SECONDS = 60; /** @throws ProviderEr
     public function accessToken(string $credentialName): string; /* cached in a transient, encrypted with SecretBox */ }
 ```
 
-**Reference:** `connectors.md`'s `oauth2-client` section (after the EmDash/Pro plan's Task 39); EmDash Task 40.
+**Reference:** `connectors.md`'s `oauth2-client` section (after the EmDash/Pro plan's Task 39); EmDash Task 40 (the same split: refusal in the core, implementation in the Pro package).
 
 **Acceptance:**
 - **The grant.** It uses the client-credentials grant. The token is cached until 60 s before it expires.
@@ -1608,6 +1614,8 @@ final class OAuthClient { public const SKEW_SECONDS = 60; /** @throws ProviderEr
   code and never the secret.
 - **The token URL** passes `UrlGuard`.
 - **The secret** is write-only, like every credential (P14).
+- **The gate.** Without an active licence, or in the free plugin alone, a source using an `oauth2-client` credential
+  fails with `PRO_REQUIRED`.
 
 - [ ] **Step 1: Write the failing tests.**
   - `OAuthClientTest`:
@@ -1616,6 +1624,7 @@ final class OAuthClient { public const SKEW_SECONDS = 60; /** @throws ProviderEr
     - `test_one_refresh_on_401_then_auth_failed`;
     - `test_secret_never_in_errors_or_logs`;
     - `test_token_url_checked_by_url_guard`;
+    - `test_unlicensed_or_free_only_refuses_with_pro_required`;
   - WordPress suite: `OAuthTest::test_cached_token_undecryptable_fetches_new_one`.
 - [ ] **Step 2: Watch them fail.** Run `vendor/bin/phpunit --filter 'OAuth'`. Expected: FAIL.
 - [ ] **Step 3: Implement.**

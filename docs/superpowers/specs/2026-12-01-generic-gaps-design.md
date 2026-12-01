@@ -37,7 +37,7 @@ Core means both platforms and the free plugin, unless the row says otherwise.
 | 8 | Re-run a job from the source's last staged file without fetching; re-import one record by key | Core | B16, G5, N2, N3 | Fixing a template and re-running, or refreshing one entry, are generic. |
 | 9 | Per-entry import info: owning import, last job, status, link to the log | Core | G3, G4, N1 | Editors on any site ask "where did this come from". |
 | 10 | Child records: records from a nested array, written as their own entries and linked to the parent | Core, after launch | B4, B10, C5, N8 | Sessions of a course, variants of a product, rooms of a hotel. Large, and changes the contract. |
-| 11 | OAuth 2.0 client-credentials credentials for URL sources | Core, after launch | A4, N7 | Moves from "Planned, Pro" to core (owner decision). Many APIs need it. |
+| 11 | OAuth 2.0 client-credentials credentials for URL sources | Pro, after launch | A4, N7 | Stays "Planned, Pro" (owner decision, 2026-12-01). Many APIs need it. Built in the Pro packages and licence-gated like the connectors: on EmDash in `@fluximporter/emdash-pro` (private repo FluxImporter/pro), through the core's extension surface; on WordPress in the Pro add-on (WordPress Task 20). The shared contract still defines the `oauth2-client` credential kind so a template is portable. The free plugin refuses it with the problem code `PRO_REQUIRED` and the message "needs Flux Importer Pro". |
 | 12 | A per-field allowed-tags option for rich text | Core | B6, N4 | Feeds send uneven HTML on every kind of site. |
 | 13 | Multisite verification and `wp_initialize_site` / `wp_delete_site` handling | WordPress only | H1, H2, M8 | A WordPress platform fact. Not network admin, which stays a non-goal. |
 
@@ -102,7 +102,8 @@ All in the emdash repo, through the two contract tasks. This PR doesn't edit `do
   own `fields`, and a `parent` link: the child's reference field (EmDash) or meta key (WordPress) that holds the
   parent's ID. Children of a parent that leave the feed are trashed, scoped to that parent. Limits: at most 2 child
   maps, at most 1,000 children per record. The task settles the exact shape.
-- `connectors.md`: a credential kind for URL sources, `oauth2-client`: `tokenUrl`, `clientId`, `clientSecret` (a
+- `connectors.md`: a credential kind for URL sources, `oauth2-client` (Pro: the free plugin on either platform refuses it
+  with the problem code `PRO_REQUIRED`, "needs Flux Importer Pro"): `tokenUrl`, `clientId`, `clientSecret` (a
   secret), optional `scope` and `audience`. The token is fetched with the client-credentials grant, cached until
   60 s before it expires, and sent as `Authorization: Bearer`. The token URL passes the same network guard as the
   source URL, and no token or secret is ever logged or returned.
@@ -192,11 +193,11 @@ The owner's goal for the month is "connectors and the WordPress plugin in so we 
 
 ## Open questions for the owner
 
-1. **Notifications: free or Pro?** Default free, per the decision. The pricing page lists "Pro operations features
-   (planned)" and the FAQ promises them to Pro buyers. If notifications are free, what stays in that line, or should it
-   go?
-2. **OAuth for APIs moves from Pro to core.** Is that OK with the pricing page and `/integrations/` (the row
-   "OAuth for APIs", Planned, Pro)? EmDash Task 37 changes the row to Free once you agree.
+1. **Notifications: free or Pro?** Decided (owner, 2026-12-01): free, in core. The pricing page's "Pro operations
+   features (planned)" line and the FAQ must stop promising them to Pro buyers only; the site changes are in EmDash
+   Task 37. Open: what else, if anything, stays in that line.
+2. **OAuth for APIs: core or Pro?** Decided (owner, 2026-12-01): stays Pro, not core. The `/integrations/` row "OAuth
+   for APIs" stays Planned, Pro. No site change moves it to Free.
 3. **Flux Courses.** Its price and licence (its own product, a Pro tier feature, or free), and which platform comes
    first (WordPress first is assumed).
 4. **Notification audiences.** The earlier proposal sends some alerts to the client and some to the support team. This
