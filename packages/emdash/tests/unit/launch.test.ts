@@ -105,6 +105,8 @@ async function setup(extra: RowOptions = {}) {
 		warn,
 		now: () => clock.t,
 		newId: () => `J${++ids}`,
+		// No schedule here has notify; notify.test.ts covers the alerts.
+		mail: { send: null, site: { name: "Site", url: "https://site.example" } },
 	};
 	const sourcePin = await sourcePinOf(sourceRow("S1"));
 	const { due, ...rest } = extra;

@@ -97,13 +97,14 @@ describe("pause and launch messages", () => {
 		"rolled_back",
 		"missing_refused",
 		"empty_feed",
+		"too_few_records",
 	] as const satisfies readonly PauseReason[];
 
 	it("has a sentence for every pause reason, and one for an unknown reason", () => {
 		const table: Readonly<Record<PauseReason, Msg>> = PAUSE_MESSAGES;
 		expect(Object.keys(table).sort()).toEqual([...REASONS].sort());
 		const sentences = new Set(REASONS.map((r) => pauseMessage(r).message));
-		expect(sentences.size).toBe(15);
+		expect(sentences.size).toBe(16);
 		for (const r of REASONS) expect(pauseMessage(r)).toBe(PAUSE_MESSAGES[r]);
 		expect(pauseMessage("from_the_future").message).toBe("for a reason this version does not know");
 		// An inherited name is not a reason.

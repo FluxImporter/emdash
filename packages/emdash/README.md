@@ -100,6 +100,11 @@ Every page and API route needs EmDash's `import:execute` permission, which only 
 have. Scheduled imports run as the Administrator who set them up, and stop if that user no longer
 holds the permission.
 
+A schedule can email up to 10 addresses: a summary after every run, or only when something went
+wrong, and an alert when the feed can't be fetched or read, has too few records, or the schedule
+pauses itself. Sending needs an email provider under **Settings → Email**; without one, each email
+is recorded on the run as not sent.
+
 ## Permissions it declares, and why
 
 Flux Importer is a **native** plugin: it runs in your site's own process, like any npm package you
@@ -118,6 +123,7 @@ plugin they are not an isolation boundary. Install it only if you trust the publ
 | `media:write`                  | An import uploads the images and files that image and file fields point to.                                                                                                                                                   |
 | `users:read`                   | Before each scheduled run, it checks that the Administrator who set the schedule still exists and can import.                                                                                                                 |
 | `network:request:unrestricted` | It fetches URLs an Administrator enters: URL sources, the media your records point to, and the suggestion provider. Their hosts aren't known in advance, so they can't be listed. Private and loopback addresses are refused. |
+| `email:send`                   | It emails the addresses an Administrator lists on a schedule: a summary of its runs, and alerts when a run fails or the schedule pauses itself. Nothing is sent without such a list. |
 
 The wizard can also add one field to a collection, `flux_source_id`, which links each entry to its
 record in the source, and can create the fields you map to, when you choose that. Plugins can't

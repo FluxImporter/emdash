@@ -7,6 +7,17 @@ import type { KvCollection } from "../engine/ports.js";
 import type { EngineDeps, Job } from "../engine/types.js";
 import { type JobRequest, type ResolvedTemplate, resolveJobTemplate } from "./job-templates.js";
 import {
+	type EmailMessage,
+	keepLaunchNotifications,
+	launchAlertKind,
+	launchMessage,
+	type Mailer,
+	nextRunOf,
+	sendAll,
+	shouldAlert,
+	sourceLabel,
+} from "./notify.js";
+import {
 	armPump,
 	busyJob,
 	type CronPort,
@@ -49,6 +60,8 @@ export interface LaunchDeps {
 	warn: (message: string) => void;
 	now: () => number;
 	newId: () => string;
+	/** Task 31: `ctx.email` and `ctx.site`, for the alerts. */
+	mail: Mailer;
 }
 
 export type LaunchOutcome = "busy" | "in_flight" | "started" | "unchanged" | "failed" | "paused";
@@ -166,7 +179,8 @@ async function record(
 
 /**
  * A launch that failed with `code`: a pause when `reason` is set, else one more transient failure,
- * which pauses `fetch_failed` at `LAUNCH_FAILURES_TO_PAUSE` (spec Ruling 14).
+ * which pauses `fetch_failed` at `LAUNCH_FAILURES_TO_PAUSE` (spec Ruling 14). `error` is what
+ * threw, when something did, for the alert's kind.
  */
 async function failed(
 	deps: LaunchDeps,
@@ -174,9 +188,15 @@ async function failed(
 	jobId: string,
 	code: string,
 	reason: PauseReason | undefined,
+	error?: unknown,
 ): Promise<LaunchOutcome> {
-	const lastLaunch = { at: iso(deps.now()), outcome: "failed" as const, errorCode: code };
-	const { pausedNow } = await record(deps, id, jobId, (row) => {
+	const at = iso(deps.now());
+	const lastLaunch = { at, outcome: "failed" as const, errorCode: code };
+	// The launch before this one, as the written row saw it, so a repeat is not alerted. A
+	// success or a re-enable resets the count, so the failure after either is a first one.
+	let previous: ScheduleRow["lastLaunch"];
+	const { written, pausedNow } = await record(deps, id, jobId, (row) => {
+		previous = row.launchFailures > 0 ? row.lastLaunch : undefined;
 		if (reason !== undefined) return { row: { ...row, lastLaunch }, pause: reason };
 		const launchFailures = row.launchFailures + 1;
 		return {
@@ -184,8 +204,50 @@ async function failed(
 			pause: launchFailures >= LAUNCH_FAILURES_TO_PAUSE ? "fetch_failed" : undefined,
 		};
 	});
+	if (written !== null) {
+		await alertLaunch(deps, written, { code, at, error, previous, pausedNow });
+	}
 	// "paused" only when this write paused it: not when the claim was gone or it was already off.
 	return pausedNow ? "paused" : "failed";
+}
+
+/**
+ * Task 31: alerts the schedule's recipients about a launch that made no job, on the first
+ * failure of its kind and when it paused the schedule, and records the emails on the schedule.
+ * Never throws: a failed send never fails the launch.
+ */
+async function alertLaunch(
+	deps: LaunchDeps,
+	row: ScheduleRow,
+	failure: {
+		code: string;
+		at: string;
+		error: unknown;
+		previous: ScheduleRow["lastLaunch"];
+		pausedNow: boolean;
+	},
+): Promise<void> {
+	const recipients = row.notify?.recipients ?? [];
+	if (recipients.length === 0) return;
+	const kind = launchAlertKind(failure.error, failure.pausedNow);
+	if (!shouldAlert(failure.previous, kind, failure.pausedNow)) return;
+	try {
+		const source = await sourceLabel(deps.sources, row.sourceId);
+		const pause = failure.pausedNow ? row.pause?.reason : undefined;
+		const message = launchMessage(kind, row, deps.mail.site, {
+			code: failure.code,
+			at: failure.at,
+			...(pause === undefined ? {} : { pause }),
+			failures: row.launchFailures,
+			failuresToPause: LAUNCH_FAILURES_TO_PAUSE,
+			...(source === undefined ? {} : { source }),
+			nextRunAt: row.enabled ? await nextRunOf(deps.cron, row.id) : null,
+		});
+		const records = await sendAll(deps.mail, recipients, kind, message, iso(deps.now()));
+		await keepLaunchNotifications(deps.schedules, row.id, records);
+	} catch (e) {
+		deps.warn(`fluximporter: schedule ${row.id}: alerting failed: ${messageOf(e)}`);
+	}
 }
 
 /** The job option for the schedule's `missing` (spec "Launch" step 4, P6). */
@@ -256,7 +318,7 @@ export async function launch(deps: LaunchDeps, due: ScheduleRow): Promise<Launch
 		// A storage error, or a template error other than the two: transient, and the claim goes.
 		const code = errorCode(e);
 		logFailure(deps, row.id, code, e);
-		return failed(deps, row.id, jobId, code, undefined);
+		return failed(deps, row.id, jobId, code, undefined, e);
 	}
 	// 4. Create, as jobs/create { sourceId, templateId } does, under the claimed ID.
 	const request: JobRequest = {
@@ -286,7 +348,7 @@ export async function launch(deps: LaunchDeps, due: ScheduleRow): Promise<Launch
 		if (existing === null) {
 			const code = errorCode(e);
 			logFailure(deps, row.id, code, e);
-			return failed(deps, row.id, jobId, code, PAUSES[code]);
+			return failed(deps, row.id, jobId, code, PAUSES[code], e);
 		}
 		result = existing;
 	}
@@ -408,5 +470,23 @@ export function launchDeps(ctx: PluginContext, services: Services): LaunchDeps {
 		warn,
 		now: Date.now,
 		newId: () => ulid(),
+		mail: mailerOf(ctx),
+	};
+}
+
+/**
+ * `ctx.email` and `ctx.site`, read when a message is sent. EmDash gives `ctx.email` only with
+ * `email:send` and an active email provider (Settings → Email); without one, `send` is null and
+ * each recipient's notification is recorded as not sent (`NO_PROVIDER`).
+ */
+export function mailerOf(ctx: Pick<PluginContext, "email" | "site">): Mailer {
+	return {
+		get send() {
+			const email = ctx.email;
+			return email === undefined ? null : (message: EmailMessage) => email.send(message);
+		},
+		get site() {
+			return { name: ctx.site.name, url: ctx.site.url };
+		},
 	};
 }

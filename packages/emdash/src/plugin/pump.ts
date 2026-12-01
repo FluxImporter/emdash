@@ -6,8 +6,17 @@ import type { PluginContext } from "emdash";
 import { type Fence, readFence } from "../emdash/fence.js";
 import { onWorkers } from "../emdash/workers.js";
 import type { KvCollection } from "../engine/ports.js";
-import type { Job, JobStatus } from "../engine/types.js";
+import type { Job, JobStatus, NotificationRecord } from "../engine/types.js";
 import { type LaunchDeps, type LaunchOutcome, launch, launchDeps } from "./launch.js";
+import {
+	FAILED_ROWS_LISTED,
+	type FailedRow,
+	nextRunOf,
+	runMessage,
+	runNoticeKind,
+	sendAll,
+	sourceLabel,
+} from "./notify.js";
 import {
 	anyOpenJob,
 	armPump,
@@ -19,6 +28,7 @@ import {
 	pumpDrives,
 	RUN_LOG_SIZE,
 	type RunEntry,
+	runVerdict,
 	type ScheduleRow,
 	scheduleTask,
 	UNFINISHED,
@@ -50,6 +60,8 @@ export interface PumpDeps extends LaunchDeps {
 	clearLastImport: (sourceId: string, jobId: string) => Promise<void>;
 	/** `ctx.log.error`. */
 	error: (message: string) => void;
+	/** Task 31: a job's failed record rows, first `limit` by seq, for its summary. */
+	failedRows: (jobId: string, limit: number) => Promise<FailedRow[]>;
 }
 
 /** What one tick did, for the hook's log and the tests. */
@@ -61,20 +73,6 @@ export interface PumpTick {
 	batch?: string;
 	launch?: { scheduleId: string; outcome: LaunchOutcome };
 	idle?: "cancelled" | "rearmed";
-}
-
-/** The run log outcome of a finished job and its pause (spec "Finalization", plan Ruling 8). */
-function verdictOf(job: Job): { outcome: RunEntry["outcome"]; pause?: PauseReason } {
-	if (job.status === "failed") return { outcome: "failed", pause: "job_failed" };
-	if (job.status === "cancelled") return { outcome: "cancelled", pause: "cancelled" };
-	// The first pass read no record: the engine skipped the missing phase (Fact E2).
-	if ((job.missing?.fromSeq ?? job.cursor.seq) === 0) {
-		return { outcome: "empty_feed", pause: "empty_feed" };
-	}
-	if (job.missing?.verdict === "refused") {
-		return { outcome: "missing_refused", pause: "missing_refused" };
-	}
-	return { outcome: "completed" };
 }
 
 function countersOf(job: Job): RunEntry["counters"] {
@@ -173,6 +171,68 @@ async function closeForeign(deps: PumpDeps, tick: PumpTick, job: Job): Promise<v
 	tick.closed = [...(tick.closed ?? []), job.id];
 }
 
+/** The notifications sent about the job's latest ending: those at or after it finished. */
+function sentFor(job: Job): NotificationRecord[] {
+	return (job.notifications ?? []).filter((n) => n.at >= job.updatedAt);
+}
+
+/**
+ * Keeps the notifications on the job while it is still finished; its `updatedAt` stays, as it is
+ * the run's time. A job an Admin restarted meanwhile gets none: its next ending tells again.
+ */
+async function keepOnJob(
+	jobs: KvCollection<Job>,
+	id: string,
+	records: readonly NotificationRecord[],
+): Promise<void> {
+	for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+		const read = await jobs.getVersioned(id);
+		if (!read || !FINISHED.includes(read.value.status)) return;
+		const notifications = [...(read.value.notifications ?? []), ...records];
+		const next: Job = { ...read.value, notifications };
+		if ((await jobs.compareAndSet(id, read.revision, next)).applied) return;
+	}
+}
+
+/**
+ * Task 31: emails the run's recipients (`runNoticeKind`) before the run is recorded, so the run
+ * log entry can say who was told, and keeps the records on the job. A finalization repeated after
+ * a lost write finds them there and sends nothing again. Never throws: a failed send, or any
+ * error here, never fails the job.
+ */
+async function notifyRun(
+	deps: PumpDeps,
+	job: Job,
+	row: ScheduleRow,
+	reason: PauseReason | undefined,
+	pausing: boolean,
+): Promise<NotificationRecord[]> {
+	const sent = sentFor(job);
+	if (sent.length > 0) return sent;
+	if (job.dryRun || job.origin !== "schedule") return [];
+	try {
+		const kind = runNoticeKind(job, row, pausing);
+		const recipients = row.notify?.recipients ?? [];
+		if (kind === null || recipients.length === 0) return [];
+		const failedRows =
+			job.counters.failed > 0 ? await deps.failedRows(job.id, FAILED_ROWS_LISTED) : [];
+		const source = await sourceLabel(deps.sources, row.sourceId);
+		const nextRunAt = pausing ? null : await nextRunOf(deps.cron, row.id);
+		const message = runMessage(kind, job, row, deps.mail.site, {
+			failedRows,
+			...(source === undefined ? {} : { source }),
+			nextRunAt,
+			...(pausing && reason !== undefined ? { pause: reason } : {}),
+		});
+		const records = await sendAll(deps.mail, recipients, kind, message, iso(deps.now()));
+		await keepOnJob(deps.jobs, job.id, records);
+		return records;
+	} catch (e) {
+		deps.warn(`fluximporter: scheduled job ${job.id}: notifying failed: ${messageOf(e)}`);
+		return [];
+	}
+}
+
 /**
  * Finalizes one finished scheduled job (spec "Finalization", plan Rulings 11, 12). The pause of a
  * cancel or a rollback repeats the route's (a lost best-effort write is repaired) only while the
@@ -181,19 +241,12 @@ async function closeForeign(deps: PumpDeps, tick: PumpTick, job: Job): Promise<v
  * the rollback comes before finalization (preflight F20); after it, `jobs/rollback` alone pauses.
  */
 async function finalize(deps: PumpDeps, job: Job): Promise<void> {
-	const { outcome, pause } = verdictOf(job);
+	const { outcome, pause } = runVerdict(job);
 	let rolledBack: RunEntry["rolledBack"];
 	if (job.rolledBackBy !== undefined) {
 		const rollback = await deps.jobs.get(job.rolledBackBy);
 		rolledBack = { by: job.rolledBackBy, at: rollback?.createdAt ?? job.updatedAt };
 	}
-	const entry: RunEntry = {
-		jobId: job.id,
-		at: job.updatedAt,
-		outcome,
-		counters: countersOf(job),
-		...(rolledBack === undefined ? {} : { rolledBack }),
-	};
 	const reason = rolledBack === undefined ? pause : "rolled_back";
 	const repeated = reason === "cancelled" || reason === "rolled_back";
 	const pauseOf = (row: ScheduleRow) =>
@@ -204,6 +257,21 @@ async function finalize(deps: PumpDeps, job: Job): Promise<void> {
 	const orphan = (row: ScheduleRow) =>
 		job.status === "cancelled" && row.current !== undefined && row.current.jobId !== job.id;
 	const scheduleId = job.scheduleId;
+	// Task 31: an enabled schedule this run pauses (an enabled row has no pause to keep).
+	const row = scheduleId === undefined ? null : await deps.schedules.get(scheduleId);
+	let notified: NotificationRecord[] = [];
+	if (row !== null && !orphan(row)) {
+		const paused = pauseOf(row);
+		notified = await notifyRun(deps, job, row, paused, row.enabled && paused !== undefined);
+	}
+	const entry: RunEntry = {
+		jobId: job.id,
+		at: job.updatedAt,
+		outcome,
+		counters: countersOf(job),
+		...(rolledBack === undefined ? {} : { rolledBack }),
+		...(notified.length === 0 ? {} : { notified: notified.map(({ to, ok }) => ({ to, ok })) }),
+	};
 	if (scheduleId !== undefined && !(await recordRun(deps, scheduleId, entry, pauseOf, orphan))) {
 		return;
 	}
@@ -326,5 +394,19 @@ export function pumpDeps(ctx: PluginContext, services: Services): PumpDeps {
 		},
 		clearLastImport: (sourceId, jobId) => clearLastImport(services.sources, sourceId, jobId),
 		error: (message) => ctx.log.error(message),
+		failedRows: async (jobId, limit) => {
+			const page = await services.deps.records.query({
+				where: { jobId, status: "failed" },
+				orderBy: { seq: "asc" },
+				limit,
+			});
+			return page.items.map(({ data }) => ({
+				key: data.sourceKey,
+				seq: data.seq,
+				message: (data.errors ?? [])
+					.map((e) => (e.field === undefined ? e.message : `${e.field}: ${e.message}`))
+					.join("; "),
+			}));
+		},
 	};
 }

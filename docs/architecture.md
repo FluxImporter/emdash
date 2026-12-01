@@ -56,7 +56,8 @@ the existing `import:execute` permission (admin) for runs and `schema:manage` fo
 
 `schema:read`, `content:read`, `content:write`, `content:revisions:read`, `content:publish`,
 `content:restore`, `taxonomies:write`, `bylines:read`, `media:read`, `media:write`,
-`network:request:unrestricted`. Each is justified in the README (milestone 8). The trusted
+`users:read`, `network:request:unrestricted`, `email:send`. Each is justified in the README
+(milestone 8; `users:read` from M6b, `email:send` from 0.10.0's run notifications). The trusted
 routes need no capability; they run with the site's authority and check `locals.user` with
 `hasPermission()` from `@emdash-cms/auth` (`packages/auth/src/index.ts:39`). `withEmDashRuntime()`
 is documented as "fully trusted: the callback gets the raw runtime with no auth or CSRF checks,

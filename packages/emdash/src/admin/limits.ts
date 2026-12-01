@@ -17,6 +17,11 @@ export const MAX_UPDATE_FIELDS = 200;
 export const BATCH_SIZE_MAX = 500;
 /** `src/engine/types.ts`: the largest `minRecords` of a job or schedule. */
 export const MIN_RECORDS_MAX = 1_000_000;
+/** `src/plugin/notify.ts`: the most addresses a schedule emails. */
+export const NOTIFY_MAX_RECIPIENTS = 10;
+/** `src/plugin/notify.ts`: what a schedule takes as an email address (at most 254 characters). */
+export const EMAIL_ADDRESS =
+	/^[^\s@<>()[\]\\,;:"]{1,64}@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:".]{2,}$/;
 /** `src/plugin/service.ts`: the jobs one `jobs/summaries` page holds. */
 export const JOB_PAGE = 8;
 /** `src/plugin/schedules.ts`: the most schedules a site holds; one `schedules/list` page holds all. */

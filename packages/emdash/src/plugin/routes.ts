@@ -35,6 +35,7 @@ import {
 } from "./credentials.js";
 import { clearDryRuns } from "./dry-runs.js";
 import { resolveJobTemplate } from "./job-templates.js";
+import { NOTIFY_MAX_RECIPIENTS, recipientsProblem } from "./notify.js";
 import { schedulesOverview, sourcesOverview } from "./overviews.js";
 import { withRuntime } from "./runtime.js";
 import {
@@ -372,7 +373,8 @@ export const TEMPLATE_BODY_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
  * The most bytes of JSON a `schedules/*` route reads (M6b review). Its largest input, an update
- * with every field, is well under 1 KiB; without a cap EmDash reads a body of any size.
+ * with every field and ten 254-character recipients (Task 31), is under 4 KiB; without a cap
+ * EmDash reads a body of any size.
  */
 export const SCHEDULE_BODY_MAX_BYTES = 16 * 1024;
 
@@ -640,6 +642,25 @@ const scheduleMissing = z.union([
 	z.literal("template"),
 	z.object({ maxPercent: z.number().int().min(0).max(100) }).strict(),
 ]);
+/**
+ * Task 31: who a schedule emails, and when it sends a run's summary. Each problem with the list
+ * is one issue at `notify.recipients`: more than `NOTIFY_MAX_RECIPIENTS`, an address that is not
+ * one, or one listed twice (in any case).
+ */
+const scheduleNotify = z
+	.object({
+		recipients: z
+			.array(z.string().trim())
+			.max(NOTIFY_MAX_RECIPIENTS, `List at most ${NOTIFY_MAX_RECIPIENTS} recipients`)
+			.superRefine((recipients, ctx) => {
+				if (recipients.length > NOTIFY_MAX_RECIPIENTS) return;
+				const problem = recipientsProblem(recipients);
+				if (problem !== null) ctx.addIssue({ code: "custom", message: problem });
+			}),
+		summary: z.enum(["always", "problems", "off"]),
+	})
+	.strict();
+
 /** The schedule options and their bounds (spec "Bounded work"). */
 const scheduleOptions = {
 	publish: z.boolean().optional(),
@@ -662,6 +683,7 @@ export const SCHEDULE_CREATE_INPUT = z
 		...scheduleOptions,
 		missing: scheduleMissing.optional(),
 		minRecords: minRecords.optional(),
+		notify: scheduleNotify.optional(),
 	})
 	.strict();
 
@@ -679,6 +701,8 @@ export const SCHEDULE_UPDATE_INPUT = z
 		missing: scheduleMissing.nullable().optional(),
 		/** `null` removes it. */
 		minRecords: minRecords.nullable().optional(),
+		/** `null` removes it. */
+		notify: scheduleNotify.nullable().optional(),
 	})
 	.strict()
 	.refine((input) => Object.keys(input).some((key) => key !== "id" && key !== "revision"), {

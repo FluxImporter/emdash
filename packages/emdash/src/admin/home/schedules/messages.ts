@@ -63,6 +63,10 @@ export const PAUSE_MESSAGES = {
 		id: "fluximporter.home-schedules.pause-empty-feed",
 		message: "the feed was empty",
 	},
+	too_few_records: {
+		id: "fluximporter.home-schedules.pause-too-few-records",
+		message: "the source had too few records",
+	},
 } as const satisfies Readonly<Record<PauseReason, Msg>>;
 
 /**
@@ -121,6 +125,31 @@ export const RUN_OUTCOMES = {
 	empty_feed: {
 		id: "fluximporter.home-schedules.run-empty-feed",
 		message: "Stopped: the feed was empty",
+	},
+	too_few_records: {
+		id: "fluximporter.home-schedules.run-too-few-records",
+		message: "Stopped: the source had too few records",
+	},
+} satisfies Record<string, Msg>;
+
+/** What an alert about a launch that made no job was about (`NotificationRecord["kind"]`). */
+export const ALERT_KINDS = {
+	summary: { id: "fluximporter.home-schedules.alert-summary", message: "Run summary" },
+	fetch_failed: {
+		id: "fluximporter.home-schedules.alert-fetch-failed",
+		message: "The feed couldn't be fetched",
+	},
+	source_syntax: {
+		id: "fluximporter.home-schedules.alert-source-syntax",
+		message: "The source couldn't be read",
+	},
+	too_few_records: {
+		id: "fluximporter.home-schedules.alert-too-few-records",
+		message: "The source had too few records",
+	},
+	schedule_paused: {
+		id: "fluximporter.home-schedules.alert-schedule-paused",
+		message: "The schedule paused itself",
 	},
 } satisfies Record<string, Msg>;
 
@@ -339,6 +368,42 @@ export const M = {
 	minRecordsHint: {
 		id: "fluximporter.home-schedules.min-records-hint",
 		message: "Optional, from 1 to {max}. Below it the run imports and removes nothing.",
+	},
+	// Notifications (Task 31)
+	notifications: { id: "fluximporter.home-schedules.notifications", message: "Notifications" },
+	recipients: { id: "fluximporter.home-schedules.recipients", message: "Email these addresses" },
+	recipientsHint: {
+		id: "fluximporter.home-schedules.recipients-hint",
+		message:
+			"Optional, up to {max}, separated by commas. Each gets an alert when the feed can't be fetched or read, has too few records, or the schedule pauses itself. Sending needs an email provider in Settings → Email.",
+	},
+	summary: { id: "fluximporter.home-schedules.summary", message: "Run summary" },
+	summaryAlways: { id: "fluximporter.home-schedules.summary-always", message: "After every run" },
+	summaryProblems: {
+		id: "fluximporter.home-schedules.summary-problems",
+		message: "Only when something went wrong",
+	},
+	summaryOff: { id: "fluximporter.home-schedules.summary-off", message: "Never" },
+	tooManyRecipients: {
+		id: "fluximporter.home-schedules.too-many-recipients",
+		message: "Enter at most {max} addresses.",
+	},
+	notAnAddress: {
+		id: "fluximporter.home-schedules.not-an-address",
+		message: "{address} is not an email address.",
+	},
+	listedTwice: {
+		id: "fluximporter.home-schedules.listed-twice",
+		message: "{address} is listed twice.",
+	},
+	emailed: { id: "fluximporter.home-schedules.emailed", message: "Emailed {addresses}" },
+	notEmailed: {
+		id: "fluximporter.home-schedules.not-emailed",
+		message: "Couldn't email {addresses}",
+	},
+	launchAlerts: {
+		id: "fluximporter.home-schedules.launch-alerts",
+		message: "Alerts about runs that didn't start",
 	},
 	missing: { id: "fluximporter.home-schedules.missing", message: "Entries missing from the feed" },
 	missingTemplate: {

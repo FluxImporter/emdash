@@ -139,6 +139,16 @@ describe("createSchedule", () => {
 		expect(plain).not.toHaveProperty("minRecords");
 	});
 
+	it("keeps notify, and leaves it out when unset (Task 31)", async () => {
+		const { deps } = await scheduleDeps();
+		const notify = { recipients: ["ops@example.com"], summary: "problems" as const };
+		const view = await createSchedule(deps, "admin", { ...base, notify });
+		expect(view.notify).toEqual(notify);
+		expect(await deps.schedules.get(view.id)).toMatchObject({ notify });
+		const plain = await createSchedule(deps, "admin", { ...base, name: "Other" });
+		expect(plain).not.toHaveProperty("notify");
+	});
+
 	it("refuses with the first failing check, in the spec's order", async () => {
 		const { deps, problems } = await scheduleDeps();
 		await deps.schedules.put("X", scheduleRow("X", { name: "Taken" }));
@@ -320,6 +330,22 @@ describe("updateSchedule", () => {
 		const removed = await updateSchedule(deps, "admin", { id: "A", revision: 3, minRecords: null });
 		expect(removed).not.toHaveProperty("minRecords");
 		expect(await deps.schedules.get("A")).not.toHaveProperty("minRecords");
+	});
+
+	it("sets notify and removes it with null, without moving the schedule; notifications stay (Task 31)", async () => {
+		const { deps } = await scheduleDeps();
+		const sent = { kind: "fetch_failed", to: "a@example.com", at: AT, ok: true } as const;
+		await deps.schedules.put("A", scheduleRow("A", { notifications: [sent] }));
+		const open = { origin: "schedule", scheduleId: "A", scheduled: "open" } as const;
+		await deps.jobs.put("J1", jobRow("J1", { status: "running", ...open }));
+		const notify = { recipients: ["ops@example.com"], summary: "always" as const };
+		const set = await updateSchedule(deps, "admin", { id: "A", revision: 1, notify });
+		expect(set).toMatchObject({ notify, revision: 2, notifications: [sent] });
+		const kept = await updateSchedule(deps, "admin", { id: "A", revision: 2, name: "Renamed" });
+		expect(kept.notify).toEqual(notify);
+		const removed = await updateSchedule(deps, "admin", { id: "A", revision: 3, notify: null });
+		expect(removed).not.toHaveProperty("notify");
+		expect(await deps.schedules.get("A")).toMatchObject({ notifications: [sent] });
 	});
 
 	it("renames to a free name only, compared in NFC", async () => {

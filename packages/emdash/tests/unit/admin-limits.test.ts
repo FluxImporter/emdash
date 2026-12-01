@@ -12,6 +12,7 @@ import {
 import { BATCH_SIZE_MAX, MIN_RECORDS_MAX } from "../../src/engine/types.js";
 import { FALSE_TOKENS, TRUE_TOKENS } from "../../src/engine/values.js";
 import { CREDENTIAL_NAME, HEADER_NAME } from "../../src/plugin/credentials.js";
+import { EMAIL_ADDRESS, NOTIFY_MAX_RECIPIENTS } from "../../src/plugin/notify.js";
 import { routes, TEMPLATE_BODY_MAX_BYTES } from "../../src/plugin/routes.js";
 import { MAX_SCHEDULES } from "../../src/plugin/schedules.js";
 import { APPLY_FIELD_TYPES, MAX_APPLY_FIELDS } from "../../src/plugin/schema-apply.js";
@@ -30,12 +31,15 @@ describe("src/admin/limits.ts", () => {
 		expect(limits.MAX_UPDATE_FIELDS).toBe(MAX_UPDATE_FIELDS);
 		expect(limits.BATCH_SIZE_MAX).toBe(BATCH_SIZE_MAX);
 		expect(limits.MIN_RECORDS_MAX).toBe(MIN_RECORDS_MAX);
+		expect(limits.NOTIFY_MAX_RECIPIENTS).toBe(NOTIFY_MAX_RECIPIENTS);
 	});
 
 	it("copies the patterns", () => {
 		expect(limits.OWNER_PATTERN.source).toBe(OWNER_PATTERN.source);
 		expect(limits.OWNER_PATTERN.flags).toBe(OWNER_PATTERN.flags);
 		expect(limits.UPLOAD_ID_PATTERN).toBe(UPLOAD_ID_PATTERN);
+		expect(limits.EMAIL_ADDRESS.source).toBe(EMAIL_ADDRESS.source);
+		expect(limits.EMAIL_ADDRESS.flags).toBe(EMAIL_ADDRESS.flags);
 	});
 
 	it("copies the built-in URL source's kind", () => {

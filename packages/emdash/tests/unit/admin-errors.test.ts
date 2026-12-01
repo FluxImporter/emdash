@@ -439,6 +439,16 @@ describe("describeJobError (F15)", () => {
 		expect(i.msg).not.toBe(ERROR_MESSAGES.unknown);
 	});
 
+	it("says the source had too few records for TOO_FEW_RECORDS, with the counts (Task 31)", () => {
+		const message = "The source has 3 records; this import needs at least 50";
+		const d = describeJobError({ code: "TOO_FEW_RECORDS", message });
+		expect(d.msg).not.toBe(ERROR_MESSAGES.unknown);
+		expect(d.msg.message).toBe(
+			"The source has fewer records than this import needs, so nothing was imported or removed.",
+		);
+		expect(d.detail).toBe(message);
+	});
+
 	it("shows anything else as unknown with the message redacted", () => {
 		const d = describeJobError({ code: "media_failed", message: `Read ${UPLOAD_ID} failed` });
 		expect(d).toEqual({ msg: ERROR_MESSAGES.unknown, detail: "Read the uploaded file failed" });
