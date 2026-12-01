@@ -605,6 +605,38 @@ describe("downloadSource with paging", () => {
 		});
 	});
 
+	it("fails INVALID_SOURCE when a next URL repeats one this fetch requested (Ruling 35)", async () => {
+		const { deps, requested, staged } = paged((url) => {
+			const p = Number(url.searchParams.get("p") ?? "1");
+			// Page 3 points back at page 2, so the feed would never end.
+			return json({ items: [p] }, { link: `</c?p=${p === 3 ? 2 : p + 1}>; rel=next` });
+		});
+		const error = await failure(
+			download(deps, {
+				url: `${API}/c`,
+				paged: { paging: { kind: "link" }, format: "json", records: "items" },
+			}),
+		);
+		expect(error).toEqual(
+			new UrlSourceError(
+				"INVALID_SOURCE",
+				"Page 3's next page is page 2 again, so the feed would never end",
+			),
+		);
+		expect(requested).toEqual(["/c", "/c?p=2", "/c?p=3"]);
+		expect(staged()).toEqual([]);
+		// A next URL that differs only in its fragment is the same request.
+		const fragment = paged(() => json({ data: [1], next: "/c#again" }));
+		const again = await failure(
+			download(fragment.deps, {
+				url: `${API}/c`,
+				paged: { paging: { kind: "next", path: "next" }, format: "json", records: "data" },
+			}),
+		);
+		expect(again).toMatchObject({ code: "INVALID_SOURCE" });
+		expect(fragment.requested).toEqual(["/c"]);
+	});
+
 	it("follows a next URL from the body at path", async () => {
 		const { deps, requested } = paged((url) => {
 			const cursor = url.searchParams.get("cursor");

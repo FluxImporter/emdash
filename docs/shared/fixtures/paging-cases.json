@@ -467,7 +467,38 @@
 		}
 	},
 	{
-		"name": "next: a next URL that repeats is requested until maxPages, then fails with TOO_MANY_PAGES",
+		"name": "next: a next URL that repeats one already requested fails the fetch before it is requested again",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "data"
+		},
+		"paging": {
+			"kind": "next",
+			"path": "next"
+		},
+		"pages": [
+			{
+				"body": "{\"data\":[1],\"next\":\"/items?c=same\"}"
+			},
+			{
+				"body": "{\"data\":[2],\"next\":\"/items?c=same\"}"
+			}
+		],
+		"expected": {
+			"error": "INVALID_SOURCE",
+			"urls": [
+				"https://api.example.com/items",
+				"https://api.example.com/items?c=same"
+			],
+			"headers": [
+				[],
+				[]
+			]
+		}
+	},
+	{
+		"name": "next: records past maxPages fail with TOO_MANY_PAGES",
 		"source": {
 			"url": "https://api.example.com/items",
 			"format": "json",
@@ -476,33 +507,64 @@
 		"paging": {
 			"kind": "next",
 			"path": "next",
-			"maxPages": 3
+			"maxPages": 2
 		},
 		"pages": [
 			{
-				"body": "{\"data\":[1],\"next\":\"/items?c=same\"}"
+				"body": "{\"data\":[1],\"next\":\"/items?c=2\"}"
 			},
 			{
-				"body": "{\"data\":[2],\"next\":\"/items?c=same\"}"
+				"body": "{\"data\":[2],\"next\":\"/items?c=3\"}"
 			},
 			{
-				"body": "{\"data\":[2],\"next\":\"/items?c=same\"}"
-			},
-			{
-				"body": "{\"data\":[2],\"next\":\"/items?c=same\"}"
+				"body": "{\"data\":[3],\"next\":\"/items?c=4\"}"
 			}
 		],
 		"expected": {
 			"error": "TOO_MANY_PAGES",
 			"urls": [
 				"https://api.example.com/items",
-				"https://api.example.com/items?c=same",
-				"https://api.example.com/items?c=same",
-				"https://api.example.com/items?c=same"
+				"https://api.example.com/items?c=2",
+				"https://api.example.com/items?c=3"
 			],
 			"headers": [
 				[],
 				[],
+				[]
+			]
+		}
+	},
+	{
+		"name": "link: a next URL back to an earlier page, or one differing only in its fragment, is a repeat",
+		"source": {
+			"url": "https://api.example.com/items",
+			"format": "json",
+			"records": "items"
+		},
+		"paging": {
+			"kind": "link"
+		},
+		"pages": [
+			{
+				"headers": {
+					"link": "</items?p=2>; rel=\"next\""
+				},
+				"body": "{\"items\":[1]}"
+			},
+			{
+				"headers": {
+					"link": "</items#top>; rel=\"next\""
+				},
+				"body": "{\"items\":[2]}"
+			}
+		],
+		"expected": {
+			"error": "INVALID_SOURCE",
+			"urls": [
+				"https://api.example.com/items",
+				"https://api.example.com/items?p=2"
+			],
+			"headers": [
 				[],
 				[]
 			]

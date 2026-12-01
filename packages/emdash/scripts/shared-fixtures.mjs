@@ -2001,14 +2001,31 @@ const PAGING_CASES = [
 		pages: [jsonPage({ data: [1], next: "https://[api.example.com/items?c=2" })],
 	},
 	{
-		name: "next: a next URL that repeats is requested until maxPages, then fails with TOO_MANY_PAGES",
+		name: "next: a next URL that repeats one already requested fails the fetch before it is requested again",
 		source: { url: `${API}/items`, format: "json", records: "data" },
-		paging: { kind: "next", path: "next", maxPages: 3 },
+		paging: { kind: "next", path: "next" },
 		pages: [
 			jsonPage({ data: [1], next: "/items?c=same" }),
 			jsonPage({ data: [2], next: "/items?c=same" }),
-			jsonPage({ data: [2], next: "/items?c=same" }),
-			jsonPage({ data: [2], next: "/items?c=same" }),
+		],
+	},
+	{
+		name: "next: records past maxPages fail with TOO_MANY_PAGES",
+		source: { url: `${API}/items`, format: "json", records: "data" },
+		paging: { kind: "next", path: "next", maxPages: 2 },
+		pages: [
+			jsonPage({ data: [1], next: "/items?c=2" }),
+			jsonPage({ data: [2], next: "/items?c=3" }),
+			jsonPage({ data: [3], next: "/items?c=4" }),
+		],
+	},
+	{
+		name: "link: a next URL back to an earlier page, or one differing only in its fragment, is a repeat",
+		source: { url: `${API}/items`, format: "json", records: "items" },
+		paging: { kind: "link" },
+		pages: [
+			jsonPage({ items: [1] }, linkTo("/items?p=2")),
+			jsonPage({ items: [2] }, linkTo("/items#top")),
 		],
 	},
 	// redirects

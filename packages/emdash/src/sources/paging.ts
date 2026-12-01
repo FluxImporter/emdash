@@ -460,7 +460,8 @@ export interface PagesRead {
  * Requests every page of `source` from `url` through `get`, applying the stop rules in order: an
  * empty page ends the fetch; so does no next request (`link`, `next`); once `maxPages` pages with
  * records were read, one more is requested, and records on it fail the fetch with
- * `TOO_MANY_PAGES`. Each page is parsed once and dropped once merged.
+ * `TOO_MANY_PAGES`. A next URL already requested in this fetch (fragment aside) fails it with
+ * `INVALID_SOURCE` before it is requested again. Each page is parsed once and dropped once merged.
  */
 export async function readPages(
 	source: PagedSource,
@@ -475,7 +476,11 @@ export async function readPages(
 	let withRecords = 0;
 	let read = 0;
 	let status: number;
+	/** Each URL requested, without its fragment (never sent), and its page number. */
+	const requested = new Map<string, number>();
+	const key = (u: URL) => u.href.replace(/#.*$/s, "");
 	for (;;) {
+		requested.set(key(current), index + 1);
 		const reply = await get(current);
 		status = reply.status;
 		const page = parsePage(source.format, source.records, reply.bytes, index);
@@ -497,6 +502,14 @@ export async function readPages(
 		read += page.records;
 		index++;
 		if (next === null) break;
+		// Ruling 35: a next URL already requested would loop until maxPages; it is the feed's
+		// content that is wrong, not maxPages.
+		const earlier = requested.get(key(next));
+		if (earlier !== undefined) {
+			throw invalid(
+				`Page ${index}'s next page is page ${earlier} again, so the feed would never end`,
+			);
+		}
 		current = next;
 	}
 	return { ...merger.result(), pages: index, status };

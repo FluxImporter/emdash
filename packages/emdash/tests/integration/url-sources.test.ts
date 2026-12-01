@@ -357,7 +357,7 @@ describe("URL sources on Node", () => {
 		});
 		const error = await failure(client.plugin("sources/fetch", { id: missing.id }));
 		expect(error).toBeInstanceOf(ApiError);
-		expect(error).toMatchObject({ status: 502, code: "HTTP_ERROR" });
+		expect(error).toMatchObject({ status: 503, code: "HTTP_ERROR" });
 		expect(
 			(await client.plugin<SourceRow>("sources/get", { id: missing.id })).lastError,
 		).toMatchObject({ code: "HTTP_ERROR", message: "The server answered HTTP 404", status: 404 });

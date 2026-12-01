@@ -607,7 +607,12 @@ describe("the Schedules tab", () => {
 		]);
 	});
 
-	it("asks who to email in a Notifications section, sending notify only with recipients (Task 31)", async () => {
+	/**
+	 * Opens New schedule with a name, template and source chosen, at its Notifications section.
+	 * The recipients field is filled by paste: typing a dozen addresses a key at a time took most
+	 * of the 5 s timeout on a loaded CI runner (Ruling 35).
+	 */
+	async function newScheduleNotifications() {
 		const { calls } = routes(
 			{ schedules: [] },
 			{ "schedules/create": (b) => ({ schedule: schedule({ ...(b as object), id: "SC9" }) }) },
@@ -618,26 +623,39 @@ describe("the Schedules tab", () => {
 		const dialog = await screen.findByRole("dialog", { name: "New schedule" });
 		const section = within(dialog).getByRole("group", { name: "Notifications" });
 		const field = within(section).getByRole("textbox", { name: RECIPIENTS });
-		expect(field).toHaveValue("");
 		const summary = within(section).getByRole("radiogroup", { name: "Run summary" });
-		expect(
-			within(summary).getByRole("radio", { name: "Only when something went wrong" }),
-		).toBeChecked();
 		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Told");
 		await choose(user, "Template", "Prices");
 		await choose(user, "Source", "Feed");
-		await user.type(field, "ops@example.com, nope, OPS@example.com");
-		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
+		const recipients = async (text: string) => {
+			await user.clear(field);
+			await user.click(field);
+			await user.paste(text);
+		};
+		const create = () =>
+			user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
+		return { calls, user, dialog, field, summary, recipients, create };
+	}
+
+	it("asks who to email in a Notifications section, refusing a bad address or more than 10 (Task 31)", async () => {
+		const { dialog, field, summary, recipients, create } = await newScheduleNotifications();
+		expect(field).toHaveValue("");
+		expect(
+			within(summary).getByRole("radio", { name: "Only when something went wrong" }),
+		).toBeChecked();
+		await recipients("ops@example.com, nope, OPS@example.com");
+		await create();
 		expect(within(dialog).getByText("nope is not an email address.")).toBeVisible();
-		await user.clear(field);
-		const eleven = Array.from({ length: 11 }, (_, i) => `ops${i}@example.com`).join(", ");
-		await user.type(field, eleven);
-		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
+		await recipients(Array.from({ length: 11 }, (_, i) => `ops${i}@example.com`).join(", "));
+		await create();
 		expect(within(dialog).getByText("Enter at most 10 addresses.")).toBeVisible();
-		await user.clear(field);
-		await user.type(field, "ops@example.com; support@example.com ");
+	});
+
+	it("sends notify only with recipients, with the summary chosen (Task 31)", async () => {
+		const { calls, user, summary, recipients, create } = await newScheduleNotifications();
+		await recipients("ops@example.com; support@example.com ");
 		await user.click(within(summary).getByRole("radio", { name: "After every run" }));
-		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
+		await create();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(bodyOf(calls, "schedules/create")).toEqual([
 			expect.objectContaining({

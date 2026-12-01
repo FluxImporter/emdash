@@ -308,7 +308,7 @@ describe("fetchSource", () => {
 		routes.set(FEED, () => new Response("gone", { status: 404 }));
 		clock.t += 60_000;
 		await expect(fetchSource(deps, "S1")).rejects.toEqual(
-			new ServiceError("HTTP_ERROR", "The server answered HTTP 404", 502),
+			new ServiceError("HTTP_ERROR", "The server answered HTTP 404", 503),
 		);
 		const failed = await getSource(deps, "S1");
 		expect(failed.lastError).toEqual({
@@ -343,7 +343,7 @@ describe("fetchSource", () => {
 		);
 		await createSource(deps, { name: "A", url: FEED });
 		await expect(fetchSource(deps, "S1")).rejects.toEqual(
-			new ServiceError("FETCH_FAILED", "The download failed: terminated", 502),
+			new ServiceError("FETCH_FAILED", "The download failed: terminated", 503),
 		);
 		expect((await getSource(deps, "S1")).lastError).toMatchObject({
 			code: "FETCH_FAILED",
@@ -397,7 +397,7 @@ describe("fetchSource", () => {
 		};
 		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({
 			code: "FETCH_FAILED",
-			status: 502,
+			status: 503,
 		});
 		await expect(fetchSource(deps, "nope")).rejects.toMatchObject({ code: "NOT_FOUND" });
 	});
@@ -599,6 +599,22 @@ describe("fetchSource with paging", () => {
 		});
 	});
 
+	it("answers upstream failures with 503, which Cloudflare passes through (Ruling 28)", async () => {
+		const { deps, routes } = setup();
+		await createSource(deps, { name: "A", url: FEED });
+		const cases: Array<[string, () => Response]> = [
+			["HTTP_ERROR", () => new Response("down", { status: 500 })],
+			[
+				"TOO_MANY_REDIRECTS",
+				() => new Response(null, { status: 302, headers: { location: FEED } }),
+			],
+		];
+		for (const [code, reply] of cases) {
+			routes.set(FEED, reply);
+			await expect(fetchSource(deps, "S1", true)).rejects.toMatchObject({ code, status: 503 });
+		}
+	});
+
 	describe("assertWholeFeed (Ruling 34 I6: no missing phase on a partial feed)", () => {
 		const paging = { kind: "page", param: "page" } as const;
 		const template = (extra: Record<string, unknown> = {}) => ({
@@ -637,6 +653,21 @@ describe("fetchSource with paging", () => {
 					code: "PARTIAL_FEED",
 				},
 			);
+		});
+
+		it("skips a connector source's row, whose fetch never pages (Ruling 35)", async () => {
+			const { deps, uploadId } = await fetched();
+			const row = await getSource(deps, "S1");
+			// The same upload, as a connector source's latest fetch (no `paged`, as a provider gives).
+			await deps.sources.put("S1", {
+				...row,
+				kind: "ftp",
+				config: { host: "files.example.com" },
+				url: undefined,
+			} as never);
+			await expect(
+				assertWholeFeed(deps.sources, uploadId, template(), undefined),
+			).resolves.toBeUndefined();
 		});
 
 		it("allows the same paging, no missing phase, or an upload no source fetched", async () => {
