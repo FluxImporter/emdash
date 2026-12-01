@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { runBatch } from "../../src/engine/batch.js";
+import { COUNT_STEP_MAX, runBatch } from "../../src/engine/batch.js";
 import { createJob, JobError, JobExistsError, transitionJob } from "../../src/engine/jobs.js";
 import { SourceMissingError } from "../../src/engine/ports.js";
+import { MIN_RECORDS_MAX } from "../../src/engine/types.js";
 import { makeDeps } from "./fakes.js";
+import {
+	csv,
+	importRows,
+	setup as productsSetup,
+	type Row,
+	records,
+	runToEnd,
+	start,
+	ticking,
+} from "./rollback-fixture.js";
 
 const template = {
 	version: 1,
@@ -735,5 +746,128 @@ describe("transitionJob", () => {
 		await expect(transitionJob(deps, "missing", "pause")).rejects.toMatchObject({
 			code: "not_found",
 		});
+	});
+});
+
+describe("minRecords: fail the run when the source has too few records", () => {
+	const items = (n: number): Row[] =>
+		Array.from({ length: n }, (_, i) => ({ sku: `K${i}`, name: `Item ${i}`, price: i + 1 }));
+	const missing = { rules: { owner: "shop", missing: { action: "trash" } } };
+
+	it("stores the option, and refuses 0, MIN_RECORDS_MAX + 1 and a fraction", async () => {
+		const { deps } = setup();
+		const job = await createJob(deps, { uploadId: "u1", template, schemaFields, minRecords: 50 });
+		expect(job.minRecords).toBe(50);
+		expect(await createJob(deps, { uploadId: "u1", template, schemaFields })).not.toHaveProperty(
+			"minRecords",
+		);
+		for (const minRecords of [0, MIN_RECORDS_MAX + 1, 2.5]) {
+			await expect(
+				createJob(deps, { uploadId: "u1", template, schemaFields, minRecords }),
+			).rejects.toMatchObject({
+				code: "invalid_options",
+				message: "minRecords must be a whole number from 1 to 1,000,000",
+			});
+		}
+		expect(MIN_RECORDS_MAX).toBe(1_000_000);
+	});
+
+	it("fails TOO_FEW_RECORDS before writing anything", async () => {
+		const { deps } = productsSetup();
+		const job = await importRows(deps, items(3), { minRecords: 50 });
+		expect(job).toMatchObject({
+			status: "failed",
+			error: {
+				code: "TOO_FEW_RECORDS",
+				message: "The source has 3 records; this import needs at least 50",
+			},
+			counters: { created: 0, updated: 0, failed: 0 },
+		});
+		expect(deps.content.entries.size).toBe(0);
+		expect(await records(deps, job.id)).toEqual([]);
+		expect(deps.content.sourceFieldEnsured).toBeFalsy();
+	});
+
+	it("does not run the missing phase below minRecords", async () => {
+		const { deps } = productsSetup();
+		await importRows(deps, items(8), { extra: missing });
+		const job = await importRows(deps, items(3), { minRecords: 50, extra: missing });
+		expect(job.status).toBe("failed");
+		expect(job.counters.removed ?? 0).toBe(0);
+		expect(job).not.toHaveProperty("missing");
+		expect([...deps.content.entries.values()].every((e) => !e.trashed)).toBe(true);
+	});
+
+	it("a dry run reports TOO_FEW_RECORDS too", async () => {
+		const { deps } = productsSetup();
+		const job = await importRows(deps, items(1), { dryRun: true, minRecords: 50 });
+		expect(job).toMatchObject({
+			status: "failed",
+			error: {
+				code: "TOO_FEW_RECORDS",
+				message: "The source has 1 record; this import needs at least 50",
+			},
+		});
+		expect(await records(deps, job.id)).toEqual([]);
+	});
+
+	it("imports as usual when the source has minRecords records", async () => {
+		const { deps } = productsSetup();
+		const job = await importRows(deps, items(3), { minRecords: 3 });
+		expect(job).toMatchObject({ status: "completed", error: null, counters: { created: 3 } });
+	});
+
+	it("counts only the records the filter keeps", async () => {
+		const { deps } = productsSetup();
+		const extra = { source: { format: "csv", filter: "$number(Price) > 2" } };
+		const failed = await importRows(deps, items(4), { minRecords: 3, extra });
+		expect(failed.error).toEqual({
+			code: "TOO_FEW_RECORDS",
+			message: "The source has 2 records; this import needs at least 3",
+		});
+		const passed = await importRows(deps, items(4), { minRecords: 2, extra });
+		expect(passed).toMatchObject({ status: "completed", counters: { created: 2, filtered: 2 } });
+	});
+
+	it("stops counting at minRecords and imports in the same batch", async () => {
+		const { deps } = productsSetup();
+		const job = await start(deps, csv(items(10)), { minRecords: 2 });
+		const first = await runBatch(deps, job.id, "h");
+		expect(first.counted).toMatchObject({ records: 2, seq: 2 });
+		expect(first.counters.created).toBe(10);
+		expect(first.status).toBe("completed");
+	});
+
+	it("counts in steps the job's budget bounds, writing nothing until it is done", async () => {
+		const { deps, clock } = productsSetup();
+		ticking(clock);
+		const job = await start(deps, csv(items(400)), { minRecords: 1000, budgetMs: 500 });
+		const first = await runBatch(deps, job.id, "h");
+		expect(first.status).toBe("running");
+		expect(first.counted?.records).toBeGreaterThan(0);
+		expect(first.counted?.records).toBeLessThan(400);
+		expect(deps.content.entries.size).toBe(0);
+		const last = await runToEnd(deps, job.id);
+		expect(last.error).toEqual({
+			code: "TOO_FEW_RECORDS",
+			message: "The source has 400 records; this import needs at least 1,000",
+		});
+		expect(deps.content.entries.size).toBe(0);
+	});
+
+	it(`reads at most COUNT_STEP_MAX (${COUNT_STEP_MAX}) records in one batch`, async () => {
+		const { deps } = productsSetup();
+		const job = await start(deps, csv(items(COUNT_STEP_MAX + 1)), { minRecords: 1_000_000 });
+		const first = await runBatch(deps, job.id, "h");
+		expect(first).toMatchObject({ status: "running", counted: { records: COUNT_STEP_MAX } });
+	});
+
+	it("fails the same way when resumed, and still writes nothing", async () => {
+		const { deps } = productsSetup();
+		const job = await importRows(deps, items(3), { minRecords: 50 });
+		await transitionJob(deps, job.id, "resume");
+		const again = await runToEnd(deps, job.id);
+		expect(again).toMatchObject({ status: "failed", error: { code: "TOO_FEW_RECORDS" } });
+		expect(deps.content.entries.size).toBe(0);
 	});
 });

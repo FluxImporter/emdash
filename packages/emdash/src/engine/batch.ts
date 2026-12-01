@@ -121,6 +121,7 @@ import {
 	type RecordRow,
 	type RowFields,
 	recordKey,
+	TOO_FEW_RECORDS,
 } from "./types.js";
 
 export const LEASE_GRACE_MS = 30_000;
@@ -182,6 +183,7 @@ async function release(deps: EngineDeps, job: Job, holder: string, outcome: Outc
 			...(job.warnings ? { warnings: job.warnings } : {}),
 			...(job.created ? { created: job.created } : {}),
 			...(job.unkeyed ? { unkeyed: job.unkeyed } : {}),
+			...(job.counted ? { counted: job.counted } : {}),
 			...(job.warned === undefined ? {} : { warned: job.warned }),
 			// M5c: the missing phase.
 			...(job.missing ? { missing: job.missing } : {}),
@@ -2086,7 +2088,63 @@ async function retryPass(
 	}
 }
 
-/** An import job's batch: the source-ID field, the compiled template, then a pass. */
+/**
+ * The most records one batch's `minRecords` count reads. The count makes no storage or content
+ * call (one staged-file read per batch), so the D1 caps that bound `limit` do not apply; this
+ * bounds its CPU time on Workers with the job's budget.
+ */
+export const COUNT_STEP_MAX = 5_000;
+
+/** `TOO_FEW_RECORDS`'s message, with the count and the threshold. */
+function tooFewMessage(records: number, min: number): string {
+	const n = (v: number) => v.toLocaleString("en-US");
+	const noun = records === 1 ? "record" : "records";
+	return `The source has ${n(records)} ${noun}; this import needs at least ${n(min)}`;
+}
+
+/**
+ * The `minRecords` count, before the first write: reads the staged file with the job's reader
+ * and counts the records the template's filter keeps (a record the reader or filter fails is
+ * not counted). It stops at `minRecords`, so it never reads past it, and saves its place in
+ * `job.counted` at the end of a step: at most `COUNT_STEP_MAX` records or the job's budget, as
+ * the other passes. `"enough"` once the count reaches `minRecords`; the end of the file below it
+ * fails the job with `TOO_FEW_RECORDS`.
+ */
+async function countPass(
+	deps: EngineDeps,
+	job: Job,
+	template: CompiledTemplate,
+	started: number,
+): Promise<Outcome | "enough"> {
+	const min = job.minRecords ?? 0;
+	let at = job.counted ?? { offset: job.cursor.offset, seq: job.cursor.seq, records: 0 };
+	job.counted = at;
+	if (at.records >= min) return "enough";
+	const stream = await deps.source.open(job.uploadId, at.offset);
+	let read = 0;
+	for await (const rec of jobReader(job).read(stream, {
+		startOffset: at.offset,
+		startSeq: at.seq,
+	})) {
+		let kept = false;
+		if (!rec.error) {
+			const filter = await filterRecord(template, rec.value);
+			kept = !("error" in filter) && filter.keep;
+		}
+		at = { offset: rec.end, seq: rec.seq + 1, records: at.records + (kept ? 1 : 0) };
+		job.counted = at;
+		if (at.records >= min) return "enough";
+		read++;
+		if (read >= COUNT_STEP_MAX || deps.now() - started >= job.budgetMs) return { done: false };
+	}
+	return { done: false, error: { code: TOO_FEW_RECORDS, message: tooFewMessage(at.records, min) } };
+}
+
+/**
+ * An import job's batch: the compiled template, the `minRecords` count until it is reached, the
+ * source-ID field, then a pass. The count runs first, so a source below it writes nothing, not
+ * even the field; once reached, the same batch goes on to import.
+ */
 async function importBatch(
 	deps: EngineDeps,
 	job: Job,
@@ -2096,10 +2154,6 @@ async function importBatch(
 ): Promise<Outcome> {
 	// M5c: the missing phase reads links and entries, not the source.
 	if (job.phase === "missing") return missingPass(deps, job, started, limit, cache);
-	if (!job.dryRun && !job.schemaReady) {
-		await deps.content.ensureSourceIdField(job.template.collection);
-		job.schemaReady = true;
-	}
 	// Parsed once per batch and reused for every record; job creation already checked them.
 	const compiled = compileTemplate(jobTemplate(job), {
 		targets: job.targetFields,
@@ -2114,6 +2168,14 @@ async function importBatch(
 		};
 	}
 	const template = compiled.compiled;
+	if (job.phase === "import" && job.minRecords !== undefined) {
+		const counted = await countPass(deps, job, template, started);
+		if (counted !== "enough") return counted;
+	}
+	if (!job.dryRun && !job.schemaReady) {
+		await deps.content.ensureSourceIdField(job.template.collection);
+		job.schemaReady = true;
+	}
 	if (job.phase === "retry") return retryPass(deps, job, template, started, limit, cache);
 	const outcome = await importPass(deps, job, template, started, limit, cache);
 	// M5c: a completed first pass enters the missing phase, or completes when it is skipped.

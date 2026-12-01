@@ -169,6 +169,12 @@ describe('launch (spec "Launch")', () => {
 		if (missing === "template") expect(t.requests[0]).not.toHaveProperty("missing");
 	});
 
+	it("a schedule passes minRecords to its job", async () => {
+		const t = await setup({ minRecords: 10 });
+		await launch(t.deps, await t.row());
+		expect(t.requests[0]?.minRecords).toBe(10);
+	});
+
 	it("records unchanged content and resets the failure count", async () => {
 		const t = await setup({ launchFailures: 2 });
 		t.fake.answer = async () => ({ skipped: "unchanged", sourceId: "S1", uploadId: "u1" });

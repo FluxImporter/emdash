@@ -35,6 +35,7 @@ import {
 	emptyCounters,
 	type Job,
 	type JobStatus,
+	MIN_RECORDS_MAX,
 	MISSING_MAX_PERCENT_DEFAULT,
 } from "./types.js";
 
@@ -118,6 +119,8 @@ export type CreateJobInput = {
 	feedSourceId?: string;
 	/** M6c: a real job from `jobs/start`: the dry run it imports. */
 	dryRunOf?: string;
+	/** Fail with `TOO_FEW_RECORDS`, before any write, below this many records (`Job.minRecords`). */
+	minRecords?: number;
 };
 
 /**
@@ -162,8 +165,20 @@ export function batchOptions(input: { batchSize?: number; budgetMs?: number }): 
 	return { batchSize, budgetMs };
 }
 
+/** The job option `minRecords`, checked (`invalid_options`). */
+function checkMinRecords(minRecords: number | undefined): void {
+	if (minRecords === undefined) return;
+	if (!Number.isInteger(minRecords) || minRecords < 1 || minRecords > MIN_RECORDS_MAX) {
+		throw new JobError(
+			"invalid_options",
+			`minRecords must be a whole number from 1 to ${MIN_RECORDS_MAX.toLocaleString("en-US")}`,
+		);
+	}
+}
+
 export async function createJob(deps: EngineDeps, input: CreateJobInput): Promise<Job> {
 	const { batchSize, budgetMs } = batchOptions(input);
+	checkMinRecords(input.minRecords);
 
 	// The site-independent checks run first (spec "Validation"), refused in M5c's groups and
 	// messages (plan Ruling 6): the schema, then the options, expressions and the source block.
@@ -283,6 +298,7 @@ export async function createJob(deps: EngineDeps, input: CreateJobInput): Promis
 		...(missingLimit === undefined ? {} : { missingLimit }),
 		...(input.skippedRows ? { unkeyed: input.skippedRows } : {}),
 		...(recordTotal === undefined ? {} : { recordTotal }),
+		...(input.minRecords === undefined ? {} : { minRecords: input.minRecords }),
 		uploadId: input.uploadId,
 		...(input.sourceUploadId === undefined ? {} : { sourceUploadId: input.sourceUploadId }),
 		template,

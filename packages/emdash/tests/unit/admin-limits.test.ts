@@ -9,7 +9,7 @@ import {
 	OWNER_PATTERN,
 	templateSchema,
 } from "../../src/engine/template.js";
-import { BATCH_SIZE_MAX } from "../../src/engine/types.js";
+import { BATCH_SIZE_MAX, MIN_RECORDS_MAX } from "../../src/engine/types.js";
 import { FALSE_TOKENS, TRUE_TOKENS } from "../../src/engine/values.js";
 import { CREDENTIAL_NAME, HEADER_NAME } from "../../src/plugin/credentials.js";
 import { routes, TEMPLATE_BODY_MAX_BYTES } from "../../src/plugin/routes.js";
@@ -29,6 +29,7 @@ describe("src/admin/limits.ts", () => {
 		expect(limits.TEMPLATE_NAME_MAX).toBe(TEMPLATE_NAME_MAX);
 		expect(limits.MAX_UPDATE_FIELDS).toBe(MAX_UPDATE_FIELDS);
 		expect(limits.BATCH_SIZE_MAX).toBe(BATCH_SIZE_MAX);
+		expect(limits.MIN_RECORDS_MAX).toBe(MIN_RECORDS_MAX);
 	});
 
 	it("copies the patterns", () => {

@@ -45,6 +45,8 @@ export interface JobRequest {
 	budgetMs?: number | undefined;
 	journal?: boolean | undefined;
 	missing?: false | { maxPercent: number } | undefined;
+	/** Fail the job with `TOO_FEW_RECORDS` below this many records (`Job.minRecords`). */
+	minRecords?: number | undefined;
 }
 
 /**

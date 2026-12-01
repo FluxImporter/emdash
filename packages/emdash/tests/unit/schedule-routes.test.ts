@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fingerprint } from "../../src/engine/fingerprints.js";
-import type { Job } from "../../src/engine/types.js";
+import { type Job, MIN_RECORDS_MAX } from "../../src/engine/types.js";
 import { createPlugin, STORAGE } from "../../src/plugin/definition.js";
 import { RETENTION_TASK } from "../../src/plugin/retention.js";
 import { SCHEDULE_BODY_MAX_BYTES } from "../../src/plugin/routes.js";
@@ -221,6 +221,33 @@ describe("the schedule routes (M6b)", () => {
 		expect(parses("schedules/update", { id: "A", revision: 1, missing: null })).toBe(true);
 		expect(parses("schedules/run", { id: "A", forced: true })).toBe(false);
 		expect(parses("schedules/delete", { id: "A" })).toBe(false);
+	});
+
+	it("takes minRecords from 1 to MIN_RECORDS_MAX on schedules and jobs/create; null removes it", () => {
+		const input = (name: string) => plugin.routes[name]!.input!;
+		const parses = (name: string, value: object) => input(name).safeParse(value).success;
+		const create = {
+			name: "N",
+			templateId: "T1",
+			templateRevision: 1,
+			sourceId: "S1",
+			cron: "@daily",
+		};
+		const job = { sourceId: "S1", templateId: "T1", dryRun: false };
+		expect(MIN_RECORDS_MAX).toBe(1_000_000);
+		for (const [name, base] of [
+			["schedules/create", create],
+			["jobs/create", job],
+		] as const) {
+			expect(parses(name, { ...base, minRecords: 1 }), name).toBe(true);
+			expect(parses(name, { ...base, minRecords: MIN_RECORDS_MAX }), name).toBe(true);
+			expect(parses(name, { ...base, minRecords: 0 }), name).toBe(false);
+			expect(parses(name, { ...base, minRecords: MIN_RECORDS_MAX + 1 }), name).toBe(false);
+			expect(parses(name, { ...base, minRecords: 1.5 }), name).toBe(false);
+		}
+		expect(parses("schedules/update", { id: "A", revision: 1, minRecords: 50 })).toBe(true);
+		expect(parses("schedules/update", { id: "A", revision: 1, minRecords: null })).toBe(true);
+		expect(parses("schedules/update", { id: "A", revision: 1, minRecords: 0 })).toBe(false);
 	});
 
 	it("refuses to delete a template or a source a schedule names (spec Ruling 10)", async () => {

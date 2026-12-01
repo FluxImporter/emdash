@@ -10,7 +10,7 @@ import { isUploadId } from "../emdash/uploads.js";
 import { JobError, withoutPlannedTerms } from "../engine/jobs.js";
 import { createRollback } from "../engine/rollback.js";
 import { MAX_UPDATE_FIELDS, OWNER_PATTERN, OWNER_RULE } from "../engine/template.js";
-import type { JobStatus, RecordStatus } from "../engine/types.js";
+import { type JobStatus, MIN_RECORDS_MAX, type RecordStatus } from "../engine/types.js";
 import { type ProviderForm, SOURCE_KIND, type SourceProviders } from "../sources/provider.js";
 import { SOURCE_FORMATS, XLSX_MAX_ROWS } from "../sources/reader.js";
 import {
@@ -541,6 +541,9 @@ export const SUGGEST_INPUT = z
 		message: "Set locale, or pass a base template",
 	});
 
+/** `minRecords` on jobs and schedules (shared with WordPress). */
+const minRecords = z.number().int().min(1).max(MIN_RECORDS_MAX);
+
 const createInput = z
 	.object({
 		uploadId: uploadId.optional(),
@@ -571,6 +574,8 @@ const createInput = z
 				z.object({ maxPercent: z.number().int().min(0).max(100) }).strict(),
 			])
 			.optional(),
+		/** Fail the job with `TOO_FEW_RECORDS`, before any write, below this many records. */
+		minRecords: minRecords.optional(),
 	})
 	.refine((input) => (input.uploadId === undefined) !== (input.sourceId === undefined), {
 		message: "Set exactly one of uploadId and sourceId",
@@ -656,6 +661,7 @@ export const SCHEDULE_CREATE_INPUT = z
 		cron: z.string(),
 		...scheduleOptions,
 		missing: scheduleMissing.optional(),
+		minRecords: minRecords.optional(),
 	})
 	.strict();
 
@@ -671,6 +677,8 @@ export const SCHEDULE_UPDATE_INPUT = z
 		cron: z.string().optional(),
 		...scheduleOptions,
 		missing: scheduleMissing.nullable().optional(),
+		/** `null` removes it. */
+		minRecords: minRecords.nullable().optional(),
 	})
 	.strict()
 	.refine((input) => Object.keys(input).some((key) => key !== "id" && key !== "revision"), {

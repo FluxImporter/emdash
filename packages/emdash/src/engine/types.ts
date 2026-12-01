@@ -8,6 +8,10 @@ import type { TargetField } from "./values.js";
 export const BATCH_SIZE_DEFAULT = 50;
 export const BATCH_SIZE_MAX = 500;
 export const BUDGET_MS_DEFAULT = 4000;
+/** The largest `minRecords` a job or schedule takes (shared with the WordPress plugin). */
+export const MIN_RECORDS_MAX = 1_000_000;
+/** The job error code for a source below the job's `minRecords` (shared with WordPress). */
+export const TOO_FEW_RECORDS = "TOO_FEW_RECORDS";
 
 export type JobStatus = "created" | "running" | "paused" | "completed" | "cancelled" | "failed";
 
@@ -170,6 +174,16 @@ export interface Job {
 	 * Absent when unknown (streamed sources are never counted ahead) and on older jobs.
 	 */
 	recordTotal?: number;
+	/**
+	 * Fail the job with `TOO_FEW_RECORDS`, before any write, when the source has fewer records the
+	 * filter keeps (from 1 to `MIN_RECORDS_MAX`). Absent: no count.
+	 */
+	minRecords?: number;
+	/**
+	 * The `minRecords` count's progress: the next record's offset and seq, and the records it
+	 * counted so far. It stops at `minRecords`; absent until the job's first batch.
+	 */
+	counted?: { offset: number; seq: number; records: number };
 	/**
 	 * Record rows with warnings (`RecordRow.warnings`), kept as the counters are. Absent: 0, also
 	 * on jobs created before it was counted, whose rows have no `facet` either.

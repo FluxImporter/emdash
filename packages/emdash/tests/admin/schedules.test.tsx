@@ -99,6 +99,8 @@ async function choose(user: UserEvent, name: string, option: string) {
 	await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
 }
 
+const MIN_RECORDS = "Fail the run when the source has fewer than this many records";
+
 const live = () => document.querySelector('[aria-live="polite"]');
 
 const bodyOf = (calls: { route: string; body: unknown }[], route: string) =>
@@ -528,6 +530,79 @@ describe("the Schedules tab", () => {
 				publish: false,
 				batchSize: 20,
 			},
+		]);
+	});
+
+	it("sets Fail the run when the source has fewer than N records, empty by default", async () => {
+		const { calls } = routes(
+			{ schedules: [] },
+			{ "schedules/create": (b) => ({ schedule: schedule({ ...(b as object), id: "SC9" }) }) },
+		);
+		const { user } = renderTab();
+		await screen.findByText("No schedules yet");
+		await user.click(screen.getByRole("button", { name: "New schedule" }));
+		const dialog = await screen.findByRole("dialog", { name: "New schedule" });
+		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Guarded");
+		await choose(user, "Template", "Prices");
+		await choose(user, "Source", "Feed");
+		const min = within(dialog).getByRole("spinbutton", { name: MIN_RECORDS });
+		expect(min).toHaveValue(null);
+		expect(
+			within(dialog).getByText(
+				"Optional, from 1 to 1,000,000. Below it the run imports and removes nothing.",
+			),
+		).toBeVisible();
+		await user.type(min, "0");
+		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
+		expect(within(dialog).getByText("Enter a whole number from 1 to 1,000,000.")).toBeVisible();
+		expect(bodyOf(calls, "schedules/create")).toEqual([]);
+		await user.clear(min);
+		await user.type(min, "50");
+		await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodyOf(calls, "schedules/create")).toEqual([
+			expect.objectContaining({ name: "Guarded", minRecords: 50 }),
+		]);
+	});
+
+	it("edits minRecords: sends a new value, and null once the field is emptied", async () => {
+		const nightly = schedule({ id: "SC1", name: "Nightly", sourceId: "SRC1", revision: 4 });
+		const data: Data = { schedules: [nightly] };
+		const { calls } = routes(data, {
+			"schedules/update": (body) => {
+				const b = body as Partial<ScheduleView> & { revision: number; minRecords?: unknown };
+				const row = data.schedules!.find((s) => s.id === "SC1")!;
+				const { minRecords: _old, ...rest } = row;
+				const next = {
+					...rest,
+					...b,
+					...(b.minRecords === null ? { minRecords: undefined } : {}),
+					revision: b.revision + 1,
+				} as ScheduleView;
+				data.schedules = [next];
+				return { schedule: next };
+			},
+		});
+		const { user } = renderTab();
+		await rowOf("Nightly");
+		await pick(user, "Nightly", "Edit");
+		let dialog = await screen.findByRole("dialog", { name: "Edit Nightly" });
+		let min = within(dialog).getByRole("spinbutton", { name: MIN_RECORDS });
+		await user.type(min, "50");
+		await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+		await pick(user, "Nightly", "Edit");
+		dialog = await screen.findByRole("dialog", { name: "Edit Nightly" });
+		min = within(dialog).getByRole("spinbutton", { name: MIN_RECORDS });
+		expect(min).toHaveValue(50);
+		await user.clear(min);
+		await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+		expect(bodyOf(calls, "schedules/update")).toEqual([
+			{ id: "SC1", revision: 4, minRecords: 50 },
+			{ id: "SC1", revision: 5, minRecords: null },
 		]);
 	});
 

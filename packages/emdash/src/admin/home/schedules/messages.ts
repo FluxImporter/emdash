@@ -332,6 +332,14 @@ export const M = {
 		id: "fluximporter.home-schedules.batch-size-hint",
 		message: "Entries per batch, from 1 to {max}. Leave it empty for the default.",
 	},
+	minRecords: {
+		id: "fluximporter.home-schedules.min-records",
+		message: "Fail the run when the source has fewer than this many records",
+	},
+	minRecordsHint: {
+		id: "fluximporter.home-schedules.min-records-hint",
+		message: "Optional, from 1 to {max}. Below it the run imports and removes nothing.",
+	},
 	missing: { id: "fluximporter.home-schedules.missing", message: "Entries missing from the feed" },
 	missingTemplate: {
 		id: "fluximporter.home-schedules.missing-template",

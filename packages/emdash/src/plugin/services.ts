@@ -200,6 +200,7 @@ export async function createJobFrom(
 			...(feed === undefined ? {} : { feedSourceId: feed }),
 			...(request.journal === undefined ? {} : { journal: request.journal }),
 			...(request.missing === undefined ? {} : { missing: request.missing }),
+			...(request.minRecords === undefined ? {} : { minRecords: request.minRecords }),
 			mediaMaxBytes: mediaMaxBytes(runtime.config.maxUploadSize, onWorkers()),
 			...(siteTimezone === undefined ? {} : { siteTimezone }),
 			...(revisions === undefined ? {} : { revisions }),
