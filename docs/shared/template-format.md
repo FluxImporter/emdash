@@ -29,6 +29,12 @@ what WordPress needs and says how each platform treats the keys the other one ha
   levels (the record element is the first) fails that record with `invalid_record`, and reading goes on with the next
   record. WordPress applies the record cap from parity slice 1; EmDash adopts it later (section 8). Without it a
   1.3 MB record nested 200,000 deep crashes PHP.
+- **XLSX workbook lists.** A workbook is refused with `invalid_source` when it lists more than 131,072 relationships
+  in `xl/_rels/workbook.xml.rels`, 65,536 sheets in `xl/workbook.xml`, 65,536 custom number formats (`numFmt`) or
+  65,536 cell styles (`cellXfs/xf`) in its styles. Excel itself stays far below these (64,000 cell formats at most,
+  a few hundred custom formats), so no real workbook meets them. Without them a 755 KB workbook listing 20 million
+  styles exhausts PHP's memory, which PHP can't catch. WordPress applies them from parity slice 2's fix round;
+  EmDash adopts them later (section 8).
 - The fixtures in `docs/shared/fixtures/` (see its README) are generated from the EmDash engine and pin, for both
   platforms, the expression results, each mapping type's conversions, the reader records, an exported template
   file, and a template file made on WordPress with its import into EmDash through the re-map step (section 6).
@@ -570,6 +576,10 @@ work. The EmDash/Pro track plan owns and schedules them.
 4. **Cap nesting inside an XML record.** An element nested deeper than `MAX_NESTING` (1,000) levels inside one record
    fails that record with `invalid_record` (section 1). `sources/xml.ts` counts nesting only above the records today;
    `xml-record.ts` would build the record whatever its depth.
+5. **Cap the XLSX workbook lists.** `sources/xlsx-workbook.ts` refuses a workbook past the caps of section 1:
+   `readWorkbook` on relationships and sheets, `readDateStyles` on `numFmt` and `xf` elements, each with an
+   `XlsxError` such as "The workbook has more than 65,536 cell styles". Shared strings, rows and columns are capped
+   already.
 
 ## 9. Decisions
 
