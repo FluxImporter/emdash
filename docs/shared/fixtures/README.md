@@ -33,6 +33,7 @@ behaviour change the new outputs ask for.
 | `readers/<name>.<ext>`, `readers/<name>.expected.json` | A source file and the records the reader reads from it (`sources/readers.ts`). |
 | `templates/emdash-posts-csv.json`, `templates/posts.csv` | A template file exported by `exportTemplate` (`plugin/template-files.ts`), and a CSV it imports. |
 | `templates/wordpress-books-csv.json`, `templates/books.csv`, `templates/wordpress-books-csv.remap.json` | A template file as the WordPress plugin writes it, a CSV it imports, and its import into EmDash through the re-map step (`engine/remap.ts`). |
+| `cron-cases.json` | Schedule expressions as `cronProblem` judges them (`plugin/cron-syntax.ts`), and the next runs of each accepted one as EmDash computes them. |
 
 ### `jsonata-cases.json`
 
@@ -110,3 +111,17 @@ reads is in `posts.csv`.
 hand in the script, with the same fixed clock and generator version. `wordpress-books-csv.remap.json` pins its import
 into EmDash (§6): `needs`, what the re-map step asks (`remapNeeds`); `remap`, the answers given; and `template`, the
 template EmDash saves (`applyRemap`, then `templateForSave`). Every column the saved template reads is in `books.csv`.
+
+### `cron-cases.json`
+
+An array of `{ cron, problem, runs? }`, starting with the cases of `packages/emdash/tests/unit/cron-syntax.test.ts`.
+`problem` is `cronProblem`'s answer: `null` when the expression is accepted, else the message EmDash gives (the
+schedule routes answer `INVALID_CRON` with it, then `CRON_RULE`). Lengths are counted in UTF-16 code units and
+whitespace is JavaScript's `\s`, as `cron-syntax.ts` counts and splits them.
+
+Each accepted case has `runs`: for each of six `from` times (`2026-11-30T12:00:00.000Z` to
+`2028-02-28T00:00:00.000Z`, one of them exactly on a run and one half a second before it), the next three runs,
+each computed from the one before. They are croner's (`new Cron(cron, { timezone: "UTC" }).nextRun(from)`), the
+library EmDash's `nextCronTime` uses, loaded as the installed EmDash resolves it. So a run is strictly after `from`,
+whole minutes only, in UTC; a day of month and a day of week that are both restricted match either, and `7` is
+Sunday.

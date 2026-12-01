@@ -30,6 +30,7 @@ export { dropBytes } from "./src/sources/csv.ts";
 export { exportTemplate } from "./src/plugin/template-files.ts";
 export { templateForSave } from "./src/plugin/templates.ts";
 export { applyRemap, remapNeeds } from "./src/engine/remap.ts";
+export { CRON_MAX_LENGTH, cronProblem } from "./src/plugin/cron-syntax.ts";
 `;
 
 async function loadEngine() {
@@ -1626,6 +1627,155 @@ files.set(
 	json({ needs: wordpressNeeds, remap: BOOKS_REMAP, template: remappedBooks }),
 );
 files.set("templates/books.csv", BOOKS_CSV);
+
+// ---------------------------------------------------------------------------------------------
+// cron-cases.json: each schedule expression as cronProblem (plugin/cron-syntax.ts) judges it and,
+// when it is accepted, its next runs as EmDash computes them (croner, in UTC, as EmDash's
+// nextCronTime does: `new Cron(expr, { timezone: "UTC" }).nextRun(from)`).
+// ---------------------------------------------------------------------------------------------
+
+/** croner, as the installed EmDash resolves it, so the runs are those EmDash schedules. */
+async function loadCroner() {
+	const emdashEntry = fileURLToPath(import.meta.resolve("emdash"));
+	return import(pathToFileURL(createRequire(emdashEntry).resolve("croner")).href);
+}
+
+const { Cron } = await loadCroner();
+
+/** The cases of packages/emdash/tests/unit/cron-syntax.test.ts, then more for the next runs. */
+const CRON_EXPRESSIONS = [
+	// Accepted (cron-syntax.test.ts)
+	"0 3 * * *",
+	"*/15 * * * *",
+	"@hourly",
+	"@daily",
+	"@weekly",
+	"@monthly",
+	"@yearly",
+	"0 3 * * 7",
+	"0 3 * * 0-7",
+	"0 0 1 JAN-MAR MON",
+	"5-10/2 * * * *",
+	"0 3 * * sun",
+	"0 0 1,15 * *",
+	"0 9 * * MON-FRI",
+	"0 0 1 12-dec *",
+	"0  3 * * *",
+	"0 0 29 2 *",
+	"0 0 30 4,6,9,11 *",
+	"0 0 31 4,5 *",
+	"0 0 31 4-5 *",
+	"0 0 31 feb,apr-jun *",
+	"0 0 31 * *",
+	"0 0 31 */3 *",
+	"0 0 31 2-11/3 *",
+	"0 0 31 4-6/2,7 *",
+	"0 0 */31 2 *",
+	"0 0 29-31 2 *",
+	"0 0 29-31/2 2 *",
+	"0 0 1-31/30 4 *",
+	// Refused (cron-syntax.test.ts)
+	"",
+	" 0 3 * * *",
+	"0 3 * * * *",
+	"2026-12-01T03:00:00Z",
+	"every day at 3",
+	"@reboot",
+	"@midnight",
+	"61 * * * *",
+	"0 24 * * *",
+	"0 3 32 * *",
+	"005 * * * *",
+	"0 3 0 * *",
+	"*/60 * * * *",
+	"0 3 */5/2 * *",
+	"0 3 1, * *",
+	"1-2-3 * * * *",
+	"0 3 31 2 *",
+	"0 0 30 2 *",
+	"0 0 31 4,6,9,11 *",
+	"0 0 31 feb,apr *",
+	"0 0 1,30-31 2 *",
+	"0 0 *,31 2 *",
+	"0 0 31-31/1 4,6,9,11 *",
+	"0 0 31 4-6/2,9-11/2 *",
+	"0 0 31 4,6,9-11/2 *",
+	"0 0 31 4-6/2 *",
+	"0 0 31 4-12/5 *",
+	"0 0 30-31/1 2 *",
+	"0 0 30-31 2 *",
+	"0 0 31 4/2 *",
+	"0 0 31 2 mon",
+	"0 3 L * *",
+	"0 3 * * 8",
+	"0 3 * * jan",
+	"0 3 * * mon-sun",
+	"*/0 * * * *",
+	"/0 * * * *",
+	"0 0 1 1 1/2",
+	`0 3 * * ${"1,".repeat(124)}1`,
+	// The admin's own patterns (admin/home/schedules/cron.ts), and timings with steps and ranges
+	"15 * * * *",
+	"0 6 * * *",
+	"30 6 * * 1",
+	"*/30 * * * *",
+	"*/15 9-17 * * 1-5",
+	"0 12 * 2 *",
+	"59 23 31 12 *",
+	"0 0 * * 5-7",
+	"0 0 */2 * *",
+	"0 */6 * * *",
+	"7,37 */4 * * *",
+	// Day of month and day of week together: croner matches either
+	"0 0 13 * fri",
+	"0 0 1,15 * mon",
+	"0 0 */1 * sat",
+	// Names in any case, an alias in capitals, other separators
+	"0 3 * Jun-Aug Sun",
+	"0 3 * * SAT,sun",
+	"@HOURLY",
+	"0\t3 * * *",
+	"0 3 * * *\n",
+	`0 3 * * *`,
+	`0 3 * * * `,
+	`﻿0 3 * * *`,
+	"0 3 * * ½",
+	"٣ 3 * * *",
+	// Length is counted in UTF-16 code units, as JavaScript counts it: 128 emoji are 256
+	"😀".repeat(128),
+	"😀".repeat(129),
+];
+
+/** The times each accepted expression's runs are computed from: exact, mid-second, year and month ends, leap years. */
+const CRON_FROM = [
+	"2026-11-30T12:00:00.000Z",
+	"2026-12-01T06:00:00.000Z",
+	"2026-12-01T05:59:59.500Z",
+	"2026-12-31T23:59:59.999Z",
+	"2027-02-28T23:59:30.000Z",
+	"2028-02-28T00:00:00.000Z",
+];
+const CRON_RUNS = 3;
+
+const cronCases = CRON_EXPRESSIONS.map((cron) => {
+	const problem = engine.cronProblem(cron);
+	if (problem !== null) return { cron, problem };
+	const runs = CRON_FROM.map((from) => {
+		const next = [];
+		let at = new Date(from);
+		for (let i = 0; i < CRON_RUNS; i++) {
+			at = new Cron(cron, { timezone: "UTC" }).nextRun(at);
+			if (at === null) throw new Error(`croner gives no run for "${cron}" after ${from}`);
+			next.push(at.toISOString());
+		}
+		return { from, next };
+	});
+	return { cron, problem, runs };
+});
+if (CRON_EXPRESSIONS.at(-2).length !== engine.CRON_MAX_LENGTH) {
+	throw new Error("the 128-emoji case must be CRON_MAX_LENGTH code units long");
+}
+files.set("cron-cases.json", json(cronCases));
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md is written by hand.
