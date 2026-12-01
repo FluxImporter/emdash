@@ -1726,6 +1726,11 @@ const CRON_EXPRESSIONS = [
 	"0 0 */2 * *",
 	"0 */6 * * *",
 	"7,37 */4 * * *",
+	// Steps in the day of week, with 7 as Sunday inside a range
+	"0 0 * * */2",
+	"0 0 * * */3",
+	"0 0 * * 1-5/2",
+	"0 0 * * 5-7/2",
 	// Day of month and day of week together: croner matches either
 	"0 0 13 * fri",
 	"0 0 1,15 * mon",

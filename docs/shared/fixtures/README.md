@@ -124,4 +124,4 @@ Each accepted case has `runs`: for each of six `from` times (`2026-11-30T12:00:0
 each computed from the one before. They are croner's (`new Cron(cron, { timezone: "UTC" }).nextRun(from)`), the
 library EmDash's `nextCronTime` uses, loaded as the installed EmDash resolves it. So a run is strictly after `from`,
 whole minutes only, in UTC; a day of month and a day of week that are both restricted match either, and `7` is
-Sunday.
+Sunday, also inside a stepped range (`5-7/2` is Friday and Sunday).
