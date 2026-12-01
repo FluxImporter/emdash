@@ -428,4 +428,22 @@ describe("scheduled URL imports (M6b)", { timeout: 600_000 }, () => {
 		);
 		await update(a.id, { notify: null });
 	});
+
+	it("10. lists a failed row, read from plugin storage, in a problem run's summary (Task 31 fix round 1)", async () => {
+		type DevEmail = { message: { to: string; subject: string; text: string }; source: string };
+		await client.api("DELETE", "/_emdash/api/dev/emails");
+		await update(a.id, { notify: { recipients: ["ops@example.com"], summary: "problems" } });
+		// SKU-3's price is not a number: one failed record, and the run still completes.
+		const price = (i: number) => (i === 3 ? "not-a-price" : `${i}.55`);
+		feeds.feeds.set("/m6b-moved.csv", { body: productsCsv(20, price), etag: true });
+		const before = await schedule(a.id);
+		const s = await run(a.id, ranAgain(before));
+		expect(s.runs[0]).toMatchObject({ outcome: "completed", counters: { failed: 1 } });
+		const list = await client.api<{ items: DevEmail[] }>("GET", "/_emdash/api/dev/emails");
+		const sent = list.items.filter((e) => e.source === "fluximporter");
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.message.text).toMatch(/\nFailed rows:\n {2}- SKU-3: price: .+\n/);
+		expect(sent[0]?.message.text).toContain("  Failed: 1\n");
+		await update(a.id, { notify: null });
+	});
 });

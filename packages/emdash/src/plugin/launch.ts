@@ -192,11 +192,10 @@ async function failed(
 ): Promise<LaunchOutcome> {
 	const at = iso(deps.now());
 	const lastLaunch = { at, outcome: "failed" as const, errorCode: code };
-	// The launch before this one, as the written row saw it, so a repeat is not alerted. A
-	// success or a re-enable resets the count, so the failure after either is a first one.
+	// The failure this one repeats, as the written row saw it, so a repeat is not alerted.
 	let previous: ScheduleRow["lastLaunch"];
 	const { written, pausedNow } = await record(deps, id, jobId, (row) => {
-		previous = row.launchFailures > 0 ? row.lastLaunch : undefined;
+		previous = streakFailure(row);
 		if (reason !== undefined) return { row: { ...row, lastLaunch }, pause: reason };
 		const launchFailures = row.launchFailures + 1;
 		return {
@@ -209,6 +208,20 @@ async function failed(
 	}
 	// "paused" only when this write paused it: not when the claim was gone or it was already off.
 	return pausedNow ? "paused" : "failed";
+}
+
+/**
+ * The failed launch that the row's current run of transient failures began with, for
+ * `shouldAlert`; undefined when there is none. A success or a re-enable resets
+ * `launchFailures`, so the failure after either is a first one. Only transient failures
+ * (fetch failures) count, and a busy launch between two of them keeps the count while it
+ * replaces `lastLaunch`: the run goes on, as a fetch failure, so the next one is a repeat
+ * (Task 31 review, Minor 1).
+ */
+function streakFailure(row: ScheduleRow): ScheduleRow["lastLaunch"] {
+	if (row.launchFailures === 0) return undefined;
+	const last = row.lastLaunch;
+	return last?.outcome === "failed" ? last : { at: last?.at ?? "", outcome: "failed" };
 }
 
 /**

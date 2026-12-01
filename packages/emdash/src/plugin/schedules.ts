@@ -107,7 +107,7 @@ export interface ScheduleRow {
 	notify?: ScheduleNotify;
 	/**
 	 * Task 31: the emails about launches that made no job (a job keeps its own), newest first,
-	 * the last `NOTIFICATIONS_KEPT`.
+	 * the last `NOTIFICATIONS_KEPT` alerts, each whole (all its recipients).
 	 */
 	notifications?: NotificationRecord[];
 	enabled: boolean;
