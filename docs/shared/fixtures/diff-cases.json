@@ -2312,6 +2312,102 @@
 		"same": false
 	},
 	{
+		"before": "Dec 1, 2026 06:00 gmt+0200",
+		"after": "2026-12-01T04:00:00.000Z",
+		"how": "plain",
+		"same": false
+	},
+	{
+		"before": "Dec 1, 2026 06:00 gmt+0200",
+		"after": "2026-12-01T04:00:00.000Z",
+		"how": "instant",
+		"same": true
+	},
+	{
+		"before": "Dec 1, 2026 06:00 gmt+0200",
+		"after": "2026-12-01T04:00:00.000Z",
+		"how": "boolean",
+		"same": false
+	},
+	{
+		"before": "Dec 1, 2026 06:00 gmt+0200",
+		"after": "2026-12-01T04:00:00.000Z",
+		"how": "deep",
+		"same": false
+	},
+	{
+		"before": "2026-12-01 06:00 utc",
+		"after": "2026-12-01T06:00:00.000Z",
+		"how": "plain",
+		"same": false
+	},
+	{
+		"before": "2026-12-01 06:00 utc",
+		"after": "2026-12-01T06:00:00.000Z",
+		"how": "instant",
+		"same": true
+	},
+	{
+		"before": "2026-12-01 06:00 utc",
+		"after": "2026-12-01T06:00:00.000Z",
+		"how": "boolean",
+		"same": false
+	},
+	{
+		"before": "2026-12-01 06:00 utc",
+		"after": "2026-12-01T06:00:00.000Z",
+		"how": "deep",
+		"same": false
+	},
+	{
+		"before": "2026/12/01 06:00 gmt-0130",
+		"after": "2026-12-01T07:30:00.000Z",
+		"how": "plain",
+		"same": false
+	},
+	{
+		"before": "2026/12/01 06:00 gmt-0130",
+		"after": "2026-12-01T07:30:00.000Z",
+		"how": "instant",
+		"same": true
+	},
+	{
+		"before": "2026/12/01 06:00 gmt-0130",
+		"after": "2026-12-01T07:30:00.000Z",
+		"how": "boolean",
+		"same": false
+	},
+	{
+		"before": "2026/12/01 06:00 gmt-0130",
+		"after": "2026-12-01T07:30:00.000Z",
+		"how": "deep",
+		"same": false
+	},
+	{
+		"before": "2026-12-01 08:00:00 Utc+0200",
+		"after": "2026-12-01T06:00:00.000Z",
+		"how": "plain",
+		"same": false
+	},
+	{
+		"before": "2026-12-01 08:00:00 Utc+0200",
+		"after": "2026-12-01T06:00:00.000Z",
+		"how": "instant",
+		"same": true
+	},
+	{
+		"before": "2026-12-01 08:00:00 Utc+0200",
+		"after": "2026-12-01T06:00:00.000Z",
+		"how": "boolean",
+		"same": false
+	},
+	{
+		"before": "2026-12-01 08:00:00 Utc+0200",
+		"after": "2026-12-01T06:00:00.000Z",
+		"how": "deep",
+		"same": false
+	},
+	{
 		"before": "20261201",
 		"after": "2026-12-01T00:00:00.000Z",
 		"how": "plain",
