@@ -445,14 +445,17 @@ Errors are JSON (`Content-Type: application/json`), with the body:
 | `UNKNOWN_SOURCE` (no connection by that name) | `404` |
 | `NOT_FOUND` | `404` |
 | `TOO_LARGE` | `413` |
-| `CONNECT_FAILED`, `AUTH_FAILED`, `QUERY_FAILED` | `502` |
-| `TIMEOUT` | `504` |
+| `CONNECT_FAILED`, `AUTH_FAILED`, `QUERY_FAILED`, `TIMEOUT` | `503` |
 | `RANGE_NOT_SATISFIABLE` | `416` |
 | `NOT_STAGED` | `503` |
 | `LICENCE_INACTIVE` | `503` |
 | `ROUTE_NOT_FOUND` (a path Relay doesn't have; distinct from a connector's `NOT_FOUND`) | `404` |
 | `METHOD_NOT_ALLOWED` (with an `Allow` header) | `405` |
 | `INTERNAL` (Relay failed to answer) | `500` |
+
+An upstream failure is `503`, never `502` or `504`: Cloudflare (a tunnel or a proxied host in front of Relay) replaces
+an origin's `502`, `504` and `520` with its own HTML page, which would drop the body. Clients go by the body's `code`;
+the status only says "try again later". Every other status here reaches clients through Cloudflare unchanged.
 
 A connector's `BAD_CONFIG` at fetch time (an SFTP private key that can't be read or decrypted, section 2.3) has no
 status of its own here: Relay serves it as `CONNECT_FAILED`, with the connector's message.

@@ -173,7 +173,7 @@ describe.skipIf(!RELAY_URL || !RELAY_TOKEN)("EmDash on workerd through Flux Rela
 	it("an upstream failure shows Relay's code and message and imports nothing", async () => {
 		expect(await fetchErr("down-ftp")).toMatchObject({
 			code: "HTTP_ERROR",
-			status: 502,
+			status: 503,
 			remote: { code: "CONNECT_FAILED", message: expect.stringContaining("127.0.0.1:2199") },
 		});
 	});
