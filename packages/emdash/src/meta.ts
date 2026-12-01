@@ -1,2 +1,2 @@
 export const FLUX_IMPORTER_ID = "fluximporter";
-export const FLUX_IMPORTER_VERSION = "0.8.0";
+export const FLUX_IMPORTER_VERSION = "0.9.0";
