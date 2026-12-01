@@ -617,7 +617,7 @@ describe("candidates (M5c)", () => {
 		expect(Math.max(...(queries as number[]))).toBeLessThanOrEqual(50);
 	});
 
-	it("refuses as a whole when another URL source created entries under the owner", async () => {
+	it("refuses as a whole when another saved source created entries under the owner", async () => {
 		const { deps } = setup();
 		await importRows(deps, items(range(0, 8)), { ...opts("trash"), sourceId: "src1" });
 		for (const [sourceId, label] of [
@@ -630,7 +630,7 @@ describe("candidates (M5c)", () => {
 			});
 			expect(job.missing, label).toMatchObject({ stage: "done", verdict: "refused", removed: 0 });
 			expect(job.warnings).toContain(
-				"Missing entries were left alone: owner shop also has entries created from another URL source (src1); give each feed its own owner",
+				"Missing entries were left alone: owner shop also has entries created from another saved source (src1); give each feed its own owner",
 			);
 		}
 		expect(entryOf(deps, "K7").trashed).toBe(false);

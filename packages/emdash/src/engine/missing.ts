@@ -257,7 +257,7 @@ async function countStage(
 			m.verdict = "refused";
 			job.warnings = [
 				...(job.warnings ?? []),
-				`Missing entries were left alone: owner ${ownerOf(job)} also has entries created from another URL source (${foreign.ownerSource}); give each feed its own owner`,
+				`Missing entries were left alone: owner ${ownerOf(job)} also has entries created from another saved source (${foreign.ownerSource}); give each feed its own owner`,
 			];
 			return { done: true };
 		}

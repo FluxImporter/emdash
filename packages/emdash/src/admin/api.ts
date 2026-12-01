@@ -222,7 +222,7 @@ export const api = {
 		callRoute<{ uploadId: string; bytes: number }>("sources/paste", i),
 	uploadFile,
 	credentials: () => callRoute<CredentialInfo[]>("credentials/list", {}),
-	/** A URL source (`url`, `credential`), or a provider's (`kind`, `config`). */
+	/** The built-in kind takes `url` and `credential`; any other `kind` takes `config`. */
 	createSource: (
 		i:
 			| { name: string; url: string; credential?: string }

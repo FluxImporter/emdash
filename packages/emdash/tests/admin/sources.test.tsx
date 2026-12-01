@@ -1,10 +1,11 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HomeProvider } from "../../src/admin/home/Home.js";
 import { credentialNameFor } from "../../src/admin/home/sources/ProviderFields.js";
 import { SourcesTab } from "../../src/admin/home/sources/SourcesTab.js";
 import { CREDENTIAL_NAME } from "../../src/admin/limits.js";
+import { queryKeys } from "../../src/admin/queries.js";
 import type { SourceRow } from "../../src/plugin/sources.js";
 import type { ProviderForm } from "../../src/sources/provider.js";
 import { UPLOAD_ID } from "./fixtures.js";
@@ -1327,6 +1328,27 @@ describe("provider sources", () => {
 		failing = false;
 		await user.click(screen.getByRole("button", { name: "Try again" }));
 		expect(await screen.findByText("SFTP · sftp.example.com")).toBeVisible();
+		expect(
+			screen.queryByText("Source kinds could not be loaded, so connector sources can't be edited."),
+		).toBeNull();
+		await pick(user, "Nightly stock", "Edit");
+		expect(await screen.findByRole("dialog", { name: "Edit Nightly stock" })).toBeVisible();
+	});
+
+	it("keeps quiet when a background read of the kinds fails over kinds it already has", async () => {
+		let failing = false;
+		const { user, queryClient } = setup({
+			"sources/list": () => page([sftpRow()]),
+			// Not a 5xx, which the query itself retries once after a delay.
+			"sources/kinds": () => (failing ? fail("VALIDATION_ERROR", "boom", 400) : KINDS),
+			"credentials/list": () => SECRETS,
+		});
+		expect(await screen.findByText("SFTP · sftp.example.com")).toBeVisible();
+		failing = true;
+		await act(() => queryClient.refetchQueries({ queryKey: queryKeys.sourceKinds }));
+		await waitFor(() =>
+			expect(queryClient.getQueryState(queryKeys.sourceKinds)?.status).toBe("error"),
+		);
 		expect(
 			screen.queryByText("Source kinds could not be loaded, so connector sources can't be edited."),
 		).toBeNull();

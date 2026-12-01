@@ -427,7 +427,7 @@ describe("PreviewStep", () => {
 			// Stopped by the count stage with no rows; its partial numbers are over the limit.
 			{ verdict: "refused", owned: 3, found: 1, rows: 0 },
 			{},
-			"Missing entries are left alone: this owner also has entries from another URL source.",
+			"Missing entries are left alone: this owner also has entries from another saved source.",
 		],
 		[
 			"skipped for unkeyed records",
