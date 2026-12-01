@@ -24,6 +24,18 @@ export const TEST_MAX_SOURCE_BYTES = 1_000_000;
  */
 export const TEST_ENCRYPTION_KEY = `emdash_enc_v1_${randomBytes(32).toString("base64url")}`;
 
+/**
+ * The test plugin that logs EmDash's `content:afterSave` and `content:afterDelete` events
+ * (`fixtures/hook-listener`). `sites/dev` registers it when `FLUX_DEV_HOOK_LISTENER` names its
+ * entry module, and it appends one JSON line per event to `FLUX_DEV_HOOK_LOG`.
+ */
+export const HOOK_LISTENER_ENTRY = resolve(import.meta.dirname, "fixtures/hook-listener/index.ts");
+
+/** The environment that turns the hook listener on, logging to `logFile`. */
+export function hookListenerEnv(logFile: string): Record<string, string> {
+	return { FLUX_DEV_HOOK_LISTENER: HOOK_LISTENER_ENTRY, FLUX_DEV_HOOK_LOG: logFile };
+}
+
 export interface AstroProcess {
 	baseUrl: string;
 	child: ChildProcess;
