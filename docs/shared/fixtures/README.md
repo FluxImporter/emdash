@@ -33,6 +33,7 @@ behaviour change the new outputs ask for.
 | `readers/<name>.<ext>`, `readers/<name>.expected.json` | A source file and the records the reader reads from it (`sources/readers.ts`). |
 | `templates/emdash-posts-csv.json`, `templates/posts.csv` | A template file exported by `exportTemplate` (`plugin/template-files.ts`), and a CSV it imports. |
 | `templates/wordpress-books-csv.json`, `templates/books.csv`, `templates/wordpress-books-csv.remap.json` | A template file as the WordPress plugin writes it, a CSV it imports, and its import into EmDash through the re-map step (`engine/remap.ts`). |
+| `templates/wordpress-posts-csv.json`, `templates/wordpress-posts-csv.remap.json` | The posts template above as the WordPress plugin exports it after its re-map to WordPress targets (the WordPress repo's `TemplateRoundTripTest` checks its export equals this file), and its import back into EmDash through the re-map step, on a site whose `posts` collection has the template's fields. |
 | `cron-cases.json` | Schedule expressions as `cronProblem` judges them (`plugin/cron-syntax.ts`), and the next runs of each accepted one as EmDash computes them. |
 | `paging-cases.json` | Paged URL sources (`source.paging`, `template-format.md` §10) as EmDash's fetcher reads them (`sources/fetcher.ts`, `sources/paging.ts`): the requests made and the merged staged file, or the error code. |
 

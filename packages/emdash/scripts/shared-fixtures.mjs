@@ -1630,6 +1630,76 @@ files.set(
 );
 files.set("templates/books.csv", BOOKS_CSV);
 
+// templates/wordpress-posts-csv.json: the file the WordPress plugin exports for the posts template
+// above after its re-map to WordPress (`TemplateRoundTripTest::test_wordpress_export_fixture_written`
+// in FluxImporter/fluximporter, which checks that its export equals this file). It is copied here
+// as that test writes it. wordpress-posts-csv.remap.json pins its import back into EmDash (§6) on
+// a site whose posts collection has the fields the posts template maps: what the re-map step asks
+// (remapNeeds with that collection's fields, as a file another platform wrote is checked), the
+// answers, and the template EmDash saves.
+
+const WORDPRESS_POSTS_FILE = {
+	format: "fluximporter.template",
+	formatVersion: 1,
+	exportedAt: new Date(FIXED_NOW).toISOString(),
+	generator: { plugin: "flux-importer", version: FIXED_GENERATOR_VERSION },
+	name: "Posts from CSV",
+	description: "Posts with categories, tags and publish times.",
+	template: {
+		version: 1,
+		source: { format: "csv", filter: "$trim(title) != ''" },
+		collection: "posts",
+		locale: "en",
+		key: { from: "id" },
+		slug: { from: "title" },
+		fields: {
+			post_title: { from: "title", type: "text" },
+			post_excerpt: { expr: "$trim(summary)", type: "text" },
+			"meta:reading_minutes": { from: "minutes", type: "number" },
+			"meta:featured": { from: "featured", type: "boolean" },
+			post_content: { from: "body", type: "portableText", format: "markdown" },
+		},
+		taxonomies: {
+			category: { from: "categories", separator: ";", hierarchy: ">", create: true },
+			post_tag: { from: "tags", match: "label", create: true },
+		},
+		publishAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "site" },
+		rules: {
+			mode: "upsert",
+			updateFields: ["post_title", "post_excerpt", "meta:reading_minutes", "taxonomies.category"],
+			protectEdited: true,
+		},
+		target: { entity: "post", postType: "post" },
+		bylines: { from: "author" },
+	},
+};
+
+const POSTS_REMAP = {
+	collection: "posts",
+	locale: "en",
+	fields: {
+		post_title: "title",
+		post_excerpt: "excerpt",
+		"meta:reading_minutes": "reading_minutes",
+		"meta:featured": "featured",
+		post_content: "content",
+	},
+	taxonomies: { post_tag: "tag" },
+};
+
+const wordpressPostsNeeds = engine.remapNeeds(
+	WORDPRESS_POSTS_FILE.template,
+	Object.keys(POSTS_TEMPLATE.fields),
+);
+const remappedPosts = engine.templateForSave(
+	engine.applyRemap(WORDPRESS_POSTS_FILE.template, POSTS_REMAP, wordpressPostsNeeds),
+);
+files.set("templates/wordpress-posts-csv.json", json(WORDPRESS_POSTS_FILE));
+files.set(
+	"templates/wordpress-posts-csv.remap.json",
+	json({ needs: wordpressPostsNeeds, remap: POSTS_REMAP, template: remappedPosts }),
+);
+
 // ---------------------------------------------------------------------------------------------
 // cron-cases.json: each schedule expression as cronProblem (plugin/cron-syntax.ts) judges it and,
 // when it is accepted, its next runs as EmDash computes them (croner, in UTC, as EmDash's
