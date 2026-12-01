@@ -35,7 +35,8 @@ export const M = {
 	},
 	missingForeign: {
 		id: "fluximporter.preview.missing-foreign",
-		message: "Missing entries are left alone: this owner also has entries from another URL source.",
+		message:
+			"Missing entries are left alone: this owner also has entries from another saved source.",
 	},
 	missingUnkeyed: {
 		id: "fluximporter.preview.missing-unkeyed",

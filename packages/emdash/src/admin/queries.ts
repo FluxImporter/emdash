@@ -136,7 +136,7 @@ export function useCredentials(): UseQueryResult<CredentialInfo[]> {
 	return useQuery({ queryKey: queryKeys.credentials, queryFn: () => api.credentials(), retry });
 }
 
-/** Every saved URL source. */
+/** Every saved source, of every kind. */
 export function useAllSources(): UseQueryResult<SourceRow[]> {
 	return useQuery({
 		queryKey: queryKeys.sources,

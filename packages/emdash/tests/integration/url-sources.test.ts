@@ -66,9 +66,9 @@ describe("URL sources on Node", () => {
 				header: "Authorization",
 				value: TOKEN,
 			}),
-		).toEqual({ name: "feed-token", header: "Authorization" });
+		).toEqual({ name: "feed-token", kind: "header", header: "Authorization" });
 		const listed = await client.plugin("credentials/list", {});
-		expect(listed).toEqual([{ name: "feed-token", header: "Authorization" }]);
+		expect(listed).toEqual([{ name: "feed-token", kind: "header", header: "Authorization" }]);
 		// EmDash stored the setting as an AES-GCM envelope, not as the JSON text.
 		const raw = withDb(server.dbPath, (db) =>
 			db

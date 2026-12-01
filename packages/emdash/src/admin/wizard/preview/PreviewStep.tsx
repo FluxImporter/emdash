@@ -24,7 +24,7 @@ function totalOf(c: Counters): number {
 
 /**
  * Why the missing phase would change nothing (engine `missing.ts`), or null when it applies. It
- * is refused for another URL source's entries under the same owner, which ends the count stage
+ * is refused for another saved source's entries under the same owner, which ends the count stage
  * at once, with partial counts and no rows; or over the limit (`found × 100 > maxPercent ×
  * owned`, a dry run's base), after which a dry run still plans its rows. It is skipped when not
  * every record had a readable key.
