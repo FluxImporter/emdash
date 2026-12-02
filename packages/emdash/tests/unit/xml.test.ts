@@ -366,9 +366,50 @@ describe("xmlReader bounds", () => {
 		const input = `<feed>${"<a>".repeat(depth)}${"</a>".repeat(depth)}<item/></feed>`;
 		expect(await readAll(xmlReader("feed/item"), input)).toHaveLength(1);
 	});
+
+	it("fails only the record whose elements nest deeper than MAX_NESTING, the record element first", async () => {
+		const nest = (levels: number, text: string) =>
+			`<item>${"<a>".repeat(levels - 1)}${text}${"</a>".repeat(levels - 1)}</item>`;
+		const input = `<feed>${nest(MAX_NESTING + 1, "x")}${nest(MAX_NESTING, "y")}<item><v>z</v></item></feed>`;
+		const recs = await readAll(xmlReader("feed/item"), input);
+		expect(recs).toHaveLength(3);
+		expect(recs[0]?.error).toEqual({
+			code: "invalid_record",
+			message: `Invalid XML: Elements are nested deeper than ${MAX_NESTING} levels`,
+		});
+		expect(recs[1]?.error).toBeUndefined();
+		let value = recs[1]?.value as Record<string, unknown>;
+		for (let level = 2; level < MAX_NESTING; level++) value = value.a as Record<string, unknown>;
+		expect(value).toEqual({ a: "y" });
+		expect(recs[2]?.value).toEqual({ v: "z" });
+	});
+
+	it("counts only elements that open: an empty element one level deeper is read", async () => {
+		const input = `<feed><item>${"<a>".repeat(MAX_NESTING - 1)}<b/>${"</a>".repeat(MAX_NESTING - 1)}</item></feed>`;
+		const recs = await readAll(xmlReader("feed/item"), input);
+		expect(recs[0]?.error).toBeUndefined();
+	});
+
+	it("fails a record nested 200,000 levels deep without exhausting the stack", async () => {
+		const depth = 200_000;
+		const input = `<feed><item>${"<a>".repeat(depth)}${"</a>".repeat(depth)}</item><item>ok</item></feed>`;
+		const recs = await readAll(xmlReader("feed/item"), input);
+		expect(recs.map((r) => r.error?.code ?? r.value)).toEqual([
+			"invalid_record",
+			{ "#text": "ok" },
+		]);
+	});
 });
 
 describe("parseXmlRecordText", () => {
+	it("refuses an element that opens past MAX_NESTING levels", () => {
+		const nest = (levels: number) => `${"<a>".repeat(levels)}${"</a>".repeat(levels)}`;
+		expect(() => parseXmlRecordText(nest(MAX_NESTING))).not.toThrow();
+		expect(() => parseXmlRecordText(nest(MAX_NESTING + 1))).toThrow(
+			`Elements are nested deeper than ${MAX_NESTING} levels`,
+		);
+	});
+
 	it("keeps keys as own properties", () => {
 		const value = parseXmlRecordText("<item><__proto__>x</__proto__></item>") as object;
 		expect(Object.getPrototypeOf(value)).toBe(Object.prototype);

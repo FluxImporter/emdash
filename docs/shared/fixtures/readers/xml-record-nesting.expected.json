@@ -1,0 +1,20 @@
+{
+	"source": {
+		"format": "xml",
+		"records": "feed/item"
+	},
+	"records": [
+		{
+			"seq": 0,
+			"error": {
+				"code": "invalid_record"
+			}
+		},
+		{
+			"seq": 1,
+			"value": {
+				"v": "z"
+			}
+		}
+	]
+}

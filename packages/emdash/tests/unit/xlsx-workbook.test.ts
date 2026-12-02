@@ -154,6 +154,172 @@ describe("readWorkbook", () => {
 	});
 });
 
+/**
+ * A part of `count` list items between `head` and `tail`, made as it is read. With `poisoned`,
+ * 1,000 more items follow the list and then the stream fails, so a reader that refuses the list
+ * only after reading it all fails with "read past the cap" instead. `scans` opens come first
+ * whole and unpoisoned: `readDateStyles` scans the styles for `numFmts` before it reads `cellXfs`.
+ */
+function listPart(
+	head: string,
+	item: (i: number) => string,
+	count: number,
+	tail: string,
+	poisoned = false,
+	scans = 0,
+): () => ReadableStream<Uint8Array> {
+	let opened = 0;
+	return () => {
+		const encoder = new TextEncoder();
+		const poison = poisoned && ++opened > scans;
+		const total = poison ? count + 1000 : count;
+		let i = -1;
+		return new ReadableStream<Uint8Array>({
+			pull(controller) {
+				if (i === -1) {
+					controller.enqueue(encoder.encode(head));
+					i = 0;
+				} else if (i < total) {
+					const end = Math.min(total, i + 500);
+					let text = "";
+					for (; i < end; i++) text += item(i);
+					controller.enqueue(encoder.encode(text));
+				} else if (poison) {
+					controller.error(new Error("read past the cap"));
+				} else {
+					controller.enqueue(encoder.encode(tail));
+					controller.close();
+				}
+			},
+		});
+	};
+}
+
+class LazyParts implements WorkbookParts {
+	constructor(
+		private readonly files: Record<string, string | (() => ReadableStream<Uint8Array>)>,
+	) {}
+	has(name: string) {
+		return Object.hasOwn(this.files, name);
+	}
+	open(name: string) {
+		const file = this.files[name];
+		if (file === undefined) throw new XlsxError(`The workbook has no part ${name}`);
+		return typeof file === "string" ? streamOf(file) : file();
+	}
+}
+
+describe("workbook list caps", () => {
+	const SHEET_REL = `<Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/>`;
+	const ONE_SHEET = '<sheet name="S" sheetId="1" r:id="rId1"/>';
+	const relsHead = `${DECL}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${SHEET_REL}`;
+	const cases = [
+		{
+			what: "relationships",
+			cap: 131_072,
+			// The sheet's relationship is the first of the list.
+			list: (count: number, poisoned = false) =>
+				listPart(
+					relsHead,
+					(i) => `<Relationship Id="rX${i}" Type="${REL}/other" Target="o${i}.xml"/>`,
+					count - 1,
+					"</Relationships>",
+					poisoned,
+				),
+		},
+		{
+			what: "sheets",
+			cap: 65_536,
+			list: (count: number, poisoned = false) =>
+				listPart(
+					`${DECL}<workbook ${NS} ${R_NS}><sheets>`,
+					(i) => `<sheet name="S${i}" sheetId="${i + 1}" r:id="rId1"/>`,
+					count,
+					"</sheets></workbook>",
+					poisoned,
+				),
+		},
+		{
+			what: "custom number formats",
+			cap: 65_536,
+			list: (count: number, poisoned = false) =>
+				listPart(
+					`${DECL}<styleSheet ${NS}><numFmts>`,
+					(i) => `<numFmt numFmtId="${i + 200}" formatCode="0.0"/>`,
+					count,
+					'</numFmts><cellXfs><xf numFmtId="0"/></cellXfs></styleSheet>',
+					poisoned,
+				),
+		},
+		{
+			what: "cell styles",
+			cap: 65_536,
+			list: (count: number, poisoned = false) =>
+				listPart(
+					`${DECL}<styleSheet ${NS}><cellXfs>`,
+					() => '<xf numFmtId="0"/>',
+					count,
+					"</cellXfs></styleSheet>",
+					poisoned,
+					1,
+				),
+		},
+	];
+
+	function read(what: string, part: () => ReadableStream<Uint8Array>) {
+		if (what === "relationships") {
+			return readWorkbook(
+				new LazyParts({
+					"xl/workbook.xml": workbookXml(ONE_SHEET),
+					"xl/_rels/workbook.xml.rels": part,
+				}),
+			);
+		}
+		if (what === "sheets") {
+			return readWorkbook(
+				new LazyParts({
+					"xl/workbook.xml": part,
+					"xl/_rels/workbook.xml.rels": `${relsHead}</Relationships>`,
+				}),
+			);
+		}
+		return readDateStyles(new LazyParts({ "xl/styles.xml": part }), "xl/styles.xml");
+	}
+
+	it.each(cases)(
+		"reads $cap $what and refuses one more",
+		async ({ what, cap, list }) => {
+			await expect(read(what, list(cap))).resolves.toBeDefined();
+			expect(await failure(read(what, list(cap + 1)))).toBe(
+				`The workbook has more than ${cap.toLocaleString("en-US")} ${what}`,
+			);
+		},
+		60_000,
+	);
+
+	it.each(cases)(
+		"refuses $what past the cap while it reads them",
+		async ({ what, cap, list }) => {
+			expect(await failure(read(what, list(cap + 1, true)))).toBe(
+				`The workbook has more than ${cap.toLocaleString("en-US")} ${what}`,
+			);
+		},
+		60_000,
+	);
+
+	it("keeps only whether each custom number format is a date, however long its code", async () => {
+		const long = `"${"x".repeat(1 << 20)}"`;
+		const styles =
+			`${DECL}<styleSheet ${NS}><numFmts>` +
+			`<numFmt numFmtId="164" formatCode="${long.replaceAll('"', "&quot;")} yyyy"/>` +
+			`<numFmt numFmtId="165" formatCode="${long.replaceAll('"', "&quot;")} 0.0"/>` +
+			'</numFmts><cellXfs><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>';
+		expect(
+			await readDateStyles(new LazyParts({ "xl/styles.xml": styles }), "xl/styles.xml"),
+		).toEqual([true, false]);
+	});
+});
+
 describe("chooseSheet", () => {
 	const workbook: Workbook = {
 		sheets: [

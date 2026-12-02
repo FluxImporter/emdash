@@ -6,6 +6,16 @@ const MIB = 1024 * 1024;
 export const SHARED_STRINGS_MAX = 1_000_000;
 export const SHARED_STRINGS_MAX_BYTES = 50 * MIB;
 /**
+ * Caps on the workbook's lists (`template-format.md` §1), counted as each element is read: past
+ * one the workbook is refused, where a small file listing millions of styles would otherwise
+ * exhaust memory. Excel stays far below them (64,000 cell formats at most, a few hundred custom
+ * number formats, a workbook relationship per sheet plus a few others).
+ */
+export const RELATIONSHIPS_MAX = 131_072;
+export const SHEETS_MAX = 65_536;
+export const NUMBER_FORMATS_MAX = 65_536;
+export const CELL_STYLES_MAX = 65_536;
+/**
  * Built-in number formats that are dates or times (ECMA-376 Part 1, 18.8.30): 14-22, 45 and 47,
  * plus the East Asian ones that Japanese, Chinese and Korean Excel save without a `<numFmt>`,
  * 27-36 and 50-58. 46 is `[h]:mm:ss`, an elapsed time, which stays a number like any other
@@ -105,6 +115,13 @@ export function richText(item: unknown): string {
 	return unescapeText(runs.map((run) => (isElement(run) ? textOf(run.t) : "")).join(""));
 }
 
+/** Refuses the workbook when `count` items of a list are more than `max`. */
+function cap(count: number, max: number, what: string): void {
+	if (count > max) {
+		throw new XlsxError(`The workbook has more than ${max.toLocaleString("en-US")} ${what}`);
+	}
+}
+
 /** A relationship target as a part name, or null for one outside the archive. */
 function partName(target: string): string | null {
 	const path = target.startsWith("/") ? target.slice(1) : `xl/${target}`;
@@ -137,7 +154,9 @@ export async function readWorkbook(parts: WorkbookParts): Promise<Workbook> {
 	}
 	const targets = new Map<string, { type: string; part: string }>();
 	if (parts.has(WORKBOOK_RELS)) {
+		let count = 0;
 		for await (const rel of partElements(parts, WORKBOOK_RELS, "Relationships/Relationship")) {
+			cap(++count, RELATIONSHIPS_MAX, "relationships");
 			if (!rel || attr(rel, "TargetMode") === "External") continue;
 			const id = attr(rel, "Id");
 			const target = attr(rel, "Target");
@@ -148,7 +167,9 @@ export async function readWorkbook(parts: WorkbookParts): Promise<Workbook> {
 		}
 	}
 	const sheets: SheetRef[] = [];
+	let count = 0;
 	for await (const sheet of partElements(parts, WORKBOOK, "workbook/sheets/sheet")) {
+		cap(++count, SHEETS_MAX, "sheets");
 		const name = sheet ? attr(sheet, "name") : undefined;
 		const id = sheet ? relationshipId(sheet) : undefined;
 		const rel = id === undefined ? undefined : targets.get(id);
@@ -247,22 +268,26 @@ export function isDateFormat(code: string): boolean {
 
 /**
  * Which cell styles (`s`, an index into `cellXfs`) show dates: a style whose number format is a
- * built-in date or time format, or a custom format (`numFmts`) whose code `isDateFormat`.
+ * built-in date or time format, or a custom format (`numFmts`) whose code `isDateFormat`. Only
+ * whether each custom format is a date is kept, not its code, so what the formats hold while the
+ * styles are read is at most one entry per format, however long their codes.
  */
 export async function readDateStyles(parts: WorkbookParts, part: string): Promise<boolean[]> {
-	const codes = new Map<number, string>();
+	const custom = new Map<number, boolean>();
+	let count = 0;
 	for await (const fmt of partElements(parts, part, "styleSheet/numFmts/numFmt", {
 		optional: true,
 	})) {
+		cap(++count, NUMBER_FORMATS_MAX, "custom number formats");
 		const id = fmt ? Number(attr(fmt, "numFmtId")) : Number.NaN;
 		const code = fmt ? attr(fmt, "formatCode") : undefined;
-		if (Number.isInteger(id) && code !== undefined) codes.set(id, code);
+		if (Number.isInteger(id) && code !== undefined) custom.set(id, isDateFormat(code));
 	}
 	const dates: boolean[] = [];
 	for await (const xf of partElements(parts, part, "styleSheet/cellXfs/xf", { optional: true })) {
+		cap(dates.length + 1, CELL_STYLES_MAX, "cell styles");
 		const id = Number((xf && attr(xf, "numFmtId")) ?? 0);
-		const code = codes.get(id);
-		dates.push(code === undefined ? DATE_FORMAT_IDS.has(id) : isDateFormat(code));
+		dates.push(custom.get(id) ?? DATE_FORMAT_IDS.has(id));
 	}
 	return dates;
 }
