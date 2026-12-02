@@ -27,6 +27,7 @@ import { type EmDashRuntime, withRuntime } from "./runtime.js";
 import { mediaMaxBytes, type StartJobInput, type UploadKeeper } from "./service.js";
 import {
 	assertWholeFeed,
+	hasMissingRule,
 	jobFromSource,
 	latestSourceUploads,
 	pagedSourceOf,
@@ -203,6 +204,7 @@ export async function createJobFrom(
 			...(request.journal === undefined ? {} : { journal: request.journal }),
 			...(request.missing === undefined ? {} : { missing: request.missing }),
 			...(request.minRecords === undefined ? {} : { minRecords: request.minRecords }),
+			...(request.onlyKey === undefined ? {} : { onlyKey: request.onlyKey }),
 			mediaMaxBytes: mediaMaxBytes(runtime.config.maxUploadSize, onWorkers()),
 			...(siteTimezone === undefined ? {} : { siteTimezone }),
 			...(revisions === undefined ? {} : { revisions }),
@@ -223,6 +225,8 @@ export async function createJobFrom(
 			(sourceLocale, locale) => resolveTranslationLocale(sourceLocale, locale),
 		);
 	};
+	// Task 34: onlyKey turns the missing phase off, so it never reads a partial feed either.
+	const missing = request.onlyKey === undefined ? request.missing : false;
 	if (request.sourceId !== undefined) {
 		const options = {
 			force: request.force ?? false,
@@ -232,6 +236,10 @@ export async function createJobFrom(
 			// Task 32: a paged template fetches every page; the schema allows it for JSON and JSON
 			// Lines only.
 			paged: pagedSourceOf(template),
+			// Task 34: the latest staged file, which must be the whole feed for a missing phase.
+			reuseStaged: request.reuseStaged,
+			onlyKey: request.onlyKey !== undefined,
+			missingPhase: missing !== false && hasMissingRule(template),
 		};
 		// A workbook is fetched only up to the XLSX file limit.
 		const limits = fetchLimitsFor(template, sources.limits, xlsx.maxXlsxBytes);
@@ -241,6 +249,6 @@ export async function createJobFrom(
 		throw new PluginRouteError("VALIDATION_ERROR", "Set exactly one of uploadId and sourceId", 400);
 	}
 	// Ruling 34 I6: never a missing-entries phase on page 1 of a paged feed.
-	await assertWholeFeed(sources.sources, request.uploadId, template, request.missing);
+	await assertWholeFeed(sources.sources, request.uploadId, template, missing);
 	return start(request.uploadId);
 }

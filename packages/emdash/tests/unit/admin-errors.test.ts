@@ -35,7 +35,9 @@ describe("the wizard's error and warning sentences", () => {
 	});
 
 	it("pins the code lists (F22, the M6d warnings table)", () => {
-		expect(WIZARD_ERROR_CODES).toHaveLength(56);
+		expect(WIZARD_ERROR_CODES).toHaveLength(57);
+		// Task 34: Run again on the same file.
+		expect(WIZARD_ERROR_CODES).toContain("NO_STAGED_FILE");
 		// EmDash 1.5 and 1.6's plugin-route 503s.
 		expect(WIZARD_ERROR_CODES).toContain("STORAGE_INDEXES_NOT_READY");
 		expect(WIZARD_ERROR_CODES).toContain("PLUGIN_SYNC_ERROR");

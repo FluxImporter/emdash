@@ -514,6 +514,102 @@ describe("the Run step", () => {
 		expect(screen.queryByRole("link", { name: "View the entries" })).toBeNull();
 	});
 
+	describe("a finished dry run of a source's staged file (Task 34)", () => {
+		const dry = (over: Partial<Job> = {}) =>
+			job({
+				id: JOB_ID,
+				status: "completed",
+				counters: counters(1),
+				sourceId: "S1",
+				feedSourceId: "S1",
+				templateId: "T1",
+				templateRevision: 3,
+				publish: true,
+				...over,
+			});
+		const REAL_ID = "01JZ00000000000000000REAL1";
+
+		it("offers the real run, which imports the same staged file with what the dry run used", async () => {
+			const started = real({ id: REAL_ID, status: "running" });
+			const { calls } = mockRoutes({
+				"jobs/get": () => dry({ onlyKey: "isbn-2", missingLimit: false }),
+				"jobs/next": (b) =>
+					(b as { id: string }).id === REAL_ID
+						? real({ id: REAL_ID, status: "completed", counters: counters(1) })
+						: dry({ onlyKey: "isbn-2", missingLimit: false }),
+				"jobs/create": () => started,
+			});
+			window.history.replaceState({ router: 1 }, "", `/import?step=run&job=${JOB_ID}`);
+			const { user } = renderRun(reopened);
+			const button = await screen.findByRole("button", { name: "Import for real" });
+			await user.click(button);
+			await user.click(button);
+			await waitFor(() => expect(named(calls, "jobs/create")).toHaveLength(1));
+			expect(named(calls, "jobs/create")[0]?.body).toEqual({
+				sourceId: "S1",
+				reuseStaged: true,
+				dryRun: false,
+				templateId: "T1",
+				templateRevision: 3,
+				publish: true,
+				missing: false,
+				onlyKey: "isbn-2",
+			});
+			expect(await screen.findByText("Import complete.")).toBeVisible();
+			expect(new URLSearchParams(window.location.search).get("job")).toBe(REAL_ID);
+			expect(screen.queryByRole("button", { name: "Import for real" })).toBeNull();
+			// Focus moves from the gone button to the status line, which names the import's state.
+			expect(document.activeElement).toHaveAttribute("aria-live", "polite");
+		});
+
+		it("offers no real run for a dry run without a source, a failed one, or a real import", async () => {
+			const { sourceId: _s, feedSourceId: _f, ...noSource } = dry();
+			for (const shown of [
+				noSource as Job,
+				dry({ status: "failed", error: { code: "KEY_NOT_FOUND", message: "x" } }),
+				real({ status: "completed", sourceId: "S1" }),
+			]) {
+				mockRoutes({ "jobs/get": () => shown, "jobs/next": () => shown });
+				const { unmount } = renderRun(reopened);
+				await screen.findByRole("region", { name: "Records so far" });
+				expect(screen.queryByRole("button", { name: "Import for real" })).toBeNull();
+				unmount();
+			}
+		});
+
+		it("says why the real run was refused, keeping the button and its focus", async () => {
+			mockRoutes({
+				"jobs/get": () => dry(),
+				"jobs/next": () => dry(),
+				"jobs/create": () => fail("NO_STAGED_FILE", "gone", 409),
+			});
+			const { user } = renderRun(reopened);
+			const button = await screen.findByRole("button", { name: "Import for real" });
+			await user.click(button);
+			expect(await screen.findByRole("alert")).toHaveTextContent(
+				"The file from the last fetch is no longer stored.",
+			);
+			expect(button).toHaveFocus();
+			expect(button).not.toHaveAttribute("aria-disabled");
+		});
+
+		it("names a dry run that found no record with the key, with no Resume", async () => {
+			const failed = dry({
+				status: "failed",
+				onlyKey: "nope",
+				error: { code: "KEY_NOT_FOUND", message: 'No record in the file has the key "nope"' },
+			});
+			mockRoutes({ "jobs/get": () => failed, "jobs/next": () => failed });
+			renderRun(reopened, { restart: vi.fn() });
+			expect(
+				await screen.findByText("No record in the file has this key, so nothing was imported.", {
+					exact: false,
+				}),
+			).toBeVisible();
+			expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
+		});
+	});
+
 	it("shows the error and Try again after the driver gives up", async () => {
 		vi.useFakeTimers();
 		let failures = 0;

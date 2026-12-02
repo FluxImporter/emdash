@@ -282,6 +282,11 @@ export interface JobListItem {
 	>;
 	/** `job.error.code` only. */
 	errorCode?: string;
+	/**
+	 * Task 34: the job's file is still its source's latest staged file (`stagedFileOf`), so "Run
+	 * again on the same file" can read it. Absent otherwise.
+	 */
+	staged?: true;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -305,6 +310,7 @@ export function listItem(
 	stored: Job,
 	rollbackStatus: JobStatus | undefined,
 	now: number,
+	staged = false,
 ): JobListItem {
 	const job = upgradeJob(stored);
 	const { counters } = job;
@@ -337,6 +343,7 @@ export function listItem(
 			removed: counters.removed ?? 0,
 		},
 		...(job.error === null ? {} : { errorCode: job.error.code }),
+		...(staged ? { staged: true as const } : {}),
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
 	};

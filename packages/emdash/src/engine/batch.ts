@@ -103,6 +103,7 @@ import {
 	isSharedMapping,
 	type MappedRecord,
 	type MediaRequest,
+	recordKeyOf,
 	SOURCE_ID_FIELD,
 } from "./template.js";
 import {
@@ -115,6 +116,7 @@ import {
 	type Job,
 	type JournalEntry,
 	journalKey,
+	KEY_NOT_FOUND,
 	type LinkRow,
 	linkKey,
 	type RecordError,
@@ -1968,6 +1970,16 @@ async function createTranslation(
 	}
 }
 
+/**
+ * Task 34: whether an `onlyKey` job reads past the record without a row: its key can't be read or
+ * is another. A matching record goes through `processRecord`, filter included.
+ */
+async function otherKey(job: Job, template: CompiledTemplate, rec: SourceRecord) {
+	if (job.onlyKey === undefined) return false;
+	if (rec.error) return true;
+	return (await recordKeyOf(template, rec.value)) !== job.onlyKey;
+}
+
 async function importPass(
 	deps: EngineDeps,
 	job: Job,
@@ -1978,10 +1990,20 @@ async function importPass(
 ): Promise<Outcome> {
 	const stream = await deps.source.open(job.uploadId, job.cursor.offset);
 	let processed = 0;
+	// Task 34: records an onlyKey job reads past, bounded per batch as the minRecords count is (a
+	// key expression costs what a filter does).
+	let passed = 0;
+	const passMax = template.key === null ? COUNT_STEP_MAX : COUNT_STEP_FILTERED_MAX;
 	for await (const rec of jobReader(job).read(stream, {
 		startOffset: job.cursor.offset,
 		startSeq: job.cursor.seq,
 	})) {
+		if (await otherKey(job, template, rec)) {
+			job.cursor = { offset: rec.end, seq: rec.seq + 1 };
+			passed++;
+			if (passed >= passMax || deps.now() - started >= job.budgetMs) return { done: false };
+			continue;
+		}
 		try {
 			await processRecord(deps, job, template, rec, { retry: false, cache });
 		} catch (e) {
@@ -2156,6 +2178,11 @@ async function countPass(
 	return { done: false, error: { code: TOO_FEW_RECORDS, message: tooFewMessage(at.records, min) } };
 }
 
+/** The first pass's rows: every record it read into a row counts toward one of these. */
+function rowsOf(c: Counters): number {
+	return c.created + c.updated + c.unchanged + c.locked + c.conflict + c.failed + c.filtered;
+}
+
 /**
  * An import job's batch: the compiled template, the `minRecords` count until it is reached, the
  * source-ID field, then a pass. The count runs first, so a source below it writes nothing, not
@@ -2194,6 +2221,10 @@ async function importBatch(
 	}
 	if (job.phase === "retry") return retryPass(deps, job, template, started, limit, cache);
 	const outcome = await importPass(deps, job, template, started, limit, cache);
+	if (outcome.done && job.onlyKey !== undefined && rowsOf(job.counters) === 0) {
+		const message = `No record in the file has the key "${job.onlyKey}"`;
+		return { done: false, error: { code: KEY_NOT_FOUND, message } };
+	}
 	// M5c: a completed first pass enters the missing phase, or completes when it is skipped.
 	return outcome.done ? enterMissing(job) : outcome;
 }

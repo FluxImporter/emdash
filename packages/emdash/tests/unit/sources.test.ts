@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { EmDashUploads, uploadKey } from "../../src/emdash/uploads.js";
 import type { Job } from "../../src/engine/types.js";
 import { setCredential } from "../../src/plugin/credentials.js";
+import { createPlugin } from "../../src/plugin/definition.js";
 import { ServiceError } from "../../src/plugin/service.js";
 import {
 	assertWholeFeed,
@@ -19,6 +20,7 @@ import {
 	type SourceDeps,
 	type SourceRow,
 	sameTemplate,
+	stagedFileOf,
 	updateSource,
 } from "../../src/plugin/sources.js";
 import {
@@ -941,6 +943,165 @@ describe("jobFromSource", () => {
 		expect(sameTemplate(undefined, { fingerprint: "f" })).toBe(false);
 		expect(sameTemplate({ fingerprint: "f" }, null)).toBe(false);
 		expect(sameTemplate(undefined, null)).toBe(false);
+	});
+});
+
+describe("jobFromSource: a re-run on the staged file, and one record (Task 34)", () => {
+	const T = { fingerprint: "inline-T" } as const;
+	const paging = { kind: "page", param: "page" } as const;
+	const API = "https://api.example.com/c";
+
+	/** A source S1 fetched once (`sent` emptied after), and a job creator that records its files. */
+	async function staged(body = BODY) {
+		const t = setup();
+		t.routes.set(
+			FEED,
+			etagged(() => body),
+		);
+		await createSource(t.deps, { name: "A", url: FEED });
+		const fetched = await fetchSource(t.deps, "S1");
+		t.sent.length = 0;
+		const created: [string, string][] = [];
+		const create = async (uploadId: string, sourceId: string) => {
+			created.push([uploadId, sourceId]);
+			return { ...jobUsing(uploadId, "created"), id: `J${created.length}` };
+		};
+		return { ...t, fetched, created, create };
+	}
+
+	it("reuseStaged creates the job from the latest staged file without a fetch", async () => {
+		const { deps, sent, fetched, created, create } = await staged();
+		const job = await jobFromSource(
+			deps,
+			"S1",
+			{ force: false, dryRun: true, template: T, reuseStaged: true },
+			create,
+		);
+		expect(job).toMatchObject({ id: "J1", uploadId: fetched.uploadId });
+		expect(sent).toHaveLength(0);
+		expect(created).toEqual([[fetched.uploadId, "S1"]]);
+	});
+
+	it("reuseStaged answers NO_STAGED_FILE when the file is gone", async () => {
+		const { deps, fetched, create } = await staged();
+		const reuse = { force: false, dryRun: true, template: T, reuseStaged: true };
+		// Never fetched.
+		await createSource(deps, { name: "B", url: FEED });
+		const never = await jobFromSource(deps, "S2", reuse, create).catch((e: unknown) => e);
+		expect(never).toBeInstanceOf(ServiceError);
+		expect(never).toMatchObject({ code: "NO_STAGED_FILE", status: 409 });
+		// Fetched, then the file was cleaned up.
+		await new EmDashUploads(deps.storage).delete(fetched.uploadId);
+		await expect(jobFromSource(deps, "S1", reuse, create)).rejects.toMatchObject({
+			code: "NO_STAGED_FILE",
+			status: 409,
+		});
+		await expect(jobFromSource(deps, "nope", reuse, create)).rejects.toMatchObject({
+			code: "NOT_FOUND",
+			status: 404,
+		});
+	});
+
+	it("a re-run on the same file is never skipped as unchanged, and counts as the import", async () => {
+		const { deps, sent, fetched, create } = await staged();
+		const real = { force: false, dryRun: false, template: T };
+		expect(await jobFromSource(deps, "S1", real, create)).toMatchObject({ id: "J1" });
+		expect(await jobFromSource(deps, "S1", real, create)).toMatchObject({ skipped: "unchanged" });
+		sent.length = 0;
+		const again = await jobFromSource(deps, "S1", { ...real, reuseStaged: true }, create);
+		expect(again).not.toHaveProperty("skipped");
+		expect(again).toMatchObject({ id: "J2", uploadId: fetched.uploadId });
+		expect(sent).toHaveLength(0);
+		expect((await getSource(deps, "S1")).lastImport).toMatchObject({ jobId: "J2", template: T });
+	});
+
+	it("an onlyKey run is never skipped and never recorded as the source's import", async () => {
+		const { deps, create } = await staged();
+		const real = { force: false, dryRun: false, template: T };
+		await jobFromSource(deps, "S1", real, create);
+		for (const reuseStaged of [false, true]) {
+			const one = await jobFromSource(deps, "S1", { ...real, reuseStaged, onlyKey: true }, create);
+			expect(one).not.toHaveProperty("skipped");
+		}
+		expect((await getSource(deps, "S1")).lastImport?.jobId).toBe("J1");
+	});
+
+	it("refuses a re-run that would run the missing phase on page 1 of a paged feed (PARTIAL_FEED)", async () => {
+		const { deps, routes, sent } = setup();
+		for (const p of [1, 2, 3]) {
+			routes.set(`${API}?page=${p}`, () => Response.json({ items: p <= 2 ? [p] : [] }));
+		}
+		routes.set(API, () => Response.json({ items: [1] }));
+		await createSource(deps, { name: "A", url: API });
+		const page1 = await fetchSource(deps, "S1");
+		sent.length = 0;
+		const paged = { paging, format: "json", records: "items" } as const;
+		const reuse = { force: false, dryRun: true, template: T, reuseStaged: true, paged };
+		const create = async (uploadId: string) => jobUsing(uploadId, "created");
+		await expect(
+			jobFromSource(deps, "S1", { ...reuse, missingPhase: true }, create),
+		).rejects.toMatchObject({ code: "PARTIAL_FEED", status: 409 });
+		// No missing phase (none in the template, missing: false, or onlyKey): page 1 is enough.
+		expect(await jobFromSource(deps, "S1", reuse, create)).toMatchObject({
+			uploadId: page1.uploadId,
+		});
+		// A staged file fetched with the template's paging is a whole feed.
+		const whole = await fetchSource(deps, "S1", false, paged);
+		sent.length = 0;
+		expect(await jobFromSource(deps, "S1", { ...reuse, missingPhase: true }, create)).toMatchObject(
+			{ uploadId: whole.uploadId },
+		);
+		expect(sent).toHaveLength(0);
+	});
+});
+
+describe("jobs/create input: reuseStaged and onlyKey (Task 34)", () => {
+	const input = createPlugin().routes["jobs/create"]!.input!;
+	const template = { version: 1 };
+	const UP = `01ARZ3NDEKTSV4RRFFQ69G5FAV${"0".repeat(32)}`;
+	const parse = (body: Record<string, unknown>) =>
+		input.safeParse({ template, dryRun: true, ...body });
+
+	it("takes reuseStaged with sourceId only, never with force", () => {
+		expect(parse({ sourceId: "S1", reuseStaged: true }).success).toBe(true);
+		expect(parse({ uploadId: UP, reuseStaged: true }).success).toBe(false);
+		expect(parse({ sourceId: "S1", reuseStaged: true, force: true }).success).toBe(false);
+		expect(parse({ sourceId: "S1", reuseStaged: false, force: true }).success).toBe(true);
+	});
+
+	it("takes an onlyKey of 1-200 characters, trimmed", () => {
+		expect(parse({ sourceId: "S1", onlyKey: "isbn-2" }).success).toBe(true);
+		expect(parse({ uploadId: UP, onlyKey: "k".repeat(200) }).success).toBe(true);
+		for (const onlyKey of ["", "   ", "k".repeat(201), 7]) {
+			expect(parse({ uploadId: UP, onlyKey }).success).toBe(false);
+		}
+		const parsed = parse({ uploadId: UP, onlyKey: " isbn-2 " });
+		expect(parsed.data).toMatchObject({ onlyKey: "isbn-2" });
+	});
+});
+
+describe("stagedFileOf: whether a job's file is still its source's latest (Task 34)", () => {
+	it("is true for a job of the source's latest staged file, once per source read", async () => {
+		const { deps, routes, storage } = setup();
+		routes.set(FEED, () => new Response(BODY));
+		await createSource(deps, { name: "A", url: FEED });
+		const first = await fetchSource(deps, "S1");
+		const uploads = new EmDashUploads(storage);
+		const job = (over: Record<string, unknown>) =>
+			({ ...jobUsing(first.uploadId, "completed"), feedSourceId: "S1", ...over }) as Job;
+		const staged = stagedFileOf(deps.sources, uploads);
+		expect(await staged(job({}))).toBe(true);
+		// XLSX: the workbook is the staged file.
+		expect(await staged(job({ uploadId: "sheet", sourceUploadId: first.uploadId }))).toBe(true);
+		// Before M6b a job named its source only as sourceId.
+		expect(await staged(job({ feedSourceId: undefined, sourceId: "S1" }))).toBe(true);
+		expect(await staged(job({ uploadId: "older" }))).toBe(false);
+		expect(await staged(job({ feedSourceId: undefined }))).toBe(false);
+		expect(await staged(job({ feedSourceId: "gone" }))).toBe(false);
+		expect(await staged(job({ kind: "rollback" }))).toBe(false);
+		// The file cleaned up.
+		await uploads.delete(first.uploadId);
+		expect(await stagedFileOf(deps.sources, uploads)(job({}))).toBe(false);
 	});
 });
 

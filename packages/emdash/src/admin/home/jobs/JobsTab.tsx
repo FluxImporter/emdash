@@ -1,11 +1,11 @@
 import { Button, Empty, Link, Pagination, Select, Table } from "@cloudflare/kumo";
 import { useLingui } from "@lingui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { JobStatus } from "../../../engine/types.js";
 import type { JobListItem } from "../../../plugin/summaries.js";
 import { api, downloadLog } from "../../api.js";
-import { isForbidden } from "../../api-error.js";
+import { ApiError, isForbidden } from "../../api-error.js";
 import { describeError } from "../../errors.js";
 import { useT, useTn } from "../../i18n.js";
 import { JOB_PAGE } from "../../limits.js";
@@ -19,7 +19,7 @@ import { openPage, runUrl, WIZARD_GUIDE_URL } from "../links.js";
 import { ConfirmDialog } from "../shared/ConfirmDialog.js";
 import { TabSummary } from "../shared/TabSummary.js";
 import { whenLabel } from "../shared/When.js";
-import { jobName, templateName } from "./actions.js";
+import { jobName, rerunInput, templateName } from "./actions.js";
 import { DryRuns } from "./dry-runs/DryRuns.js";
 import { JobItem, JobRow, type RowAction, type RowProps } from "./JobRow.js";
 import { M, N } from "./messages.js";
@@ -62,6 +62,8 @@ export function JobsTab() {
 	const jobs = useJobPages(status);
 	const templates = useAllTemplates();
 	const [busy, setBusy] = useState<string | null>(null);
+	/** A row's call in flight: a second pick meanwhile does nothing (the menu stays usable). */
+	const calling = useRef(false);
 	const [problem, setProblem] = useState<unknown>(null);
 	const [cancelling, setCancelling] = useState<{ item: JobListItem; name: string } | null>(null);
 	const [cancelBusy, setCancelBusy] = useState(false);
@@ -93,6 +95,8 @@ export function JobsTab() {
 	 * A call that changes the job refreshes the list after it; a download changes nothing.
 	 */
 	const call = async (item: JobListItem, work: () => Promise<void>, changes = true) => {
+		if (calling.current) return;
+		calling.current = true;
 		setBusy(item.id);
 		setProblem(null);
 		try {
@@ -100,6 +104,7 @@ export function JobsTab() {
 		} catch (error) {
 			setProblem(error);
 		} finally {
+			calling.current = false;
 			setBusy(null);
 			if (changes) refresh();
 		}
@@ -140,6 +145,16 @@ export function JobsTab() {
 				return;
 			case "retry":
 				void call(item, () => restart(item, () => api.retry({ id: item.id })));
+				return;
+			case "rerun":
+				// Task 34: a dry run first, on the Run screen, which offers the real run once it ends.
+				void call(item, async () => {
+					const input = rerunInput(await api.getJob({ id: item.id }), true);
+					// The list said the job has a source; one without is a stale row.
+					if (input === null) throw new ApiError("NO_STAGED_FILE", "No source", 409);
+					const created = await api.createJob(input);
+					openPage(runUrl(created.id));
+				});
 				return;
 			case "cancel":
 				setCancelError(null);

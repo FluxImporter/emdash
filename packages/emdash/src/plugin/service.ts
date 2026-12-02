@@ -572,6 +572,8 @@ export interface JobSummariesPage extends Page<JobListItem> {
 export async function listJobSummaries(
 	deps: Pick<EngineDeps, "jobs" | "now">,
 	opts: { dryRun: boolean; status?: JobStatus; cursor?: string },
+	/** Task 34: whether a job's file is still its source's latest staged file (`stagedFileOf`). */
+	staged: (job: Job) => Promise<boolean> = async () => false,
 ): Promise<JobSummariesPage> {
 	const where = {
 		dryRun: opts.dryRun,
@@ -592,7 +594,7 @@ export async function listJobSummaries(
 				job.kind !== "rollback" && job.rolledBackBy !== undefined
 					? await deps.jobs.get(job.rolledBackBy)
 					: null;
-			return listItem(job, rollback?.status, now);
+			return listItem(job, rollback?.status, now, await staged(job));
 		}),
 	);
 	if (opts.cursor) return { ...jobs, items };

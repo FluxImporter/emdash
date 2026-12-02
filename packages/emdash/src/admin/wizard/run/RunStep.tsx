@@ -6,6 +6,7 @@ import type { Counters, Job } from "../../../engine/types.js";
 import { api, downloadLog } from "../../api.js";
 import { ApiError, isForbidden, isRetryable } from "../../api-error.js";
 import { describeError, describeJobError, FINAL_JOB_ERRORS } from "../../errors.js";
+import { rerunInput } from "../../home/jobs/actions.js";
 import { whenLabel } from "../../home/shared/When.js";
 import { type Msg, useT, useTn, type Values } from "../../i18n.js";
 import { M as SHARED } from "../../messages.js";
@@ -90,6 +91,12 @@ export function RunStep() {
 	const [log, setLog] = useState<readonly LogEntry[]>([]);
 	const seen = useRef<Job | null>(null);
 	const lineId = useRef(0);
+	/** Task 34: the real run's creation in flight; a second click meanwhile does nothing. */
+	const importing = useRef(false);
+	const [importBusy, setImportBusy] = useState(false);
+	/** The status line, which takes the focus once the real run replaces its dry run. */
+	const statusRef = useRef<HTMLParagraphElement>(null);
+	const [focusStatus, setFocusStatus] = useState(false);
 
 	useEffect(() => {
 		if (driver.job) setJob(driver.job);
@@ -148,6 +155,39 @@ export function RunStep() {
 		);
 	}, []);
 
+	/**
+	 * Task 34: the real run of a finished dry run of a source's staged file, with what the dry run
+	 * used (`rerunInput`). It replaces the dry run here: the URL, the log and the driver follow it.
+	 */
+	const importForReal = async () => {
+		const input = job === null ? null : rerunInput(job, false);
+		if (input === null || importing.current) return;
+		importing.current = true;
+		setImportBusy(true);
+		setProblem(null);
+		try {
+			const created = await api.createJob(input);
+			dispatch({ type: "runStarted", jobId: created.id });
+			writeUrl({ job: created.id });
+			seen.current = null;
+			setLog([]);
+			setJob(created);
+			setDriveId(created.id);
+			setFocusStatus(true);
+		} catch (error) {
+			setProblem({ error });
+		} finally {
+			importing.current = false;
+			setImportBusy(false);
+		}
+	};
+
+	useEffect(() => {
+		if (!focusStatus) return;
+		setFocusStatus(false);
+		statusRef.current?.focus();
+	}, [focusStatus]);
+
 	const started = runId !== null;
 	useEffect(() => {
 		if (!started) begin();
@@ -202,7 +242,12 @@ export function RunStep() {
 					<Loader size="sm" />
 				</span>
 			) : null}
-			<p className="text-base font-semibold text-kumo-default" aria-live="polite">
+			<p
+				ref={statusRef}
+				tabIndex={-1}
+				className="text-base font-semibold text-kumo-default outline-none"
+				aria-live="polite"
+			>
 				{status ? t(status.msg, status.values) : null}
 			</p>
 		</div>
@@ -276,6 +321,13 @@ export function RunStep() {
 	);
 	const c = job.counters;
 	const completed = job.status === "completed" && !job.dryRun;
+	// Task 34: a finished dry run of a source's staged file can be imported for real from here.
+	const realRunOffered =
+		controllable &&
+		job.dryRun &&
+		job.status === "completed" &&
+		job.kind !== "rollback" &&
+		rerunInput(job, false) !== null;
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -355,6 +407,17 @@ export function RunStep() {
 							onClick={() => void control(api.resume, "start")}
 						>
 							{t(M.resume)}
+						</Button>
+					) : null}
+					{realRunOffered ? (
+						<Button
+							variant="primary"
+							icon={<PlayIcon aria-hidden="true" />}
+							aria-disabled={importBusy || undefined}
+							aria-busy={importBusy || undefined}
+							onClick={() => void importForReal()}
+						>
+							{t(M.importForReal)}
 						</Button>
 					) : null}
 					{completed ? (

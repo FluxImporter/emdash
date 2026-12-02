@@ -37,6 +37,7 @@ import {
 	type JobStatus,
 	MIN_RECORDS_MAX,
 	MISSING_MAX_PERCENT_DEFAULT,
+	ONLY_KEY_MAX,
 } from "./types.js";
 
 export type JobErrorCode =
@@ -121,6 +122,11 @@ export type CreateJobInput = {
 	dryRunOf?: string;
 	/** Fail with `TOO_FEW_RECORDS`, before any write, below this many records (`Job.minRecords`). */
 	minRecords?: number;
+	/**
+	 * Task 34: only the records with this key (`Job.onlyKey`). It turns the missing phase off and
+	 * drops `minRecords`: one record never makes a whole feed.
+	 */
+	onlyKey?: string;
 };
 
 /**
@@ -165,6 +171,14 @@ export function batchOptions(input: { batchSize?: number; budgetMs?: number }): 
 	return { batchSize, budgetMs };
 }
 
+/** The job option `onlyKey`, checked (`invalid_options`). */
+function checkOnlyKey(onlyKey: string | undefined): void {
+	if (onlyKey === undefined) return;
+	if (typeof onlyKey !== "string" || onlyKey.length < 1 || onlyKey.length > ONLY_KEY_MAX) {
+		throw new JobError("invalid_options", `onlyKey must be 1-${ONLY_KEY_MAX} characters`);
+	}
+}
+
 /** The job option `minRecords`, checked (`invalid_options`). */
 function checkMinRecords(minRecords: number | undefined): void {
 	if (minRecords === undefined) return;
@@ -179,6 +193,8 @@ function checkMinRecords(minRecords: number | undefined): void {
 export async function createJob(deps: EngineDeps, input: CreateJobInput): Promise<Job> {
 	const { batchSize, budgetMs } = batchOptions(input);
 	checkMinRecords(input.minRecords);
+	checkOnlyKey(input.onlyKey);
+	const oneKey = input.onlyKey !== undefined;
 
 	// The site-independent checks run first (spec "Validation"), refused in M5c's groups and
 	// messages (plan Ruling 6): the schema, then the options, expressions and the source block.
@@ -206,10 +222,12 @@ export async function createJob(deps: EngineDeps, input: CreateJobInput): Promis
 			"The job option missing.maxPercent must be an integer from 0 to 100",
 		);
 	}
-	// The job option missing: false turns the phase off, so nothing needs undoing (spec Ruling 35).
+	// The job option missing: false turns the phase off, so nothing needs undoing (spec Ruling 35);
+	// so does onlyKey (Task 34).
 	if (
 		template.rules?.missing !== undefined &&
 		input.missing !== false &&
+		!oneKey &&
 		!input.dryRun &&
 		input.journal === false
 	) {
@@ -270,7 +288,8 @@ export async function createJob(deps: EngineDeps, input: CreateJobInput): Promis
 
 	const now = new Date(deps.now()).toISOString();
 	const dryRun = input.dryRun ?? false;
-	const missingLimit = missingLimitOf(template, input.missing);
+	// Task 34: one key is never the whole feed, so its job runs no missing phase.
+	const missingLimit = missingLimitOf(template, oneKey ? false : input.missing);
 	const recordTotal =
 		input.recordTotal ??
 		(dryRun ? undefined : await dryRunTotal(deps, input.uploadId, template.source));
@@ -298,7 +317,9 @@ export async function createJob(deps: EngineDeps, input: CreateJobInput): Promis
 		...(missingLimit === undefined ? {} : { missingLimit }),
 		...(input.skippedRows ? { unkeyed: input.skippedRows } : {}),
 		...(recordTotal === undefined ? {} : { recordTotal }),
-		...(input.minRecords === undefined ? {} : { minRecords: input.minRecords }),
+		// Task 34: an onlyKey job reads one record, so a count of the feed doesn't apply.
+		...(input.minRecords === undefined || oneKey ? {} : { minRecords: input.minRecords }),
+		...(oneKey ? { onlyKey: input.onlyKey } : {}),
 		uploadId: input.uploadId,
 		...(input.sourceUploadId === undefined ? {} : { sourceUploadId: input.sourceUploadId }),
 		template,

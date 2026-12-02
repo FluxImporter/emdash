@@ -12,6 +12,10 @@ export const BUDGET_MS_DEFAULT = 4000;
 export const MIN_RECORDS_MAX = 1_000_000;
 /** The job error code for a source below the job's `minRecords` (shared with WordPress). */
 export const TOO_FEW_RECORDS = "TOO_FEW_RECORDS";
+/** The longest job option `onlyKey` (shared with WordPress). */
+export const ONLY_KEY_MAX = 200;
+/** The job error code for an `onlyKey` job whose file has no record with the key (shared with WordPress). */
+export const KEY_NOT_FOUND = "KEY_NOT_FOUND";
 
 export type JobStatus = "created" | "running" | "paused" | "completed" | "cancelled" | "failed";
 
@@ -201,6 +205,12 @@ export interface Job {
 	 * counted so far. It stops at `minRecords`; absent until the job's first batch.
 	 */
 	counted?: { offset: number; seq: number; records: number };
+	/**
+	 * Task 34: only the records whose key equals it are imported (1 to `ONLY_KEY_MAX` characters);
+	 * the others are read past without a row. The missing phase is off (`missingLimit: false`), and
+	 * `minRecords` does not apply. No matching record fails the job with `KEY_NOT_FOUND`.
+	 */
+	onlyKey?: string;
 	/**
 	 * Task 31, a scheduled job: the emails sent about it, one per recipient, a failed send
 	 * included. Absent until the pump finalizes it with recipients to tell.

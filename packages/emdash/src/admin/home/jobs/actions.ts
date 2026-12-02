@@ -1,6 +1,7 @@
-import type { JobStatus } from "../../../engine/types.js";
+import type { Job, JobStatus } from "../../../engine/types.js";
 import type { JobListItem } from "../../../plugin/summaries.js";
 import type { Msg, Values } from "../../i18n.js";
+import type { RerunJobInput } from "../../types.js";
 import type { CountKey } from "../../ui/messages.js";
 import { M } from "./messages.js";
 import { STATUS_MESSAGES } from "./status.js";
@@ -13,6 +14,7 @@ export type JobAction =
 	| "resume"
 	| "cancel"
 	| "retry"
+	| "rerun"
 	| "rollback"
 	| "continueRollback"
 	| "retryRollback";
@@ -37,9 +39,10 @@ function retryable(i: JobListItem): boolean {
 /**
  * The actions a row's state allows. An import: Open and the log always; Pause while it may run;
  * Resume when stopped, and Cancel until it ends, both only while it is not rolled back; Retry
- * (`retryable`); Roll back when the server says it can (`rollbackable`). A rollback job: the log;
- * Continue the rollback until it ends; Retry the rollback once it finished with rows it could not
- * revert.
+ * (`retryable`); Run again on the same file once it has ended and its file is still its source's
+ * latest (`staged`, Task 34); Roll back when the server says it can (`rollbackable`). A rollback
+ * job: the log; Continue the rollback until it ends; Retry the rollback once it finished with rows
+ * it could not revert.
  */
 export function jobActions(i: JobListItem): JobAction[] {
 	const s = i.status;
@@ -53,6 +56,9 @@ export function jobActions(i: JobListItem): JobAction[] {
 	if ((s === "paused" || s === "failed") && !rolledBack) actions.push("resume");
 	if (unfinished(s) && !rolledBack) actions.push("cancel");
 	if (retryable(i)) actions.push("retry");
+	if (i.staged && (s === "completed" || s === "failed" || s === "cancelled")) {
+		actions.push("rerun");
+	}
 	if (i.rollbackable) actions.push("rollback");
 	return actions;
 }
@@ -136,5 +142,36 @@ export function countsOf(i: JobListItem): Partial<Record<CountKey, number>> {
 		conflict: c.conflict,
 		locked: c.locked,
 		failed: c.failed,
+	};
+}
+
+/**
+ * The `jobs/create` body that runs `job` again on its source's latest staged file (Task 34). The
+ * Jobs tab's dry run takes the saved template's latest revision (a re-run is how a fixed template
+ * is tried) and the template's own missing-entries settings. The real run that follows a finished
+ * dry run takes that dry run's revision, its missing-entries limit and its `onlyKey`, so it
+ * imports what the dry run showed. A one-off import's template is its own. Null without a source.
+ */
+export function rerunInput(job: Job, dryRun: boolean): RerunJobInput | null {
+	const sourceId = job.feedSourceId ?? job.sourceId;
+	if (sourceId === undefined) return null;
+	const template =
+		job.templateId === undefined
+			? { template: job.template }
+			: {
+					templateId: job.templateId,
+					...(dryRun || job.templateRevision === undefined
+						? {}
+						: { templateRevision: job.templateRevision }),
+				};
+	const sameRun = !dryRun && job.dryRun;
+	return {
+		sourceId,
+		reuseStaged: true,
+		dryRun,
+		...template,
+		publish: job.publish,
+		...(sameRun && job.missingLimit !== undefined ? { missing: job.missingLimit } : {}),
+		...(sameRun && job.onlyKey !== undefined ? { onlyKey: job.onlyKey } : {}),
 	};
 }

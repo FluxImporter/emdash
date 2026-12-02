@@ -588,6 +588,122 @@ describe("JobsTab", () => {
 		await waitFor(() => expect(real(calls).length).toBeGreaterThan(before));
 	});
 
+	it("offers Run again on the same file on a finished source job whose staged file still exists", async () => {
+		mockRoutes(
+			routes([
+				row({ id: "J1", staged: true }),
+				row({ id: "J2", templateId: "T9" }),
+				row({ id: "J3", templateId: "T8", status: "running", rollbackable: false, staged: true }),
+			]),
+		);
+		const { user } = show();
+		await user.click(
+			await screen.findByRole("button", { name: `Actions for Products feed, ${WHEN}` }),
+		);
+		await screen.findAllByRole("menuitem");
+		expect(menu()).toEqual([
+			"Open",
+			"Download log",
+			"-",
+			"Run again on the same file",
+			"-",
+			"Roll back",
+		]);
+		expect(
+			screen.getByRole("menuitem", { name: `Run again on the same file Products feed, ${WHEN}` }),
+		).toBeVisible();
+		await user.keyboard("{Escape}");
+		const triggers = screen.getAllByRole("button", { name: /^Actions for Deleted template/ });
+		for (const trigger of triggers) {
+			await user.click(trigger);
+			await screen.findAllByRole("menuitem");
+			expect(menu()).not.toContain("Run again on the same file");
+			await user.keyboard("{Escape}");
+		}
+	});
+
+	it("Run again on the same file starts a dry run from the staged file and opens it", async () => {
+		const assign = spyAssign();
+		const original = job({
+			id: "J1",
+			dryRun: false,
+			status: "completed",
+			templateId: "T1",
+			templateRevision: 2,
+			sourceId: "S1",
+			feedSourceId: "S1",
+			publish: true,
+		});
+		const { calls } = mockRoutes(
+			routes([row({ id: "J1", staged: true })], {
+				"jobs/get": () => original,
+				"jobs/create": () => job({ id: "D1", dryRun: true }),
+			}),
+		);
+		const { user } = show();
+		await pick(user, "Products feed", "Run again on the same file");
+		await waitFor(() => expect(assign).toHaveBeenCalledWith(runUrl("D1")));
+		const created = calls.filter((c) => c.route === "jobs/create").map((c) => c.body);
+		expect(created).toEqual([
+			expect.objectContaining({ sourceId: "S1", reuseStaged: true, dryRun: true }),
+		]);
+		// The template's latest revision, the original's publish choice, never a real run first.
+		expect(created[0]).toEqual({
+			sourceId: "S1",
+			reuseStaged: true,
+			dryRun: true,
+			templateId: "T1",
+			publish: true,
+		});
+	});
+
+	it("re-runs a one-off import with its own template", async () => {
+		spyAssign();
+		const original = job({ id: "J2", dryRun: false, status: "completed", sourceId: "S1" });
+		const { calls } = mockRoutes(
+			routes([inline(row({ id: "J2", staged: true }))], {
+				"jobs/get": () => original,
+				"jobs/create": () => job({ id: "D2", dryRun: true }),
+			}),
+		);
+		const { user } = show();
+		await pick(user, "One-off import", "Run again on the same file");
+		await waitFor(() => expect(calls.some((c) => c.route === "jobs/create")).toBe(true));
+		expect(calls.find((c) => c.route === "jobs/create")?.body).toEqual({
+			sourceId: "S1",
+			reuseStaged: true,
+			dryRun: true,
+			template: original.template,
+			publish: false,
+		});
+	});
+
+	it("says when the staged file is gone, keeping focus on the row's menu button", async () => {
+		const assign = spyAssign();
+		let creates = 0;
+		mockRoutes(
+			routes([row({ id: "J1", staged: true })], {
+				"jobs/get": () =>
+					job({ id: "J1", dryRun: false, status: "completed", templateId: "T1", sourceId: "S1" }),
+				"jobs/create": () => {
+					creates += 1;
+					return fail("NO_STAGED_FILE", "The source has no staged file", 409);
+				},
+			}),
+		);
+		const { user } = show();
+		await pick(user, "Products feed", "Run again on the same file");
+		const alert = await screen.findByRole("alert");
+		expect(alert).toHaveTextContent(
+			"The file from the last fetch is no longer stored. Fetch the source again, then run the import.",
+		);
+		const trigger = screen.getByRole("button", { name: `Actions for Products feed, ${WHEN}` });
+		await waitFor(() => expect(trigger).toHaveFocus());
+		expect(trigger).not.toBeDisabled();
+		expect(creates).toBe(1);
+		expect(assign).not.toHaveBeenCalled();
+	});
+
 	it("pauses a running import and refreshes", async () => {
 		const { calls } = mockRoutes(
 			routes([row({ id: "J1", status: "running", rollbackable: false })], {
