@@ -47,6 +47,10 @@ export interface JobRequest {
 	missing?: false | { maxPercent: number } | undefined;
 	/** Fail the job with `TOO_FEW_RECORDS` below this many records (`Job.minRecords`). */
 	minRecords?: number | undefined;
+	/** Task 34, with `sourceId`: the source's latest staged file, without a fetch. */
+	reuseStaged?: boolean | undefined;
+	/** Task 34: only the records with this key (`Job.onlyKey`). */
+	onlyKey?: string | undefined;
 }
 
 /**

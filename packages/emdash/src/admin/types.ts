@@ -62,3 +62,19 @@ export interface CreateJobInput {
 	/** The Jobs tab shows the job as the wizard's (`Job.origin`). */
 	origin: "wizard";
 }
+
+/**
+ * The `jobs/create` body of "Run again on the same file" (Task 34): the source's latest staged
+ * file, without a fetch, with a saved template or the job's own.
+ */
+export interface RerunJobInput {
+	sourceId: string;
+	reuseStaged: true;
+	dryRun: boolean;
+	template?: unknown;
+	templateId?: string;
+	templateRevision?: number;
+	publish: boolean;
+	missing?: false | { maxPercent: number };
+	onlyKey?: string;
+}

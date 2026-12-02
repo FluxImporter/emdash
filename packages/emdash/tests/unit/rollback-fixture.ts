@@ -106,6 +106,8 @@ export type StartOptions = {
 	budgetMs?: number;
 	/** The job option `minRecords`: fail the run when the source has fewer records. */
 	minRecords?: number;
+	/** Task 34: only the records with this key. */
+	onlyKey?: string;
 	/** M5b: whether the collection keeps revisions, for templates that map publishAt. */
 	revisions?: boolean;
 	/** `false`: the collection refuses schedules (EmDash 1.5 `no-scheduling`). */

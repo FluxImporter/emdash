@@ -11,7 +11,12 @@ import { isUploadId } from "../emdash/uploads.js";
 import { JobError, withoutPlannedTerms } from "../engine/jobs.js";
 import { createRollback } from "../engine/rollback.js";
 import { MAX_UPDATE_FIELDS, OWNER_PATTERN, OWNER_RULE } from "../engine/template.js";
-import { type JobStatus, MIN_RECORDS_MAX, type RecordStatus } from "../engine/types.js";
+import {
+	type JobStatus,
+	MIN_RECORDS_MAX,
+	ONLY_KEY_MAX,
+	type RecordStatus,
+} from "../engine/types.js";
 import { PAGING_MAX_PAGES, PAGING_MAX_SIZE } from "../sources/paging.js";
 import { type ProviderForm, SOURCE_KIND, type SourceProviders } from "../sources/provider.js";
 import { SOURCE_FORMATS, XLSX_MAX_ROWS } from "../sources/reader.js";
@@ -95,6 +100,7 @@ import {
 	listSources,
 	noteFetchRecords,
 	pagedSourceOf,
+	stagedFileOf,
 	updateSource,
 } from "./sources.js";
 import { type SuggestDeps, suggestMapping } from "./suggest.js";
@@ -644,9 +650,25 @@ const createInput = z
 			.optional(),
 		/** Fail the job with `TOO_FEW_RECORDS`, before any write, below this many records. */
 		minRecords: minRecords.optional(),
+		/**
+		 * Task 34, with `sourceId`: the source's latest staged file, without a fetch, never skipped
+		 * as unchanged. `NO_STAGED_FILE` (409) when there is none.
+		 */
+		reuseStaged: z.boolean().optional(),
+		/**
+		 * Task 34: only the records whose key equals it (as keys are read: trimmed). The missing
+		 * phase is off and `minRecords` doesn't apply; no matching record is `KEY_NOT_FOUND`.
+		 */
+		onlyKey: z.string().trim().min(1).max(ONLY_KEY_MAX).optional(),
 	})
 	.refine((input) => (input.uploadId === undefined) !== (input.sourceId === undefined), {
 		message: "Set exactly one of uploadId and sourceId",
+	})
+	.refine((input) => input.reuseStaged !== true || input.sourceId !== undefined, {
+		message: "reuseStaged needs sourceId",
+	})
+	.refine((input) => input.reuseStaged !== true || input.force !== true, {
+		message: "reuseStaged takes no force: it makes no fetch",
 	})
 	.refine((input) => (input.template === undefined) !== (input.templateId === undefined), {
 		message: "Set exactly one of template and templateId",
@@ -1123,12 +1145,17 @@ export const routes: Record<string, PluginRoute> = {
 	// M7b: the admin's Jobs table: list items, not job rows, of real imports or of dry runs, of
 	// one status or all; the first page also answers the list's total.
 	"jobs/summaries": route(JOB_SUMMARIES_INPUT, (ctx) =>
-		withServices(ctx, ({ deps }) =>
-			listJobSummaries(deps, {
-				dryRun: ctx.input.dryRun ?? false,
-				...(ctx.input.status ? { status: ctx.input.status } : {}),
-				...(ctx.input.cursor ? { cursor: ctx.input.cursor } : {}),
-			}),
+		withServices(ctx, ({ deps, sources, uploads }) =>
+			listJobSummaries(
+				deps,
+				{
+					dryRun: ctx.input.dryRun ?? false,
+					...(ctx.input.status ? { status: ctx.input.status } : {}),
+					...(ctx.input.cursor ? { cursor: ctx.input.cursor } : {}),
+				},
+				// Task 34: which real imports can run again on the same file (the Jobs tab's rows).
+				ctx.input.dryRun ? undefined : stagedFileOf(sources.sources, uploads),
+			),
 		),
 	),
 

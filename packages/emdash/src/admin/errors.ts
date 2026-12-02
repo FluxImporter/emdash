@@ -47,6 +47,8 @@ export const WIZARD_ERROR_CODES: readonly string[] = [
 	"TOO_MANY_PAGES",
 	"PAGING_OTHER_HOST",
 	"PARTIAL_FEED",
+	// Task 34: Run again on the same file
+	"NO_STAGED_FILE",
 	"CONFLICT",
 	// Templates
 	"NAME_TAKEN",
@@ -235,6 +237,11 @@ export const ERROR_MESSAGES: Readonly<Record<string, Msg>> = {
 		id: "fluximporter.error.partial-feed",
 		message:
 			"This file is only part of a paged feed, so the entries on its other pages would count as missing. Run the preview again to fetch every page.",
+	},
+	NO_STAGED_FILE: {
+		id: "fluximporter.error.no-staged-file",
+		message:
+			"The file from the last fetch is no longer stored. Fetch the source again, then run the import.",
 	},
 	CONFLICT: {
 		id: "fluximporter.error.conflict",
@@ -639,14 +646,15 @@ export function describeRecordWarning(w: { code: string; message: string }): {
 }
 
 /**
- * Job errors a resume cannot cure: the file is gone, the template no longer fits, or the file has
- * too few records (`minRecords`; the same file fails the same way). Preview and Run offer no
- * resume for them (final review 2).
+ * Job errors a resume cannot cure: the file is gone, the template no longer fits, the file has
+ * too few records (`minRecords`), or no record with the job's `onlyKey` (Task 34): the same file
+ * fails the same way. Preview and Run offer no resume for them (final review 2).
  */
 export const FINAL_JOB_ERRORS: ReadonlySet<string> = new Set([
 	"source_missing",
 	"invalid_template",
 	"TOO_FEW_RECORDS",
+	"KEY_NOT_FOUND",
 ]);
 
 /** Job errors the Run step names (preflight F15); any other code shows `unknown`. */
@@ -667,6 +675,10 @@ export const JOB_ERROR_MESSAGES = {
 		id: "fluximporter.job-error.too-few-records",
 		message:
 			"The source has fewer records than this import needs, so nothing was imported or removed.",
+	},
+	KEY_NOT_FOUND: {
+		id: "fluximporter.job-error.key-not-found",
+		message: "No record in the file has this key, so nothing was imported.",
 	},
 } satisfies Record<string, Msg>;
 
@@ -769,6 +781,9 @@ export function describeJobError(error: { code: string; message: string }): {
 		// The engine's message holds the count and the threshold (Task 30).
 		case "TOO_FEW_RECORDS":
 			return { msg: JOB_ERROR_MESSAGES.TOO_FEW_RECORDS, detail: redact(error.message) };
+		// The engine's message names the key (Task 34).
+		case "KEY_NOT_FOUND":
+			return { msg: JOB_ERROR_MESSAGES.KEY_NOT_FOUND, detail: redact(error.message) };
 		default:
 			return { msg: ERROR_MESSAGES.unknown!, detail: redact(error.message) };
 	}

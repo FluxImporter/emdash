@@ -20,7 +20,14 @@ import type { CsvSample } from "../sources/csv.js";
 import type { ProviderForm } from "../sources/provider.js";
 import type { SourceFormat, ValueSample } from "../sources/reader.js";
 import { ApiError, readError } from "./api-error.js";
-import type { CreateJobInput, SchemaField, SiteInfo, SourceBlock, TaxonomyInfo } from "./types.js";
+import type {
+	CreateJobInput,
+	RerunJobInput,
+	SchemaField,
+	SiteInfo,
+	SourceBlock,
+	TaxonomyInfo,
+} from "./types.js";
 
 /**
  * The admin's calls: one typed function per route the wizard uses, over `apiFetch` (which sets
@@ -299,7 +306,7 @@ export const api = {
 		}),
 	applySchema: (i: { collection: string; fields: ApplyField[]; dryRun: boolean }) =>
 		callRoute<ApplyResult>("schema/apply", i),
-	createJob: (i: CreateJobInput) => callRoute<Job>("jobs/create", i),
+	createJob: (i: CreateJobInput | RerunJobInput) => callRoute<Job>("jobs/create", i),
 	next: (i: ById) => callRoute<Job>("jobs/next", i),
 	getJob: (i: ById) => callRoute<Job>("jobs/get", i),
 	pause: (i: ById) => callRoute<Job>("jobs/pause", i),

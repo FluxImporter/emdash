@@ -44,6 +44,7 @@ const ITEMS: Readonly<Record<RowAction, { text: Msg; row: Msg; icon: ReactNode }
 	pause: { text: M.pause, row: M.pauseRow, icon: <PauseIcon /> },
 	resume: { text: M.resume, row: M.resumeRow, icon: <PlayIcon /> },
 	retry: { text: M.retry, row: M.retryRow, icon: <ArrowClockwiseIcon /> },
+	rerun: { text: M.rerun, row: M.rerunRow, icon: <ArrowClockwiseIcon /> },
 	cancel: { text: M.cancel, row: M.cancelRow, icon: <XIcon /> },
 	rollback: {
 		text: M.rollBack,
@@ -67,11 +68,11 @@ const DANGER: ReadonlySet<RowAction> = new Set(["cancel", "rollback"]);
 
 /**
  * The menu's groups, a separator between them (Spec "Row menu"): look (open, logs), change the
- * run, then Roll back on its own, last.
+ * run (Task 34: or run it again), then Roll back on its own, last.
  */
 const GROUPS: readonly (readonly RowAction[])[] = [
 	["open", "log", "failedLog"],
-	["pause", "resume", "retry", "continueRollback", "retryRollback", "cancel"],
+	["pause", "resume", "retry", "rerun", "continueRollback", "retryRollback", "cancel"],
 	["rollback"],
 ];
 
@@ -205,7 +206,9 @@ export function JobMenu(props: RowProps) {
 					variant="ghost"
 					shape="square"
 					icon={<DotsThreeIcon aria-hidden="true" />}
-					disabled={props.busy}
+					// Not `disabled`: the focus a picked item hands back stays on the button while the
+					// row's call runs, and after a failure (Task 34). The tab ignores picks meanwhile.
+					aria-disabled={props.busy || undefined}
 					aria-busy={props.busy || undefined}
 					aria-label={t(M.actionsRow, { name, when })}
 				/>

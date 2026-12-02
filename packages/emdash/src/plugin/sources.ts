@@ -510,6 +510,32 @@ export async function latestSourceUploads(sources: KvCollection<SourceRow>): Pro
 	return latest;
 }
 
+/**
+ * Task 34, for the Jobs tab: whether an import's file is still its source's latest staged file,
+ * so "Run again on the same file" (`reuseStaged`) reads the very file the job read. An XLSX job
+ * is matched by its workbook. Each source is read once per lookup, with its file's existence.
+ */
+export function stagedFileOf(
+	sources: Pick<KvCollection<SourceRow>, "get">,
+	uploads: Pick<EmDashUploads, "exists">,
+): (job: Job) => Promise<boolean> {
+	const latest = new Map<string, Promise<string | null>>();
+	const fileOf = async (sourceId: string) => {
+		const uploadId = (await sources.get(sourceId))?.lastFetch?.uploadId;
+		return uploadId !== undefined && (await uploads.exists(uploadId)) ? uploadId : null;
+	};
+	return async (job) => {
+		const sourceId = job.feedSourceId ?? job.sourceId;
+		if (job.kind === "rollback" || sourceId === undefined) return false;
+		let file = latest.get(sourceId);
+		if (file === undefined) {
+			file = fileOf(sourceId);
+			latest.set(sourceId, file);
+		}
+		return (await file) === (job.sourceUploadId ?? job.uploadId);
+	};
+}
+
 type Versioned = { value: SourceRow; revision: string };
 
 /**
@@ -565,7 +591,7 @@ export function pagedSourceOf(template: unknown): PagedSource | undefined {
 }
 
 /** Whether a template has a missing-entries phase (`rules.missing`). */
-function hasMissingRule(template: unknown): boolean {
+export function hasMissingRule(template: unknown): boolean {
 	if (typeof template !== "object" || template === null || !("rules" in template)) return false;
 	const { rules } = template;
 	return typeof rules === "object" && rules !== null && "missing" in rules && !!rules.missing;
@@ -591,22 +617,32 @@ export async function assertWholeFeed(
 	do {
 		const result = await sources.query({ limit: PAGE, ...(cursor ? { cursor } : {}) });
 		for (const { data } of result.items) {
-			// A connector source never pages, so its fetch has no `paged` to compare (Ruling 35).
-			if (data.kind !== undefined && data.kind !== "url") continue;
-			const fetch = data.lastFetch;
-			if (fetch?.uploadId !== uploadId || fetch.paged === pagedKey(paged)) continue;
-			const read =
-				fetch.paged === undefined
-					? `is page 1 of the source "${data.name}" only`
-					: `was fetched from the source "${data.name}" with another format, records path or paging than the template's`;
-			throw new ServiceError(
-				"PARTIAL_FEED",
-				`The file ${read}, so rules.missing would treat the entries it lacks as missing. Fetch the source with the template's source block, or create the job with sourceId`,
-				409,
-			);
+			if (data.lastFetch?.uploadId !== uploadId) continue;
+			const partial = partialFeed(data, paged);
+			if (partial) throw partial;
 		}
 		cursor = result.hasMore ? result.cursor : undefined;
 	} while (cursor);
+}
+
+/**
+ * `PARTIAL_FEED` when the source's latest fetch is not the whole feed `paged` reads: a URL
+ * source's fetch made without that paging. Null otherwise.
+ */
+function partialFeed(source: SourceRow, paged: PagedSource): ServiceError | null {
+	// A connector source never pages, so its fetch has no `paged` to compare (Ruling 35).
+	if (!isUrlKind(source.kind)) return null;
+	const fetch = source.lastFetch;
+	if (fetch === undefined || fetch.paged === pagedKey(paged)) return null;
+	const read =
+		fetch.paged === undefined
+			? `is page 1 of the source "${source.name}" only`
+			: `was fetched from the source "${source.name}" with another format, records path or paging than the template's`;
+	return new ServiceError(
+		"PARTIAL_FEED",
+		`The file ${read}, so rules.missing would treat the entries it lacks as missing. Fetch the source with the template's source block, or create the job with sourceId`,
+		409,
+	);
 }
 
 /** A URL source's fetch: `downloadSource` with its credential, every page when `paged`. */
@@ -997,11 +1033,41 @@ export async function clearLastImport(
 }
 
 /**
+ * Task 34, `reuseStaged`: the source's latest staged file, without a fetch. `NO_STAGED_FILE` (409)
+ * when the source was never fetched or its file is gone (a cleanup or retention removed it). With
+ * `missingPhase` and `paged`, a file that is not the whole feed the template pages through is
+ * `PARTIAL_FEED`, as `assertWholeFeed` refuses an upload.
+ */
+async function stagedFetch(
+	deps: SourceDeps,
+	sourceId: string,
+	paged: PagedSource | undefined,
+	missingPhase: boolean,
+): Promise<{ fetched: { uploadId: string; sha256: string }; source: SourceRow }> {
+	const source = await getSource(deps, sourceId);
+	const fetch = source.lastFetch;
+	if (!fetch || !(await new EmDashUploads(deps.storage).exists(fetch.uploadId))) {
+		throw new ServiceError(
+			"NO_STAGED_FILE",
+			`The source "${source.name}" has no staged file to run again; fetch it first`,
+			409,
+		);
+	}
+	const partial = missingPhase && paged !== undefined ? partialFeed(source, paged) : null;
+	if (partial) throw partial;
+	return { fetched: { uploadId: fetch.uploadId, sha256: fetch.sha256 }, source };
+}
+
+/**
  * `jobs/create` with a `sourceId`: fetches first (conditional GET and hash decide whether a new
  * copy is staged), then skips the job only for a real run without `force` whose content and
  * template equal `lastImport` (spec Ruling 29). A `null` template (one that does not parse) is
  * never skipped and is recorded without a template. Dry runs are never skipped and never
  * recorded; a failed creation records nothing.
+ *
+ * Task 34: `reuseStaged` reads the latest staged file instead of fetching (`stagedFetch`) and is
+ * never skipped: it is asked for on purpose. An `onlyKey` job is never skipped and never recorded
+ * as `lastImport`: it imported one record, so the next run of the same content must still run.
  */
 export async function jobFromSource(
 	deps: SourceDeps,
@@ -1012,12 +1078,25 @@ export async function jobFromSource(
 		template: ImportTemplate | null;
 		/** The template's `source.paging`, when it has one. */
 		paged?: PagedSource | undefined;
+		/** Task 34: the latest staged file, no fetch. Never with `force` (the route refuses it). */
+		reuseStaged?: boolean | undefined;
+		/** Task 34: the job has `onlyKey`. */
+		onlyKey?: boolean | undefined;
+		/** Task 34, with `reuseStaged`: the job would run a missing phase (`hasMissingRule`, not off). */
+		missingPhase?: boolean | undefined;
 	},
 	create: (uploadId: string, sourceId: string) => Promise<Job>,
 ): Promise<Job | SkippedJob> {
-	const fetched = await fetchSource(deps, sourceId, options.force, options.paged);
-	const source = await getSource(deps, sourceId);
+	const reuse = options.reuseStaged === true;
+	const { fetched, source } = reuse
+		? await stagedFetch(deps, sourceId, options.paged, options.missingPhase === true)
+		: {
+				fetched: await fetchSource(deps, sourceId, options.force, options.paged),
+				source: await getSource(deps, sourceId),
+			};
 	if (
+		!reuse &&
+		!options.onlyKey &&
 		!options.force &&
 		!options.dryRun &&
 		source.lastImport?.sha256 === fetched.sha256 &&
@@ -1026,7 +1105,7 @@ export async function jobFromSource(
 		return { skipped: "unchanged", sourceId, uploadId: fetched.uploadId };
 	}
 	const job = await create(fetched.uploadId, sourceId);
-	if (!options.dryRun) {
+	if (!options.dryRun && !options.onlyKey) {
 		// Best effort: the job exists, so a storage error here must not fail the request (a retry
 		// would create a second job).
 		await recordImport(deps, source, {

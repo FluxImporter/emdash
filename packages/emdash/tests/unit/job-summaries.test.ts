@@ -126,6 +126,20 @@ describe("listJobSummaries (M7b)", () => {
 		expect(second).not.toHaveProperty("cursor");
 	});
 
+	it("marks the rows whose file is still their source's latest staged file (Task 34)", async () => {
+		const asked: string[] = [];
+		const page = await listJobSummaries(deps, { dryRun: false }, async (j) => {
+			asked.push(j.id);
+			return j.id === "J10";
+		});
+		expect(page.items[0]).toMatchObject({ id: "J10", staged: true });
+		expect(page.items.slice(1).some((i) => "staged" in i)).toBe(false);
+		expect(asked).toHaveLength(page.items.length);
+		// Without a lookup, no row is marked.
+		const plain = await listJobSummaries(deps, { dryRun: false });
+		expect(plain.items.some((i) => "staged" in i)).toBe(false);
+	});
+
 	it("lists only dry runs with dryRun true, dry rollbacks included", async () => {
 		await store(
 			job("DR", 30, { kind: "rollback", rollbackOf: "J01", dryRun: true, journal: undefined }),

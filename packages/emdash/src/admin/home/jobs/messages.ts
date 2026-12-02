@@ -84,6 +84,11 @@ export const M = {
 		id: "fluximporter.home-jobs.retry-row",
 		message: "Retry failed records {name}, {when}",
 	},
+	rerun: { id: "fluximporter.home-jobs.rerun", message: "Run again on the same file" },
+	rerunRow: {
+		id: "fluximporter.home-jobs.rerun-row",
+		message: "Run again on the same file {name}, {when}",
+	},
 	cancel: { id: "fluximporter.home-jobs.cancel", message: "Cancel" },
 	cancelRow: { id: "fluximporter.home-jobs.cancel-row", message: "Cancel {name}, {when}" },
 	rollBack: { id: "fluximporter.home-jobs.roll-back", message: "Roll back" },

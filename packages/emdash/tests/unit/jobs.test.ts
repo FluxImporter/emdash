@@ -6,6 +6,7 @@ import { MIN_RECORDS_MAX } from "../../src/engine/types.js";
 import { makeDeps } from "./fakes.js";
 import {
 	csv,
+	entryOf,
 	importRows,
 	setup as productsSetup,
 	type Row,
@@ -911,5 +912,108 @@ describe("minRecords: fail the run when the source has too few records", () => {
 		const again = await runToEnd(deps, job.id);
 		expect(again).toMatchObject({ status: "failed", error: { code: "TOO_FEW_RECORDS" } });
 		expect(deps.content.entries.size).toBe(0);
+	});
+});
+
+describe("onlyKey: re-import one record (Task 34)", () => {
+	const items = (n: number): Row[] =>
+		Array.from({ length: n }, (_, i) => ({
+			sku: `isbn-${i + 1}`,
+			name: `Book ${i + 1}`,
+			price: i + 1,
+		}));
+	const withMissing = {
+		extra: { rules: { owner: "shop", missing: { action: "trash", maxPercent: 100 } } },
+	};
+
+	it("onlyKey plans only the records with that key", async () => {
+		const { deps } = productsSetup();
+		const job = await importRows(deps, items(3), { dryRun: true, onlyKey: "isbn-2" });
+		expect(job).toMatchObject({ status: "completed", error: null, onlyKey: "isbn-2" });
+		expect((await records(deps, job.id)).map((r) => r.sourceKey)).toEqual(["isbn-2"]);
+		expect(job.counters).toMatchObject({ created: 1, filtered: 0, failed: 0 });
+		// Every record was read: the cursor is past the last one.
+		expect(job.cursor.seq).toBe(3);
+	});
+
+	it("a real onlyKey run writes only that entry", async () => {
+		const { deps } = productsSetup();
+		await importRows(deps, items(3));
+		const changed = items(3).map((r) => ({ ...r, name: `${r.name} (2nd ed.)` }));
+		const job = await importRows(deps, changed, { onlyKey: "isbn-2" });
+		expect(job).toMatchObject({ status: "completed", counters: { updated: 1, unchanged: 0 } });
+		expect(entryOf(deps, "isbn-2").data.title).toBe("Book 2 (2nd ed.)");
+		expect(entryOf(deps, "isbn-1").data.title).toBe("Book 1");
+	});
+
+	it("onlyKey turns the missing phase off", async () => {
+		const { deps } = productsSetup();
+		await importRows(deps, items(3), withMissing);
+		const job = await importRows(deps, items(3), { onlyKey: "isbn-2", ...withMissing });
+		expect(job.status).toBe("completed");
+		expect(job.counters.removed ?? 0).toBe(0);
+		expect(job.missingLimit).toBe(false);
+		expect(job).not.toHaveProperty("missing");
+		expect([...deps.content.entries.values()].every((e) => !e.trashed)).toBe(true);
+		// So it needs no journal for the phase either.
+		const unjournalled = await start(deps, csv(items(3)), {
+			onlyKey: "isbn-2",
+			journal: false,
+			...withMissing,
+		});
+		expect(unjournalled.journal).toBe(false);
+	});
+
+	it("onlyKey with no matching record ends the dry run with KEY_NOT_FOUND", async () => {
+		const { deps } = productsSetup();
+		const job = await importRows(deps, items(3), { dryRun: true, onlyKey: "nope" });
+		expect(job).toMatchObject({
+			status: "failed",
+			error: { code: "KEY_NOT_FOUND", message: 'No record in the file has the key "nope"' },
+		});
+		expect(await records(deps, job.id)).toEqual([]);
+		// A real run too, and it writes nothing.
+		const real = await importRows(deps, items(3), { onlyKey: "nope" });
+		expect(real.error?.code).toBe("KEY_NOT_FOUND");
+		expect(deps.content.entries.size).toBe(0);
+	});
+
+	it("an onlyKey run never trips minRecords", async () => {
+		const { deps } = productsSetup();
+		const job = await importRows(deps, items(3), { onlyKey: "isbn-2", minRecords: 50 });
+		expect(job).toMatchObject({ status: "completed", counters: { created: 1 } });
+		expect(job).not.toHaveProperty("minRecords");
+	});
+
+	it("matches the trimmed key, and skips records whose key can't be read", async () => {
+		const { deps } = productsSetup();
+		const rows: Row[] = [
+			{ sku: " isbn-2 ", name: "Two" },
+			{ sku: "", name: "Blank" },
+		];
+		const job = await importRows(deps, rows, { dryRun: true, onlyKey: "isbn-2" });
+		expect((await records(deps, job.id)).map((r) => r.sourceKey)).toEqual(["isbn-2"]);
+	});
+
+	it(`reads past at most COUNT_STEP_MAX (${COUNT_STEP_MAX}) other records in one batch`, async () => {
+		const { deps } = productsSetup();
+		const many = items(COUNT_STEP_MAX + 10);
+		const job = await start(deps, csv(many), { dryRun: true, onlyKey: `isbn-${many.length}` });
+		const first = await runBatch(deps, job.id, "h");
+		expect(first).toMatchObject({ status: "running", cursor: { seq: COUNT_STEP_MAX } });
+		const done = await runToEnd(deps, job.id);
+		expect(done).toMatchObject({ status: "completed", counters: { created: 1 } });
+	});
+
+	it("refuses an onlyKey of 0 or more than 200 characters", async () => {
+		const { deps } = setup();
+		for (const onlyKey of ["", "k".repeat(201)]) {
+			await expect(
+				createJob(deps, { uploadId: "u1", template, schemaFields, onlyKey }),
+			).rejects.toMatchObject({
+				code: "invalid_options",
+				message: "onlyKey must be 1-200 characters",
+			});
+		}
 	});
 });

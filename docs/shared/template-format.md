@@ -711,6 +711,13 @@ A missing-entries phase never runs on a partial feed: a job whose template has `
 file that is a URL source's fetch made without that paging (page 1 only, or other paging, format or records path), is
 refused. EmDash refuses it with `PARTIAL_FEED` (HTTP 409).
 
+The job options `reuseStaged` and `onlyKey` (both platforms, as written) meet this rule as follows. A job with
+`reuseStaged: true` reads the source's latest staged file without fetching, so it is a whole feed only when that file
+was fetched with the template's paging, format and records path; otherwise it is refused as above when it would run the
+missing-entries phase. A job with `onlyKey` never runs that phase (one record is never the whole feed), so it is never
+refused for a partial feed, and a staged page 1 serves it when the key is there (else the job ends with
+`KEY_NOT_FOUND`).
+
 Examples, one per kind:
 
 ```json

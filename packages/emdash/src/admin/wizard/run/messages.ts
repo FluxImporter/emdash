@@ -38,6 +38,8 @@ export const M = {
 	downloadFailed: { id: "fluximporter.run.download-failed", message: "Download failed records" },
 	retryFailed: { id: "fluximporter.run.retry-failed", message: "Retry failed records" },
 	viewEntries: { id: "fluximporter.run.view-entries", message: "View the entries" },
+	/** Task 34: the real run of a finished dry run of a source's staged file. */
+	importForReal: { id: "fluximporter.run.import-for-real", message: "Import for real" },
 	startNew: { id: "fluximporter.run.start-new", message: "New import" },
 	counts: { id: "fluximporter.run.counts", message: "Records so far" },
 	/** The line under Run's heading (Wizard.dc.html); `{when}` is the job's start, in UTC. */

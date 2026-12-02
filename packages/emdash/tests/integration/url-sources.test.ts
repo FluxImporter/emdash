@@ -151,6 +151,55 @@ describe("URL sources on Node", () => {
 		expect(feeds.log("/dry.csv").map((r) => r.status)).toEqual([200, 304, 304]);
 	});
 
+	it("runs again on the latest staged file without a fetch, and re-imports one record (Task 34)", async () => {
+		feeds.feeds.set("/rerun.csv", { body: productsCsv(3), etag: true });
+		const source = await client.plugin<SourceRow>("sources/create", {
+			name: "Re-run feed",
+			url: feeds.url("/rerun.csv"),
+		});
+		const reuse = { reuseStaged: true };
+		// Never fetched: no file to run again.
+		expect(await failure(createJob(source.id, { ...reuse, dryRun: true }))).toMatchObject({
+			status: 409,
+			code: "NO_STAGED_FILE",
+		});
+		expect(await failure(createJob(source.id, { ...reuse, force: true }))).toMatchObject({
+			status: 400,
+			code: "VALIDATION_ERROR",
+		});
+		const first = await runJob(source.id);
+		const fetches = feeds.log("/rerun.csv").length;
+
+		// The same content and template: a plain re-run is skipped, the staged re-run is not.
+		expect(await createJob(source.id)).toMatchObject({ skipped: "unchanged" });
+		const again = await createJob(source.id, reuse);
+		expect(again).toMatchObject({ status: "created", uploadId: first.uploadId });
+		expect(await client.runToEnd((again as Job).id)).toMatchObject({
+			status: "completed",
+			counters: { unchanged: 3 },
+		});
+
+		const one = await createJob(source.id, { ...reuse, dryRun: true, onlyKey: "SKU-1" });
+		const planned = await client.runToEnd((one as Job).id);
+		expect(planned).toMatchObject({ status: "completed", onlyKey: "SKU-1" });
+		expect((await client.records(planned.id)).map((r) => r.sourceKey)).toEqual(["SKU-1"]);
+
+		const none = await createJob(source.id, { ...reuse, dryRun: true, onlyKey: "nope" });
+		expect(await client.runToEnd((none as Job).id)).toMatchObject({
+			status: "failed",
+			error: { code: "KEY_NOT_FOUND" },
+		});
+		// One plain re-run asked the server; the staged re-runs never did.
+		expect(feeds.log("/rerun.csv")).toHaveLength(fetches + 1);
+
+		// The Jobs tab offers the re-run on the newest import, whose file is the latest.
+		const rows = await client.plugin<{ items: { id: string; staged?: true }[] }>(
+			"jobs/summaries",
+			{},
+		);
+		expect(rows.items.find((r) => r.id === (again as Job).id)).toMatchObject({ staged: true });
+	});
+
 	it("imports an XLSX feed through a converted copy, keeping the fetched workbook", async () => {
 		await client.createProducts("it_url_xlsx");
 		feeds.feeds.set("/products.xlsx", { body: await productsXlsx(4), etag: true });

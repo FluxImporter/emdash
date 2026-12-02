@@ -845,6 +845,24 @@ export async function filterRecord(
 	return { error: { field: "filter", code: "filter_not_boolean", message } };
 }
 
+/**
+ * The record's key as `applyTemplate` reads it, trimmed; null when it can't be read (the
+ * expression fails, the value is not a scalar, or it is empty). Task 34's `onlyKey` compares it.
+ */
+export async function recordKeyOf(c: CompiledTemplate, value: unknown): Promise<string | null> {
+	const t = c.template;
+	let raw: unknown;
+	if (c.key === null) {
+		raw = resolvePath(value, t.key.from ?? "", t.source.format);
+	} else {
+		const result = await c.key.evaluate(value);
+		if (!result.ok) return null;
+		raw = result.value;
+	}
+	const key = scalarText(raw)?.trim() ?? "";
+	return key === "" ? null : key;
+}
+
 /** Marks a value whose expression failed; the failure is already in the record's errors. */
 const FAILED = Symbol("failed");
 
