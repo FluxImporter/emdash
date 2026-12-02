@@ -164,6 +164,11 @@ Rules:
   `publish: true`, as on EmDash (`engine/jobs.ts:175`): a job with `publishAt` and `publish: false` is refused with
   `invalid_options`.
 - `blocks` (section 4) is valid only for `post_content` with `"entity": "post"`.
+- **`rules.missing`** is valid only for `"entity": "post"`: EmDash's missing entries are content entries, and moving
+  a user or a term to the Trash, or unpublishing it, has no meaning. Any other entity is a problem at the path `rules`
+  ("rules.missing applies only to a post target"). `rules.owner` stays valid for every entity. The owner is kept in
+  the entry's meta `_flux_importer_id`, where the WordPress rewrite kept its importer id, so the entries an importer
+  wrote stay owned by the template the migration made of it.
 - **`post_thumbnail`** is the post's featured image. It is valid only with the `image` mapping type and only for
   `"entity": "post"`; any other type or entity is a problem at the path `fields.post_thumbnail`, with the code the
   platform uses for a malformed template (`INVALID_TEMPLATE` on EmDash). The `image` mapping does what it does for any

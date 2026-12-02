@@ -35,6 +35,11 @@ export { downloadSource } from "./src/sources/fetcher.ts";
 export { same } from "./src/engine/diff.ts";
 export { UrlSourceError } from "./src/sources/net.ts";
 export { sourceSchema } from "./src/engine/template.ts";
+export { editedMappings, modeSkip, narrowRecord, protectPlan, sameFields } from "./src/engine/rules.ts";
+export { recordMappings } from "./src/engine/fingerprints.ts";
+export { enterMissing, missingPass } from "./src/engine/missing.ts";
+export { missingLimitOf } from "./src/engine/jobs.ts";
+export { LookupCache } from "./src/engine/resolve.ts";
 `;
 
 async function loadEngine() {
@@ -2579,6 +2584,317 @@ const diffCases = DIFF_PAIRS.flatMap(([before, after]) =>
 	DIFF_HOWS.map((how) => ({ before, after, how, same: engine.same(before, after, how) })),
 );
 files.set("diff-cases.json", json(diffCases));
+
+// ---------------------------------------------------------------------------------------------
+// rules-cases.json: the record rules of engine/rules.ts (write modes, `updateFields`,
+// `protectEdited`) and the missing phase's entry and threshold (engine/missing.ts, engine/jobs.ts).
+// ---------------------------------------------------------------------------------------------
+
+/** A record in EmDash's `MappedRecord` shape; its field names are WordPress targets, which EmDash takes as written. */
+const RULES_RECORD = {
+	key: "K1",
+	slug: "lamp",
+	publishAt: "2026-12-24T10:00:00.000Z",
+	data: { post_title: "Lamp", "meta:price": 4, post_excerpt: "A lamp" },
+	links: { taxonomies: { category: [["Home", "Lights"]], post_tag: [["sale"]] } },
+};
+const NO_SLUG_RECORD = { key: "K2", data: { post_title: "Chair", "meta:price": 9 } };
+
+const MODES = ["upsert", "create", "update"];
+const modeSkipCases = MODES.flatMap((mode) =>
+	[
+		{ entry: null, existing: null },
+		{ entry: { id: "E1" }, existing: null },
+		{ entry: { id: "E1" }, existing: { status: "writing", entryId: null } },
+		{ entry: { id: "E1" }, existing: { status: "writing", entryId: "E1" } },
+		{ entry: { id: "E1" }, existing: { status: "created", entryId: "E1" } },
+		{ entry: { id: "E1" }, existing: { status: "created", entryId: "E2" } },
+		{ entry: { id: "E1" }, existing: { status: "failed", entryId: null } },
+		{ entry: null, existing: { status: "writing", entryId: "E1" } },
+	].map(({ entry, existing }) => ({
+		mode,
+		entry,
+		existing,
+		warning: engine.modeSkip(
+			{ rules: { mode } },
+			entry,
+			existing === null ? null : { ...existing, seq: 0, sourceKey: "K1" },
+		),
+	})),
+);
+
+const NARROW_KEEPS = [
+	["post_title"],
+	["meta:price", "slug"],
+	["taxonomies.category"],
+	[
+		"post_title",
+		"meta:price",
+		"post_excerpt",
+		"slug",
+		"taxonomies.category",
+		"taxonomies.post_tag",
+	],
+	["slug"],
+	["bylines"],
+];
+const narrowCases = [RULES_RECORD, NO_SLUG_RECORD].flatMap((record) =>
+	NARROW_KEEPS.map((keep) => {
+		const narrowed = engine.narrowRecord(record, (name) => keep.includes(name));
+		return {
+			record,
+			keep,
+			narrowed,
+			names: engine.recordMappings(narrowed),
+		};
+	}),
+);
+
+const NAMES = ["post_title", "meta:price", "slug", "taxonomies.category"];
+const EDITED = [
+	{
+		stored: { post_title: "a", "meta:price": "b", slug: "c", "taxonomies.category": "d" },
+		current: { post_title: "a", "meta:price": "b", slug: "c", "taxonomies.category": "d" },
+	},
+	{
+		stored: { post_title: "a", "meta:price": "b", slug: "c", "taxonomies.category": "d" },
+		current: { post_title: "x", "meta:price": "b", slug: "c", "taxonomies.category": "d" },
+	},
+	{
+		stored: { post_title: "a", "meta:price": "b" },
+		current: { post_title: "a", "meta:price": "b", slug: "c", "taxonomies.category": "d" },
+	},
+	{
+		stored: undefined,
+		current: { post_title: "a", "meta:price": "b", slug: "c", "taxonomies.category": "d" },
+	},
+	{
+		stored: { post_title: "a", "meta:price": "b", slug: "c", "taxonomies.category": "d" },
+		current: { post_title: "a", slug: "y", "taxonomies.category": "z" },
+	},
+];
+// WordPress has no `_rev`, so every case is an entry that moved since the import wrote it.
+const editedCases = EDITED.map(({ stored, current }) => ({
+	names: NAMES,
+	stored: stored ?? null,
+	current,
+	edited: [
+		...engine.editedMappings(
+			NAMES,
+			{
+				sourceKey: "K1",
+				entryId: "E1",
+				writtenRev: "r1",
+				...(stored === undefined ? {} : { fields: stored }),
+			},
+			"r2",
+			current,
+		),
+	],
+}));
+
+const sameFieldsCases = [
+	[undefined, {}],
+	[{}, {}],
+	[{ a: "1" }, { a: "1" }],
+	[{ a: "1" }, { a: "2" }],
+	[{ a: "1" }, { a: "1", b: "2" }],
+	[
+		{ a: "1", b: "2" },
+		{ b: "2", a: "1" },
+	],
+	[{ a: "1", b: "2" }, { a: "1" }],
+	[undefined, { a: "1" }],
+].map(([a, b]) => ({ a: a ?? null, b, same: engine.sameFields(a, b) }));
+
+const PLAN_CHANGES = [
+	{ field: "post_title", before: "Old lamp", after: "Lamp" },
+	{ field: "meta:price", before: 3, after: 4 },
+	{ field: "slug", before: "old-lamp", after: "lamp" },
+	{ field: "taxonomies.category", before: ["Home"], after: ["Home > Lights"] },
+	{ field: "publishAt", before: null, after: "2026-12-24T10:00:00.000Z" },
+];
+const GUARDS = [
+	[],
+	["post_title"],
+	["slug", "meta:price"],
+	["post_title", "meta:price", "slug", "taxonomies.category"],
+	["post_excerpt"],
+	["taxonomies.category", "post_title"],
+];
+const protectCases = GUARDS.flatMap((guarded) =>
+	[
+		{ action: "update", changes: PLAN_CHANGES.slice(0, 4) },
+		{ action: "update", changes: PLAN_CHANGES },
+		{ action: "unchanged", changes: [] },
+	].map((plan) => {
+		const out = engine.protectPlan(plan, RULES_RECORD, new Set(guarded));
+		return {
+			plan,
+			guarded,
+			result: { plan: out.plan, protected: [...out.protectedNames], warnings: out.warnings },
+		};
+	}),
+);
+
+const LIMITS = [
+	{ rule: undefined, option: undefined },
+	{ rule: { action: "trash" }, option: undefined },
+	{ rule: { action: "trash", maxPercent: 10 }, option: undefined },
+	{ rule: { action: "unpublish", maxPercent: 10 }, option: { maxPercent: 60 } },
+	{ rule: { action: "unpublish" }, option: false },
+	{ rule: { action: "trash", maxPercent: 0 }, option: undefined },
+];
+const limitCases = LIMITS.map(({ rule, option }) => ({
+	missing: rule ?? null,
+	option: option ?? null,
+	limit:
+		engine.missingLimitOf(
+			{ rules: rule === undefined ? {} : { owner: "feed", missing: rule } },
+			option,
+		) ?? null,
+}));
+
+const zeroCounters = {
+	created: 0,
+	updated: 0,
+	unchanged: 0,
+	locked: 0,
+	conflict: 0,
+	failed: 0,
+	filtered: 0,
+};
+const ENTERS = [
+	{ limit: { maxPercent: 25 }, unkeyed: 0, counters: { unchanged: 10 }, seq: 10 },
+	{ limit: { maxPercent: 25 }, unkeyed: 0, counters: {}, seq: 0 },
+	{ limit: { maxPercent: 25 }, unkeyed: 0, counters: { filtered: 5 }, seq: 5 },
+	{ limit: { maxPercent: 25 }, unkeyed: 2, counters: { unchanged: 8, failed: 2 }, seq: 10 },
+	{ limit: { maxPercent: 25 }, unkeyed: 0, counters: { failed: 3, created: 1 }, seq: 4 },
+	{ limit: false, unkeyed: 0, counters: { unchanged: 10 }, seq: 10 },
+	{ limit: undefined, unkeyed: 0, counters: { unchanged: 10 }, seq: 10 },
+];
+const enterCases = ENTERS.map(({ limit, unkeyed, counters, seq }) => {
+	const job = {
+		missingLimit: limit,
+		unkeyed,
+		counters: { ...zeroCounters, ...counters },
+		cursor: { seq, offset: 0 },
+		warnings: [],
+	};
+	const { done } = engine.enterMissing(job);
+	return {
+		limit: limit ?? null,
+		unkeyed,
+		counters: job.counters,
+		seq,
+		result: {
+			done,
+			verdict: job.missing?.verdict ?? null,
+			stage: job.missing?.stage ?? null,
+			warnings: job.warnings,
+		},
+	};
+});
+
+/**
+ * The count stage on fakes: `owned` candidate links of owner "shop-feed", none of them in the feed, the first `found`
+ * of whose entries exist; `foreign` gives the last link another saved source. The job created `created` entries.
+ */
+async function countCase({
+	maxPercent,
+	owned,
+	found,
+	created = 0,
+	dryRun = false,
+	foreign = false,
+}) {
+	const links = Array.from({ length: owned }, (_, i) => ({
+		sourceKey: `K${i + 1}`,
+		entryId: `E${i + 1}`,
+		owner: "shop-feed",
+		ownerSource: "S1",
+		...(foreign && i === owned - 1 ? { ownerSource: "S2" } : {}),
+	}));
+	const deps = {
+		now: () => FIXED_NOW,
+		links: {
+			query: async () => ({
+				items: links.map((data) => ({ id: data.sourceKey, data })),
+				hasMore: false,
+			}),
+		},
+		records: { query: async () => ({ items: [], hasMore: false }) },
+		content: {
+			get: async (_c, _l, id) => (Number(id.slice(1)) <= found ? { id } : null),
+		},
+	};
+	const job = {
+		id: "01JOB",
+		dryRun,
+		sourceId: "S1",
+		budgetMs: 60_000,
+		template: {
+			collection: "posts",
+			locale: "en",
+			rules: { owner: "shop-feed", missing: { action: "trash" } },
+		},
+		missingLimit: { maxPercent },
+		counters: { ...zeroCounters, created },
+		cursor: { seq: 50, offset: 0 },
+		warnings: [],
+		missing: { stage: "count", fromSeq: 50, owned: 0, found: 0, rows: 0, removed: 0 },
+	};
+	const { done } = await engine.missingPass(deps, job, FIXED_NOW, 1000, new engine.LookupCache());
+	return {
+		maxPercent,
+		owned,
+		found,
+		created,
+		dryRun,
+		foreign,
+		result: {
+			done,
+			owned: job.missing.owned,
+			found: job.missing.found,
+			verdict: job.missing.verdict ?? null,
+			stage: job.missing.stage,
+			warnings: job.warnings,
+		},
+	};
+}
+const COUNTS = [
+	{ maxPercent: 25, owned: 10, found: 0 },
+	{ maxPercent: 25, owned: 4, found: 1 },
+	{ maxPercent: 25, owned: 3, found: 1 },
+	{ maxPercent: 25, owned: 10, found: 10 },
+	{ maxPercent: 25, owned: 10, found: 10, dryRun: true },
+	{ maxPercent: 25, owned: 8, found: 2 },
+	{ maxPercent: 25, owned: 8, found: 3 },
+	{ maxPercent: 25, owned: 12, found: 3, created: 4 },
+	{ maxPercent: 25, owned: 12, found: 3, created: 4, dryRun: true },
+	{ maxPercent: 0, owned: 5, found: 1 },
+	{ maxPercent: 100, owned: 5, found: 5 },
+	{ maxPercent: 30, owned: 40, found: 12 },
+	{ maxPercent: 25, owned: 40, found: 12 },
+	{ maxPercent: 25, owned: 3, found: 1, created: 3 },
+	{ maxPercent: 25, owned: 6, found: 1, foreign: true },
+];
+const countCases = [];
+for (const c of COUNTS) countCases.push(await countCase(c));
+
+files.set(
+	"rules-cases.json",
+	json({
+		modeSkip: modeSkipCases,
+		narrowRecord: narrowCases,
+		editedMappings: editedCases,
+		sameFields: sameFieldsCases,
+		protectPlan: protectCases,
+		missingLimit: limitCases,
+		enterMissing: enterCases,
+		count: countCases,
+	}),
+);
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md is written by hand.
