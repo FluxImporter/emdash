@@ -428,8 +428,28 @@ export const M = {
 	triggerUrlHint: {
 		id: "fluximporter.home-schedules.trigger-url-hint",
 		message:
-			"Send a POST with the token in the X-Flux-Trigger-Token header. The schedule starts shortly after, at most once a minute, unless it's paused or already running.",
+			"Send a POST with the token in the X-Flux-Trigger-Token header; any body is ignored. The schedule starts shortly after, at most once a minute. If it's already running, the answer is 409: try again once the run has ended.",
 	},
+	triggerAccess: {
+		id: "fluximporter.home-schedules.trigger-access",
+		message:
+			"Behind Cloudflare Access, add this path to an Access application with a Bypass policy, or the webhook gets the login page.",
+	},
+	copyUrl: { id: "fluximporter.home-schedules.copy-url", message: "Copy the URL" },
+	copyToken: { id: "fluximporter.home-schedules.copy-token", message: "Copy the token" },
+	copy: { id: "fluximporter.home-schedules.copy", message: "Copy" },
+	urlCopied: { id: "fluximporter.home-schedules.url-copied", message: "URL copied." },
+	tokenCopied: { id: "fluximporter.home-schedules.token-copied", message: "Token copied." },
+	copyFailed: {
+		id: "fluximporter.home-schedules.copy-failed",
+		message: "Couldn't copy. Select the text and copy it yourself.",
+	},
+	revokeConfirm: {
+		id: "fluximporter.home-schedules.revoke-confirm",
+		message: "Revoke the token? The service that uses it gets 401 from now on.",
+	},
+	revokeYes: { id: "fluximporter.home-schedules.revoke-yes", message: "Yes, revoke it" },
+	revokeNo: { id: "fluximporter.home-schedules.revoke-no", message: "Keep the token" },
 	triggerToken: { id: "fluximporter.home-schedules.trigger-token", message: "Trigger token" },
 	triggerTokenOnce: {
 		id: "fluximporter.home-schedules.trigger-token-once",

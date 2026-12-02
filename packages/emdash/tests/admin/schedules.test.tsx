@@ -718,22 +718,29 @@ describe("the Schedules tab", () => {
 
 	describe("the webhook trigger (Task 33)", () => {
 		const TOKEN = "q7Vb2kN9xR4tY1uI3oP5aS6dF8gH0jK2lZ4xC6vB8nM";
-		const triggerUrl = (id: string) =>
+		const SITE_URL =
+			"https://cms.example.com/_emdash/api/plugins/fluximporter/schedules/trigger?id=SC1";
+		const pageUrl = (id: string) =>
 			`${window.location.origin}/_emdash/api/plugins/fluximporter/schedules/trigger?id=${id}`;
 
-		/** The edit dialog of Nightly (`trigger` set or not), at its trigger section. */
-		async function editTrigger(trigger: boolean) {
+		/**
+		 * The edit dialog of Nightly (`trigger` set or not), at its trigger section. `siteUrl`: the
+		 * token route and the views carry the URL on the site's configured address.
+		 */
+		async function editTrigger(trigger: boolean, siteUrl = true) {
+			const url = siteUrl ? { triggerUrl: SITE_URL } : {};
 			const data: Data = {
 				schedules: [
-					schedule({ id: "SC1", name: "Nightly", ...(trigger ? { trigger: true } : {}) }),
+					schedule({ id: "SC1", name: "Nightly", ...(trigger ? { trigger: true, ...url } : {}) }),
 				],
 			};
 			const { calls } = routes(data, {
 				"schedules/trigger-token": (body) => {
 					const b = body as { id: string; revoke?: boolean };
-					const { trigger: _old, ...row } = data.schedules![0]!;
-					data.schedules = [b.revoke ? row : { ...row, trigger: true }];
-					return b.revoke ? { revoked: true } : { token: TOKEN };
+					const { trigger: _old, triggerUrl: _url, ...row } = data.schedules![0]!;
+					data.schedules = [b.revoke ? row : { ...row, trigger: true, ...url }];
+					if (b.revoke) return { revoked: true };
+					return { token: TOKEN, ...(siteUrl ? { url: SITE_URL } : {}) };
 				},
 			});
 			const { user } = renderTab();
@@ -749,13 +756,18 @@ describe("the Schedules tab", () => {
 			expect(within(section).getByText("No webhook can start this schedule yet.")).toBeVisible();
 			expect(within(section).queryByRole("textbox", { name: "Trigger token" })).toBeNull();
 			await user.click(within(section).getByRole("button", { name: "Create a trigger token" }));
-			expect(await screen.findByRole("textbox", { name: "Trigger token" })).toHaveValue(TOKEN);
-			expect(screen.getByRole("textbox", { name: "Trigger URL" })).toHaveValue(triggerUrl("SC1"));
+			const token = await screen.findByRole("textbox", { name: "Trigger token" });
+			expect(token).toHaveValue(TOKEN);
+			// Focus moves to the new token, which is shown once.
+			await waitFor(() => expect(token).toHaveFocus());
+			expect(screen.getByRole("textbox", { name: "Trigger URL" })).toHaveValue(SITE_URL);
 			expect(
 				within(section).getByText(
 					"Give this URL and token to a service that can call a webhook. Keep the token secret; it can start this schedule.",
 				),
 			).toBeVisible();
+			expect(within(section).getByText(/Cloudflare Access/)).toBeVisible();
+			expect(within(section).getByText(/try again once the run has ended/)).toBeVisible();
 			expect(bodyOf(calls, "schedules/trigger-token")).toEqual([{ id: "SC1" }]);
 
 			// Shown once: the dialog opened again has the URL but no token.
@@ -765,23 +777,51 @@ describe("the Schedules tab", () => {
 			const again = await screen.findByRole("dialog", { name: "Edit Nightly" });
 			const reopened = within(again).getByRole("group", { name: "Webhook trigger" });
 			expect(within(reopened).queryByRole("textbox", { name: "Trigger token" })).toBeNull();
-			expect(within(reopened).getByRole("textbox", { name: "Trigger URL" })).toHaveValue(
-				triggerUrl("SC1"),
-			);
+			expect(within(reopened).getByRole("textbox", { name: "Trigger URL" })).toHaveValue(SITE_URL);
 			expect(within(reopened).getByRole("button", { name: "Rotate the token" })).toBeVisible();
 		});
 
-		it("rotates the token, showing the new one, and revokes it", async () => {
+		it("falls back to the page's own address when the site has no configured URL", async () => {
+			const { user, section } = await editTrigger(false, false);
+			await user.click(within(section).getByRole("button", { name: "Create a trigger token" }));
+			expect(await screen.findByRole("textbox", { name: "Trigger URL" })).toHaveValue(
+				pageUrl("SC1"),
+			);
+		});
+
+		it("copies the URL and the token", async () => {
+			const { user, section } = await editTrigger(false);
+			await user.click(within(section).getByRole("button", { name: "Create a trigger token" }));
+			await within(section).findByRole("textbox", { name: "Trigger token" });
+			await user.click(within(section).getByRole("button", { name: "Copy the token" }));
+			expect(await navigator.clipboard.readText()).toBe(TOKEN);
+			expect(within(section).getByRole("status")).toHaveTextContent("Token copied.");
+			await user.click(within(section).getByRole("button", { name: "Copy the URL" }));
+			expect(await navigator.clipboard.readText()).toBe(SITE_URL);
+			expect(within(section).getByRole("status")).toHaveTextContent("URL copied.");
+		});
+
+		it("rotates the token, showing the new one, and revokes it after a confirmation", async () => {
 			const { calls, user, section } = await editTrigger(true);
 			expect(within(section).queryByRole("textbox", { name: "Trigger token" })).toBeNull();
 			await user.click(within(section).getByRole("button", { name: "Rotate the token" }));
-			expect(await within(section).findByRole("textbox", { name: "Trigger token" })).toHaveValue(
-				TOKEN,
-			);
+			const token = await within(section).findByRole("textbox", { name: "Trigger token" });
+			expect(token).toHaveValue(TOKEN);
+			await waitFor(() => expect(token).toHaveFocus());
+
+			// Revoke asks first; "Keep the token" changes nothing.
 			await user.click(within(section).getByRole("button", { name: "Revoke the token" }));
 			expect(
-				await within(section).findByRole("button", { name: "Create a trigger token" }),
+				within(section).getByText(
+					"Revoke the token? The service that uses it gets 401 from now on.",
+				),
 			).toBeVisible();
+			await user.click(within(section).getByRole("button", { name: "Keep the token" }));
+			expect(bodyOf(calls, "schedules/trigger-token")).toEqual([{ id: "SC1" }]);
+			await user.click(within(section).getByRole("button", { name: "Revoke the token" }));
+			await user.click(within(section).getByRole("button", { name: "Yes, revoke it" }));
+			const create = await within(section).findByRole("button", { name: "Create a trigger token" });
+			await waitFor(() => expect(create).toHaveFocus());
 			expect(within(section).queryByRole("textbox", { name: "Trigger token" })).toBeNull();
 			expect(within(section).queryByRole("textbox", { name: "Trigger URL" })).toBeNull();
 			expect(bodyOf(calls, "schedules/trigger-token")).toEqual([

@@ -11,6 +11,7 @@ import {
 	type NotificationRecord,
 	TOO_FEW_RECORDS,
 } from "../engine/types.js";
+import { FLUX_IMPORTER_ID } from "../meta.js";
 import { isUrlKind } from "../sources/provider.js";
 import { CRON_RULE, cronProblem } from "./cron-syntax.js";
 import type { ScheduleNotify } from "./notify.js";
@@ -43,6 +44,13 @@ export const TRIGGER_TOKEN_BYTES = 32;
 export const TRIGGER_INTERVAL_MS = 60_000;
 /** Task 33: the header that carries the trigger's token (lowercase, as EmDash declares it). */
 export const TRIGGER_HEADER = "x-flux-trigger-token";
+/**
+ * Ruling 36: the most bytes of a trigger's body EmDash reads; the body is ignored, so a CMS
+ * webhook's JSON payload is accepted. A larger one is EmDash's own 413.
+ */
+export const TRIGGER_BODY_MAX_BYTES = 64 * 1024;
+/** The trigger route's path on the site. */
+export const TRIGGER_PATH = `/_emdash/api/plugins/${FLUX_IMPORTER_ID}/schedules/trigger`;
 
 export type ScheduleMissing = false | "template" | { maxPercent: number };
 
@@ -156,6 +164,8 @@ export interface ScheduleRow {
 export type ScheduleView = Omit<ScheduleRow, "triggerTokenHash"> & {
 	nextRunAt: string | null;
 	trigger?: true;
+	/** With `trigger`: its URL on the site's configured address, when the site has one. */
+	triggerUrl?: string;
 };
 
 /** `ctx.cron` (spec F1); always present in EmDash 1.2.0. */
@@ -174,6 +184,23 @@ export interface ScheduleDeps {
 	newId: () => string;
 	/** `ctx.log.warn`: a side effect that failed after a write applied (spec Ruling 89). */
 	warn: (message: string) => void;
+	/** `ctx.site.url`, the site's configured address, for the trigger URL (Task 33 fix 1). */
+	siteUrl?: string | undefined;
+}
+
+/**
+ * The push trigger's URL on `siteUrl`'s origin; undefined when the site has no usable address,
+ * so the admin falls back to its own origin.
+ */
+export function triggerUrlOf(siteUrl: string | undefined, id: string): string | undefined {
+	if (!siteUrl) return undefined;
+	try {
+		const { origin } = new URL(siteUrl);
+		if (origin === "null") return undefined;
+		return `${origin}${TRIGGER_PATH}?id=${encodeURIComponent(id)}`;
+	} catch {
+		return undefined;
+	}
 }
 
 export interface CreateScheduleInput {
@@ -514,8 +541,17 @@ export function runVerdict(job: Job): { outcome: RunEntry["outcome"]; pause?: Pa
 	return { outcome: "completed" };
 }
 
+const triggerUrlField = (siteUrl: string | undefined, id: string) => {
+	const triggerUrl = triggerUrlOf(siteUrl, id);
+	return triggerUrl === undefined ? {} : { triggerUrl };
+};
+
 /** The view of a row: its known fields only, so nothing stored beside them is returned (spec Ruling 47). */
-export function viewOf(row: ScheduleRow, tasks: readonly CronTask[]): ScheduleView {
+export function viewOf(
+	row: ScheduleRow,
+	tasks: readonly CronTask[],
+	siteUrl?: string,
+): ScheduleView {
 	const task = row.enabled ? tasks.find((t) => t.name === scheduleTask(row.id)) : undefined;
 	const { missing, minRecords, notify, notifications, pause, due, current, lastLaunch } = row;
 	const { triggerTokenHash, lastTriggerAt } = row;
@@ -540,6 +576,7 @@ export function viewOf(row: ScheduleRow, tasks: readonly CronTask[]): ScheduleVi
 		...(current === undefined ? {} : { current }),
 		...(lastLaunch === undefined ? {} : { lastLaunch }),
 		...(triggerTokenHash === undefined ? {} : { trigger: true as const }),
+		...(triggerTokenHash === undefined ? {} : triggerUrlField(siteUrl, row.id)),
 		...(lastTriggerAt === undefined ? {} : { lastTriggerAt }),
 		runs: row.runs,
 		launchFailures: row.launchFailures,
@@ -675,10 +712,11 @@ async function afterWrite<T>(
 
 /** The view of a row just written; `nextRunAt` is null when the task list cannot be read. */
 async function writtenView(
-	deps: Pick<ScheduleDeps, "cron" | "warn">,
+	deps: Pick<ScheduleDeps, "cron" | "warn" | "siteUrl">,
 	row: ScheduleRow,
 ): Promise<ScheduleView> {
-	return viewOf(row, await afterWrite(deps, "listing the cron tasks", () => deps.cron.list(), []));
+	const tasks = await afterWrite(deps, "listing the cron tasks", () => deps.cron.list(), []);
+	return viewOf(row, tasks, deps.siteUrl);
 }
 
 /** Cancels a schedule's task after a write that applied; a failure is logged, never thrown. */
@@ -858,7 +896,10 @@ export async function deleteSchedule(
 }
 
 /** What `schedules/run` and the push trigger need (Task 33: no template or source reads). */
-export type RunDeps = Pick<ScheduleDeps, "schedules" | "jobs" | "cron" | "now" | "warn">;
+export type RunDeps = Pick<
+	ScheduleDeps,
+	"schedules" | "jobs" | "cron" | "now" | "warn" | "siteUrl"
+>;
 
 /**
  * `schedules/run` (spec Ruling 51): queues a due mark and arms the pump; never fetches. With
@@ -982,12 +1023,13 @@ async function writeTriggerHash(
  * other (a rotation). It is answered once; only its SHA-256 is stored.
  */
 export async function createTriggerToken(
-	deps: Pick<ScheduleDeps, "schedules">,
+	deps: Pick<ScheduleDeps, "schedules" | "siteUrl">,
 	scheduleId: string,
-): Promise<{ token: string }> {
+): Promise<{ token: string; url?: string }> {
 	const token = base64url(crypto.getRandomValues(new Uint8Array(TRIGGER_TOKEN_BYTES)));
 	await writeTriggerHash(deps.schedules, scheduleId, await sha256Hex(token));
-	return { token };
+	const url = triggerUrlOf(deps.siteUrl, scheduleId);
+	return url === undefined ? { token } : { token, url };
 }
 
 /** `schedules/trigger-token` with `revoke` (Task 33): no trigger; every token answers 401. */
@@ -1044,14 +1086,14 @@ export async function triggerSchedule(
 
 /** `schedules/list`: rows and next runs; rows hold codes only (spec Ruling 47). */
 export async function listSchedules(
-	deps: Pick<ScheduleDeps, "schedules" | "cron">,
+	deps: Pick<ScheduleDeps, "schedules" | "cron" | "siteUrl">,
 	cursor?: string,
 ): Promise<Page<ScheduleView>> {
 	const rows = page(
 		await deps.schedules.query({ limit: MAX_SCHEDULES, ...(cursor ? { cursor } : {}) }),
 	);
 	const tasks = await deps.cron.list();
-	return { ...rows, items: rows.items.map((row) => viewOf(row, tasks)) };
+	return { ...rows, items: rows.items.map((row) => viewOf(row, tasks, deps.siteUrl)) };
 }
 
 async function allSchedules(schedules: KvCollection<ScheduleRow>): Promise<ScheduleRow[]> {

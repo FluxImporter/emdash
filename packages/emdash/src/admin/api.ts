@@ -284,7 +284,7 @@ export const api = {
 	 * with `revoke`, no trigger.
 	 */
 	triggerToken: (i: { id: string; revoke?: true }) =>
-		callRoute<{ token: string } | { revoked: true }>("schedules/trigger-token", i),
+		callRoute<{ token: string; url?: string } | { revoked: true }>("schedules/trigger-token", i),
 	fence: () => callRoute<{ fence: Fence }>("schedules/fence", {}),
 	/**
 	 * Never sends `ai`: the route then uses the configured provider, if any, and warns of nothing

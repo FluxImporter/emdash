@@ -450,11 +450,16 @@ describe("scheduled URL imports (M6b)", { timeout: 600_000 }, () => {
 	it("11. starts one run from a webhook trigger, and a second trigger during it starts none (Task 33)", async () => {
 		const url = (id: string) =>
 			`${server.baseUrl}/_emdash/api/plugins/fluximporter/schedules/trigger?id=${id}`;
-		// A webhook: no session, no CSRF header, no Origin, no body; the token in its header.
-		const trigger = (id: string, token?: string) =>
+		// A webhook: no session, no CSRF header, no Origin; the token in its header. A body is
+		// read (at most 64 KiB) and ignored (Ruling 36).
+		const trigger = (id: string, token?: string, body?: string) =>
 			fetch(url(id), {
 				method: "POST",
-				headers: token === undefined ? {} : { "X-Flux-Trigger-Token": token },
+				headers: {
+					...(token === undefined ? {} : { "X-Flux-Trigger-Token": token }),
+					...(body === undefined ? {} : { "Content-Type": "application/json" }),
+				},
+				...(body === undefined ? {} : { body }),
 			});
 		const { token } = await client.plugin<{ token: string }>("schedules/trigger-token", {
 			id: a.id,
@@ -466,7 +471,13 @@ describe("scheduled URL imports (M6b)", { timeout: 600_000 }, () => {
 
 		feeds.feeds.set("/m6b-moved.csv", { body: productsCsv(20, (i) => `${i}.65`), etag: true });
 		const before = await schedule(a.id);
-		const first = await trigger(a.id, token);
+		// Over the 64 KiB cap: EmDash's own 413, before the token is checked; nothing is queued.
+		const huge = JSON.stringify({ pad: "x".repeat(70_000) });
+		expect((await trigger(a.id, token, huge)).status).toBe(413);
+		expect((await schedule(a.id)).due).toBeUndefined();
+		// A CMS webhook's JSON payload is accepted and ignored.
+		const payload = JSON.stringify({ event: "entry.publish", model: "product", id: 42 });
+		const first = await trigger(a.id, token, payload);
 		expect(first.status).toBe(202);
 		const accepted = (await first.json()) as { success: true; data: { due: string } };
 		expect((await schedule(a.id)).due?.at).toBe(accepted.data.due);
