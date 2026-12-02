@@ -79,7 +79,39 @@ export type PortableTextOptions = {
 	images: "import" | "skip";
 	imageErrors: "drop" | "fail";
 	unknownMarkup: "warn" | "fail";
+	/**
+	 * The tags that stay (`ALLOWED_TAG_SET`); any other tag is unwrapped before conversion. Unset
+	 * keeps every tag the converter knows.
+	 */
+	allowedTags?: readonly string[];
 };
+
+/** The tags `allowedTags` may list (`template-format.md` §5), in the contract's order. */
+export const ALLOWED_TAGS = [
+	"p",
+	"br",
+	"strong",
+	"b",
+	"em",
+	"i",
+	"u",
+	"s",
+	"a",
+	"ul",
+	"ol",
+	"li",
+	"blockquote",
+	"h2",
+	"h3",
+	"h4",
+	"h5",
+	"h6",
+	"code",
+	"pre",
+	"hr",
+	"img",
+] as const;
+export const ALLOWED_TAG_SET: ReadonlySet<string> = new Set(ALLOWED_TAGS);
 
 export type PortableTextCode =
 	| "unknown_markup"
@@ -346,6 +378,62 @@ export function parseHtml(html: string): DefaultTreeAdapterTypes.DocumentFragmen
 	return parser.getFragment();
 }
 
+/** Block tags that leave a space where they end when `allowedTags` unwraps them. */
+const SPACED_WHEN_UNWRAPPED: ReadonlySet<string> = new Set([
+	"p",
+	"li",
+	"blockquote",
+	"h2",
+	"h3",
+	"h4",
+	"h5",
+	"h6",
+	"pre",
+	"ul",
+	"ol",
+	"hr",
+]);
+
+/**
+ * Applies `allowedTags` to a parsed fragment: an element not in `allowed` is replaced by its
+ * children, with a space after it when it is a block tag, so words do not join. Active content
+ * (`REMOVED`, `script` and `style` among it) goes with everything inside it. Returns how many
+ * elements were unwrapped or removed.
+ */
+function unwrapTags(
+	parent: DefaultTreeAdapterTypes.ParentNode,
+	allowed: ReadonlySet<string>,
+): number {
+	let count = 0;
+	const kept: ChildNode[] = [];
+	for (const child of parent.childNodes) {
+		if (!("tagName" in child)) {
+			kept.push(child);
+			continue;
+		}
+		const tag = child.tagName;
+		if (allowed.has(tag)) {
+			count += unwrapTags(child, allowed);
+			kept.push(child);
+			continue;
+		}
+		count++;
+		if (REMOVED.has(tag)) continue;
+		count += unwrapTags(child, allowed);
+		for (const inner of child.childNodes) {
+			inner.parentNode = parent;
+			kept.push(inner);
+		}
+		if (SPACED_WHEN_UNWRAPPED.has(tag)) {
+			const space = defaultTreeAdapter.createTextNode(" ");
+			space.parentNode = parent;
+			kept.push(space);
+		}
+	}
+	parent.childNodes = kept;
+	return count;
+}
+
 /** The UTF-8 length of `text`, without encoding it. A lone surrogate counts 3, as it encodes. */
 export function utf8Length(text: string): number {
 	let bytes = text.length;
@@ -455,8 +543,24 @@ export function convertPortableText(
 		if (e instanceof TooMany) return fail("portable_text_too_large", e.message);
 		return fail("portable_text_failed", `The HTML could not be parsed: ${errorText(e)}`);
 	}
+	let unwrapped = 0;
+	if (options.allowedTags !== undefined) {
+		try {
+			unwrapped = unwrapTags(fragment, new Set(options.allowedTags));
+		} catch (e) {
+			return fail("portable_text_failed", `The HTML could not be converted: ${errorText(e)}`);
+		}
+	}
 	try {
-		return new Walker(options, budget).run(fragment);
+		const converted = new Walker(options, budget).run(fragment);
+		if (unwrapped > 0) {
+			const issue: PortableTextIssue = {
+				code: options.unknownMarkup === "fail" ? "unknown_markup" : "removed_markup",
+				message: `Removed ${plural(unwrapped, "element")} outside allowedTags, keeping their text`,
+			};
+			(options.unknownMarkup === "fail" ? converted.errors : converted.warnings).unshift(issue);
+		}
+		return converted;
 	} catch (e) {
 		if (e instanceof TooLarge) return fail("portable_text_too_large", RECORD_TOO_LARGE_MESSAGE);
 		return fail("portable_text_failed", `The HTML could not be converted: ${errorText(e)}`);
