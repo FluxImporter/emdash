@@ -378,33 +378,21 @@ export function parseHtml(html: string): DefaultTreeAdapterTypes.DocumentFragmen
 	return parser.getFragment();
 }
 
-/** Block tags that leave a space where they end when `allowedTags` unwraps them. */
-const SPACED_WHEN_UNWRAPPED: ReadonlySet<string> = new Set([
-	"p",
-	"li",
-	"blockquote",
-	"h2",
-	"h3",
-	"h4",
-	"h5",
-	"h6",
-	"pre",
-	"ul",
-	"ol",
-	"hr",
-]);
+/** What `unwrapTags` did: elements unwrapped (text kept) and active content removed (text too). */
+type Unwrapped = { unwrapped: number; removed: number };
 
 /**
  * Applies `allowedTags` to a parsed fragment: an element not in `allowed` is replaced by its
- * children, with a space after it when it is a block tag, so words do not join. Active content
- * (`REMOVED`, `script` and `style` among it) goes with everything inside it. Returns how many
- * elements were unwrapped or removed.
+ * children, with a space after it when it is a block or line-breaking element, so words do not
+ * join (none inside a kept `pre`, which keeps its text as written). Active content (`REMOVED`,
+ * `script` and `style` among it) goes with everything inside it.
  */
 function unwrapTags(
 	parent: DefaultTreeAdapterTypes.ParentNode,
 	allowed: ReadonlySet<string>,
-): number {
-	let count = 0;
+	found: Unwrapped,
+	inPre = false,
+): void {
 	const kept: ChildNode[] = [];
 	for (const child of parent.childNodes) {
 		if (!("tagName" in child)) {
@@ -413,25 +401,27 @@ function unwrapTags(
 		}
 		const tag = child.tagName;
 		if (allowed.has(tag)) {
-			count += unwrapTags(child, allowed);
+			unwrapTags(child, allowed, found, inPre || tag === "pre");
 			kept.push(child);
 			continue;
 		}
-		count++;
-		if (REMOVED.has(tag)) continue;
-		count += unwrapTags(child, allowed);
+		if (REMOVED.has(tag)) {
+			found.removed++;
+			continue;
+		}
+		found.unwrapped++;
+		unwrapTags(child, allowed, found, inPre);
 		for (const inner of child.childNodes) {
 			inner.parentNode = parent;
 			kept.push(inner);
 		}
-		if (SPACED_WHEN_UNWRAPPED.has(tag)) {
+		if (!inPre && SPACED_WHEN_UNWRAPPED.has(tag)) {
 			const space = defaultTreeAdapter.createTextNode(" ");
 			space.parentNode = parent;
 			kept.push(space);
 		}
 	}
 	parent.childNodes = kept;
-	return count;
 }
 
 /** The UTF-8 length of `text`, without encoding it. A lone surrogate counts 3, as it encodes. */
@@ -543,20 +533,28 @@ export function convertPortableText(
 		if (e instanceof TooMany) return fail("portable_text_too_large", e.message);
 		return fail("portable_text_failed", `The HTML could not be parsed: ${errorText(e)}`);
 	}
-	let unwrapped = 0;
+	const found: Unwrapped = { unwrapped: 0, removed: 0 };
 	if (options.allowedTags !== undefined) {
 		try {
-			unwrapped = unwrapTags(fragment, new Set(options.allowedTags));
+			unwrapTags(fragment, new Set(options.allowedTags), found);
 		} catch (e) {
 			return fail("portable_text_failed", `The HTML could not be converted: ${errorText(e)}`);
 		}
 	}
 	try {
 		const converted = new Walker(options, budget).run(fragment);
-		if (unwrapped > 0) {
+		if (found.unwrapped + found.removed > 0) {
+			const parts: string[] = [];
+			if (found.unwrapped > 0) {
+				parts.push(`Kept the text of ${plural(found.unwrapped, "element")} outside allowedTags`);
+			}
+			if (found.removed > 0) {
+				parts.push(`removed ${plural(found.removed, "element")} of active content with its text`);
+			}
+			const message = parts.join("; ");
 			const issue: PortableTextIssue = {
 				code: options.unknownMarkup === "fail" ? "unknown_markup" : "removed_markup",
-				message: `Removed ${plural(unwrapped, "element")} outside allowedTags, keeping their text`,
+				message: message.charAt(0).toUpperCase() + message.slice(1),
 			};
 			(options.unknownMarkup === "fail" ? converted.errors : converted.warnings).unshift(issue);
 		}
@@ -890,6 +888,26 @@ export function shownUrl(url: string): string {
 }
 /** A tag name or URL scheme as messages show it. */
 const shownTag = (tag: string) => shortened(tag, 40);
+
+/**
+ * Elements that leave a space where they ended when `allowedTags` unwraps them, so words never
+ * join: every block-level or line-breaking element the converter knows (Ruling 40).
+ */
+const SPACED_WHEN_UNWRAPPED: ReadonlySet<string> = new Set([
+	...HEADINGS,
+	...TRANSPARENT_BLOCK,
+	...UNKNOWN_LINES,
+	...UNKNOWN_BLOCKS,
+	"br",
+	"hr",
+	"li",
+	"ul",
+	"ol",
+	"blockquote",
+	"pre",
+	"td",
+	"th",
+]);
 
 /** One field's HTML, walked into blocks with an explicit stack. */
 class Walker {

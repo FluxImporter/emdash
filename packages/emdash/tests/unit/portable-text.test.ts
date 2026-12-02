@@ -1054,7 +1054,7 @@ describe("convertPortableText: allowedTags", () => {
 		const converted = convert("<h1>a</h1><table><tr><td>b</td></tr></table><p><span>c</span></p>", {
 			allowedTags: ["p"],
 		});
-		expect(texts(converted).join("|")).toBe("ab|c");
+		expect(texts(converted).join("|")).toBe("a b|c");
 		expect(converted.warnings.map((w) => w.code)).toEqual(["removed_markup"]);
 	});
 
@@ -1075,7 +1075,7 @@ describe("convertPortableText: allowedTags", () => {
 
 	it("adds no separator for an unwrapped inline tag", () => {
 		const converted = convert("<p>un<b>bold</b>ed</p>", { allowedTags: ["p"] });
-		expect(texts(converted)).toEqual(["unboldend".replace("end", "ed")]);
+		expect(texts(converted)).toEqual(["unbolded"]);
 	});
 
 	it("drops images when img is not listed, so none is downloaded", () => {
@@ -1118,14 +1118,85 @@ describe("convertPortableText: allowedTags", () => {
 		expect(converted.warnings.map((w) => w.code)).toEqual(["removed_markup"]);
 	});
 
-	it("never widens: a listed tag EmDash has no block for stays dropped", () => {
-		const converted = convert("<p>a</p>", { allowedTags: ["p", "h2", "h3", "h4", "h5", "h6"] });
-		expect(texts(converted)).toEqual(["a"]);
+	it("never widens: listing a tag the editor has no block for, or one inside a dropped link, adds nothing", () => {
+		const html = '<p>a</p><a href="javascript:alert(1)">j</a><video src="v.mp4">v</video>';
+		const converted = convert(html, { allowedTags: ["p", "a", "img", "pre", "code"] });
+		expect(texts(converted)).toEqual(["a", "j"]);
+		expect(converted.draft?.blocks[0]?.children).toEqual([span("b0s0", "a")]);
+		expect(converted.warnings.map((w) => w.code).sort()).toEqual([
+			"link_dropped",
+			"removed_markup",
+		]);
 	});
 
 	it("listing every tag of the fixed set changes nothing for markup inside the set", () => {
 		const html =
 			'<h2>a</h2><p>b <b>c</b> <a href="https://x.test">d</a></p><ul><li>e</li></ul><hr>';
 		expect(convert(html, { allowedTags: [...ALLOWED_TAGS] })).toEqual(convert(html));
+	});
+
+	it("keeps words apart when br, div, headings, cells and sections are unwrapped", () => {
+		const allowed = { allowedTags: ["p", "a"] };
+		expect(texts(convert("a<br>b", allowed))).toEqual(["a b"]);
+		expect(texts(convert("<div>a</div><div>b</div>", allowed))).toEqual(["a b"]);
+		expect(texts(convert("<h1>a</h1><h2>b</h2>", allowed))).toEqual(["a b"]);
+		expect(
+			texts(convert("<table><tr><td>a</td><td>b</td></tr><tr><th>c</th></tr></table>", allowed)),
+		).toEqual(["a b c"]);
+		expect(texts(convert("<section>a</section><article>b</article>", allowed))).toEqual(["a b"]);
+		expect(texts(convert("<dl><dt>a</dt><dd>b</dd></dl>", allowed))).toEqual(["a b"]);
+	});
+
+	it("adds no spaces inside a kept pre", () => {
+		const converted = convert("<pre>a<div>b</div>c</pre>", { allowedTags: ["pre"] });
+		expect(outline(converted)).toEqual(["code -: abc"]);
+	});
+
+	it("drops an image inside a link whether or not the link is listed", () => {
+		const html = '<p><a href="https://x.test"><img src="https://x.test/a.png"></a>t</p>';
+		for (const allowedTags of [["p"], ["p", "a"]]) {
+			const converted = convert(html, { allowedTags });
+			expect(converted.draft?.images).toEqual([]);
+			expect(texts(converted)).toEqual(["t"]);
+		}
+	});
+
+	it("removes iframe and form with their content, as it does without allowedTags", () => {
+		const html = "<p>a</p><iframe>inner</iframe><form><input>fx</form><object>o</object>";
+		const converted = convert(html, { allowedTags: ["p"] });
+		expect(texts(converted)).toEqual(["a"]);
+		expect(converted.warnings).toEqual([
+			{
+				code: "removed_markup",
+				message: "Removed 3 elements of active content with its text",
+			},
+		]);
+	});
+
+	it("words the warning for unwrapped tags and removed content separately", () => {
+		const converted = convert("<h2>a</h2><script>x</script>", { allowedTags: ["p"] });
+		expect(converted.warnings).toEqual([
+			{
+				code: "removed_markup",
+				message:
+					"Kept the text of 1 element outside allowedTags; removed 1 element of active content with its text",
+			},
+		]);
+	});
+
+	it("still drops a javascript: address on a kept a", () => {
+		const converted = convert('<p><a href="javascript:alert(1)">x</a></p>', {
+			allowedTags: ["p", "a"],
+		});
+		expect(converted.warnings.map((w) => w.code)).toEqual(["link_dropped"]);
+		expect(converted.draft?.blocks[0]?.markDefs).toBeUndefined();
+	});
+
+	it("keeps the nesting limit with allowedTags", () => {
+		const options = { allowedTags: ["p"] };
+		expect(convert(`${"<div>".repeat(256)}x`, options).errors).toEqual([]);
+		expect(convert(`${"<div>".repeat(257)}x`, options).errors.map((e) => e.code)).toEqual([
+			"portable_text_too_complex",
+		]);
 	});
 });
