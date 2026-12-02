@@ -714,7 +714,9 @@ add-on that keeps its own table stays in step after a rollback.
 - **Acceptance:**
   - A restored entity fires `Hooks::RECORD_WRITTEN` with `action` `restore`. That includes an entity brought back from
     the trash.
-  - A deleted created entity fires `Hooks::RECORD_REMOVED` with `action` `delete`.
+  - A created post moved to the Trash fires `Hooks::RECORD_REMOVED` with `action` `trash`; a deleted created user
+    or term fires it with `delete`. A post deleted for good because the Trash is off (`EMPTY_TRASH_DAYS` 0) is
+    `delete` (WordPress Ruling 33).
   - The rollback job ends with `Hooks::JOB_FINISHED`, `kind` `rollback`.
   - A dry rollback fires nothing.
 - **Tests,** added to Step 2: `RollbackTest::test_rollback_fires_restore_and_delete_hooks` and

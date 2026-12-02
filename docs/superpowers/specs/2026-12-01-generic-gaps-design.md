@@ -142,8 +142,11 @@ removals.
   unpublishes an entry. `flux_importer/job_finished` (`int $job_id`, `array $summary`) runs once per job.
 - **Context.** `entity`, `action` (`create`, `update`, `restore`, `trash`, `unpublish`, `delete`), `job_id`,
   `template_id`, `schedule_id`, `owner`, `key` and `changes`.
-- **Rollback** fires them too: a restored entry is `record_written` with `restore`, and a deleted one is
-  `record_removed` with `delete`. An add-on that keeps its own table stays in step.
+- **Rollback** fires them too: a restored entry is `record_written` with `restore`. A created post goes to the
+  Trash and is `record_removed` with `trash`; a created user or term is deleted, `delete`. With the Trash turned off
+  (`EMPTY_TRASH_DAYS` 0) WordPress deletes the post for good, and the action says what happened: `delete`. No hook
+  fires when an editor brings the post back from the Trash (core's `untrashed_post` covers that). An add-on that keeps
+  its own table stays in step, and treats a rollback's `trash` as the missing phase's.
 - **Delivery.** Never on dry runs. At least once: a step killed after the hook may fire it again on resume, so
   listeners must be idempotent. A listener that throws gives the record the warning `hook_failed`, and the write stands.
 
