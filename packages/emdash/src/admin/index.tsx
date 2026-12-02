@@ -1,4 +1,7 @@
+import type { ContentEditorPanelExtension, ContentListColumnExtension } from "@emdash-cms/admin";
 import type { PluginAdminExports } from "emdash";
+import { ImportColumn } from "./entry/ImportColumn.js";
+import { ImportPanel, importPanelVisible } from "./entry/ImportPanel.js";
 import { SOURCE_ID_WIDGET, SourceIdField } from "./fields/SourceIdField.js";
 import { Home, type TabComponents } from "./home/Home.js";
 import { JobsTab } from "./home/jobs/JobsTab.js";
@@ -52,3 +55,30 @@ export const pages: PluginAdminExports["pages"] = {
 
 /** `flux_source_id`'s editor widget, `"fluximporter:source-id"` (plan Ruling 1). */
 export const fields: PluginAdminExports["fields"] = { [SOURCE_ID_WIDGET]: SourceIdField };
+
+/**
+ * Administrator (@emdash-cms/auth `Role.ADMIN`): every route the panel and the column call needs
+ * `import:execute`, which is Administrator's. Hiding them from others is not what authorizes them.
+ */
+const ADMIN_ROLE = 50;
+
+/**
+ * Task 35: the entry's import, in a saved entry's settings sidebar, for an entry the importer wrote
+ * in any collection (docs "React admin extensions", "Content editor panels":
+ * https://docs.emdashcms.com/plugins/creating-native-plugins/react-admin/). The panel and the
+ * column are found on this module; they need `admin.entry` only.
+ */
+export const contentEditorPanels = [
+	{
+		id: "import-info",
+		title: "Import",
+		component: ImportPanel,
+		minRole: ADMIN_ROLE,
+		isVisible: importPanelVisible,
+	},
+] satisfies readonly ContentEditorPanelExtension[];
+
+/** Task 35: "Last import" in every collection's list; EmDash hides it below 672 px. */
+export const contentListColumns = [
+	{ id: "last-import", label: "Last import", cell: ImportColumn, minRole: ADMIN_ROLE },
+] satisfies readonly ContentListColumnExtension[];

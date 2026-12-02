@@ -45,6 +45,12 @@ export const queryKeys = {
 	dryRuns: ["fluximporter", "dry-runs"],
 	schedules: ["fluximporter", "schedules"],
 	fence: ["fluximporter", "fence"],
+	/** Task 35: one entry's import, for its editor panel. */
+	entryInfo: (collection: string, locale: string, id: string) =>
+		["fluximporter", "entry-info", collection, locale, id] as const,
+	/** Task 35: a content list page's imports, shared by every cell of its column. */
+	entriesInfo: (collection: string, locale: string, ids: readonly string[]) =>
+		["fluximporter", "entries-info", collection, locale, ids] as const,
 } as const;
 
 /** Plan Ruling 15: a list that holds unfinished work refetches this often, in a visible tab. */

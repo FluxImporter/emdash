@@ -121,6 +121,10 @@ const ROUTE_INPUTS: Record<string, [method: keyof typeof api, call: () => Promis
 	"jobs/summaries": ["jobSummaries", () => api.jobSummaries({ dryRun: true, cursor: "c1" })],
 	"jobs/clear-dry-runs": ["clearDryRuns", () => api.clearDryRuns({ cursor: "c1" })],
 	"jobs/rollback": ["rollback", () => api.rollback({ id: "J1", dryRun: false })],
+	"entries/info": [
+		"entriesInfo",
+		() => api.entriesInfo({ collection: "books", locale: "en", ids: ["E1", "E2"] }),
+	],
 	"templates/delete": ["deleteTemplate", () => api.deleteTemplate({ id: "T1", revision: 3 })],
 	"templates/export": ["exportTemplate", () => api.exportTemplate({ id: "T1" })],
 	"templates/import": [

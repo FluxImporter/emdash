@@ -39,7 +39,8 @@ const AI_KEY_DESCRIPTION =
  * `jobs/clear-dry-runs` (M7b), built by EmDash at its first scheduler tick (Fact V3). `records`
  * `["jobId", "facet", "seq"]` serves `jobs/records`' `facet` filter (Preview's "Will change" and
  * "Warnings"): plugin storage filters on indexed fields only, and one combined field keeps it to
- * one more index on `_plugin_storage`, whose indexes cover every plugin's rows.
+ * one more index on `_plugin_storage`, whose indexes cover every plugin's rows. `records`
+ * `["entryId", "updatedAt"]` serves `entries/info` (Task 35): an entry's rows, newest first.
  */
 export const STORAGE = {
 	jobs: {
@@ -63,6 +64,7 @@ export const STORAGE = {
 			["jobId", "status", "seq"],
 			["jobId", "sourceKey"],
 			["jobId", "facet", "seq"],
+			["entryId", "updatedAt"],
 		],
 	},
 	// M5c: the missing phase pages an owner's links in the template's collection and locale.

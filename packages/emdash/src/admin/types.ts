@@ -74,6 +74,8 @@ export interface RerunJobInput {
 	template?: unknown;
 	templateId?: string;
 	publish: boolean;
+	/** Task 35, "Re-import this entry": only the record with this key. */
+	onlyKey?: string;
 }
 
 /**

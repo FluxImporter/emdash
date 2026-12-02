@@ -35,11 +35,12 @@ describe("the wizard's error and warning sentences", () => {
 	});
 
 	it("pins the code lists (F22, the M6d warnings table)", () => {
-		expect(WIZARD_ERROR_CODES).toHaveLength(60);
+		expect(WIZARD_ERROR_CODES).toHaveLength(61);
 		// Task 34: Run again on the same file.
 		expect(WIZARD_ERROR_CODES).toContain("NO_STAGED_FILE");
 		// Task 34 fix 1: Import for real names its dry run (Ruling 38).
-		for (const c of ["NOT_A_DRY_RUN", "DRY_RUN_INCOMPLETE", "DRY_RUN_USED"]) {
+		// Task 34 N2 (Task 35): an agent's dry run is refused.
+		for (const c of ["NOT_A_DRY_RUN", "DRY_RUN_INCOMPLETE", "DRY_RUN_USED", "AGENT_DRY_RUN"]) {
 			expect(WIZARD_ERROR_CODES).toContain(c);
 		}
 		// EmDash 1.5 and 1.6's plugin-route 503s.

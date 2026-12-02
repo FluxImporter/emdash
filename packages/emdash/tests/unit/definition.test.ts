@@ -63,6 +63,7 @@ const ROUTES = [
 	"schedules/overview",
 	"schedules/fence",
 	"schedules/trigger-token",
+	"entries/info",
 ];
 const UPLOAD_ID = `01JZ0000000000000000000000${"0".repeat(32)}`;
 
@@ -186,6 +187,7 @@ describe("createPlugin", () => {
 			["jobId", "status", "seq"],
 			["jobId", "sourceKey"],
 			["jobId", "facet", "seq"],
+			["entryId", "updatedAt"],
 		]);
 		expect(STORAGE.jobs.indexes).toEqual([
 			"status",

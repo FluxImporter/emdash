@@ -4,6 +4,7 @@ import type { Fence } from "../emdash/fence.js";
 import type { Remap } from "../engine/remap.js";
 import type { Job, JobStatus, RecordRow, RecordStatus } from "../engine/types.js";
 import type { CredentialInfo } from "../plugin/credentials.js";
+import type { EntryInfo } from "../plugin/entry-info.js";
 import type {
 	CreateScheduleInput,
 	ScheduleView,
@@ -333,6 +334,12 @@ export const api = {
 			i.cursor === undefined ? {} : { cursor: i.cursor },
 		),
 	rollback: (i: { id: string; dryRun: boolean }) => callRoute<Job>("jobs/rollback", i),
+	/**
+	 * Task 35: the latest import of each of 1-100 entries of one collection and locale, by entry
+	 * ID; an entry the importer never wrote is absent.
+	 */
+	entriesInfo: (i: { collection: string; locale: string; ids: string[] }) =>
+		callRoute<Record<string, EntryInfo>>("entries/info", i),
 	/** `GET /_emdash/api/manifest` (any signed-in user), mapped (plan Ruling 5). */
 	site: async (): Promise<SiteInfo> => toSiteInfo(await getJson<Manifest>(MANIFEST_URL)),
 	/**
