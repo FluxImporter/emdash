@@ -1,0 +1,2385 @@
+{
+	"modeSkip": [
+		{
+			"mode": "upsert",
+			"entry": null,
+			"existing": null,
+			"warning": null
+		},
+		{
+			"mode": "upsert",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": null,
+			"warning": null
+		},
+		{
+			"mode": "upsert",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "writing",
+				"entryId": null
+			},
+			"warning": null
+		},
+		{
+			"mode": "upsert",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "writing",
+				"entryId": "E1"
+			},
+			"warning": null
+		},
+		{
+			"mode": "upsert",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "created",
+				"entryId": "E1"
+			},
+			"warning": null
+		},
+		{
+			"mode": "upsert",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "created",
+				"entryId": "E2"
+			},
+			"warning": null
+		},
+		{
+			"mode": "upsert",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "failed",
+				"entryId": null
+			},
+			"warning": null
+		},
+		{
+			"mode": "upsert",
+			"entry": null,
+			"existing": {
+				"status": "writing",
+				"entryId": "E1"
+			},
+			"warning": null
+		},
+		{
+			"mode": "create",
+			"entry": null,
+			"existing": null,
+			"warning": null
+		},
+		{
+			"mode": "create",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": null,
+			"warning": {
+				"code": "exists",
+				"message": "Skipped: the entry exists and the import only creates entries (mode create)"
+			}
+		},
+		{
+			"mode": "create",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "writing",
+				"entryId": null
+			},
+			"warning": null
+		},
+		{
+			"mode": "create",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "writing",
+				"entryId": "E1"
+			},
+			"warning": null
+		},
+		{
+			"mode": "create",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "created",
+				"entryId": "E1"
+			},
+			"warning": null
+		},
+		{
+			"mode": "create",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "created",
+				"entryId": "E2"
+			},
+			"warning": {
+				"code": "exists",
+				"message": "Skipped: the entry exists and the import only creates entries (mode create)"
+			}
+		},
+		{
+			"mode": "create",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "failed",
+				"entryId": null
+			},
+			"warning": {
+				"code": "exists",
+				"message": "Skipped: the entry exists and the import only creates entries (mode create)"
+			}
+		},
+		{
+			"mode": "create",
+			"entry": null,
+			"existing": {
+				"status": "writing",
+				"entryId": "E1"
+			},
+			"warning": null
+		},
+		{
+			"mode": "update",
+			"entry": null,
+			"existing": null,
+			"warning": {
+				"code": "not_found",
+				"message": "Skipped: no entry has this key and the import only updates entries (mode update)"
+			}
+		},
+		{
+			"mode": "update",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": null,
+			"warning": null
+		},
+		{
+			"mode": "update",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "writing",
+				"entryId": null
+			},
+			"warning": null
+		},
+		{
+			"mode": "update",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "writing",
+				"entryId": "E1"
+			},
+			"warning": null
+		},
+		{
+			"mode": "update",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "created",
+				"entryId": "E1"
+			},
+			"warning": null
+		},
+		{
+			"mode": "update",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "created",
+				"entryId": "E2"
+			},
+			"warning": null
+		},
+		{
+			"mode": "update",
+			"entry": {
+				"id": "E1"
+			},
+			"existing": {
+				"status": "failed",
+				"entryId": null
+			},
+			"warning": null
+		},
+		{
+			"mode": "update",
+			"entry": null,
+			"existing": {
+				"status": "writing",
+				"entryId": "E1"
+			},
+			"warning": {
+				"code": "not_found",
+				"message": "Skipped: no entry has this key and the import only updates entries (mode update)"
+			}
+		}
+	],
+	"narrowRecord": [
+		{
+			"record": {
+				"key": "K1",
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"data": {
+					"post_title": "Lamp",
+					"meta:price": 4,
+					"post_excerpt": "A lamp"
+				},
+				"links": {
+					"taxonomies": {
+						"category": [
+							[
+								"Home",
+								"Lights"
+							]
+						],
+						"post_tag": [
+							[
+								"sale"
+							]
+						]
+					}
+				}
+			},
+			"keep": [
+				"post_title"
+			],
+			"narrowed": {
+				"key": "K1",
+				"data": {
+					"post_title": "Lamp"
+				},
+				"publishAt": "2026-12-24T10:00:00.000Z"
+			},
+			"names": [
+				"post_title"
+			]
+		},
+		{
+			"record": {
+				"key": "K1",
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"data": {
+					"post_title": "Lamp",
+					"meta:price": 4,
+					"post_excerpt": "A lamp"
+				},
+				"links": {
+					"taxonomies": {
+						"category": [
+							[
+								"Home",
+								"Lights"
+							]
+						],
+						"post_tag": [
+							[
+								"sale"
+							]
+						]
+					}
+				}
+			},
+			"keep": [
+				"meta:price",
+				"slug"
+			],
+			"narrowed": {
+				"key": "K1",
+				"data": {
+					"meta:price": 4
+				},
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z"
+			},
+			"names": [
+				"meta:price",
+				"slug"
+			]
+		},
+		{
+			"record": {
+				"key": "K1",
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"data": {
+					"post_title": "Lamp",
+					"meta:price": 4,
+					"post_excerpt": "A lamp"
+				},
+				"links": {
+					"taxonomies": {
+						"category": [
+							[
+								"Home",
+								"Lights"
+							]
+						],
+						"post_tag": [
+							[
+								"sale"
+							]
+						]
+					}
+				}
+			},
+			"keep": [
+				"taxonomies.category"
+			],
+			"narrowed": {
+				"key": "K1",
+				"data": {},
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"links": {
+					"taxonomies": {
+						"category": [
+							[
+								"Home",
+								"Lights"
+							]
+						]
+					}
+				}
+			},
+			"names": [
+				"taxonomies.category"
+			]
+		},
+		{
+			"record": {
+				"key": "K1",
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"data": {
+					"post_title": "Lamp",
+					"meta:price": 4,
+					"post_excerpt": "A lamp"
+				},
+				"links": {
+					"taxonomies": {
+						"category": [
+							[
+								"Home",
+								"Lights"
+							]
+						],
+						"post_tag": [
+							[
+								"sale"
+							]
+						]
+					}
+				}
+			},
+			"keep": [
+				"post_title",
+				"meta:price",
+				"post_excerpt",
+				"slug",
+				"taxonomies.category",
+				"taxonomies.post_tag"
+			],
+			"narrowed": {
+				"key": "K1",
+				"data": {
+					"post_title": "Lamp",
+					"meta:price": 4,
+					"post_excerpt": "A lamp"
+				},
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"links": {
+					"taxonomies": {
+						"category": [
+							[
+								"Home",
+								"Lights"
+							]
+						],
+						"post_tag": [
+							[
+								"sale"
+							]
+						]
+					}
+				}
+			},
+			"names": [
+				"post_title",
+				"meta:price",
+				"post_excerpt",
+				"slug",
+				"taxonomies.category",
+				"taxonomies.post_tag"
+			]
+		},
+		{
+			"record": {
+				"key": "K1",
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"data": {
+					"post_title": "Lamp",
+					"meta:price": 4,
+					"post_excerpt": "A lamp"
+				},
+				"links": {
+					"taxonomies": {
+						"category": [
+							[
+								"Home",
+								"Lights"
+							]
+						],
+						"post_tag": [
+							[
+								"sale"
+							]
+						]
+					}
+				}
+			},
+			"keep": [
+				"slug"
+			],
+			"narrowed": {
+				"key": "K1",
+				"data": {},
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z"
+			},
+			"names": [
+				"slug"
+			]
+		},
+		{
+			"record": {
+				"key": "K1",
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"data": {
+					"post_title": "Lamp",
+					"meta:price": 4,
+					"post_excerpt": "A lamp"
+				},
+				"links": {
+					"taxonomies": {
+						"category": [
+							[
+								"Home",
+								"Lights"
+							]
+						],
+						"post_tag": [
+							[
+								"sale"
+							]
+						]
+					}
+				}
+			},
+			"keep": [
+				"bylines"
+			],
+			"narrowed": {
+				"key": "K1",
+				"data": {},
+				"publishAt": "2026-12-24T10:00:00.000Z"
+			},
+			"names": []
+		},
+		{
+			"record": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair",
+					"meta:price": 9
+				}
+			},
+			"keep": [
+				"post_title"
+			],
+			"narrowed": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair"
+				}
+			},
+			"names": [
+				"post_title"
+			]
+		},
+		{
+			"record": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair",
+					"meta:price": 9
+				}
+			},
+			"keep": [
+				"meta:price",
+				"slug"
+			],
+			"narrowed": {
+				"key": "K2",
+				"data": {
+					"meta:price": 9
+				}
+			},
+			"names": [
+				"meta:price"
+			]
+		},
+		{
+			"record": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair",
+					"meta:price": 9
+				}
+			},
+			"keep": [
+				"taxonomies.category"
+			],
+			"narrowed": {
+				"key": "K2",
+				"data": {}
+			},
+			"names": []
+		},
+		{
+			"record": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair",
+					"meta:price": 9
+				}
+			},
+			"keep": [
+				"post_title",
+				"meta:price",
+				"post_excerpt",
+				"slug",
+				"taxonomies.category",
+				"taxonomies.post_tag"
+			],
+			"narrowed": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair",
+					"meta:price": 9
+				}
+			},
+			"names": [
+				"post_title",
+				"meta:price"
+			]
+		},
+		{
+			"record": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair",
+					"meta:price": 9
+				}
+			},
+			"keep": [
+				"slug"
+			],
+			"narrowed": {
+				"key": "K2",
+				"data": {}
+			},
+			"names": []
+		},
+		{
+			"record": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair",
+					"meta:price": 9
+				}
+			},
+			"keep": [
+				"bylines"
+			],
+			"narrowed": {
+				"key": "K2",
+				"data": {}
+			},
+			"names": []
+		}
+	],
+	"editedMappings": [
+		{
+			"names": [
+				"post_title",
+				"meta:price",
+				"slug",
+				"taxonomies.category"
+			],
+			"stored": {
+				"post_title": "a",
+				"meta:price": "b",
+				"slug": "c",
+				"taxonomies.category": "d"
+			},
+			"current": {
+				"post_title": "a",
+				"meta:price": "b",
+				"slug": "c",
+				"taxonomies.category": "d"
+			},
+			"edited": []
+		},
+		{
+			"names": [
+				"post_title",
+				"meta:price",
+				"slug",
+				"taxonomies.category"
+			],
+			"stored": {
+				"post_title": "a",
+				"meta:price": "b",
+				"slug": "c",
+				"taxonomies.category": "d"
+			},
+			"current": {
+				"post_title": "x",
+				"meta:price": "b",
+				"slug": "c",
+				"taxonomies.category": "d"
+			},
+			"edited": [
+				"post_title"
+			]
+		},
+		{
+			"names": [
+				"post_title",
+				"meta:price",
+				"slug",
+				"taxonomies.category"
+			],
+			"stored": {
+				"post_title": "a",
+				"meta:price": "b"
+			},
+			"current": {
+				"post_title": "a",
+				"meta:price": "b",
+				"slug": "c",
+				"taxonomies.category": "d"
+			},
+			"edited": [
+				"slug",
+				"taxonomies.category"
+			]
+		},
+		{
+			"names": [
+				"post_title",
+				"meta:price",
+				"slug",
+				"taxonomies.category"
+			],
+			"stored": null,
+			"current": {
+				"post_title": "a",
+				"meta:price": "b",
+				"slug": "c",
+				"taxonomies.category": "d"
+			},
+			"edited": [
+				"post_title",
+				"meta:price",
+				"slug",
+				"taxonomies.category"
+			]
+		},
+		{
+			"names": [
+				"post_title",
+				"meta:price",
+				"slug",
+				"taxonomies.category"
+			],
+			"stored": {
+				"post_title": "a",
+				"meta:price": "b",
+				"slug": "c",
+				"taxonomies.category": "d"
+			},
+			"current": {
+				"post_title": "a",
+				"slug": "y",
+				"taxonomies.category": "z"
+			},
+			"edited": [
+				"meta:price",
+				"slug",
+				"taxonomies.category"
+			]
+		}
+	],
+	"sameFields": [
+		{
+			"a": null,
+			"b": {},
+			"same": true
+		},
+		{
+			"a": {},
+			"b": {},
+			"same": true
+		},
+		{
+			"a": {
+				"a": "1"
+			},
+			"b": {
+				"a": "1"
+			},
+			"same": true
+		},
+		{
+			"a": {
+				"a": "1"
+			},
+			"b": {
+				"a": "2"
+			},
+			"same": false
+		},
+		{
+			"a": {
+				"a": "1"
+			},
+			"b": {
+				"a": "1",
+				"b": "2"
+			},
+			"same": false
+		},
+		{
+			"a": {
+				"a": "1",
+				"b": "2"
+			},
+			"b": {
+				"b": "2",
+				"a": "1"
+			},
+			"same": true
+		},
+		{
+			"a": {
+				"a": "1",
+				"b": "2"
+			},
+			"b": {
+				"a": "1"
+			},
+			"same": false
+		},
+		{
+			"a": null,
+			"b": {
+				"a": "1"
+			},
+			"same": false
+		}
+	],
+	"protectPlan": [
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					}
+				]
+			},
+			"guarded": [],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "post_title",
+							"before": "Old lamp",
+							"after": "Lamp"
+						},
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "slug",
+							"before": "old-lamp",
+							"after": "lamp"
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						}
+					]
+				},
+				"protected": [],
+				"warnings": []
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					},
+					{
+						"field": "publishAt",
+						"before": null,
+						"after": "2026-12-24T10:00:00.000Z"
+					}
+				]
+			},
+			"guarded": [],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "post_title",
+							"before": "Old lamp",
+							"after": "Lamp"
+						},
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "slug",
+							"before": "old-lamp",
+							"after": "lamp"
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						},
+						{
+							"field": "publishAt",
+							"before": null,
+							"after": "2026-12-24T10:00:00.000Z"
+						}
+					]
+				},
+				"protected": [],
+				"warnings": []
+			}
+		},
+		{
+			"plan": {
+				"action": "unchanged",
+				"changes": []
+			},
+			"guarded": [],
+			"result": {
+				"plan": {
+					"action": "unchanged",
+					"changes": []
+				},
+				"protected": [],
+				"warnings": []
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					}
+				]
+			},
+			"guarded": [
+				"post_title"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "slug",
+							"before": "old-lamp",
+							"after": "lamp"
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						}
+					]
+				},
+				"protected": [
+					"post_title"
+				],
+				"warnings": [
+					{
+						"field": "post_title",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					},
+					{
+						"field": "publishAt",
+						"before": null,
+						"after": "2026-12-24T10:00:00.000Z"
+					}
+				]
+			},
+			"guarded": [
+				"post_title"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "slug",
+							"before": "old-lamp",
+							"after": "lamp"
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						},
+						{
+							"field": "publishAt",
+							"before": null,
+							"after": "2026-12-24T10:00:00.000Z"
+						}
+					]
+				},
+				"protected": [
+					"post_title"
+				],
+				"warnings": [
+					{
+						"field": "post_title",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "unchanged",
+				"changes": []
+			},
+			"guarded": [
+				"post_title"
+			],
+			"result": {
+				"plan": {
+					"action": "unchanged",
+					"changes": []
+				},
+				"protected": [
+					"post_title"
+				],
+				"warnings": [
+					{
+						"field": "post_title",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					}
+				]
+			},
+			"guarded": [
+				"slug",
+				"meta:price"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "post_title",
+							"before": "Old lamp",
+							"after": "Lamp"
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						}
+					]
+				},
+				"protected": [
+					"slug",
+					"meta:price"
+				],
+				"warnings": [
+					{
+						"field": "slug",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "meta:price",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					},
+					{
+						"field": "publishAt",
+						"before": null,
+						"after": "2026-12-24T10:00:00.000Z"
+					}
+				]
+			},
+			"guarded": [
+				"slug",
+				"meta:price"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "post_title",
+							"before": "Old lamp",
+							"after": "Lamp"
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						},
+						{
+							"field": "publishAt",
+							"before": null,
+							"after": "2026-12-24T10:00:00.000Z"
+						}
+					]
+				},
+				"protected": [
+					"slug",
+					"meta:price"
+				],
+				"warnings": [
+					{
+						"field": "slug",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "meta:price",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "unchanged",
+				"changes": []
+			},
+			"guarded": [
+				"slug",
+				"meta:price"
+			],
+			"result": {
+				"plan": {
+					"action": "unchanged",
+					"changes": []
+				},
+				"protected": [
+					"slug",
+					"meta:price"
+				],
+				"warnings": [
+					{
+						"field": "slug",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "meta:price",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					}
+				]
+			},
+			"guarded": [
+				"post_title",
+				"meta:price",
+				"slug",
+				"taxonomies.category"
+			],
+			"result": {
+				"plan": {
+					"action": "unchanged",
+					"changes": []
+				},
+				"protected": [
+					"slug",
+					"post_title",
+					"meta:price",
+					"taxonomies.category"
+				],
+				"warnings": [
+					{
+						"field": "slug",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "post_title",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "meta:price",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "taxonomies.category",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					},
+					{
+						"field": "publishAt",
+						"before": null,
+						"after": "2026-12-24T10:00:00.000Z"
+					}
+				]
+			},
+			"guarded": [
+				"post_title",
+				"meta:price",
+				"slug",
+				"taxonomies.category"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "publishAt",
+							"before": null,
+							"after": "2026-12-24T10:00:00.000Z"
+						}
+					]
+				},
+				"protected": [
+					"slug",
+					"post_title",
+					"meta:price",
+					"taxonomies.category"
+				],
+				"warnings": [
+					{
+						"field": "slug",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "post_title",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "meta:price",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "taxonomies.category",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "unchanged",
+				"changes": []
+			},
+			"guarded": [
+				"post_title",
+				"meta:price",
+				"slug",
+				"taxonomies.category"
+			],
+			"result": {
+				"plan": {
+					"action": "unchanged",
+					"changes": []
+				},
+				"protected": [
+					"slug",
+					"post_title",
+					"meta:price",
+					"taxonomies.category"
+				],
+				"warnings": [
+					{
+						"field": "slug",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "post_title",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "meta:price",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "taxonomies.category",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					}
+				]
+			},
+			"guarded": [
+				"post_excerpt"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "post_title",
+							"before": "Old lamp",
+							"after": "Lamp"
+						},
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "slug",
+							"before": "old-lamp",
+							"after": "lamp"
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						}
+					]
+				},
+				"protected": [
+					"post_excerpt"
+				],
+				"warnings": [
+					{
+						"field": "post_excerpt",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					},
+					{
+						"field": "publishAt",
+						"before": null,
+						"after": "2026-12-24T10:00:00.000Z"
+					}
+				]
+			},
+			"guarded": [
+				"post_excerpt"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "post_title",
+							"before": "Old lamp",
+							"after": "Lamp"
+						},
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "slug",
+							"before": "old-lamp",
+							"after": "lamp"
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						},
+						{
+							"field": "publishAt",
+							"before": null,
+							"after": "2026-12-24T10:00:00.000Z"
+						}
+					]
+				},
+				"protected": [
+					"post_excerpt"
+				],
+				"warnings": [
+					{
+						"field": "post_excerpt",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "unchanged",
+				"changes": []
+			},
+			"guarded": [
+				"post_excerpt"
+			],
+			"result": {
+				"plan": {
+					"action": "unchanged",
+					"changes": []
+				},
+				"protected": [
+					"post_excerpt"
+				],
+				"warnings": [
+					{
+						"field": "post_excerpt",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					}
+				]
+			},
+			"guarded": [
+				"taxonomies.category",
+				"post_title"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "slug",
+							"before": "old-lamp",
+							"after": "lamp"
+						}
+					]
+				},
+				"protected": [
+					"post_title",
+					"taxonomies.category"
+				],
+				"warnings": [
+					{
+						"field": "post_title",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "taxonomies.category",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					},
+					{
+						"field": "publishAt",
+						"before": null,
+						"after": "2026-12-24T10:00:00.000Z"
+					}
+				]
+			},
+			"guarded": [
+				"taxonomies.category",
+				"post_title"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "slug",
+							"before": "old-lamp",
+							"after": "lamp"
+						},
+						{
+							"field": "publishAt",
+							"before": null,
+							"after": "2026-12-24T10:00:00.000Z"
+						}
+					]
+				},
+				"protected": [
+					"post_title",
+					"taxonomies.category"
+				],
+				"warnings": [
+					{
+						"field": "post_title",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "taxonomies.category",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "unchanged",
+				"changes": []
+			},
+			"guarded": [
+				"taxonomies.category",
+				"post_title"
+			],
+			"result": {
+				"plan": {
+					"action": "unchanged",
+					"changes": []
+				},
+				"protected": [
+					"post_title",
+					"taxonomies.category"
+				],
+				"warnings": [
+					{
+						"field": "post_title",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "taxonomies.category",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		}
+	],
+	"missingLimit": [
+		{
+			"missing": null,
+			"option": null,
+			"limit": null
+		},
+		{
+			"missing": {
+				"action": "trash"
+			},
+			"option": null,
+			"limit": {
+				"maxPercent": 25
+			}
+		},
+		{
+			"missing": {
+				"action": "trash",
+				"maxPercent": 10
+			},
+			"option": null,
+			"limit": {
+				"maxPercent": 10
+			}
+		},
+		{
+			"missing": {
+				"action": "unpublish",
+				"maxPercent": 10
+			},
+			"option": {
+				"maxPercent": 60
+			},
+			"limit": {
+				"maxPercent": 60
+			}
+		},
+		{
+			"missing": {
+				"action": "unpublish"
+			},
+			"option": false,
+			"limit": false
+		},
+		{
+			"missing": {
+				"action": "trash",
+				"maxPercent": 0
+			},
+			"option": null,
+			"limit": {
+				"maxPercent": 0
+			}
+		}
+	],
+	"enterMissing": [
+		{
+			"limit": {
+				"maxPercent": 25
+			},
+			"unkeyed": 0,
+			"counters": {
+				"created": 0,
+				"updated": 0,
+				"unchanged": 10,
+				"locked": 0,
+				"conflict": 0,
+				"failed": 0,
+				"filtered": 0
+			},
+			"seq": 10,
+			"result": {
+				"done": false,
+				"verdict": null,
+				"stage": "count",
+				"warnings": []
+			}
+		},
+		{
+			"limit": {
+				"maxPercent": 25
+			},
+			"unkeyed": 0,
+			"counters": {
+				"created": 0,
+				"updated": 0,
+				"unchanged": 0,
+				"locked": 0,
+				"conflict": 0,
+				"failed": 0,
+				"filtered": 0
+			},
+			"seq": 0,
+			"result": {
+				"done": true,
+				"verdict": "skipped",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were not checked: the import read no record with a key"
+				]
+			}
+		},
+		{
+			"limit": {
+				"maxPercent": 25
+			},
+			"unkeyed": 0,
+			"counters": {
+				"created": 0,
+				"updated": 0,
+				"unchanged": 0,
+				"locked": 0,
+				"conflict": 0,
+				"failed": 0,
+				"filtered": 5
+			},
+			"seq": 5,
+			"result": {
+				"done": true,
+				"verdict": "skipped",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were not checked: the import read no record with a key"
+				]
+			}
+		},
+		{
+			"limit": {
+				"maxPercent": 25
+			},
+			"unkeyed": 2,
+			"counters": {
+				"created": 0,
+				"updated": 0,
+				"unchanged": 8,
+				"locked": 0,
+				"conflict": 0,
+				"failed": 2,
+				"filtered": 0
+			},
+			"seq": 10,
+			"result": {
+				"done": true,
+				"verdict": "skipped",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were not checked: 2 records had no readable key (or were skipped by the reader), so their entries may be in the feed"
+				]
+			}
+		},
+		{
+			"limit": {
+				"maxPercent": 25
+			},
+			"unkeyed": 0,
+			"counters": {
+				"created": 1,
+				"updated": 0,
+				"unchanged": 0,
+				"locked": 0,
+				"conflict": 0,
+				"failed": 3,
+				"filtered": 0
+			},
+			"seq": 4,
+			"result": {
+				"done": false,
+				"verdict": null,
+				"stage": "count",
+				"warnings": []
+			}
+		},
+		{
+			"limit": false,
+			"unkeyed": 0,
+			"counters": {
+				"created": 0,
+				"updated": 0,
+				"unchanged": 10,
+				"locked": 0,
+				"conflict": 0,
+				"failed": 0,
+				"filtered": 0
+			},
+			"seq": 10,
+			"result": {
+				"done": true,
+				"verdict": null,
+				"stage": null,
+				"warnings": []
+			}
+		},
+		{
+			"limit": null,
+			"unkeyed": 0,
+			"counters": {
+				"created": 0,
+				"updated": 0,
+				"unchanged": 10,
+				"locked": 0,
+				"conflict": 0,
+				"failed": 0,
+				"filtered": 0
+			},
+			"seq": 10,
+			"result": {
+				"done": true,
+				"verdict": null,
+				"stage": null,
+				"warnings": []
+			}
+		}
+	],
+	"count": [
+		{
+			"maxPercent": 25,
+			"owned": 10,
+			"found": 0,
+			"created": 0,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": true,
+				"owned": 10,
+				"found": 0,
+				"verdict": "act",
+				"stage": "done",
+				"warnings": []
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 4,
+			"found": 1,
+			"created": 0,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": false,
+				"owned": 4,
+				"found": 1,
+				"verdict": "act",
+				"stage": "act",
+				"warnings": []
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 3,
+			"found": 1,
+			"created": 0,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": true,
+				"owned": 3,
+				"found": 1,
+				"verdict": "refused",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were left alone: 1 of the 3 entries owner shop-feed created before this import are not in the feed (34%), more than the limit of 25%. Check the feed, then import it again with the job option missing: { maxPercent: 34 } to apply it (with force: true for an unchanged URL source)."
+				]
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 10,
+			"found": 10,
+			"created": 0,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": true,
+				"owned": 10,
+				"found": 10,
+				"verdict": "refused",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were left alone: 10 of the 10 entries owner shop-feed created before this import are not in the feed (100%), more than the limit of 25%. Check the feed, then import it again with the job option missing: { maxPercent: 100 } to apply it (with force: true for an unchanged URL source)."
+				]
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 10,
+			"found": 10,
+			"created": 0,
+			"dryRun": true,
+			"foreign": false,
+			"result": {
+				"done": false,
+				"owned": 10,
+				"found": 10,
+				"verdict": "refused",
+				"stage": "act",
+				"warnings": [
+					"Missing entries: 10 of the 10 entries owner shop-feed created before this import are not in the feed (100%), more than the limit of 25%, so a real run would leave them alone. Check the feed, then import it again with the job option missing: { maxPercent: 100 } to apply it (with force: true for an unchanged URL source)."
+				]
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 8,
+			"found": 2,
+			"created": 0,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": false,
+				"owned": 8,
+				"found": 2,
+				"verdict": "act",
+				"stage": "act",
+				"warnings": []
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 8,
+			"found": 3,
+			"created": 0,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": true,
+				"owned": 8,
+				"found": 3,
+				"verdict": "refused",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were left alone: 3 of the 8 entries owner shop-feed created before this import are not in the feed (38%), more than the limit of 25%. Check the feed, then import it again with the job option missing: { maxPercent: 38 } to apply it (with force: true for an unchanged URL source)."
+				]
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 12,
+			"found": 3,
+			"created": 4,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": true,
+				"owned": 12,
+				"found": 3,
+				"verdict": "refused",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were left alone: 3 of the 8 entries owner shop-feed created before this import are not in the feed (38%), more than the limit of 25%. Check the feed, then import it again with the job option missing: { maxPercent: 38 } to apply it (with force: true for an unchanged URL source)."
+				]
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 12,
+			"found": 3,
+			"created": 4,
+			"dryRun": true,
+			"foreign": false,
+			"result": {
+				"done": false,
+				"owned": 12,
+				"found": 3,
+				"verdict": "act",
+				"stage": "act",
+				"warnings": []
+			}
+		},
+		{
+			"maxPercent": 0,
+			"owned": 5,
+			"found": 1,
+			"created": 0,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": true,
+				"owned": 5,
+				"found": 1,
+				"verdict": "refused",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were left alone: 1 of the 5 entries owner shop-feed created before this import are not in the feed (20%), more than the limit of 0%. Check the feed, then import it again with the job option missing: { maxPercent: 20 } to apply it (with force: true for an unchanged URL source)."
+				]
+			}
+		},
+		{
+			"maxPercent": 100,
+			"owned": 5,
+			"found": 5,
+			"created": 0,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": false,
+				"owned": 5,
+				"found": 5,
+				"verdict": "act",
+				"stage": "act",
+				"warnings": []
+			}
+		},
+		{
+			"maxPercent": 30,
+			"owned": 40,
+			"found": 12,
+			"created": 0,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": false,
+				"owned": 40,
+				"found": 12,
+				"verdict": "act",
+				"stage": "act",
+				"warnings": []
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 40,
+			"found": 12,
+			"created": 0,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": true,
+				"owned": 40,
+				"found": 12,
+				"verdict": "refused",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were left alone: 12 of the 40 entries owner shop-feed created before this import are not in the feed (30%), more than the limit of 25%. Check the feed, then import it again with the job option missing: { maxPercent: 30 } to apply it (with force: true for an unchanged URL source)."
+				]
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 3,
+			"found": 1,
+			"created": 3,
+			"dryRun": false,
+			"foreign": false,
+			"result": {
+				"done": true,
+				"owned": 3,
+				"found": 1,
+				"verdict": "refused",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were left alone: 1 of the 0 entries owner shop-feed created before this import are not in the feed (100%), more than the limit of 25%. Check the feed, then import it again with the job option missing: { maxPercent: 100 } to apply it (with force: true for an unchanged URL source)."
+				]
+			}
+		},
+		{
+			"maxPercent": 25,
+			"owned": 6,
+			"found": 1,
+			"created": 0,
+			"dryRun": false,
+			"foreign": true,
+			"result": {
+				"done": true,
+				"owned": 0,
+				"found": 0,
+				"verdict": "refused",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were left alone: owner shop-feed also has entries created from another saved source (S2); give each feed its own owner"
+				]
+			}
+		}
+	]
+}
