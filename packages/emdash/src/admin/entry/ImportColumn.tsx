@@ -45,8 +45,8 @@ export function ImportColumn(props: ContentListColumnCellContext) {
 	const t = useT();
 	const { i18n } = useLingui();
 	const locale = props.locale ?? item.locale;
-	// The entries of this cell's locale (all of the page's on a list of one locale).
-	const ids = visibleItems.filter((v) => (props.locale ?? v.locale) === locale).map((v) => v.id);
+	// The entries of this cell's locale: a list of every locale asks once per locale.
+	const ids = visibleItems.filter((v) => v.locale === locale).map((v) => v.id);
 	const query = useQuery({
 		queryKey: queryKeys.entriesInfo(collection, locale, ids),
 		queryFn: () => loadPage(collection, locale, ids),

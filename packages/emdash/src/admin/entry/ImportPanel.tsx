@@ -111,7 +111,10 @@ function ImportInfo(props: { info: EntryInfo }) {
 				<code className="min-w-0 break-all text-kumo-default">{info.key}</code>
 			</p>
 			<Link href={runUrl(info.jobId)}>{t(M.openLog)}</Link>
-			{info.sourceId === undefined ? (
+			{info.templateId !== undefined && info.template === "" ? (
+				// Its saved template is gone: a re-import could only be refused.
+				<p className="text-kumo-subtle">{t(M.templateDeleted)}</p>
+			) : info.sourceId === undefined ? (
 				<p className="text-kumo-subtle">{t(M.noSource)}</p>
 			) : (
 				<Reimport info={info} />
@@ -145,7 +148,8 @@ function Reimport(props: { info: EntryInfo }) {
 		setBusy(true);
 		setError(null);
 		try {
-			const input = rerunInput(await api.getJob({ id: info.jobId }));
+			// After a rollback, the import it undid: its source and publish setting, not the rollback's.
+			const input = rerunInput(await api.getJob({ id: info.importJobId ?? info.jobId }));
 			// The answer named a source; a job without one is a stale answer.
 			if (input === null) throw new ApiError("NO_STAGED_FILE", "No source", 409);
 			const created = await api.createJob({ ...input, onlyKey: info.key });

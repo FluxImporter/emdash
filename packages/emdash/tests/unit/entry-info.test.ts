@@ -18,6 +18,28 @@ const route = plugin.routes["entries/info"]!;
 
 const BOOKS = { version: 1, collection: "books", locale: "en", key: { from: "isbn" }, fields: {} };
 
+/** The storage calls a test made: each query's `in` sizes, and the number of reads. */
+let calls: { reads: number; ins: number[] };
+
+/** A collection that counts its reads, and the size of each `in` list a query names. */
+function counted<T>(kv: MemoryKv<T>): MemoryKv<T> {
+	const query = kv.query.bind(kv);
+	const get = kv.get.bind(kv);
+	kv.query = (async (opts: Parameters<MemoryKv<T>["query"]>[0]) => {
+		calls.reads++;
+		for (const c of Object.values(opts?.where ?? {})) {
+			if (typeof c === "object" && c !== null && "in" in c)
+				calls.ins.push((c.in as unknown[]).length);
+		}
+		return query(opts);
+	}) as MemoryKv<T>["query"];
+	kv.get = (async (id: string) => {
+		calls.reads++;
+		return get(id);
+	}) as MemoryKv<T>["get"];
+	return kv;
+}
+
 let store: {
 	jobs: MemoryKv<Job>;
 	records: MemoryKv<RecordRow>;
@@ -27,6 +49,7 @@ let store: {
 };
 
 beforeEach(() => {
+	calls = { reads: 0, ins: [] };
 	store = {
 		jobs: new MemoryKv<Job>(STORAGE.jobs.indexes),
 		records: new MemoryKv<RecordRow>(STORAGE.records.indexes),
@@ -40,11 +63,16 @@ beforeEach(() => {
 async function call(input: unknown): Promise<Record<string, EntryInfo>> {
 	const parsed = route.input!.safeParse(input);
 	if (!parsed.success) throw { code: "VALIDATION_ERROR", status: 400 };
+	calls = { reads: 0, ins: [] };
 	return (await route.handler({
 		input: parsed.data,
 		user: { id: "admin", role: 50 },
 		storage: {
-			...store,
+			jobs: counted(store.jobs),
+			records: counted(store.records),
+			links: counted(store.links),
+			templates: counted(store.templates),
+			schedules: counted(store.schedules),
 			media: new MemoryKv(),
 			journal: new MemoryKv(),
 			journalMedia: new MemoryKv(),
@@ -225,17 +253,15 @@ describe("entries/info (Task 35)", () => {
 		await putJob("J1");
 		await putLink("E1", { jobId: "J1" });
 		await putRow("J1", 0, "E1", "updated", "2026-11-01T10:00:00.000Z");
-		for (let i = 0; i < 60; i++) {
+		// More than the batched pass reads (100 rows), then more than the entry's own scan (30).
+		for (let i = 0; i < 120; i++) {
 			await putJob(`D${i}`, { dryRun: true });
-			await putRow(
-				`D${i}`,
-				0,
-				"E1",
-				"planned",
-				`2026-11-02T10:00:${String(i).padStart(2, "0")}.000Z`,
-			);
+			const at = `${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}`;
+			await putRow(`D${i}`, 0, "E1", "planned", `2026-11-02T10:${at}.000Z`);
 		}
 		expect((await info(["E1"])).E1).toMatchObject({ jobId: "J1", status: "updated" });
+		// The batched pass, the entry's 3 pages, and the link's job row.
+		expect(calls.ins).toEqual([1, 1]);
 	});
 
 	it("skips a job that is being deleted, and a row whose job is gone", async () => {
@@ -246,6 +272,91 @@ describe("entries/info (Task 35)", () => {
 		await putRow("J2", 0, "E1", "updated", "2026-11-21T10:00:00.000Z");
 		await putRow("GONE", 0, "E1", "updated", "2026-11-22T10:00:00.000Z");
 		expect((await info(["E1"])).E1).toMatchObject({ jobId: "J1" });
+	});
+
+	it("names at most 50 IDs in any one storage query, for D1's bound-parameter cap (fix I1)", async () => {
+		await putJob("J1");
+		const hundred = ids(100);
+		for (const [i, id] of hundred.entries()) {
+			await putLink(id);
+			await putRow("J1", i, id, "created", "2026-11-20T10:00:00.000Z");
+		}
+		expect(Object.keys(await info(hundred))).toHaveLength(100);
+		expect(calls.ins.length).toBeGreaterThan(0);
+		expect(Math.max(...calls.ins)).toBeLessThanOrEqual(50);
+	});
+
+	it("answers a page of 100 imported entries in a handful of reads (fix M2)", async () => {
+		await putTemplate("T1", "Books feed");
+		await store.schedules.put("SC1", { id: "SC1", name: "Hourly books" } as ScheduleRow);
+		await putJob("J1", { templateId: "T1", origin: "schedule", scheduleId: "SC1" });
+		await putJob("J2", { templateId: "T1", origin: "schedule", scheduleId: "SC1" });
+		await putJob("D1", { templateId: "T1", dryRun: true });
+		const hundred = ids(100);
+		for (const [i, id] of hundred.entries()) {
+			await putLink(id);
+			await putRow(i % 2 === 0 ? "J1" : "J2", i, id, "updated", "2026-11-20T10:00:00.000Z");
+			// A newer dry run of every tenth entry, which the answer looks past.
+			if (i % 10 === 0) await putRow("D1", i, id, "planned", "2026-11-21T10:00:00.000Z");
+		}
+		const answer = await info(hundred);
+		expect(Object.keys(answer)).toHaveLength(100);
+		expect(answer.E0).toMatchObject({ jobId: "J1", status: "updated", schedule: "Hourly books" });
+		// 2 link queries, 2 record queries, 3 jobs, 1 template, 1 schedule.
+		expect(calls.reads).toBeLessThanOrEqual(10);
+	});
+
+	it("re-imports from the import a rollback undid: its source, and its job to re-run (fix I2)", async () => {
+		await putTemplate("T1", "Books feed");
+		await putJob("J1", { templateId: "T1", feedSourceId: "S1", publish: true });
+		await putJob("R1", {
+			kind: "rollback",
+			rollbackOf: "J1",
+			templateId: "T1",
+			feedSourceId: "S1",
+			publish: false,
+		});
+		// A one-off URL import, rolled back: the rollback names no source of its own.
+		await putJob("J2", { sourceId: "S2", publish: true });
+		await putJob("R2", { kind: "rollback", rollbackOf: "J2", publish: false });
+		await putLink("E1", { jobId: "J1" });
+		await putLink("E2", { jobId: "J2" });
+		await putRow("J1", 0, "E1", "updated", "2026-11-20T10:00:00.000Z");
+		await putRow("R1", 0, "E1", "reverted", "2026-11-21T10:00:00.000Z");
+		await putRow("J2", 0, "E2", "updated", "2026-11-20T10:00:00.000Z");
+		await putRow("R2", 0, "E2", "reverted", "2026-11-21T10:00:00.000Z");
+		const both = await info(["E1", "E2"]);
+		expect(both.E1).toMatchObject({
+			jobId: "R1",
+			status: "reverted",
+			importJobId: "J1",
+			sourceId: "S1",
+			template: "Books feed",
+		});
+		expect(both.E2).toMatchObject({
+			jobId: "R2",
+			status: "reverted",
+			importJobId: "J2",
+			sourceId: "S2",
+		});
+		// An import answers no importJobId: it is its own.
+		await putRow("J1", 1, "E1", "updated", "2026-11-22T10:00:00.000Z");
+		expect((await info(["E1"])).E1).not.toHaveProperty("importJobId");
+	});
+
+	it("names no source to re-import from when a rollback's import is gone", async () => {
+		await putJob("R1", {
+			kind: "rollback",
+			rollbackOf: "GONE",
+			feedSourceId: "S1",
+			publish: false,
+		});
+		await putLink("E1", { jobId: "R1" });
+		await putRow("R1", 0, "E1", "reverted", "2026-11-21T10:00:00.000Z");
+		const e1 = (await info(["E1"])).E1;
+		expect(e1).toMatchObject({ jobId: "R1", status: "reverted" });
+		expect(e1).not.toHaveProperty("sourceId");
+		expect(e1).not.toHaveProperty("importJobId");
 	});
 
 	it("queries the records by an index on the entry ID", () => {
