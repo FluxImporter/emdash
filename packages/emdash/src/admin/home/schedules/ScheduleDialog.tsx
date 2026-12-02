@@ -1,7 +1,7 @@
 import { Banner, Button, Dialog, Input, Loader, Radio, Select } from "@cloudflare/kumo";
 import { useLingui } from "@lingui/react";
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
-import { type ChangeEvent, type ReactNode, useState } from "react";
+import { type ChangeEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import type {
 	CreateScheduleInput,
 	ScheduleMissing,
@@ -765,31 +765,90 @@ function ScheduleForm(props: {
 	);
 }
 
-/** The schedule's push trigger URL (Task 33), on the site the admin is served from. */
-function triggerUrl(id: string): string {
-	return `${window.location.origin}${PLUGIN_BASE}/schedules/trigger?id=${encodeURIComponent(id)}`;
+/**
+ * The schedule's push trigger URL (Task 33): the server's, on the site's configured address;
+ * else on the address the admin is served from.
+ */
+function triggerUrlFor(id: string, fromServer: string | undefined): string {
+	return (
+		fromServer ??
+		`${window.location.origin}${PLUGIN_BASE}/schedules/trigger?id=${encodeURIComponent(id)}`
+	);
+}
+
+/** A read-only value with a Copy button beside it; the description goes below both. */
+function CopyField(props: {
+	label: string;
+	value: string;
+	copyLabel: string;
+	description?: string;
+	inputRef?: Ref<HTMLInputElement>;
+	onCopy(): void;
+}) {
+	const t = useT();
+	return (
+		<div className="space-y-1">
+			<div className="flex items-end gap-2">
+				<div className="min-w-0 flex-1">
+					<Input
+						ref={props.inputRef}
+						label={props.label}
+						value={props.value}
+						readOnly
+						spellCheck={false}
+						autoComplete="off"
+						onFocus={(e: { target: HTMLInputElement }) => e.target.select()}
+					/>
+				</div>
+				<Button variant="secondary" aria-label={props.copyLabel} onClick={props.onCopy}>
+					{t(M.copy)}
+				</Button>
+			</div>
+			{props.description === undefined ? null : (
+				<p className="text-sm text-kumo-subtle">{props.description}</p>
+			)}
+		</div>
+	);
 }
 
 /**
  * The push trigger of a saved schedule (Task 33): its URL, and a token that is shown once, when
- * it is made or rotated. The token calls write no field the form edits, so they apply at once,
- * without Save, and leave the edit's revision as it is.
+ * it is made or rotated, each with a Copy button. The token calls write no field the form edits,
+ * so they apply at once, without Save, and leave the edit's revision as it is. Focus follows the
+ * change: to the new token, or to Create after a revoke, which asks first.
  */
 function TriggerSection(props: { schedule: ScheduleView; disabled: boolean }) {
 	const t = useT();
 	const client = useQueryClient();
 	const id = props.schedule.id;
 	const [set, setSet] = useState(props.schedule.trigger === true);
+	const [url, setUrl] = useState(props.schedule.triggerUrl);
 	const [token, setToken] = useState<string | null>(null);
 	const [working, setWorking] = useState<"create" | "revoke" | null>(null);
+	const [confirming, setConfirming] = useState(false);
+	const [copied, setCopied] = useState<Msg | null>(null);
 	const [failure, setFailure] = useState<unknown>(null);
+	const [focus, setFocus] = useState<"token" | "create" | null>(null);
+	const tokenRef = useRef<HTMLInputElement>(null);
+	const createRef = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		if (focus === "token") tokenRef.current?.focus();
+		if (focus === "create") createRef.current?.focus();
+	}, [focus]);
 	const act = async (action: "create" | "revoke") => {
 		setWorking(action);
 		setFailure(null);
+		setCopied(null);
+		setFocus(null);
 		try {
 			const reply = await api.triggerToken(action === "create" ? { id } : { id, revoke: true });
-			setToken("token" in reply ? reply.token : null);
+			if ("token" in reply) {
+				setToken(reply.token);
+				if (reply.url !== undefined) setUrl(reply.url);
+			} else setToken(null);
 			setSet("token" in reply);
+			setConfirming(false);
+			setFocus("token" in reply ? "token" : "create");
 			void client.invalidateQueries({ queryKey: queryKeys.schedules });
 		} catch (e) {
 			setFailure(e);
@@ -797,60 +856,84 @@ function TriggerSection(props: { schedule: ScheduleView; disabled: boolean }) {
 			setWorking(null);
 		}
 	};
+	const copy = async (text: string, done: Msg) => {
+		try {
+			await navigator.clipboard.writeText(text);
+			setCopied(done);
+		} catch {
+			setCopied(M.copyFailed);
+		}
+	};
 	const off = props.disabled || working !== null;
 	const failed = failure === null ? null : describeError(failure);
-	const selectAll = (e: { target: HTMLInputElement }) => e.target.select();
+	const address = triggerUrlFor(id, url);
 	return (
 		<fieldset className="min-w-0 space-y-4 rounded-lg border border-kumo-hairline p-4">
 			<legend className="px-1 text-sm font-semibold">{t(M.trigger)}</legend>
 			{set ? (
 				<>
 					<p className="text-sm">{t(M.triggerHint)}</p>
-					<Input
+					<CopyField
 						label={t(M.triggerUrl)}
-						description={t(M.triggerUrlHint)}
-						value={triggerUrl(id)}
-						readOnly
-						spellCheck={false}
-						onFocus={selectAll}
+						value={address}
+						copyLabel={t(M.copyUrl)}
+						description={`${t(M.triggerUrlHint)} ${t(M.triggerAccess)}`}
+						onCopy={() => void copy(address, M.urlCopied)}
 					/>
 					{token === null ? (
 						<p className="text-sm text-kumo-subtle">{t(M.triggerTokenSet)}</p>
 					) : (
-						<Input
+						<CopyField
 							label={t(M.triggerToken)}
-							description={t(M.triggerTokenOnce)}
 							value={token}
-							readOnly
-							spellCheck={false}
-							autoComplete="off"
-							onFocus={selectAll}
+							copyLabel={t(M.copyToken)}
+							description={t(M.triggerTokenOnce)}
+							inputRef={tokenRef}
+							onCopy={() => void copy(token, M.tokenCopied)}
 						/>
 					)}
-					<div className="flex flex-wrap gap-3">
-						<Button
-							variant="secondary"
-							loading={working === "create"}
-							disabled={off}
-							onClick={() => void act("create")}
-						>
-							{t(M.rotateTrigger)}
-						</Button>
-						<Button
-							variant="secondary"
-							loading={working === "revoke"}
-							disabled={off}
-							onClick={() => void act("revoke")}
-						>
-							{t(M.revokeTrigger)}
-						</Button>
-					</div>
+					<p role="status" className="text-sm empty:hidden">
+						{copied === null ? "" : t(copied)}
+					</p>
+					{confirming ? (
+						<div className="space-y-3 rounded-md border border-kumo-danger p-3">
+							<p className="text-sm">{t(M.revokeConfirm)}</p>
+							<div className="flex flex-wrap gap-3">
+								<Button
+									variant="destructive"
+									loading={working === "revoke"}
+									disabled={off}
+									onClick={() => void act("revoke")}
+								>
+									{t(M.revokeYes)}
+								</Button>
+								<Button variant="secondary" disabled={off} onClick={() => setConfirming(false)}>
+									{t(M.revokeNo)}
+								</Button>
+							</div>
+						</div>
+					) : (
+						<div className="flex flex-wrap gap-3">
+							<Button
+								variant="secondary"
+								loading={working === "create"}
+								disabled={off}
+								onClick={() => void act("create")}
+							>
+								{t(M.rotateTrigger)}
+							</Button>
+							<Button variant="destructive" disabled={off} onClick={() => setConfirming(true)}>
+								{t(M.revokeTrigger)}
+							</Button>
+						</div>
+					)}
 				</>
 			) : (
 				<>
 					<p className="text-sm text-kumo-subtle">{t(M.triggerNone)}</p>
 					<div>
 						<Button
+							ref={createRef}
 							variant="secondary"
 							loading={working === "create"}
 							disabled={off}

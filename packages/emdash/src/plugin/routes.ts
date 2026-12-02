@@ -63,6 +63,7 @@ import {
 	schedulesUsing,
 	sourcePinOf,
 	sourceWarnings,
+	TRIGGER_BODY_MAX_BYTES,
 	TRIGGER_HEADER,
 	templateWarnings,
 	triggerSchedule,
@@ -327,7 +328,15 @@ function scheduleDeps(ctx: RouteContext<unknown>, services: RouteServices): Sche
 		now: Date.now,
 		newId: () => ulid(),
 		warn: (message) => ctx.log.warn(message),
+		siteUrl: siteUrlOf(ctx),
 	};
+}
+
+/** `ctx.site.url` (EmDash's configured site address); undefined without one. */
+function siteUrlOf(ctx: Pick<RouteContext<unknown>, "site">): string | undefined {
+	// Read defensively: a context built by hand (a test, a queue handler) may lack `site`.
+	const site = (ctx as { site?: { url?: unknown } }).site;
+	return typeof site?.url === "string" && site.url !== "" ? site.url : undefined;
 }
 
 /** What a route needs to pause a schedule (spec Ruling 32). */
@@ -834,16 +843,16 @@ function jsonAnswer(status: number, body: unknown, headers: Record<string, strin
  * `schedules/trigger` (Task 33): public, for a webhook. Raw, so a refusal can carry its status
  * and 429's `Retry-After`; each answer is EmDash's JSON envelope. The token is read from its
  * header only, never logged and never answered. No user, so no reconciliation: the call only
- * queues a due mark as `schedules/run` does, and the pump launches it.
+ * queues a due mark as `schedules/run` does, and the pump launches it. Ruling 36: a body of up
+ * to `TRIGGER_BODY_MAX_BYTES` is read as bytes and ignored, so the id comes from the URL.
  */
 const pushTrigger: PluginRoute = {
 	public: true,
 	methods: ["POST"],
-	request: { body: "none", headers: [TRIGGER_HEADER] },
+	request: { body: "bytes", maxBytes: TRIGGER_BODY_MAX_BYTES, headers: [TRIGGER_HEADER] },
 	response: "raw",
 	handler: async (ctx) => {
-		const query = ctx.input as Record<string, unknown> | undefined;
-		const id = typeof query?.id === "string" ? query.id : undefined;
+		const id = new URL(ctx.request.url).searchParams.get("id") ?? undefined;
 		const token = ctx.request.headers.get(TRIGGER_HEADER) ?? undefined;
 		const deps: RunDeps = {
 			schedules: schedulesCollection(ctx.storage),

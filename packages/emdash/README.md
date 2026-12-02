@@ -101,12 +101,31 @@ have, except a schedule's webhook trigger (below). Scheduled imports run as the 
 set them up, and stop if that user no longer holds the permission.
 
 A schedule can also be started by a webhook. In the schedule's edit dialog, **Create a trigger
-token** shows its URL and a token, once. A service starts the schedule with a `POST` to that URL
-and the token in the `X-Flux-Trigger-Token` header: no session, no body. The answers are `202`
-(queued), `401` (wrong or missing token, or no such schedule), `409 SCHEDULE_PAUSED` or
-`409 SCHEDULE_BUSY`, and `429 TOO_MANY_TRIGGERS` with `Retry-After` within 60 seconds of the last
-accepted trigger. Only the token's SHA-256 is stored; rotating it ends the old one, and revoking it
-turns the trigger off.
+token** shows its URL, on the site's configured address, and a token, once, each with a Copy
+button. A service starts the schedule with a `POST` to that URL and the token in the
+`X-Flux-Trigger-Token` header, with no session. Any body, such as a CMS's JSON payload, is
+ignored; one over 64 KiB gets EmDash's `413`.
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `202` | | Queued: the schedule starts at the next minute's tick. |
+| `401` | `UNAUTHORIZED` | Wrong or missing token, or no such schedule or trigger. Checked first. |
+| `409` | `SCHEDULE_PAUSED` | The schedule is paused. |
+| `409` | `SCHEDULE_BUSY` | It's already running. The trigger isn't queued: retry once the run has ended. |
+| `409` | `CONFLICT` | The schedule kept changing while being queued. Retry. |
+| `429` | `TOO_MANY_TRIGGERS` | Within 60 seconds of the last accepted trigger; see `Retry-After`. |
+| `403` | (EmDash) | The request carried a browser `Origin` from another site. |
+| `405` | (EmDash) | Not a `POST`. |
+| `413` | (EmDash) | The body is over 64 KiB. |
+| `500` | (EmDash) | An unexpected server error. Retry later. |
+
+Only the token's SHA-256 is stored; rotating it ends the old one, and revoking it turns the
+trigger off. A site behind Cloudflare Access needs `/_emdash/api/plugins/fluximporter/schedules/trigger`
+in an Access application with a **Bypass** policy (see EmDash's
+[Set up Access](https://docs.emdashcms.com/guides/authentication/#set-up-access), step 2), or the
+webhook gets the Access login page. To cap calls before they reach the site, add a Cloudflare rate
+limiting rule for that path; [docs/shared/schedule-trigger.md](../../docs/shared/schedule-trigger.md)
+suggests one.
 
 A schedule can email up to 10 addresses: a summary after every run, or only when something went
 wrong, and an alert when the feed can't be fetched or read, has too few records, or the schedule

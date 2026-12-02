@@ -584,14 +584,22 @@ describe("the push trigger (Task 33)", () => {
 		body: { success: boolean; data?: { due: string }; error?: { code: string; message: string } };
 	}
 
-	/** A webhook's POST: the id in the query, the token in its header, no user and no body. */
-	async function trigger(id: string, token?: string): Promise<Answer> {
+	/**
+	 * A webhook's POST: the id in the query, the token in its header, no user. Its body, if any,
+	 * reaches the handler as bytes, as EmDash reads a `body: "bytes"` route (Ruling 36).
+	 */
+	async function trigger(id: string, token?: string, body?: string): Promise<Answer> {
 		const route = plugin.routes["schedules/trigger"]!;
+		const headers: Record<string, string> =
+			token === undefined ? {} : { "X-Flux-Trigger-Token": token };
+		if (body !== undefined) headers["Content-Type"] = "application/json";
 		const request = new Request(`${TRIGGER_URL}?id=${encodeURIComponent(id)}`, {
 			method: "POST",
-			headers: token === undefined ? {} : { "X-Flux-Trigger-Token": token },
+			headers,
+			...(body === undefined ? {} : { body }),
 		});
-		const ctx = { ...(context({ id }) as object), user: undefined, request };
+		const input = new TextEncoder().encode(body ?? "");
+		const ctx = { ...(context(input) as object), user: undefined, request };
 		const reply = (await route.handler(ctx as never)) as {
 			status: number;
 			headers: [string, string][];
@@ -616,6 +624,7 @@ describe("the push trigger (Task 33)", () => {
 	beforeEach(async () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		vi.setSystemTime(NOW);
+		overrides = { site: { name: "Site", url: "https://cms.example.com", locale: "en" } };
 		await kv.schedules.put("A", scheduleRow("A"));
 		await kv.schedules.put(
 			"P",
@@ -624,13 +633,13 @@ describe("the push trigger (Task 33)", () => {
 		return () => vi.useRealTimers();
 	});
 
-	it("is a public POST that reads no body and only the token header", () => {
+	it("is a public POST that reads at most 64 KiB of body, ignored, and only the token header", () => {
 		const route = plugin.routes["schedules/trigger"]!;
 		expect(route).toMatchObject({
 			public: true,
 			methods: ["POST"],
 			response: "raw",
-			request: { body: "none", headers: ["x-flux-trigger-token"] },
+			request: { body: "bytes", maxBytes: 65_536, headers: ["x-flux-trigger-token"] },
 		});
 		expect(route.permission).toBeUndefined();
 		expect(plugin.routes["schedules/trigger-token"]).toMatchObject({
@@ -659,6 +668,56 @@ describe("the push trigger (Task 33)", () => {
 		// As schedules/run: the pump is armed, so the launch follows at its next tick.
 		expect(cron.tasks.has(PUMP_TASK)).toBe(true);
 		expect(answer.headers.get("content-type")).toBe("application/json; charset=utf-8");
+	});
+
+	it("accepts a webhook's JSON body, ignoring it, and answers 202 (Ruling 36)", async () => {
+		const token = await tokenFor("A");
+		const body = JSON.stringify({ event: "entry.publish", id: "nope", token: "x" });
+		const answer = await trigger("A", token, body);
+		expect(answer.status).toBe(202);
+		expect((await kv.schedules.get("A"))?.due).toEqual({ at: AT });
+	});
+
+	it("answers the token route with the trigger URL on the site's configured address", async () => {
+		const reply = await call<{ token: string; url: string }>("schedules/trigger-token", {
+			id: "A",
+		});
+		expect(reply.url).toBe(
+			"https://cms.example.com/_emdash/api/plugins/fluximporter/schedules/trigger?id=A",
+		);
+		const list = await call<Page<ScheduleView>>("schedules/list", {});
+		expect(list.items.find((s) => s.id === "A")).toMatchObject({ triggerUrl: reply.url });
+		expect(list.items.find((s) => s.id === "P")).not.toHaveProperty("triggerUrl");
+		// No configured address: no URL, so the admin falls back to its own origin.
+		overrides = { site: { name: "Site", url: "", locale: "en" } };
+		expect(await call("schedules/trigger-token", { id: "A" })).not.toHaveProperty("url");
+	});
+
+	it("checks the token before the interval: a wrong token inside 60 s is 401, not 429", async () => {
+		const token = await tokenFor("A");
+		expect((await trigger("A", token)).status).toBe(202);
+		for (const wrong of [await trigger("A", "x"), await trigger("A")]) {
+			expect(wrong.status).toBe(401);
+			expect(wrong.headers.get("Retry-After")).toBeNull();
+			expect(wrong.body.error?.code).toBe("UNAUTHORIZED");
+		}
+	});
+
+	it("checks the token before the pause: a wrong token on a paused schedule with a token is 401", async () => {
+		await tokenFor("P");
+		const wrong = await trigger("P", "x");
+		const unknown = await trigger("nope", "x");
+		expect(wrong.status).toBe(401);
+		expect(wrong.body).toEqual(unknown.body);
+	});
+
+	it("gives only one of two simultaneous triggers a 202", async () => {
+		const token = await tokenFor("A");
+		const answers = await Promise.all([trigger("A", token), trigger("A", token)]);
+		expect(answers.map((a) => a.status).sort()).toEqual([202, 429]);
+		const row = await kv.schedules.get("A");
+		expect(row?.due).toEqual({ at: AT });
+		expect(row?.lastTriggerAt).toBe(AT);
 	});
 
 	it("answers 401 alike for a wrong token, no token and an unknown schedule", async () => {
