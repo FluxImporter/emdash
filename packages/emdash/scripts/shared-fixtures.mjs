@@ -1002,6 +1002,14 @@ const readerFixtures = [
 		source: { format: "xml", records: "feed/item" },
 		input: '<?xml version="1.0" encoding="ISO-8859-1"?>\n<feed><item>a</item></feed>\n',
 	},
+	{
+		// An element 1,001 levels deep in a record (the record element is the first) fails that
+		// record with invalid_record; the next record is read (template-format.md §1).
+		name: "xml-record-nesting",
+		ext: "xml",
+		source: { format: "xml", records: "feed/item" },
+		input: `<feed>\n<item>${"<a>".repeat(1000)}x${"</a>".repeat(1000)}</item>\n<item><v>z</v></item>\n</feed>\n`,
+	},
 ];
 
 function streamOf(bytes) {

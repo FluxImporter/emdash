@@ -1,4 +1,4 @@
-import { decodeUtf8, type SourceRecord, shortName } from "./reader.js";
+import { decodeUtf8, MAX_NESTING, type SourceRecord, shortName } from "./reader.js";
 
 const NAME = /[^\s/>=<"'&!?]+/y;
 const SPACE = /\s*/y;
@@ -167,6 +167,11 @@ export function parseXmlRecordText(xml: string, keepBlankText = false): unknown 
 				close(frame);
 			} else {
 				i++;
+				// The record element is the first level. Past MAX_NESTING the record fails, not the
+				// job (template-format.md §1); without it a small record could nest without bound.
+				if (stack.length >= MAX_NESTING) {
+					fail(`Elements are nested deeper than ${MAX_NESTING} levels`);
+				}
 				stack.push(frame);
 			}
 		} else {

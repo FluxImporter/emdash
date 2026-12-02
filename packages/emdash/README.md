@@ -109,7 +109,7 @@ ignored; one over 64 KiB gets EmDash's `413`.
 
 | Status | Code | Meaning |
 | --- | --- | --- |
-| `202` | | Queued: the schedule starts at the next minute's tick. |
+| `202` | | Queued: the run starts as **Run now**'s does, within about 10 seconds on Node, or at the next Cron Trigger run on Cloudflare Workers. |
 | `401` | `UNAUTHORIZED` | Wrong or missing token, or no such schedule or trigger. Checked first. |
 | `409` | `SCHEDULE_PAUSED` | The schedule is paused. |
 | `409` | `SCHEDULE_BUSY` | It's already running. The trigger isn't queued: retry once the run has ended. |

@@ -90,6 +90,9 @@ Each `<name>.expected.json` holds the `source` block the file is read with, and 
 - `error.code`: the source is refused or stops (`csv_syntax`, `source_syntax`, `invalid_source`,
   `unsupported_encoding`, `xml_dtd_not_allowed`). Records read before the error aren't pinned.
 
+`xml-record-nesting` pins the nesting cap inside a record (`template-format.md` §1): an element 1,001 levels deep,
+the record element first, fails that record with `invalid_record`, and the next record is read.
+
 These pin the record shapes of the Source formats reference page
 (`fluximporter-site/src/content/docs/emdash/reference/source-formats.md`), which is normative on both platforms
 (`template-format.md` §1).
