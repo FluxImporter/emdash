@@ -337,21 +337,31 @@ letter, when the template is validated, with the problem `unsupported_date_forma
 The other characters are literal on both platforms. `"unix"` and `"unixMs"` work on both.
 
 **`allowedTags`.** An optional option of the `portableText` mapping, valid with `format` `"html"` or `"markdown"` (a
-problem at `fields.<name>.allowedTags` with `"text"`, and for a name outside the set or a value that isn't a list of
-strings). It is a list of lowercase tag names, each from this fixed set: `p`, `br`, `strong`, `b`, `em`, `i`, `u`, `s`,
+problem at `fields.<name>.allowedTags` with `"text"` and for a value that isn't a list, and at
+`fields.<name>.allowedTags.<index>` for a name outside the set or an item that isn't a string, `<index>` counting from
+0). It is a list of lowercase tag names, each from this fixed set: `p`, `br`, `strong`, `b`, `em`, `i`, `u`, `s`,
 `a`, `ul`, `ol`, `li`, `blockquote`, `h2`, `h3`, `h4`, `h5`, `h6`, `code`, `pre`, `hr`, `img`. For `"markdown"`, the
-list applies to the HTML the Markdown converts to. Rules:
+list applies to the HTML the Markdown converts to. A name listed twice is harmless. Rules:
 
 - Tag names in the source HTML are matched case-insensitively (`<STRONG>` is `strong`).
 - A tag not in the list is unwrapped: the tag goes and its content stays. That includes tags outside the fixed set
   that the platform would otherwise keep (`h1`, `table`, `div`, `span`).
-- The text inside `script` and `style` is removed, not kept.
-- Unwrapping adds no separator, except that a block tag that is unwrapped (`p`, `li`, `blockquote`, `h2` to `h6`,
-  `pre`, `ul`, `ol`, `hr`) leaves a single space where it ended, so words don't join.
+- Active content is removed together with its content, exactly as when `allowedTags` isn't set: `script`, `style`,
+  `noscript`, `template`, `iframe`, `frame`, `object`, `embed`, `video`, `audio`, `canvas`, `svg`, `math`, `form`,
+  `input`, `button`, `select`, `textarea`, `link`, `meta`, `base`, `noembed`, `noframes`, `xmp`, `plaintext` and
+  `title`. On WordPress that means these are removed with their content even though `wp_kses_post` alone keeps the
+  text of some of them.
+- Unwrapping adds no separator, except that every block-level or line-breaking element that is unwrapped leaves a
+  single space where it ended, so words don't join: `br`, `hr`, `p`, `div`, `h1` to `h6`, `ul`, `ol`, `li`, `dl`,
+  `dt`, `dd`, `blockquote`, `pre`, `table`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th`, `caption`, `section`,
+  `article`, `main`, `header`, `footer`, `aside`, `nav`, `address`, `figure`, `figcaption`, `center`, `details`,
+  `summary`, `legend`, `fieldset`, `hgroup`, `menu`, `dialog` and `search`. Inline tags (`span`, `font`, `b`, `em`
+  and so on) add nothing. Inside a `pre` that stays, no space is added.
 - The attributes of a tag that stays are untouched by `allowedTags`: the platform's own rules decide them (`href`,
   `src`, `alt` and so on).
-- The record gets the warning `removed_markup` once, however many tags were unwrapped (or fails with `unknown_markup`
-  under `unknownMarkup: "fail"`).
+- The record gets the warning `removed_markup` once, however many tags were unwrapped or removed (or fails with
+  `unknown_markup` under `unknownMarkup: "fail"`). Its message counts the two kinds separately: elements whose text was
+  kept, and elements of active content removed with their text.
 - The option only narrows what each platform already allows, and never widens it: on WordPress a tag `wp_kses_post`
   removes stays removed even when listed, and on EmDash a tag the Portable Text conversion has no block for stays
   dropped.
