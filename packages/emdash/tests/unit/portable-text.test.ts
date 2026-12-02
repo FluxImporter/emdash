@@ -1152,6 +1152,19 @@ describe("convertPortableText: allowedTags", () => {
 		expect(outline(converted)).toEqual(["code -: abc"]);
 	});
 
+	it("keeps an unwrapped br inside a kept pre as a newline, as the pre does without allowedTags", () => {
+		const html = "<pre>one<br>two<BR/>three<span><br></span>four</pre>";
+		const code = (allowedTags?: string[]) =>
+			convert(html, allowedTags === undefined ? {} : { allowedTags }).draft?.blocks;
+		expect(code(["pre"])).toEqual(code());
+		expect(outline(convert(html, { allowedTags: ["pre"] }))).toEqual([
+			"code -: one\ntwo\nthree\nfour",
+		]);
+		expect(convert(html, { allowedTags: ["pre"] }).warnings).toEqual([
+			{ code: "removed_markup", message: "Kept the text of 4 elements outside allowedTags" },
+		]);
+	});
+
 	it("drops an image inside a link whether or not the link is listed", () => {
 		const html = '<p><a href="https://x.test"><img src="https://x.test/a.png"></a>t</p>';
 		for (const allowedTags of [["p"], ["p", "a"]]) {

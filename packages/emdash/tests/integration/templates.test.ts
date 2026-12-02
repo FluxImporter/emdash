@@ -266,8 +266,17 @@ describe("M6a saved templates on Node", () => {
 		const left = await byKey();
 		expect([...left.keys()]).toEqual(["product-5"]);
 		expect(left.get("product-5")).toBe("Side");
+		// The template's import and its rollback, newest first by createdAt (then id). The order is
+		// checked against the rows' own createdAt, not assumed: createdAt and the ULIDs both read the
+		// wall clock, which a host can step backwards between the two creations (seen on WSL, where
+		// the rollback's ID came out 734 ms before the import's).
 		const listed = await client.plugin<{ items: Job[] }>("jobs/list", { templateId: id });
-		expect(listed.items.map((j) => j.id)).toEqual([rollback.id, job.id]);
+		const ids = listed.items.map((j) => j.id);
+		expect([...ids].sort()).toEqual([rollback.id, job.id].sort());
+		const newestFirst = [...listed.items].sort(
+			(a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
+		);
+		expect(ids).toEqual(newestFirst.map((j) => j.id));
 	});
 
 	it("applies the schema from a saved template, and imports a near-cap template on SQLite (V1)", async () => {
