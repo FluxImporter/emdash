@@ -2,7 +2,8 @@
  * The agent routes' rules (M6c): `jobs/plan`, `jobs/start`, `jobs/step` and `jobs/status`. Every
  * limit an agent works under is checked here, by the server, never by the client (spec Ruling
  * 35): saved templates only, no missing phase, a completed agent dry run before any write, one
- * real job per dry run, agent jobs only for `next_batch`, and always a journal.
+ * real job per dry run, agent jobs only for `next_batch`, and always a journal. Also
+ * `jobs/create`'s `dryRunOf` (Task 34, Ruling 38), which claims a dry run the same way.
  */
 import { JobError, JobExistsError } from "../engine/jobs.js";
 import { type KvCollection, SourceMissingError } from "../engine/ports.js";
@@ -247,6 +248,135 @@ export async function startFromDryRun(deps: AgentDeps, input: StartInput): Promi
 		}
 	}
 	throw new ServiceError("CONFLICT", `Dry run ${dryRunId} kept changing; try again`, 409);
+}
+
+/** What `importDryRun` needs: the agent rules' jobs, templates and creation, and the files. */
+export type ImportDeps = Pick<AgentDeps, "jobs" | "templates" | "create" | "newId"> & {
+	/** Whether a staged file is still stored. */
+	stored(uploadId: string): Promise<boolean>;
+};
+
+export interface ImportInput {
+	dryRunOf: string;
+	batchSize?: number | undefined;
+	budgetMs?: number | undefined;
+}
+
+/** `NO_STAGED_FILE` for a dry run whose file is gone: only a new dry run can be imported. */
+function dryRunFileGone(id: string): ServiceError {
+	return new ServiceError(
+		"NO_STAGED_FILE",
+		`The file dry run ${id} read is no longer stored; run the dry run again`,
+		409,
+	);
+}
+
+/**
+ * The real run of a dry run, built from the dry run alone, so it imports what the dry run showed:
+ * its file (the workbook for XLSX), its template at its revision, its publish choice, its
+ * missing-entries limit, `minRecords` and `onlyKey`. A source dry run's job links to its source
+ * as the dry run did, unless it is an agent's, whose real run never does (M6c Ruling 9).
+ */
+function importRequest(dryRun: Job, id: string, input: ImportInput, resolved: ResolvedTemplate) {
+	const feed = dryRun.feedSourceId ?? dryRun.sourceId;
+	const request: JobRequest = {
+		id,
+		uploadId: dryRun.sourceUploadId ?? dryRun.uploadId,
+		...(resolved.saved === undefined
+			? { template: resolved.template }
+			: { templateId: resolved.saved.id, templateRevision: resolved.saved.revision }),
+		dryRun: false,
+		dryRunOf: dryRun.id,
+		publish: dryRun.publish,
+		batchSize: input.batchSize ?? dryRun.batchSize,
+		budgetMs: input.budgetMs ?? dryRun.budgetMs,
+		...(dryRun.missingLimit === undefined ? {} : { missing: dryRun.missingLimit }),
+		...(dryRun.minRecords === undefined ? {} : { minRecords: dryRun.minRecords }),
+		...(dryRun.onlyKey === undefined ? {} : { onlyKey: dryRun.onlyKey }),
+		...(dryRun.origin === "wizard" ? { origin: "wizard" as const } : {}),
+		...(feed === undefined ? {} : { feedSourceId: feed }),
+		...(dryRun.sourceId === undefined || dryRun.origin === "agent"
+			? {}
+			: { linkSourceId: dryRun.sourceId }),
+	};
+	return request;
+}
+
+/**
+ * `jobs/create` with `dryRunOf` (Task 34, Ruling 38): the real run of a completed dry run, which
+ * it claims with `startedAs` as `jobs/start` does, so each dry run is imported once, by either
+ * route. A claimed dry run is `DRY_RUN_USED` (409) while its job exists; a claim whose job was
+ * never created (a crash, or a refused creation) is repaired under the same ID. A job that is no
+ * dry run is `NOT_A_DRY_RUN` and an unfinished one `DRY_RUN_INCOMPLETE` (both 409); a file no
+ * longer stored, before or during the creation, is `NO_STAGED_FILE` (409).
+ */
+export async function importDryRun(deps: ImportDeps, input: ImportInput): Promise<Job> {
+	const { dryRunOf } = input;
+	for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
+		const read = await deps.jobs.getVersioned(dryRunOf);
+		if (!read) throw new JobError("not_found", `Job ${dryRunOf} not found`);
+		const dryRun = read.value;
+		if (!dryRun.dryRun || dryRun.kind === "rollback") {
+			throw new ServiceError("NOT_A_DRY_RUN", `Job ${dryRunOf} is not a dry run`, 409);
+		}
+		if (dryRun.status !== "completed") {
+			throw new ServiceError(
+				"DRY_RUN_INCOMPLETE",
+				`Dry run ${dryRunOf} is ${dryRun.status}; only a completed dry run can be imported`,
+				409,
+				{ status: dryRun.status },
+			);
+		}
+		if (dryRun.startedAs !== undefined) {
+			const started = await deps.jobs.get(dryRun.startedAs);
+			if (started) {
+				throw new ServiceError("DRY_RUN_USED", `Dry run ${dryRunOf} was already imported`, 409, {
+					jobId: started.id,
+				});
+			}
+		}
+		// As in startFromDryRun (plan P5): a purged real job's claim is never repaired.
+		if (isPurging(dryRun)) {
+			throw new ServiceError(
+				"DRY_RUN_INCOMPLETE",
+				`Dry run ${dryRunOf} is being deleted and can't be imported`,
+				409,
+				{ status: dryRun.status, purging: true },
+			);
+		}
+		// Before any write: an edit or delete since the dry run is refused (spec Ruling 7).
+		const resolved =
+			dryRun.templateId !== undefined && dryRun.templateRevision !== undefined
+				? await resolveJobTemplate(deps.templates, dryRun.templateId, dryRun.templateRevision)
+				: { template: dryRun.template };
+		if (!(await deps.stored(dryRun.sourceUploadId ?? dryRun.uploadId))) {
+			throw dryRunFileGone(dryRunOf);
+		}
+		let id = dryRun.startedAs;
+		if (id === undefined) {
+			id = deps.newId();
+			const claim = await deps.jobs.compareAndSet(dryRunOf, read.revision, {
+				...dryRun,
+				startedAs: id,
+			});
+			// Another call claimed the dry run first, or the row changed: read it again.
+			if (!claim.applied) continue;
+		}
+		try {
+			return await deps.create(importRequest(dryRun, id, input, resolved), resolved);
+		} catch (e) {
+			// Another call created the claimed job first: this one imports nothing.
+			if (e instanceof JobExistsError) {
+				throw new ServiceError("DRY_RUN_USED", `Dry run ${dryRunOf} was already imported`, 409, {
+					jobId: id,
+				});
+			}
+			// M4: the file went between the check and the job.
+			if (isSourceMissing(e)) throw dryRunFileGone(dryRunOf);
+			throw e;
+		}
+	}
+	throw new ServiceError("CONFLICT", `Dry run ${dryRunOf} kept changing; try again`, 409);
 }
 
 /**

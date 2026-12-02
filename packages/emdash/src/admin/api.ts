@@ -22,6 +22,7 @@ import type { SourceFormat, ValueSample } from "../sources/reader.js";
 import { ApiError, readError } from "./api-error.js";
 import type {
 	CreateJobInput,
+	ImportDryRunInput,
 	RerunJobInput,
 	SchemaField,
 	SiteInfo,
@@ -306,7 +307,8 @@ export const api = {
 		}),
 	applySchema: (i: { collection: string; fields: ApplyField[]; dryRun: boolean }) =>
 		callRoute<ApplyResult>("schema/apply", i),
-	createJob: (i: CreateJobInput | RerunJobInput) => callRoute<Job>("jobs/create", i),
+	createJob: (i: CreateJobInput | RerunJobInput | ImportDryRunInput) =>
+		callRoute<Job>("jobs/create", i),
 	next: (i: ById) => callRoute<Job>("jobs/next", i),
 	getJob: (i: ById) => callRoute<Job>("jobs/get", i),
 	pause: (i: ById) => callRoute<Job>("jobs/pause", i),

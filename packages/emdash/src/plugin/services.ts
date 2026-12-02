@@ -31,6 +31,7 @@ import {
 	jobFromSource,
 	latestSourceUploads,
 	pagedSourceOf,
+	recordPinnedImport,
 	type SkippedJob,
 	type SourceDeps,
 	sourcesCollection,
@@ -250,5 +251,19 @@ export async function createJobFrom(
 	}
 	// Ruling 34 I6: never a missing-entries phase on page 1 of a paged feed.
 	await assertWholeFeed(sources.sources, request.uploadId, template, missing);
-	return start(request.uploadId);
+	const link = request.linkSourceId;
+	if (link === undefined) return start(request.uploadId);
+	// Task 34 fix 1: a source dry run imported for real keeps its source, as jobFromSource's job.
+	const job = await start(request.uploadId, link);
+	if (!request.dryRun && request.onlyKey === undefined) {
+		// Best effort: the job exists, so a storage error here must not fail the request.
+		await recordPinnedImport(
+			sources,
+			link,
+			request.uploadId,
+			job.id,
+			await jobTemplateRef(resolved),
+		).catch(() => {});
+	}
+	return job;
 }

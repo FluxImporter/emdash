@@ -62,8 +62,11 @@ export function JobsTab() {
 	const jobs = useJobPages(status);
 	const templates = useAllTemplates();
 	const [busy, setBusy] = useState<string | null>(null);
-	/** A row's call in flight: a second pick meanwhile does nothing (the menu stays usable). */
-	const calling = useRef(false);
+	/**
+	 * The row whose call is in flight: its menu's items are disabled meanwhile, and a pick on
+	 * another row is announced instead of acting (Task 34 fix 1, M5).
+	 */
+	const calling = useRef<string | null>(null);
 	const [problem, setProblem] = useState<unknown>(null);
 	const [cancelling, setCancelling] = useState<{ item: JobListItem; name: string } | null>(null);
 	const [cancelBusy, setCancelBusy] = useState(false);
@@ -95,8 +98,8 @@ export function JobsTab() {
 	 * A call that changes the job refreshes the list after it; a download changes nothing.
 	 */
 	const call = async (item: JobListItem, work: () => Promise<void>, changes = true) => {
-		if (calling.current) return;
-		calling.current = true;
+		if (calling.current !== null) return;
+		calling.current = item.id;
 		setBusy(item.id);
 		setProblem(null);
 		try {
@@ -104,7 +107,7 @@ export function JobsTab() {
 		} catch (error) {
 			setProblem(error);
 		} finally {
-			calling.current = false;
+			calling.current = null;
 			setBusy(null);
 			if (changes) refresh();
 		}
@@ -124,6 +127,11 @@ export function JobsTab() {
 	};
 
 	const onAction = (item: JobListItem, name: string, when: string, action: RowAction) => {
+		if (calling.current !== null) {
+			// The busy row's own items are disabled; another row's pick waits for the call.
+			if (calling.current !== item.id) announce(t(M.otherBusy));
+			return;
+		}
 		switch (action) {
 			case "open":
 				openPage(runUrl(item.id));
@@ -149,7 +157,7 @@ export function JobsTab() {
 			case "rerun":
 				// Task 34: a dry run first, on the Run screen, which offers the real run once it ends.
 				void call(item, async () => {
-					const input = rerunInput(await api.getJob({ id: item.id }), true);
+					const input = rerunInput(await api.getJob({ id: item.id }));
 					// The list said the job has a source; one without is a stale row.
 					if (input === null) throw new ApiError("NO_STAGED_FILE", "No source", 409);
 					const created = await api.createJob(input);

@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { EmDashUploads, uploadKey } from "../../src/emdash/uploads.js";
+import { JobError } from "../../src/engine/jobs.js";
+import { SourceMissingError } from "../../src/engine/ports.js";
 import type { Job } from "../../src/engine/types.js";
 import { setCredential } from "../../src/plugin/credentials.js";
 import { createPlugin } from "../../src/plugin/definition.js";
@@ -17,6 +19,7 @@ import {
 	latestSourceUploads,
 	listSources,
 	noteFetchRecords,
+	recordPinnedImport,
 	type SourceDeps,
 	type SourceRow,
 	sameTemplate,
@@ -1002,6 +1005,25 @@ describe("jobFromSource: a re-run on the staged file, and one record (Task 34)",
 		});
 	});
 
+	it("answers NO_STAGED_FILE when the file goes between the check and the job (M4)", async () => {
+		const { deps, fetched } = await staged();
+		const reuse = { force: false, dryRun: true, template: T, reuseStaged: true };
+		const gone = async (): Promise<Job> => {
+			throw new JobError("invalid_source", "gone", [], undefined, {
+				cause: new SourceMissingError(fetched.uploadId),
+			});
+		};
+		await expect(jobFromSource(deps, "S1", reuse, gone)).rejects.toMatchObject({
+			code: "NO_STAGED_FILE",
+			status: 409,
+		});
+		// Any other refusal is the job's own.
+		const refused = async (): Promise<Job> => {
+			throw new JobError("invalid_source", "bad CSV");
+		};
+		await expect(jobFromSource(deps, "S1", reuse, refused)).rejects.toBeInstanceOf(JobError);
+	});
+
 	it("a re-run on the same file is never skipped as unchanged, and counts as the import", async () => {
 		const { deps, sent, fetched, create } = await staged();
 		const real = { force: false, dryRun: false, template: T };
@@ -1038,9 +1060,14 @@ describe("jobFromSource: a re-run on the staged file, and one record (Task 34)",
 		const paged = { paging, format: "json", records: "items" } as const;
 		const reuse = { force: false, dryRun: true, template: T, reuseStaged: true, paged };
 		const create = async (uploadId: string) => jobUsing(uploadId, "created");
-		await expect(
-			jobFromSource(deps, "S1", { ...reuse, missingPhase: true }, create),
-		).rejects.toMatchObject({ code: "PARTIAL_FEED", status: 409 });
+		const partial = await jobFromSource(deps, "S1", { ...reuse, missingPhase: true }, create).catch(
+			(e: unknown) => e,
+		);
+		// M1: the advice fits a re-run, which has no preview and already names the source.
+		expect(partial).toMatchObject({ code: "PARTIAL_FEED", status: 409, details: { staged: true } });
+		expect((partial as Error).message).toBe(
+			'The staged file is page 1 of the source "A" only, so rules.missing would treat the entries it lacks as missing. Fetch the source again with the template\'s paging, or run without the missing-entries phase',
+		);
 		// No missing phase (none in the template, missing: false, or onlyKey): page 1 is enough.
 		expect(await jobFromSource(deps, "S1", reuse, create)).toMatchObject({
 			uploadId: page1.uploadId,
@@ -1055,12 +1082,72 @@ describe("jobFromSource: a re-run on the staged file, and one record (Task 34)",
 	});
 });
 
+describe("recordPinnedImport: a dry run imported for real (Task 34 fix 1)", () => {
+	const T = { id: "T1", revision: 2 } as const;
+
+	it("records the import when its file is still the source's latest, and clears it otherwise", async () => {
+		const { deps, routes } = setup();
+		let body = "a\n1\n";
+		routes.set(
+			FEED,
+			etagged(() => body),
+		);
+		await createSource(deps, { name: "A", url: FEED });
+		const first = await fetchSource(deps, "S1");
+		await recordPinnedImport(deps, "S1", first.uploadId, "J1", T);
+		expect((await getSource(deps, "S1")).lastImport).toMatchObject({
+			jobId: "J1",
+			uploadId: first.uploadId,
+			sha256: (await getSource(deps, "S1")).lastFetch?.sha256,
+			template: T,
+		});
+		// A fetch since staged another file: the older file's import says nothing of it.
+		body = "a\n2\n";
+		await fetchSource(deps, "S1");
+		await recordPinnedImport(deps, "S1", first.uploadId, "J2", T);
+		expect((await getSource(deps, "S1")).lastImport).toBeUndefined();
+		// A source deleted meanwhile is left alone.
+		await expect(
+			recordPinnedImport(deps, "nope", first.uploadId, "J3", T),
+		).resolves.toBeUndefined();
+	});
+});
+
 describe("jobs/create input: reuseStaged and onlyKey (Task 34)", () => {
 	const input = createPlugin().routes["jobs/create"]!.input!;
 	const template = { version: 1 };
 	const UP = `01ARZ3NDEKTSV4RRFFQ69G5FAV${"0".repeat(32)}`;
 	const parse = (body: Record<string, unknown>) =>
 		input.safeParse({ template, dryRun: true, ...body });
+
+	it("takes reuseStaged for a dry run only: a real run imports its dry run (Ruling 38)", () => {
+		expect(parse({ sourceId: "S1", reuseStaged: true, dryRun: false }).success).toBe(false);
+		expect(parse({ sourceId: "S1", reuseStaged: false, dryRun: false }).success).toBe(true);
+	});
+
+	it("takes dryRunOf alone, for a real run, with the pace at most", () => {
+		const real = { dryRunOf: "D1", dryRun: false };
+		expect(input.safeParse(real).success).toBe(true);
+		expect(input.safeParse({ ...real, batchSize: 5, budgetMs: 1000 }).success).toBe(true);
+		expect(input.safeParse({ ...real, dryRun: true }).success).toBe(false);
+		expect(input.safeParse({ ...real, dryRunOf: "bad id" }).success).toBe(false);
+		for (const extra of [
+			{ sourceId: "S1" },
+			{ uploadId: UP },
+			{ template },
+			{ templateId: "T1" },
+			{ templateId: "T1", templateRevision: 2 },
+			{ force: true },
+			{ publish: true },
+			{ journal: false },
+			{ missing: false },
+			{ minRecords: 2 },
+			{ onlyKey: "k" },
+			{ reuseStaged: true },
+		]) {
+			expect(input.safeParse({ ...real, ...extra }).success, JSON.stringify(extra)).toBe(false);
+		}
+	});
 
 	it("takes reuseStaged with sourceId only, never with force", () => {
 		expect(parse({ sourceId: "S1", reuseStaged: true }).success).toBe(true);
@@ -1069,10 +1156,10 @@ describe("jobs/create input: reuseStaged and onlyKey (Task 34)", () => {
 		expect(parse({ sourceId: "S1", reuseStaged: false, force: true }).success).toBe(true);
 	});
 
-	it("takes an onlyKey of 1-200 characters, trimmed", () => {
+	it("takes an onlyKey of 1-256 characters, the key maximum, trimmed (Ruling 39)", () => {
 		expect(parse({ sourceId: "S1", onlyKey: "isbn-2" }).success).toBe(true);
-		expect(parse({ uploadId: UP, onlyKey: "k".repeat(200) }).success).toBe(true);
-		for (const onlyKey of ["", "   ", "k".repeat(201), 7]) {
+		expect(parse({ uploadId: UP, onlyKey: "k".repeat(256) }).success).toBe(true);
+		for (const onlyKey of ["", "   ", "k".repeat(257), 7]) {
 			expect(parse({ uploadId: UP, onlyKey }).success).toBe(false);
 		}
 		const parsed = parse({ uploadId: UP, onlyKey: " isbn-2 " });

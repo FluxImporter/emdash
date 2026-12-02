@@ -545,21 +545,51 @@ describe("the Run step", () => {
 			await user.click(button);
 			await user.click(button);
 			await waitFor(() => expect(named(calls, "jobs/create")).toHaveLength(1));
-			expect(named(calls, "jobs/create")[0]?.body).toEqual({
-				sourceId: "S1",
-				reuseStaged: true,
-				dryRun: false,
-				templateId: "T1",
-				templateRevision: 3,
-				publish: true,
-				missing: false,
-				onlyKey: "isbn-2",
-			});
+			// The server builds the real run from the dry run itself (Ruling 38).
+			expect(named(calls, "jobs/create")[0]?.body).toEqual({ dryRunOf: JOB_ID, dryRun: false });
 			expect(await screen.findByText("Import complete.")).toBeVisible();
 			expect(new URLSearchParams(window.location.search).get("job")).toBe(REAL_ID);
 			expect(screen.queryByRole("button", { name: "Import for real" })).toBeNull();
 			// Focus moves from the gone button to the status line, which names the import's state.
 			expect(document.activeElement).toHaveAttribute("aria-live", "polite");
+		});
+
+		it("says a reopened dry run is complete, not the import (M8)", async () => {
+			mockRoutes({ "jobs/get": () => dry(), "jobs/next": () => dry() });
+			renderRun(reopened);
+			expect(await screen.findByText("Dry run complete.")).toBeVisible();
+			expect(screen.queryByText("Import complete.")).toBeNull();
+			expect(screen.queryByText(/was imported/)).toBeNull();
+		});
+
+		it("says a reopened dry run was imported, links its import, and offers no second (M8)", async () => {
+			const used = dry({ startedAs: REAL_ID });
+			mockRoutes({ "jobs/get": () => used, "jobs/next": () => used });
+			renderRun(reopened);
+			expect(await screen.findByText("Dry run complete.")).toBeVisible();
+			expect(screen.getByText("This dry run was imported.")).toBeVisible();
+			expect(screen.getByRole("link", { name: "Open the import" })).toHaveAttribute(
+				"href",
+				expect.stringContaining(`job=${REAL_ID}`),
+			);
+			expect(screen.queryByRole("button", { name: "Import for real" })).toBeNull();
+		});
+
+		it("keeps the button and its focus on a 403, which it no longer acts on (M7)", async () => {
+			const { calls } = mockRoutes({
+				"jobs/get": () => dry(),
+				"jobs/next": () => dry(),
+				"jobs/create": () => fail("FORBIDDEN", "Insufficient permissions", 403),
+			});
+			const { user } = renderRun(reopened);
+			const button = await screen.findByRole("button", { name: "Import for real" });
+			await user.click(button);
+			expect(await screen.findByRole("alert")).toBeVisible();
+			expect(button).toBeInTheDocument();
+			expect(button).toHaveFocus();
+			expect(button).toHaveAttribute("aria-disabled", "true");
+			await user.click(button);
+			expect(named(calls, "jobs/create")).toHaveLength(1);
 		});
 
 		it("offers no real run for a dry run without a source, a failed one, or a real import", async () => {

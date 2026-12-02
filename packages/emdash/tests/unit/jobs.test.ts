@@ -1005,14 +1005,14 @@ describe("onlyKey: re-import one record (Task 34)", () => {
 		expect(done).toMatchObject({ status: "completed", counters: { created: 1 } });
 	});
 
-	it("refuses an onlyKey of 0 or more than 200 characters", async () => {
+	it("refuses an onlyKey of 0 or more than 256 characters, the key maximum", async () => {
 		const { deps } = setup();
-		for (const onlyKey of ["", "k".repeat(201)]) {
+		for (const onlyKey of ["", "k".repeat(257)]) {
 			await expect(
 				createJob(deps, { uploadId: "u1", template, schemaFields, onlyKey }),
 			).rejects.toMatchObject({
 				code: "invalid_options",
-				message: "onlyKey must be 1-200 characters",
+				message: "onlyKey must be 1-256 characters",
 			});
 		}
 	});

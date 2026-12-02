@@ -84,10 +84,15 @@ export const M = {
 		id: "fluximporter.home-jobs.retry-row",
 		message: "Retry failed records {name}, {when}",
 	},
-	rerun: { id: "fluximporter.home-jobs.rerun", message: "Run again on the same file" },
+	rerun: { id: "fluximporter.home-jobs.rerun", message: "Dry run the whole file again" },
 	rerunRow: {
 		id: "fluximporter.home-jobs.rerun-row",
-		message: "Run again on the same file {name}, {when}",
+		message: "Dry run the whole file again {name}, {when}",
+	},
+	/** A pick on one row while another row's call runs (Task 34 fix 1, M5). */
+	otherBusy: {
+		id: "fluximporter.home-jobs.other-busy",
+		message: "Another action is still running. Try again when it ends.",
 	},
 	cancel: { id: "fluximporter.home-jobs.cancel", message: "Cancel" },
 	cancelRow: { id: "fluximporter.home-jobs.cancel-row", message: "Cancel {name}, {when}" },

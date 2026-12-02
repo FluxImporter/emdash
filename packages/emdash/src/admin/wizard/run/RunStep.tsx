@@ -1,4 +1,4 @@
-import { Banner, Button, Dialog, LinkButton, Loader, Meter } from "@cloudflare/kumo";
+import { Banner, Button, Dialog, Link, LinkButton, Loader, Meter } from "@cloudflare/kumo";
 import { useLingui } from "@lingui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -6,7 +6,7 @@ import type { Counters, Job } from "../../../engine/types.js";
 import { api, downloadLog } from "../../api.js";
 import { ApiError, isForbidden, isRetryable } from "../../api-error.js";
 import { describeError, describeJobError, FINAL_JOB_ERRORS } from "../../errors.js";
-import { rerunInput } from "../../home/jobs/actions.js";
+import { runUrl } from "../../home/links.js";
 import { whenLabel } from "../../home/shared/When.js";
 import { type Msg, useT, useTn, type Values } from "../../i18n.js";
 import { M as SHARED } from "../../messages.js";
@@ -56,6 +56,8 @@ interface Problem {
 	error: unknown;
 	retry?: () => void;
 	restart?: boolean;
+	/** "Import for real" failed: on a 403 its button stays, inert, holding the focus (M7). */
+	importing?: boolean;
 }
 
 /**
@@ -97,6 +99,8 @@ export function RunStep() {
 	/** The status line, which takes the focus once the real run replaces its dry run. */
 	const statusRef = useRef<HTMLParagraphElement>(null);
 	const [focusStatus, setFocusStatus] = useState(false);
+	/** "Import for real" was refused with a 403: no import can start from this page (M7). */
+	const importRefused = problem?.importing === true && isForbidden(problem.error);
 
 	useEffect(() => {
 		if (driver.job) setJob(driver.job);
@@ -156,17 +160,17 @@ export function RunStep() {
 	}, []);
 
 	/**
-	 * Task 34: the real run of a finished dry run of a source's staged file, with what the dry run
-	 * used (`rerunInput`). It replaces the dry run here: the URL, the log and the driver follow it.
+	 * Task 34: the real run of a finished dry run of a source's staged file. The server builds it
+	 * from the dry run (`dryRunOf`, Ruling 38), so it imports the file the dry run read, once. It
+	 * replaces the dry run here: the URL, the log and the driver follow it.
 	 */
 	const importForReal = async () => {
-		const input = job === null ? null : rerunInput(job, false);
-		if (input === null || importing.current) return;
+		if (job === null || importing.current || importRefused) return;
 		importing.current = true;
 		setImportBusy(true);
 		setProblem(null);
 		try {
-			const created = await api.createJob(input);
+			const created = await api.createJob({ dryRunOf: job.id, dryRun: false });
 			dispatch({ type: "runStarted", jobId: created.id });
 			writeUrl({ job: created.id });
 			seen.current = null;
@@ -175,7 +179,7 @@ export function RunStep() {
 			setDriveId(created.id);
 			setFocusStatus(true);
 		} catch (error) {
-			setProblem({ error });
+			setProblem({ error, importing: true });
 		} finally {
 			importing.current = false;
 			setImportBusy(false);
@@ -321,13 +325,16 @@ export function RunStep() {
 	);
 	const c = job.counters;
 	const completed = job.status === "completed" && !job.dryRun;
-	// Task 34: a finished dry run of a source's staged file can be imported for real from here.
+	// Task 34: a finished dry run of a source's staged file can be imported for real from here,
+	// once: a dry run already imported names its import instead (M8). The button stays, inert,
+	// after its own 403, so the focus it holds is not lost (M7).
 	const realRunOffered =
-		controllable &&
+		(controllable || importRefused) &&
 		job.dryRun &&
 		job.status === "completed" &&
 		job.kind !== "rollback" &&
-		rerunInput(job, false) !== null;
+		job.startedAs === undefined &&
+		(job.feedSourceId ?? job.sourceId) !== undefined;
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -350,6 +357,12 @@ export function RunStep() {
 				</div>
 				{publishingLine}
 				{job.dryRun ? <p className="text-sm text-kumo-subtle">{t(M.dryRun)}</p> : null}
+				{job.dryRun && job.startedAs !== undefined ? (
+					<p className="flex flex-wrap gap-x-2 text-sm">
+						<span>{t(M.dryRunImported)}</span>
+						<Link href={runUrl(job.startedAs)}>{t(M.openImport)}</Link>
+					</p>
+				) : null}
 
 				{job.status === "completed" || job.status === "cancelled" ? null : total !== null &&
 					total > 0 ? (
@@ -413,7 +426,7 @@ export function RunStep() {
 						<Button
 							variant="primary"
 							icon={<PlayIcon aria-hidden="true" />}
-							aria-disabled={importBusy || undefined}
+							aria-disabled={importBusy || importRefused || undefined}
 							aria-busy={importBusy || undefined}
 							onClick={() => void importForReal()}
 						>
@@ -503,7 +516,8 @@ function statusOf(
 ): Status | null {
 	switch (job.status) {
 		case "completed":
-			return { msg: M.completed };
+			// M8: a dry run imported nothing; whether it was imported since is said below it.
+			return { msg: job.dryRun ? M.dryRunCompleted : M.completed };
 		case "cancelled":
 			return { msg: M.cancelled };
 		case "paused":

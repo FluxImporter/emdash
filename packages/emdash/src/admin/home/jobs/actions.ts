@@ -146,32 +146,16 @@ export function countsOf(i: JobListItem): Partial<Record<CountKey, number>> {
 }
 
 /**
- * The `jobs/create` body that runs `job` again on its source's latest staged file (Task 34). The
- * Jobs tab's dry run takes the saved template's latest revision (a re-run is how a fixed template
- * is tried) and the template's own missing-entries settings. The real run that follows a finished
- * dry run takes that dry run's revision, its missing-entries limit and its `onlyKey`, so it
- * imports what the dry run showed. A one-off import's template is its own. Null without a source.
+ * The `jobs/create` body that dry runs `job`'s whole file again, its source's latest staged file
+ * (Task 34). A saved template's latest revision (a re-run is how a fixed template is tried) and
+ * the template's own missing-entries settings; a one-off import's template is its own. The real
+ * run that follows names this dry run (`dryRunOf`), so it imports what the dry run showed. Null
+ * without a source.
  */
-export function rerunInput(job: Job, dryRun: boolean): RerunJobInput | null {
+export function rerunInput(job: Job): RerunJobInput | null {
 	const sourceId = job.feedSourceId ?? job.sourceId;
 	if (sourceId === undefined) return null;
 	const template =
-		job.templateId === undefined
-			? { template: job.template }
-			: {
-					templateId: job.templateId,
-					...(dryRun || job.templateRevision === undefined
-						? {}
-						: { templateRevision: job.templateRevision }),
-				};
-	const sameRun = !dryRun && job.dryRun;
-	return {
-		sourceId,
-		reuseStaged: true,
-		dryRun,
-		...template,
-		publish: job.publish,
-		...(sameRun && job.missingLimit !== undefined ? { missing: job.missingLimit } : {}),
-		...(sameRun && job.onlyKey !== undefined ? { onlyKey: job.onlyKey } : {}),
-	};
+		job.templateId === undefined ? { template: job.template } : { templateId: job.templateId };
+	return { sourceId, reuseStaged: true, dryRun: true, ...template, publish: job.publish };
 }

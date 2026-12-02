@@ -64,17 +64,23 @@ export interface CreateJobInput {
 }
 
 /**
- * The `jobs/create` body of "Run again on the same file" (Task 34): the source's latest staged
- * file, without a fetch, with a saved template or the job's own.
+ * The `jobs/create` body of "Dry run the whole file again" (Task 34): a dry run of the source's
+ * latest staged file, without a fetch, with a saved template's latest revision or the job's own.
  */
 export interface RerunJobInput {
 	sourceId: string;
 	reuseStaged: true;
-	dryRun: boolean;
+	dryRun: true;
 	template?: unknown;
 	templateId?: string;
-	templateRevision?: number;
 	publish: boolean;
-	missing?: false | { maxPercent: number };
-	onlyKey?: string;
+}
+
+/**
+ * The `jobs/create` body of "Import for real" (Task 34 fix 1, Ruling 38): the real run of a
+ * completed dry run, which the server builds from the dry run alone and claims, once.
+ */
+export interface ImportDryRunInput {
+	dryRunOf: string;
+	dryRun: false;
 }

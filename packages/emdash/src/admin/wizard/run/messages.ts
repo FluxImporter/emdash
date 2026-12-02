@@ -15,6 +15,14 @@ export const M = {
 	retryPass: { id: "fluximporter.run.retry-pass", message: "Retrying failed records" },
 	paused: { id: "fluximporter.run.paused", message: "The import is paused." },
 	completed: { id: "fluximporter.run.completed", message: "Import complete." },
+	/** Task 34 fix 1 (M8): a finished dry run, which imported nothing. */
+	dryRunCompleted: { id: "fluximporter.run.dry-run-completed", message: "Dry run complete." },
+	/** M8: a dry run imported for real since; `openImport` links that import. */
+	dryRunImported: {
+		id: "fluximporter.run.dry-run-imported",
+		message: "This dry run was imported.",
+	},
+	openImport: { id: "fluximporter.run.open-import", message: "Open the import" },
 	cancelled: { id: "fluximporter.run.cancelled", message: "The import was cancelled." },
 	dryRun: { id: "fluximporter.run.dry-run", message: "This was a dry run: nothing was written." },
 	leaving: {
