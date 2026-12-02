@@ -2,6 +2,7 @@ import MarkdownIt from "markdown-it";
 import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	ALLOWED_TAGS,
 	convertPortableText,
 	type DraftBlock,
 	imageUrl,
@@ -1021,5 +1022,110 @@ describe("convertPortableText: Markdown", () => {
 			],
 			warnings: [],
 		});
+	});
+});
+
+describe("convertPortableText: allowedTags", () => {
+	const texts = (c: PortableTextConverted) =>
+		(c.draft?.blocks ?? []).map((b) =>
+			(b.children as { text: string }[]).map((s) => s.text).join(""),
+		);
+
+	it("unwraps a tag outside the list and keeps its text, with one removed_markup", () => {
+		const converted = convert("<h2>Hi</h2><p>x</p><h3>y</h3>", { allowedTags: ["p"] });
+		expect(texts(converted)).toEqual(["Hi", "x", "y"]);
+		expect(converted.draft?.blocks.map((b) => b.style)).toEqual(["normal", "normal", "normal"]);
+		expect(converted.warnings.map((w) => w.code)).toEqual(["removed_markup"]);
+		expect(converted.errors).toEqual([]);
+	});
+
+	it("matches tag names case-insensitively", () => {
+		const converted = convert("<P><STRONG>a</STRONG></P>", { allowedTags: ["p", "strong"] });
+		expect(converted.draft?.blocks[0]?.children).toEqual([span("b0s0", "a", ["strong"])]);
+		expect(converted.warnings).toEqual([]);
+	});
+
+	it("keeps the listed tags and reports nothing when nothing is removed", () => {
+		const converted = convert("<p>a <em>b</em></p>", { allowedTags: ["p", "em"] });
+		expect(converted).toEqual(convert("<p>a <em>b</em></p>"));
+	});
+
+	it("unwraps tags outside the fixed set that EmDash would keep, such as h1, table and span", () => {
+		const converted = convert("<h1>a</h1><table><tr><td>b</td></tr></table><p><span>c</span></p>", {
+			allowedTags: ["p"],
+		});
+		expect(texts(converted).join("|")).toBe("ab|c");
+		expect(converted.warnings.map((w) => w.code)).toEqual(["removed_markup"]);
+	});
+
+	it("removes the text inside script and style", () => {
+		const converted = convert("<p>a</p><script>evil()</script><style>p{}</style>", {
+			allowedTags: ["p"],
+		});
+		expect(texts(converted)).toEqual(["a"]);
+		expect(converted.warnings.map((w) => w.code)).toEqual(["removed_markup"]);
+	});
+
+	it("leaves a space where an unwrapped block ended, so words do not join", () => {
+		const converted = convert("<ul><li>one</li><li>two</li></ul><blockquote>q</blockquote>", {
+			allowedTags: ["p"],
+		});
+		expect(texts(converted)).toEqual(["one two q"]);
+	});
+
+	it("adds no separator for an unwrapped inline tag", () => {
+		const converted = convert("<p>un<b>bold</b>ed</p>", { allowedTags: ["p"] });
+		expect(texts(converted)).toEqual(["unboldend".replace("end", "ed")]);
+	});
+
+	it("drops images when img is not listed, so none is downloaded", () => {
+		const html = '<p><img src="https://x.test/a.png">t</p>';
+		const without = convert(html, { allowedTags: ["p"] });
+		expect(without.draft?.images).toEqual([]);
+		expect(texts(without)).toEqual(["t"]);
+		expect(without.warnings.map((w) => w.code)).toEqual(["removed_markup"]);
+		const kept = convert(html, { allowedTags: ["p", "img"] });
+		expect(kept.draft?.images).toHaveLength(1);
+		expect(kept.warnings).toEqual([]);
+	});
+
+	it("drops a link's address when a is not listed, keeping the text", () => {
+		const converted = convert('<p><a href="https://x.test">go</a></p>', { allowedTags: ["p"] });
+		expect(converted.draft?.blocks[0]?.children).toEqual([span("b0s0", "go")]);
+		expect(texts(converted)).toEqual(["go"]);
+	});
+
+	it("with unknownMarkup fail, a removed tag fails the field with unknown_markup, once", () => {
+		const converted = convert("<h2>Hi</h2><h3>x</h3>", {
+			allowedTags: ["p"],
+			unknownMarkup: "fail",
+		});
+		expect(converted.errors.map((e) => e.code)).toEqual(["unknown_markup"]);
+		expect(converted.warnings).toEqual([]);
+	});
+
+	it("an empty list unwraps every tag, so only the text stays", () => {
+		const converted = convert('<p>a</p><ul><li>b</li></ul><hr><img src="https://x.test/a.png">', {
+			allowedTags: [],
+		});
+		expect(texts(converted)).toEqual(["a b"]);
+		expect(converted.draft?.images).toEqual([]);
+	});
+
+	it("applies to the HTML a Markdown source renders to", () => {
+		const converted = convert("# Title\n\nbody *em*", { format: "markdown", allowedTags: ["p"] });
+		expect(texts(converted)).toEqual(["Title", "body em"]);
+		expect(converted.warnings.map((w) => w.code)).toEqual(["removed_markup"]);
+	});
+
+	it("never widens: a listed tag EmDash has no block for stays dropped", () => {
+		const converted = convert("<p>a</p>", { allowedTags: ["p", "h2", "h3", "h4", "h5", "h6"] });
+		expect(texts(converted)).toEqual(["a"]);
+	});
+
+	it("listing every tag of the fixed set changes nothing for markup inside the set", () => {
+		const html =
+			'<h2>a</h2><p>b <b>c</b> <a href="https://x.test">d</a></p><ul><li>e</li></ul><hr>';
+		expect(convert(html, { allowedTags: [...ALLOWED_TAGS] })).toEqual(convert(html));
 	});
 });

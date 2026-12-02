@@ -1462,3 +1462,36 @@ describe("source.paging (template-format.md §10)", () => {
 		expect(issuePath(templateSchema.safeParse(withPaging(paging)))).toEqual(path);
 	});
 });
+
+describe("portableText allowedTags (template-format.md §5)", () => {
+	const field = (extra: object) => ({
+		a: { from: "a", type: "portableText", format: "html", ...extra },
+	});
+	const path = (fields: object) => {
+		const result = templateSchema.safeParse({ ...typed, fields });
+		return result.success ? null : (result.error.issues[0]?.path.slice(2) ?? null);
+	};
+
+	it("accepts allowedTags with html and markdown", () => {
+		expect(path(field({ allowedTags: ["p", "a", "img"] }))).toBeNull();
+		expect(path(field({ format: "markdown", allowedTags: [] }))).toBeNull();
+	});
+
+	it("refuses allowedTags with text", () => {
+		expect(path(field({ format: "text", allowedTags: ["p"] }))).toEqual(["allowedTags"]);
+	});
+
+	it("refuses a tag outside the fixed set, an uppercase name and a non-list", () => {
+		expect(path(field({ allowedTags: ["p", "script"] }))).toEqual(["allowedTags", 1]);
+		expect(path(field({ allowedTags: ["P"] }))).toEqual(["allowedTags", 0]);
+		expect(path(field({ allowedTags: "p" }))).toEqual(["allowedTags"]);
+		expect(path(field({ allowedTags: [1] }))).toEqual(["allowedTags", 0]);
+	});
+
+	it("passes the list to the conversion options, and leaves it out when unset", () => {
+		const c = typedCompiled({ fields: field({ allowedTags: ["p"] }) });
+		expect(c.portableText.get("a")).toMatchObject({ allowedTags: ["p"] });
+		const plain = typedCompiled({ fields: field({}) });
+		expect(plain.portableText.get("a")).not.toHaveProperty("allowedTags");
+	});
+});

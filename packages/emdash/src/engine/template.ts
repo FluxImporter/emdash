@@ -33,6 +33,7 @@ import {
 	mediaUrlConverter,
 } from "./media.js";
 import {
+	ALLOWED_TAG_SET,
 	convertPortableText,
 	MAX_PORTABLE_TEXT_IMAGES,
 	MAX_PORTABLE_TEXT_RECORD_BYTES,
@@ -231,9 +232,21 @@ const fieldMapping = z.discriminatedUnion("type", [
 			images: z.enum(["import", "skip"]).optional(),
 			imageErrors: z.enum(["drop", "fail"]).optional(),
 			unknownMarkup: z.enum(["warn", "fail"]).optional(),
+			allowedTags: z
+				.array(
+					// A refine, not z.enum: portable-text.ts may still be loading when this runs.
+					z.string().refine((tag) => ALLOWED_TAG_SET.has(tag), {
+						message: "Not a tag allowedTags accepts (see template-format.md section 5)",
+					}),
+				)
+				.optional(),
 		})
 		.strict()
-		.refine(hasOneSource, ONE_SOURCE),
+		.refine(hasOneSource, ONE_SOURCE)
+		.refine((m) => m.format !== "text" || m.allowedTags === undefined, {
+			message: 'allowedTags needs format "html" or "markdown"',
+			path: ["allowedTags"],
+		}),
 ]);
 const valueMapping = z.object(valueSource).strict().refine(hasOneSource, ONE_SOURCE);
 
@@ -814,6 +827,7 @@ export function portableTextOptions(
 		images: mapping.images ?? "import",
 		imageErrors: mapping.imageErrors ?? "drop",
 		unknownMarkup: mapping.unknownMarkup ?? "warn",
+		...(mapping.allowedTags === undefined ? {} : { allowedTags: mapping.allowedTags }),
 	};
 }
 
