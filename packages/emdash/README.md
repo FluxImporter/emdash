@@ -97,8 +97,16 @@ to 200 characters. It never sends IDs, source URLs, credentials or user details.
 ## Who can use it
 
 Every page and API route needs EmDash's `import:execute` permission, which only Administrators
-have. Scheduled imports run as the Administrator who set them up, and stop if that user no longer
-holds the permission.
+have, except a schedule's webhook trigger (below). Scheduled imports run as the Administrator who
+set them up, and stop if that user no longer holds the permission.
+
+A schedule can also be started by a webhook. In the schedule's edit dialog, **Create a trigger
+token** shows its URL and a token, once. A service starts the schedule with a `POST` to that URL
+and the token in the `X-Flux-Trigger-Token` header: no session, no body. The answers are `202`
+(queued), `401` (wrong or missing token, or no such schedule), `409 SCHEDULE_PAUSED` or
+`409 SCHEDULE_BUSY`, and `429 TOO_MANY_TRIGGERS` with `Retry-After` within 60 seconds of the last
+accepted trigger. Only the token's SHA-256 is stored; rotating it ends the old one, and revoking it
+turns the trigger off.
 
 A schedule can email up to 10 addresses: a summary after every run, or only when something went
 wrong, and an alert when the feed can't be fetched or read, has too few records, or the schedule

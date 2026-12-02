@@ -37,6 +37,12 @@ export const LAUNCH_CLAIM_STALE_MS = 600_000;
 export const PUMP_TASK = "pump";
 export const PUMP_SCHEDULE = "*/10 * * * * *";
 export const SCHEDULE_DEFAULTS = { publish: true, batchSize: 50, budgetMs: 4_000 } as const;
+/** Task 33: the random bytes of a push trigger's token (base64url, 43 characters). */
+export const TRIGGER_TOKEN_BYTES = 32;
+/** Task 33: after an accepted trigger, the next one for the schedule is refused this long. */
+export const TRIGGER_INTERVAL_MS = 60_000;
+/** Task 33: the header that carries the trigger's token (lowercase, as EmDash declares it). */
+export const TRIGGER_HEADER = "x-flux-trigger-token";
 
 export type ScheduleMissing = false | "template" | { maxPercent: number };
 
@@ -127,6 +133,13 @@ export interface ScheduleRow {
 	};
 	runs: RunEntry[];
 	launchFailures: number;
+	/**
+	 * Task 33: the SHA-256 (hex) of the push trigger's token; absent, no trigger. The token itself
+	 * is never stored, and the hash never leaves the row (`viewOf` leaves it out).
+	 */
+	triggerTokenHash?: string;
+	/** Task 33: when the last trigger was accepted; the next comes `TRIGGER_INTERVAL_MS` later. */
+	lastTriggerAt?: string;
 	/** The user of the last create or update that enabled the schedule (spec Ruling 43). */
 	armedBy: string;
 	revision: number;
@@ -136,8 +149,14 @@ export interface ScheduleRow {
 	updatedBy: string;
 }
 
-/** What the routes return: the row and its task's next run (`null` while disabled). */
-export type ScheduleView = ScheduleRow & { nextRunAt: string | null };
+/**
+ * What the routes return: the row without the trigger's hash, its task's next run (`null` while
+ * disabled), and `trigger` while a push trigger is set (Task 33).
+ */
+export type ScheduleView = Omit<ScheduleRow, "triggerTokenHash"> & {
+	nextRunAt: string | null;
+	trigger?: true;
+};
 
 /** `ctx.cron` (spec F1); always present in EmDash 1.2.0. */
 export type CronPort = NonNullable<PluginContext["cron"]>;
@@ -314,13 +333,19 @@ export async function anyOpenJob(jobs: KvCollection<Job>): Promise<boolean> {
 }
 
 /** The job that keeps a route from changing the schedule: a launch in flight or an open job (plan Ruling 7). */
-async function routeBusy(deps: ScheduleDeps, row: ScheduleRow): Promise<string | null> {
+async function routeBusy(
+	deps: Pick<ScheduleDeps, "jobs" | "now">,
+	row: ScheduleRow,
+): Promise<string | null> {
 	const claim = row.current;
 	if (claim && deps.now() - Date.parse(claim.claimedAt) < LAUNCH_CLAIM_STALE_MS) return claim.jobId;
 	return (await openJobOf(deps.jobs, row.id))?.id ?? null;
 }
 
-async function assertNotBusy(deps: ScheduleDeps, row: ScheduleRow): Promise<void> {
+async function assertNotBusy(
+	deps: Pick<ScheduleDeps, "jobs" | "now">,
+	row: ScheduleRow,
+): Promise<void> {
 	const jobId = await routeBusy(deps, row);
 	if (jobId !== null) throw busy(row.id, jobId);
 }
@@ -493,6 +518,7 @@ export function runVerdict(job: Job): { outcome: RunEntry["outcome"]; pause?: Pa
 export function viewOf(row: ScheduleRow, tasks: readonly CronTask[]): ScheduleView {
 	const task = row.enabled ? tasks.find((t) => t.name === scheduleTask(row.id)) : undefined;
 	const { missing, minRecords, notify, notifications, pause, due, current, lastLaunch } = row;
+	const { triggerTokenHash, lastTriggerAt } = row;
 	return {
 		id: row.id,
 		name: row.name,
@@ -513,6 +539,8 @@ export function viewOf(row: ScheduleRow, tasks: readonly CronTask[]): ScheduleVi
 		...(due === undefined ? {} : { due }),
 		...(current === undefined ? {} : { current }),
 		...(lastLaunch === undefined ? {} : { lastLaunch }),
+		...(triggerTokenHash === undefined ? {} : { trigger: true as const }),
+		...(lastTriggerAt === undefined ? {} : { lastTriggerAt }),
 		runs: row.runs,
 		launchFailures: row.launchFailures,
 		armedBy: row.armedBy,
@@ -829,10 +857,18 @@ export async function deleteSchedule(
 	throw keptChanging();
 }
 
-/** `schedules/run` (spec Ruling 51): queues a due mark and arms the pump; never fetches. */
+/** What `schedules/run` and the push trigger need (Task 33: no template or source reads). */
+export type RunDeps = Pick<ScheduleDeps, "schedules" | "jobs" | "cron" | "now" | "warn">;
+
+/**
+ * `schedules/run` (spec Ruling 51): queues a due mark and arms the pump; never fetches. With
+ * `trigger` (Task 33's push trigger), the mark is written only while the row still holds that
+ * token hash and is outside the trigger interval, and it records `lastTriggerAt`.
+ */
 export async function runSchedule(
-	deps: ScheduleDeps,
+	deps: RunDeps,
 	input: { id: string; force?: boolean | undefined },
+	trigger?: { hash: string },
 ): Promise<ScheduleView> {
 	const row = await deps.schedules.get(input.id);
 	if (!row) throw notFound(input.id);
@@ -841,27 +877,169 @@ export async function runSchedule(
 	const job = claimed === null ? await busyJob(deps.jobs, row.sourceId) : null;
 	const jobId = claimed ?? job?.id ?? null;
 	if (jobId !== null) throw busy(input.id, jobId);
-	const at = iso(deps.now());
+	const now = deps.now();
+	const at = iso(now);
+	const refused = (r: ScheduleRow): ServiceError | null => {
+		if (trigger === undefined) return null;
+		if (r.triggerTokenHash !== trigger.hash) return triggerRefused();
+		const wait = triggerWait(r, now);
+		return wait > 0 ? tooManyTriggers(wait) : null;
+	};
 	const written = await writeSchedule(deps.schedules, input.id, row.current?.jobId, (r) =>
-		r.enabled
+		r.enabled && refused(r) === null
 			? {
 					...r,
 					due: {
 						at: r.due?.at ?? at,
 						...(input.force === true || r.due?.force ? { force: true as const } : {}),
 					},
+					...(trigger === undefined ? {} : { lastTriggerAt: at }),
 				}
 			: null,
 	);
 	if (!written) {
 		// Say why the mark was lost when the newest row shows it: a pause or a launch's claim.
 		const newest = await deps.schedules.get(input.id);
-		if (newest && !newest.enabled) throw disabled(newest);
-		if (newest) await assertNotBusy(deps, newest);
+		if (!newest) throw notFound(input.id);
+		const refusal = refused(newest);
+		if (refusal !== null) throw refusal;
+		if (!newest.enabled) throw disabled(newest);
+		await assertNotBusy(deps, newest);
 		throw keptChanging();
 	}
 	await afterWrite(deps, "arming the pump", () => armPump(deps.cron), undefined);
 	return writtenView(deps, written);
+}
+
+const HEX = (bytes: Uint8Array): string =>
+	Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+
+/** The SHA-256 of `text`, as lowercase hex (Web Crypto: Node and Workers alike). */
+async function sha256Hex(text: string): Promise<string> {
+	return HEX(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
+}
+
+/** Two hex hashes compared in constant time: every character is read whatever differs. */
+function sameHash(a: string, b: string): boolean {
+	let diff = a.length ^ b.length;
+	for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1));
+	return diff === 0;
+}
+
+/** What a hash is compared with when the schedule or its hash is missing: no token's hash. */
+const NO_HASH = "0".repeat(64);
+const SCHEDULE_ID = /^[0-9A-Za-z_-]{1,64}$/;
+
+/** One answer for a wrong token, no token and an unknown schedule, so none is told apart. */
+const triggerRefused = () =>
+	new ServiceError("UNAUTHORIZED", "A valid trigger token is required", 401);
+
+/** `retryAfter` is in whole seconds, for the `Retry-After` header. */
+const tooManyTriggers = (waitMs: number) => {
+	const retryAfter = Math.ceil(waitMs / 1000);
+	return new ServiceError(
+		"TOO_MANY_TRIGGERS",
+		`This schedule was triggered less than ${TRIGGER_INTERVAL_MS / 1000} seconds ago; try again in ${retryAfter} seconds`,
+		429,
+		{ retryAfter },
+	);
+};
+
+/** The time left before the schedule takes another trigger; 0 or less when it takes one now. */
+function triggerWait(row: Pick<ScheduleRow, "lastTriggerAt">, now: number): number {
+	if (row.lastTriggerAt === undefined) return 0;
+	const left = Date.parse(row.lastTriggerAt) + TRIGGER_INTERVAL_MS - now;
+	return Number.isNaN(left) ? 0 : Math.min(left, TRIGGER_INTERVAL_MS);
+}
+
+function base64url(bytes: Uint8Array): string {
+	let text = "";
+	for (const b of bytes) text += String.fromCharCode(b);
+	return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * Sets the trigger's hash (or removes it with `undefined`) on the newest row. Not a route edit:
+ * `revision` and `updatedAt` stay, so an open edit dialog saves without `SCHEDULE_CHANGED`.
+ */
+async function writeTriggerHash(
+	schedules: KvCollection<ScheduleRow>,
+	id: string,
+	hash: string | undefined,
+): Promise<void> {
+	for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+		const read = await schedules.getVersioned(id);
+		if (!read) throw notFound(id);
+		const { triggerTokenHash: _old, ...rest } = read.value;
+		const next: ScheduleRow = hash === undefined ? rest : { ...rest, triggerTokenHash: hash };
+		if ((await schedules.compareAndSet(id, read.revision, next)).applied) return;
+	}
+	throw keptChanging();
+}
+
+/**
+ * `schedules/trigger-token` (Task 33): a new token for the schedule's push trigger, replacing any
+ * other (a rotation). It is answered once; only its SHA-256 is stored.
+ */
+export async function createTriggerToken(
+	deps: Pick<ScheduleDeps, "schedules">,
+	scheduleId: string,
+): Promise<{ token: string }> {
+	const token = base64url(crypto.getRandomValues(new Uint8Array(TRIGGER_TOKEN_BYTES)));
+	await writeTriggerHash(deps.schedules, scheduleId, await sha256Hex(token));
+	return { token };
+}
+
+/** `schedules/trigger-token` with `revoke` (Task 33): no trigger; every token answers 401. */
+export async function revokeTriggerToken(
+	deps: Pick<ScheduleDeps, "schedules">,
+	scheduleId: string,
+): Promise<{ revoked: true }> {
+	await writeTriggerHash(deps.schedules, scheduleId, undefined);
+	return { revoked: true };
+}
+
+/**
+ * `schedules/trigger` (Task 33): a webhook's push. The token is checked first, in constant time
+ * over the hashes, and a wrong token, no token or an unknown schedule are one `UNAUTHORIZED`.
+ * Then the interval (`TOO_MANY_TRIGGERS`, from the last accepted trigger), then `schedules/run`'s
+ * own path, so the pause rules and the launch claim apply as they do to Run now. Its refusals are
+ * answered by code with fixed messages: a caller with the token learns no job ID or reason.
+ */
+export async function triggerSchedule(
+	deps: RunDeps,
+	id: string | undefined,
+	token: string | undefined,
+): Promise<{ due: string }> {
+	const row = id !== undefined && SCHEDULE_ID.test(id) ? await deps.schedules.get(id) : null;
+	const stored = row?.triggerTokenHash;
+	const matches = sameHash(await sha256Hex(token ?? ""), stored ?? NO_HASH);
+	if (row === null || stored === undefined || !token || !matches) throw triggerRefused();
+	const wait = triggerWait(row, deps.now());
+	if (wait > 0) throw tooManyTriggers(wait);
+	try {
+		const view = await runSchedule(deps, { id: row.id }, { hash: stored });
+		return { due: (view.due as { at: string }).at };
+	} catch (e) {
+		if (!(e instanceof ServiceError)) throw e;
+		switch (e.code) {
+			case "NOT_FOUND":
+			case "UNAUTHORIZED":
+				throw triggerRefused();
+			case "TOO_MANY_TRIGGERS":
+				throw e;
+			case "SCHEDULE_DISABLED":
+				throw new ServiceError("SCHEDULE_PAUSED", "The schedule is paused", 409);
+			case "SCHEDULE_BUSY":
+				throw new ServiceError(
+					"SCHEDULE_BUSY",
+					"The schedule's source is being imported; try again when the run ends",
+					409,
+				);
+			default:
+				throw new ServiceError("CONFLICT", "The schedule kept changing; try again", 409);
+		}
+	}
 }
 
 /** `schedules/list`: rows and next runs; rows hold codes only (spec Ruling 47). */

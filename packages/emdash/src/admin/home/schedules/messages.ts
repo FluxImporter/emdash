@@ -413,6 +413,38 @@ export const M = {
 		id: "fluximporter.home-schedules.launch-alerts",
 		message: "Alerts about runs that didn't start",
 	},
+	// The push trigger (Task 33)
+	trigger: { id: "fluximporter.home-schedules.trigger", message: "Webhook trigger" },
+	triggerNone: {
+		id: "fluximporter.home-schedules.trigger-none",
+		message: "No webhook can start this schedule yet.",
+	},
+	triggerHint: {
+		id: "fluximporter.home-schedules.trigger-hint",
+		message:
+			"Give this URL and token to a service that can call a webhook. Keep the token secret; it can start this schedule.",
+	},
+	triggerUrl: { id: "fluximporter.home-schedules.trigger-url", message: "Trigger URL" },
+	triggerUrlHint: {
+		id: "fluximporter.home-schedules.trigger-url-hint",
+		message:
+			"Send a POST with the token in the X-Flux-Trigger-Token header. The schedule starts shortly after, at most once a minute, unless it's paused or already running.",
+	},
+	triggerToken: { id: "fluximporter.home-schedules.trigger-token", message: "Trigger token" },
+	triggerTokenOnce: {
+		id: "fluximporter.home-schedules.trigger-token-once",
+		message: "Copy it now: it's shown only once.",
+	},
+	triggerTokenSet: {
+		id: "fluximporter.home-schedules.trigger-token-set",
+		message: "A token is set. It was shown once, when it was made; rotate it to get a new one.",
+	},
+	createTrigger: {
+		id: "fluximporter.home-schedules.create-trigger",
+		message: "Create a trigger token",
+	},
+	rotateTrigger: { id: "fluximporter.home-schedules.rotate-trigger", message: "Rotate the token" },
+	revokeTrigger: { id: "fluximporter.home-schedules.revoke-trigger", message: "Revoke the token" },
 	missing: { id: "fluximporter.home-schedules.missing", message: "Entries missing from the feed" },
 	missingTemplate: {
 		id: "fluximporter.home-schedules.missing-template",

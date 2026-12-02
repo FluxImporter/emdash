@@ -279,6 +279,12 @@ export const api = {
 		callRoute<{ deleted: true }>("schedules/delete", i),
 	runSchedule: (i: { id: string; force?: boolean }) =>
 		callRoute<{ queued: true; schedule: ScheduleView }>("schedules/run", i),
+	/**
+	 * Task 33: a new token for the schedule's push trigger, replacing any other (answered once);
+	 * with `revoke`, no trigger.
+	 */
+	triggerToken: (i: { id: string; revoke?: true }) =>
+		callRoute<{ token: string } | { revoked: true }>("schedules/trigger-token", i),
 	fence: () => callRoute<{ fence: Fence }>("schedules/fence", {}),
 	/**
 	 * Never sends `ai`: the route then uses the configured provider, if any, and warns of nothing

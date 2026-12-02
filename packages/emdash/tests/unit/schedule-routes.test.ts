@@ -4,7 +4,12 @@ import { type Job, MIN_RECORDS_MAX } from "../../src/engine/types.js";
 import { createPlugin, STORAGE } from "../../src/plugin/definition.js";
 import { RETENTION_TASK } from "../../src/plugin/retention.js";
 import { SCHEDULE_BODY_MAX_BYTES } from "../../src/plugin/routes.js";
-import { PUMP_TASK, type ScheduleRow, type ScheduleView } from "../../src/plugin/schedules.js";
+import {
+	PUMP_TASK,
+	type ScheduleRow,
+	type ScheduleView,
+	TRIGGER_TOKEN_BYTES,
+} from "../../src/plugin/schedules.js";
 import type { Page } from "../../src/plugin/service.js";
 import type { SourceRow } from "../../src/plugin/sources.js";
 import type { SavedResult, SavedTemplate } from "../../src/plugin/templates.js";
@@ -13,6 +18,7 @@ import { type Deps, importRows, setup } from "./rollback-fixture.js";
 import {
 	FakeCron,
 	jobRow,
+	NOW,
 	OWNED,
 	savedTemplate,
 	scheduleRow,
@@ -176,9 +182,12 @@ describe("the schedule routes (M6b)", () => {
 
 	it("caps every schedule route's JSON body at 16 KiB", () => {
 		expect(SCHEDULE_BODY_MAX_BYTES).toBe(16 * 1024);
-		const names = Object.keys(plugin.routes).filter((r) => r.startsWith("schedules/"));
-		// Five M6b routes, M6d's schedules/overview and M7b's schedules/fence.
-		expect(names).toHaveLength(7);
+		const names = Object.keys(plugin.routes).filter(
+			(r) => r.startsWith("schedules/") && r !== "schedules/trigger",
+		);
+		// Five M6b routes, M6d's schedules/overview, M7b's schedules/fence and Task 33's token
+		// route; Task 33's trigger reads no body at all.
+		expect(names).toHaveLength(8);
 		for (const name of names) {
 			expect(plugin.routes[name]?.request, name).toEqual({
 				body: "json",
@@ -562,5 +571,198 @@ describe("the overview routes (M6d)", () => {
 		for (const marker of ["s3cr3t", "t0ken", "cred-mark", "msg-mark", "https:"]) {
 			expect(text, marker).not.toContain(marker);
 		}
+	});
+});
+
+describe("the push trigger (Task 33)", () => {
+	const TRIGGER_URL = "https://site.example/_emdash/api/plugins/fluximporter/schedules/trigger";
+	const AT = new Date(NOW).toISOString();
+
+	interface Answer {
+		status: number;
+		headers: Headers;
+		body: { success: boolean; data?: { due: string }; error?: { code: string; message: string } };
+	}
+
+	/** A webhook's POST: the id in the query, the token in its header, no user and no body. */
+	async function trigger(id: string, token?: string): Promise<Answer> {
+		const route = plugin.routes["schedules/trigger"]!;
+		const request = new Request(`${TRIGGER_URL}?id=${encodeURIComponent(id)}`, {
+			method: "POST",
+			headers: token === undefined ? {} : { "X-Flux-Trigger-Token": token },
+		});
+		const ctx = { ...(context({ id }) as object), user: undefined, request };
+		const reply = (await route.handler(ctx as never)) as {
+			status: number;
+			headers: [string, string][];
+			body: { kind: "text"; value: string };
+		};
+		return {
+			status: reply.status,
+			headers: new Headers(reply.headers),
+			body: JSON.parse(reply.body.value),
+		};
+	}
+
+	async function tokenFor(id: string): Promise<string> {
+		return (await call<{ token: string }>("schedules/trigger-token", { id })).token;
+	}
+
+	const errorOf = async (answer: Promise<Answer>) => {
+		const a = await answer;
+		return { status: a.status, code: a.body.error?.code };
+	};
+
+	beforeEach(async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(NOW);
+		await kv.schedules.put("A", scheduleRow("A"));
+		await kv.schedules.put(
+			"P",
+			scheduleRow("P", { enabled: false, pause: { reason: "job_failed", at: AT } }),
+		);
+		return () => vi.useRealTimers();
+	});
+
+	it("is a public POST that reads no body and only the token header", () => {
+		const route = plugin.routes["schedules/trigger"]!;
+		expect(route).toMatchObject({
+			public: true,
+			methods: ["POST"],
+			response: "raw",
+			request: { body: "none", headers: ["x-flux-trigger-token"] },
+		});
+		expect(route.permission).toBeUndefined();
+		expect(plugin.routes["schedules/trigger-token"]).toMatchObject({
+			permission: "import:execute",
+			methods: ["POST"],
+		});
+		expect(plugin.routes["schedules/trigger-token"]?.public).toBeFalsy();
+	});
+
+	it("makes a token of TRIGGER_TOKEN_BYTES random bytes, a new one each time", async () => {
+		expect(TRIGGER_TOKEN_BYTES).toBe(32);
+		const one = await tokenFor("A");
+		const two = await tokenFor("A");
+		// 32 bytes in base64url, no padding.
+		expect(one).toMatch(/^[A-Za-z0-9_-]{43}$/);
+		expect(two).not.toBe(one);
+	});
+
+	it("sets the schedule due on a valid token and answers 202", async () => {
+		const token = await tokenFor("A");
+		const answer = await trigger("A", token);
+		expect(answer.status).toBe(202);
+		expect(answer.body).toEqual({ success: true, data: { due: AT } });
+		expect((await kv.schedules.get("A"))?.due).toEqual({ at: AT });
+		expect((await kv.schedules.get("A"))?.lastTriggerAt).toBe(AT);
+		// As schedules/run: the pump is armed, so the launch follows at its next tick.
+		expect(cron.tasks.has(PUMP_TASK)).toBe(true);
+		expect(answer.headers.get("content-type")).toBe("application/json; charset=utf-8");
+	});
+
+	it("answers 401 alike for a wrong token, no token and an unknown schedule", async () => {
+		const token = await tokenFor("A");
+		const answers = [
+			await trigger("A", "x"),
+			await trigger("A"),
+			await trigger("nope", token),
+			await trigger("P", token),
+			await trigger("../A", token),
+		];
+		expect(answers.map((a) => a.status)).toEqual([401, 401, 401, 401, 401]);
+		// The same body every time: nothing says whether the schedule exists.
+		expect(new Set(answers.map((a) => JSON.stringify(a.body))).size).toBe(1);
+		expect(answers[0]?.body.error?.code).toBe("UNAUTHORIZED");
+		expect((await kv.schedules.get("A"))?.due).toBeUndefined();
+	});
+
+	it("stores only the token's hash, and never shows the token or its hash", async () => {
+		const token = await tokenFor("A");
+		const row = await kv.schedules.get("A");
+		expect(JSON.stringify(row)).not.toContain(token);
+		const hash = row?.triggerTokenHash as string;
+		expect(hash).toMatch(/^[0-9a-f]{64}$/);
+		const list = await call<Page<ScheduleView>>("schedules/list", {});
+		const overview = await call<Page<{ id: string }>>("schedules/overview", {});
+		for (const shown of [JSON.stringify(list), JSON.stringify(overview)]) {
+			expect(shown).not.toContain(token);
+			expect(shown).not.toContain(hash);
+			expect(shown).not.toContain("triggerTokenHash");
+		}
+		expect(list.items.find((s) => s.id === "A")).toMatchObject({ trigger: true });
+		expect(list.items.find((s) => s.id === "P")).not.toHaveProperty("trigger");
+		expect(overview.items.find((s) => s.id === "A")).toMatchObject({ trigger: true });
+		expect(overview.items.find((s) => s.id === "P")).toMatchObject({ trigger: false });
+		expect(JSON.stringify(warned)).not.toContain(token);
+	});
+
+	it("answers 429 with Retry-After for a second trigger within 60 s", async () => {
+		const token = await tokenFor("A");
+		expect((await trigger("A", token)).status).toBe(202);
+		const again = await trigger("A", token);
+		expect(again.status).toBe(429);
+		expect(again.headers.get("Retry-After")).toBe("60");
+		expect(again.body.error?.code).toBe("TOO_MANY_TRIGGERS");
+		vi.setSystemTime(NOW + 30_500);
+		expect((await trigger("A", token)).headers.get("Retry-After")).toBe("30");
+		// A refused trigger does not move the window.
+		expect((await kv.schedules.get("A"))?.lastTriggerAt).toBe(AT);
+	});
+
+	it("answers 409 SCHEDULE_PAUSED for a paused schedule", async () => {
+		const token = await tokenFor("P");
+		expect(await errorOf(trigger("P", token))).toMatchObject({
+			status: 409,
+			code: "SCHEDULE_PAUSED",
+		});
+		expect((await kv.schedules.get("P"))?.due).toBeUndefined();
+	});
+
+	it("answers 409 SCHEDULE_BUSY while a launch holds the claim, never queuing a second run", async () => {
+		const token = await tokenFor("A");
+		expect((await trigger("A", token)).status).toBe(202);
+		const row = (await kv.schedules.get("A"))!;
+		const { due: _due, ...launched } = row;
+		await kv.schedules.put("A", { ...launched, current: { jobId: "J1", claimedAt: AT } });
+		vi.setSystemTime(NOW + 61_000);
+		const busy = await trigger("A", token);
+		expect({ status: busy.status, code: busy.body.error?.code }).toEqual({
+			status: 409,
+			code: "SCHEDULE_BUSY",
+		});
+		// No job ID or other detail reaches the caller.
+		expect(JSON.stringify(busy.body)).not.toContain("J1");
+		expect((await kv.schedules.get("A"))?.due).toBeUndefined();
+	});
+
+	it("rotating the token makes the old one fail", async () => {
+		const oldToken = await tokenFor("A");
+		const newToken = await tokenFor("A");
+		expect((await trigger("A", oldToken)).status).toBe(401);
+		expect((await trigger("A", newToken)).status).toBe(202);
+	});
+
+	it("revoking removes the hash, after which the trigger answers 401", async () => {
+		const token = await tokenFor("A");
+		expect(await call("schedules/trigger-token", { id: "A", revoke: true })).toEqual({
+			revoked: true,
+		});
+		expect(await kv.schedules.get("A")).not.toHaveProperty("triggerTokenHash");
+		expect((await trigger("A", token)).status).toBe(401);
+	});
+
+	it("keeps the token through an edit, without changing the schedule's revision", async () => {
+		const token = await tokenFor("A");
+		expect((await kv.schedules.get("A"))?.revision).toBe(1);
+		await call("schedules/update", { id: "A", revision: 1, name: "Renamed" });
+		expect((await trigger("A", token)).status).toBe(202);
+	});
+
+	it("refuses a token for an unknown schedule with NOT_FOUND", async () => {
+		await expect(call("schedules/trigger-token", { id: "nope" })).rejects.toMatchObject({
+			code: "NOT_FOUND",
+			status: 404,
+		});
 	});
 });

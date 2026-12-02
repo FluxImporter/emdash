@@ -1,6 +1,6 @@
 import { Banner, Button, Dialog, Input, Loader, Radio, Select } from "@cloudflare/kumo";
 import { useLingui } from "@lingui/react";
-import type { UseQueryResult } from "@tanstack/react-query";
+import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, type ReactNode, useState } from "react";
 import type {
 	CreateScheduleInput,
@@ -11,7 +11,7 @@ import type {
 } from "../../../plugin/schedules.js";
 import type { SourceRow } from "../../../plugin/sources.js";
 import type { TemplateSummary } from "../../../plugin/templates.js";
-import { api } from "../../api.js";
+import { api, PLUGIN_BASE } from "../../api.js";
 import { ApiError, isForbidden } from "../../api-error.js";
 import { describeError } from "../../errors.js";
 import { type Msg, useT, type Values } from "../../i18n.js";
@@ -23,7 +23,7 @@ import {
 	TEMPLATE_NAME_MAX,
 } from "../../limits.js";
 import { M as PAGE } from "../../messages.js";
-import { useTemplate } from "../../queries.js";
+import { queryKeys, useTemplate } from "../../queries.js";
 import { useHome } from "../Home.js";
 import { M as SHARED } from "../shared/messages.js";
 import { clock, fromCron, type Timing, toCron } from "./cron.js";
@@ -711,6 +711,7 @@ function ScheduleForm(props: {
 					))}
 				</Radio.Group>
 			</fieldset>
+			{base === null ? null : <TriggerSection schedule={base} disabled={props.busy} />}
 			{changed ? (
 				<Banner
 					variant="error"
@@ -761,5 +762,110 @@ function ScheduleForm(props: {
 				</Button>
 			</div>
 		</form>
+	);
+}
+
+/** The schedule's push trigger URL (Task 33), on the site the admin is served from. */
+function triggerUrl(id: string): string {
+	return `${window.location.origin}${PLUGIN_BASE}/schedules/trigger?id=${encodeURIComponent(id)}`;
+}
+
+/**
+ * The push trigger of a saved schedule (Task 33): its URL, and a token that is shown once, when
+ * it is made or rotated. The token calls write no field the form edits, so they apply at once,
+ * without Save, and leave the edit's revision as it is.
+ */
+function TriggerSection(props: { schedule: ScheduleView; disabled: boolean }) {
+	const t = useT();
+	const client = useQueryClient();
+	const id = props.schedule.id;
+	const [set, setSet] = useState(props.schedule.trigger === true);
+	const [token, setToken] = useState<string | null>(null);
+	const [working, setWorking] = useState<"create" | "revoke" | null>(null);
+	const [failure, setFailure] = useState<unknown>(null);
+	const act = async (action: "create" | "revoke") => {
+		setWorking(action);
+		setFailure(null);
+		try {
+			const reply = await api.triggerToken(action === "create" ? { id } : { id, revoke: true });
+			setToken("token" in reply ? reply.token : null);
+			setSet("token" in reply);
+			void client.invalidateQueries({ queryKey: queryKeys.schedules });
+		} catch (e) {
+			setFailure(e);
+		} finally {
+			setWorking(null);
+		}
+	};
+	const off = props.disabled || working !== null;
+	const failed = failure === null ? null : describeError(failure);
+	const selectAll = (e: { target: HTMLInputElement }) => e.target.select();
+	return (
+		<fieldset className="min-w-0 space-y-4 rounded-lg border border-kumo-hairline p-4">
+			<legend className="px-1 text-sm font-semibold">{t(M.trigger)}</legend>
+			{set ? (
+				<>
+					<p className="text-sm">{t(M.triggerHint)}</p>
+					<Input
+						label={t(M.triggerUrl)}
+						description={t(M.triggerUrlHint)}
+						value={triggerUrl(id)}
+						readOnly
+						spellCheck={false}
+						onFocus={selectAll}
+					/>
+					{token === null ? (
+						<p className="text-sm text-kumo-subtle">{t(M.triggerTokenSet)}</p>
+					) : (
+						<Input
+							label={t(M.triggerToken)}
+							description={t(M.triggerTokenOnce)}
+							value={token}
+							readOnly
+							spellCheck={false}
+							autoComplete="off"
+							onFocus={selectAll}
+						/>
+					)}
+					<div className="flex flex-wrap gap-3">
+						<Button
+							variant="secondary"
+							loading={working === "create"}
+							disabled={off}
+							onClick={() => void act("create")}
+						>
+							{t(M.rotateTrigger)}
+						</Button>
+						<Button
+							variant="secondary"
+							loading={working === "revoke"}
+							disabled={off}
+							onClick={() => void act("revoke")}
+						>
+							{t(M.revokeTrigger)}
+						</Button>
+					</div>
+				</>
+			) : (
+				<>
+					<p className="text-sm text-kumo-subtle">{t(M.triggerNone)}</p>
+					<div>
+						<Button
+							variant="secondary"
+							loading={working === "create"}
+							disabled={off}
+							onClick={() => void act("create")}
+						>
+							{t(M.createTrigger)}
+						</Button>
+					</div>
+				</>
+			)}
+			{failed === null ? null : (
+				<div role="alert">
+					<Banner variant="error" title={t(failed.msg, failed.values)} />
+				</div>
+			)}
+		</fieldset>
 	);
 }

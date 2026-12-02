@@ -107,6 +107,8 @@ export interface ScheduleSummary {
 	due: boolean;
 	/** The job a launch claim names, while a launch holds it. */
 	runningJobId?: string;
+	/** Task 33: a push trigger is set; never its token or the token's hash. */
+	trigger: boolean;
 	lastLaunch?: { at: string; outcome: string; jobId?: string; errorCode?: string };
 	/** The newest `RUNS_SHOWN` runs; `rolledBack.by` is a job ID. */
 	runs: RunEntry[];
@@ -166,6 +168,7 @@ export function scheduleSummary(view: ScheduleView): ScheduleSummary {
 				}),
 		due: view.due !== undefined,
 		...(view.current === undefined ? {} : { runningJobId: view.current.jobId }),
+		trigger: view.trigger === true,
 		...(lastLaunch === undefined
 			? {}
 			: {

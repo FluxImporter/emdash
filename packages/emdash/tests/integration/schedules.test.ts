@@ -446,4 +446,66 @@ describe("scheduled URL imports (M6b)", { timeout: 600_000 }, () => {
 		expect(sent[0]?.message.text).toContain("  Failed: 1\n");
 		await update(a.id, { notify: null });
 	});
+
+	it("11. starts one run from a webhook trigger, and a second trigger during it starts none (Task 33)", async () => {
+		const url = (id: string) =>
+			`${server.baseUrl}/_emdash/api/plugins/fluximporter/schedules/trigger?id=${id}`;
+		// A webhook: no session, no CSRF header, no Origin, no body; the token in its header.
+		const trigger = (id: string, token?: string) =>
+			fetch(url(id), {
+				method: "POST",
+				headers: token === undefined ? {} : { "X-Flux-Trigger-Token": token },
+			});
+		const { token } = await client.plugin<{ token: string }>("schedules/trigger-token", {
+			id: a.id,
+		});
+		expect((await trigger(a.id, "wrong")).status).toBe(401);
+		expect((await trigger(a.id)).status).toBe(401);
+		expect((await trigger("NOPE", token)).status).toBe(401);
+		expect(JSON.stringify(stored(a.id))).not.toContain(token);
+
+		feeds.feeds.set("/m6b-moved.csv", { body: productsCsv(20, (i) => `${i}.65`), etag: true });
+		const before = await schedule(a.id);
+		const first = await trigger(a.id, token);
+		expect(first.status).toBe(202);
+		const accepted = (await first.json()) as { success: true; data: { due: string } };
+		expect((await schedule(a.id)).due?.at).toBe(accepted.data.due);
+		const limited = await trigger(a.id, token);
+		expect(limited.status).toBe(429);
+		expect(limited.headers.get("Retry-After")).toMatch(/^(59|60)$/);
+
+		// One tick launches: the schedule holds its launch claim or has its open job.
+		await tick(server, ["pump"]);
+		let s = await schedule(a.id);
+		expect(s.due).toBeUndefined();
+		expect(s.lastLaunch?.outcome).toBe("started");
+		// Past the 60 s window (written into the stored row), the claim alone refuses the trigger.
+		withDb(server.dbPath, (db) => {
+			const row = stored(a.id) as Record<string, unknown>;
+			row.lastTriggerAt = new Date(Date.now() - 120_000).toISOString();
+			db.prepare(
+				"UPDATE _plugin_storage SET data = ? WHERE plugin_id = 'fluximporter' AND collection = 'schedules' AND id = ?",
+			).run(JSON.stringify(row), a.id);
+		});
+		const during = await trigger(a.id, token);
+		expect(during.status).toBe(409);
+		expect(((await during.json()) as { error: { code: string } }).error.code).toBe("SCHEDULE_BUSY");
+
+		for (let i = 0; i < 40 && !ranAgain(before)(s); i++) {
+			await tick(server, ["pump"]);
+			s = await schedule(a.id);
+		}
+		expect(s.runs[0]).toMatchObject({ outcome: "completed", counters: { updated: 20 } });
+		// Exactly one run and one job came of it, and nothing is due after.
+		expect(s.runs.length).toBe(before.runs.length + 1);
+		expect(s.due).toBeUndefined();
+		const jobs = await client.plugin<{ items: Job[] }>("jobs/list", {});
+		const launched = jobs.items.filter(
+			(j) => j.scheduleId === a.id && j.createdAt > (before.runs[0]?.at ?? ""),
+		);
+		expect(launched.map((j) => j.id)).toEqual([s.runs[0]?.jobId]);
+
+		await client.plugin("schedules/trigger-token", { id: a.id, revoke: true });
+		expect((await trigger(a.id, token)).status).toBe(401);
+	});
 });

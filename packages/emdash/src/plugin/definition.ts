@@ -182,7 +182,8 @@ export function createPlugin(
 	for (const [name, route] of Object.entries({ ...routes, ...extraRoutes })) {
 		bound[name] = {
 			...route,
-			permission: route.permission ?? PERMISSION,
+			// A public route (Task 33's push trigger) is checked by its own token, never a role.
+			...(route.public ? {} : { permission: route.permission ?? PERMISSION }),
 			handler: (ctx) => route.handler(bindSourceProviders(ctx, providers, settingKeys)),
 		};
 	}
