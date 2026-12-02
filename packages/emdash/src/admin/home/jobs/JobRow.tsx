@@ -207,7 +207,7 @@ export function JobMenu(props: RowProps) {
 					shape="square"
 					icon={<DotsThreeIcon aria-hidden="true" />}
 					// Not `disabled`: the focus a picked item hands back stays on the button while the
-					// row's call runs, and after a failure (Task 34). The tab ignores picks meanwhile.
+					// row's call runs, and after a failure (Task 34). Its items are disabled meanwhile.
 					aria-disabled={props.busy || undefined}
 					aria-busy={props.busy || undefined}
 					aria-label={t(M.actionsRow, { name, when })}
@@ -223,6 +223,7 @@ export function JobMenu(props: RowProps) {
 								icon={ITEMS[action].icon}
 								{...(DANGER.has(action) ? { variant: "danger" as const } : {})}
 								aria-label={t(ITEMS[action].row, { name, when })}
+								disabled={props.busy}
 								onClick={() => props.onAction(action)}
 							>
 								{t(ITEMS[action].text)}

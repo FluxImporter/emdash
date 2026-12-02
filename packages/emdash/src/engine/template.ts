@@ -48,6 +48,7 @@ import {
 	utf8Length,
 } from "./portable-text.js";
 import type { TaxonomyDef } from "./ports.js";
+import { MAX_KEY_LENGTH } from "./types.js";
 import {
 	booleanConverter,
 	type ConversionCode,
@@ -72,7 +73,6 @@ export const SLUG_RE = /^[a-z][a-z0-9_]{0,62}$/;
 /** EmDash's taxonomy name rule (`createTaxonomyDefBody`, src/api/schemas/taxonomies.ts:18-31). */
 export const TAXONOMY_NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
 const MAX_TAXONOMIES = 20;
-const MAX_KEY_LENGTH = 256;
 const MAX_SLUG_LENGTH = 200;
 
 const column = z.string().min(1);

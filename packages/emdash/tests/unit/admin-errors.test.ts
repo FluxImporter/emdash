@@ -35,9 +35,13 @@ describe("the wizard's error and warning sentences", () => {
 	});
 
 	it("pins the code lists (F22, the M6d warnings table)", () => {
-		expect(WIZARD_ERROR_CODES).toHaveLength(57);
+		expect(WIZARD_ERROR_CODES).toHaveLength(60);
 		// Task 34: Run again on the same file.
 		expect(WIZARD_ERROR_CODES).toContain("NO_STAGED_FILE");
+		// Task 34 fix 1: Import for real names its dry run (Ruling 38).
+		for (const c of ["NOT_A_DRY_RUN", "DRY_RUN_INCOMPLETE", "DRY_RUN_USED"]) {
+			expect(WIZARD_ERROR_CODES).toContain(c);
+		}
 		// EmDash 1.5 and 1.6's plugin-route 503s.
 		expect(WIZARD_ERROR_CODES).toContain("STORAGE_INDEXES_NOT_READY");
 		expect(WIZARD_ERROR_CODES).toContain("PLUGIN_SYNC_ERROR");
@@ -415,6 +419,30 @@ describe("describeRecordWarning (a dry run's per-record warnings)", () => {
 			msg: RECORD_WARNING_MESSAGES.other,
 			detail: "x",
 		});
+	});
+});
+
+describe("the re-run's sentences (Task 34 fix 1)", () => {
+	it("says a re-run's partial feed needs a fetch of every page, not a preview (M1)", () => {
+		const staged = new ApiError("PARTIAL_FEED", "x", 409, { staged: true });
+		expect(interpolate(describeError(staged).msg.message, {})).toBe(
+			"The source's last fetch holds only part of its paged feed, so the entries on its other pages would count as missing. Fetch the source again with every page, through a new import or its schedule, then run this again.",
+		);
+		const wizard = new ApiError("PARTIAL_FEED", "x", 409);
+		expect(describeError(wizard).msg.message).toMatch(/Run the preview again/);
+	});
+
+	it("says a key may be on a page the file does not hold (M2)", () => {
+		const d = describeJobError({ code: "KEY_NOT_FOUND", message: 'No record has the key "k"' });
+		expect(d.msg.message).toBe(
+			"No record in the file has this key, so nothing was imported. A file from a paged feed may hold only some of its pages.",
+		);
+	});
+
+	it("says a dry run was imported already", () => {
+		expect(describeError(new ApiError("DRY_RUN_USED", "x", 409)).msg.message).toBe(
+			"This dry run was already imported. Open the import from the Jobs tab, or run a new dry run.",
+		);
 	});
 });
 

@@ -8,6 +8,8 @@ import {
 	agentError,
 	CLAIM_ATTEMPTS,
 	hasMissingRule,
+	type ImportDeps,
+	importDryRun,
 	isSourceMissing,
 	PLAN_SOURCE_MISSING_MESSAGE,
 	planJob,
@@ -782,5 +784,205 @@ describe("agentError (spec Ruling 33)", () => {
 		});
 		expect(JSON.stringify((mapped as ServiceError).details)).not.toContain(UPLOAD.slice(0, 26));
 		expect((agentError(new ServiceError("X", "m", 400)) as ServiceError).details).toBeUndefined();
+	});
+});
+
+describe("importDryRun: jobs/create's dryRunOf (Task 34 fix 1, Ruling 38)", () => {
+	const OLD = `01JZ5V6Q8X0000000000000000${"cd".repeat(16)}`;
+	/** A completed dry run that the Jobs tab's re-run made of source S1's file OLD. */
+	const sourceDryRun = (extra: Partial<Job> = {}) =>
+		jobRow("D1", {
+			status: "completed",
+			dryRun: true,
+			uploadId: OLD,
+			sourceId: "S1",
+			feedSourceId: "S1",
+			templateId: "T1",
+			templateRevision: 1,
+			publish: false,
+			batchSize: 20,
+			budgetMs: 3000,
+			...extra,
+		});
+
+	async function importSetup(template: object = plain) {
+		const t = await setup(template);
+		const stored = new Set([UPLOAD, OLD]);
+		const imports: ImportDeps = { ...t.deps, stored: async (id) => stored.has(id) };
+		return { ...t, stored, imports };
+	}
+
+	it("builds the real run from the dry run's own file, revision, missing limit and onlyKey", async () => {
+		const { imports, jobs, requests } = await importSetup(owned);
+		await jobs.put(
+			"D1",
+			sourceDryRun({ missingLimit: { maxPercent: 10 }, onlyKey: "SKU-1", minRecords: 3 }),
+		);
+		const job = await importDryRun(imports, { dryRunOf: "D1" });
+		expect(requests).toEqual([
+			{
+				id: "R1",
+				uploadId: OLD,
+				templateId: "T1",
+				templateRevision: 1,
+				dryRun: false,
+				dryRunOf: "D1",
+				publish: false,
+				batchSize: 20,
+				budgetMs: 3000,
+				missing: { maxPercent: 10 },
+				minRecords: 3,
+				onlyKey: "SKU-1",
+				feedSourceId: "S1",
+				linkSourceId: "S1",
+			},
+		]);
+		expect(job).toMatchObject({ id: "R1", dryRun: false, dryRunOf: "D1" });
+		expect(await jobs.get("D1")).toMatchObject({ startedAs: "R1" });
+	});
+
+	it("imports an XLSX dry run's workbook, an inline template, and a missing phase turned off", async () => {
+		const { imports, jobs, requests } = await importSetup();
+		const {
+			templateId: _i,
+			templateRevision: _r,
+			...inline
+		} = sourceDryRun({
+			uploadId: "converted",
+			sourceUploadId: OLD,
+			missingLimit: false,
+			origin: "wizard",
+		});
+		await jobs.put("D1", inline);
+		await importDryRun(imports, { dryRunOf: "D1", batchSize: 5, budgetMs: 1000 });
+		expect(requests[0]).toMatchObject({
+			uploadId: OLD,
+			template: plain,
+			missing: false,
+			origin: "wizard",
+			batchSize: 5,
+			budgetMs: 1000,
+		});
+		expect(requests[0]).not.toHaveProperty("templateId");
+	});
+
+	it("imports once: a second call is DRY_RUN_USED, naming the import", async () => {
+		const { imports, jobs, requests } = await importSetup();
+		await jobs.put("D1", sourceDryRun());
+		await importDryRun(imports, { dryRunOf: "D1" });
+		const again = await failure(importDryRun(imports, { dryRunOf: "D1" }));
+		expect(again).toMatchObject({ code: "DRY_RUN_USED", status: 409, details: { jobId: "R1" } });
+		expect(again.message).toBe("Dry run D1 was already imported");
+		expect(requests).toHaveLength(1);
+	});
+
+	it("settles two concurrent calls on one job and one refusal", async () => {
+		const { imports, jobs } = await importSetup();
+		await jobs.put("D1", sourceDryRun());
+		const settled = await Promise.allSettled([
+			importDryRun(imports, { dryRunOf: "D1" }),
+			importDryRun(imports, { dryRunOf: "D1" }),
+		]);
+		expect(settled.map((s) => s.status).sort()).toEqual(["fulfilled", "rejected"]);
+		const real = [...jobs.rows.values()].filter((r) => r.value.dryRunOf === "D1");
+		expect(real).toHaveLength(1);
+	});
+
+	it("refuses a job that is not a dry run, and a dry run that is not completed, with 409", async () => {
+		const { imports, jobs, requests } = await importSetup();
+		await jobs.put("A", jobRow("A", { status: "completed", sourceId: "S1" }));
+		await jobs.put("B", jobRow("B", { status: "completed", dryRun: true, kind: "rollback" }));
+		for (const id of ["A", "B"]) {
+			const refused = await failure(importDryRun(imports, { dryRunOf: id }));
+			expect(refused, id).toMatchObject({ code: "NOT_A_DRY_RUN", status: 409 });
+			expect(await jobs.get(id)).not.toHaveProperty("startedAs");
+		}
+		for (const status of ["created", "running", "paused", "failed", "cancelled"] as const) {
+			await jobs.put("D1", sourceDryRun({ status }));
+			const refused = await failure(importDryRun(imports, { dryRunOf: "D1" }));
+			expect(refused, status).toMatchObject({
+				code: "DRY_RUN_INCOMPLETE",
+				status: 409,
+				details: { status },
+			});
+		}
+		await jobs.put("D1", sourceDryRun({ purging: true }));
+		expect(await failure(importDryRun(imports, { dryRunOf: "D1" }))).toMatchObject({
+			code: "DRY_RUN_INCOMPLETE",
+			details: { purging: true },
+		});
+		await expect(importDryRun(imports, { dryRunOf: "Z" })).rejects.toMatchObject({
+			code: "not_found",
+		});
+		expect(requests).toEqual([]);
+	});
+
+	it("refuses a template edited since the dry run, and a file no longer stored, before the claim", async () => {
+		const { imports, jobs, templates, stored, requests } = await importSetup();
+		await jobs.put("D1", sourceDryRun());
+		await templates.put("T1", saved("T1", plain, 2));
+		expect(await failure(importDryRun(imports, { dryRunOf: "D1" }))).toMatchObject({
+			code: "TEMPLATE_CHANGED",
+		});
+		await templates.put("T1", saved("T1", plain, 1));
+		stored.delete(OLD);
+		const gone = await failure(importDryRun(imports, { dryRunOf: "D1" }));
+		expect(gone).toMatchObject({ code: "NO_STAGED_FILE", status: 409 });
+		expect(gone.message).toBe(
+			"The file dry run D1 read is no longer stored; run the dry run again",
+		);
+		expect(await jobs.get("D1")).not.toHaveProperty("startedAs");
+		expect(requests).toEqual([]);
+	});
+
+	it("answers NO_STAGED_FILE when the file goes between the check and the job (M4)", async () => {
+		const { imports, jobs } = await importSetup();
+		await jobs.put("D1", sourceDryRun());
+		imports.create = async () => {
+			throw new JobError("invalid_source", "gone", [], undefined, {
+				cause: new SourceMissingError(OLD),
+			});
+		};
+		expect(await failure(importDryRun(imports, { dryRunOf: "D1" }))).toMatchObject({
+			code: "NO_STAGED_FILE",
+			status: 409,
+		});
+	});
+
+	it("repairs a claim whose job was never created, under the same ID", async () => {
+		const { imports, jobs, requests } = await importSetup();
+		await jobs.put("D1", sourceDryRun());
+		const create = imports.create;
+		imports.create = async () => {
+			imports.create = create;
+			throw new Error("crash");
+		};
+		await expect(importDryRun(imports, { dryRunOf: "D1" })).rejects.toThrow("crash");
+		expect(await jobs.get("D1")).toMatchObject({ startedAs: "R1" });
+		expect((await importDryRun(imports, { dryRunOf: "D1" })).id).toBe("R1");
+		expect(requests.map((r) => r.id)).toEqual(["R1"]);
+	});
+
+	it("never imports an agent dry run that jobs/start started", async () => {
+		const { deps, imports, jobs, requests } = await importSetup();
+		await jobs.put("D1", agentDryRun({ sourceId: "S1" }));
+		const started = await startFromDryRun(deps, { dryRunId: "D1" });
+		const refused = await failure(importDryRun(imports, { dryRunOf: "D1" }));
+		expect(refused).toMatchObject({ code: "DRY_RUN_USED", details: { jobId: started.id } });
+		expect(requests).toHaveLength(1);
+	});
+
+	it("leaves jobs/start nothing to start once it imported an agent dry run", async () => {
+		const { deps, imports, jobs, requests } = await importSetup();
+		await jobs.put("D1", agentDryRun({ sourceId: "S1" }));
+		const imported = await importDryRun(imports, { dryRunOf: "D1" });
+		// An agent dry run's real run reads its source as feedSourceId only (M6c Ruling 9).
+		expect(requests[0]).toMatchObject({ feedSourceId: "S1" });
+		expect(requests[0]).not.toHaveProperty("linkSourceId");
+		expect(requests[0]).not.toHaveProperty("origin");
+		// jobs/start answers the job the dry run already has: no second import.
+		expect((await startFromDryRun(deps, { dryRunId: "D1" })).id).toBe(imported.id);
+		expect(requests).toHaveLength(1);
+		expect([...jobs.rows.values()].filter((r) => r.value.dryRunOf === "D1")).toHaveLength(1);
 	});
 });

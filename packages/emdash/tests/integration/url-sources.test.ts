@@ -172,9 +172,21 @@ describe("URL sources on Node", () => {
 
 		// The same content and template: a plain re-run is skipped, the staged re-run is not.
 		expect(await createJob(source.id)).toMatchObject({ skipped: "unchanged" });
-		const again = await createJob(source.id, reuse);
-		expect(again).toMatchObject({ status: "created", uploadId: first.uploadId });
-		expect(await client.runToEnd((again as Job).id)).toMatchObject({
+		// A real run of the staged file goes through its dry run (Ruling 38).
+		expect(await failure(createJob(source.id, reuse))).toMatchObject({
+			status: 400,
+			code: "VALIDATION_ERROR",
+		});
+		const dry = (await createJob(source.id, { ...reuse, dryRun: true })) as Job;
+		expect(dry).toMatchObject({ status: "created", uploadId: first.uploadId });
+		await client.runToEnd(dry.id);
+		const again = await client.plugin<Job>("jobs/create", { dryRunOf: dry.id, dryRun: false });
+		expect(again).toMatchObject({
+			uploadId: first.uploadId,
+			dryRunOf: dry.id,
+			sourceId: source.id,
+		});
+		expect(await client.runToEnd(again.id)).toMatchObject({
 			status: "completed",
 			counters: { unchanged: 3 },
 		});
@@ -198,6 +210,54 @@ describe("URL sources on Node", () => {
 			{},
 		);
 		expect(rows.items.find((r) => r.id === (again as Job).id)).toMatchObject({ staged: true });
+	});
+
+	it("imports exactly the file its dry run read, once, whatever was fetched since (Task 34 fix 1)", async () => {
+		await client.createProducts("it_url_pin");
+		feeds.feeds.set("/pinned.csv", { body: productsCsv(3, () => "1.5"), etag: true });
+		const source = await client.plugin<SourceRow>("sources/create", {
+			name: "Pinned feed",
+			url: feeds.url("/pinned.csv"),
+		});
+		const pinned = (collection: string, extra: Record<string, unknown> = {}) =>
+			client.plugin<Job | Skipped>("jobs/create", {
+				sourceId: source.id,
+				template: template(collection),
+				...extra,
+			});
+		const first = (await pinned("it_url_pin", { dryRun: false })) as Job;
+		await client.runToEnd(first.id);
+		const dry = (await pinned("it_url_pin", { dryRun: true, reuseStaged: true })) as Job;
+		expect(await client.runToEnd(dry.id)).toMatchObject({
+			status: "completed",
+			counters: { unchanged: 3 },
+		});
+
+		// A schedule's fetch stages other content before the click: one product, other prices.
+		feeds.feeds.set("/pinned.csv", { body: productsCsv(1, () => "9.5"), etag: true });
+		const fetched = await client.plugin<{ uploadId: string }>("sources/fetch", { id: source.id });
+		expect(fetched.uploadId).not.toBe(dry.uploadId);
+
+		const real = await client.plugin<Job>("jobs/create", { dryRunOf: dry.id, dryRun: false });
+		expect(real).toMatchObject({ uploadId: dry.uploadId, dryRunOf: dry.id, sourceId: source.id });
+		expect(await client.runToEnd(real.id)).toMatchObject({
+			status: "completed",
+			counters: { unchanged: 3, created: 0, updated: 0 },
+		});
+		const prices = (await client.listAll("it_url_pin")).map((p) => p.data.price);
+		expect(prices).toEqual([1.5, 1.5, 1.5]);
+		expect(await client.plugin("jobs/get", { id: dry.id })).toMatchObject({ startedAs: real.id });
+
+		// Imported once: a second click, and a job that is no dry run, are refused.
+		expect(
+			await failure(client.plugin("jobs/create", { dryRunOf: dry.id, dryRun: false })),
+		).toMatchObject({ status: 409, code: "DRY_RUN_USED" });
+		expect(
+			await failure(client.plugin("jobs/create", { dryRunOf: real.id, dryRun: false })),
+		).toMatchObject({ status: 409, code: "NOT_A_DRY_RUN" });
+		// The import was of an older file than the latest, so it names no content to skip.
+		const stored = await client.plugin<SourceRow>("sources/get", { id: source.id });
+		expect(stored.lastImport).toBeUndefined();
 	});
 
 	it("imports an XLSX feed through a converted copy, keeping the fetched workbook", async () => {

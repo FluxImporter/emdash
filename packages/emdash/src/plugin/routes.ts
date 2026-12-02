@@ -23,6 +23,7 @@ import { SOURCE_FORMATS, XLSX_MAX_ROWS } from "../sources/reader.js";
 import {
 	type AgentDeps,
 	agentError,
+	importDryRun,
 	PLAN_SOURCE_MISSING_MESSAGE,
 	planJob,
 	readJobStatus,
@@ -618,6 +619,22 @@ export const SUGGEST_INPUT = z
 /** `minRecords` on jobs and schedules (shared with WordPress). */
 const minRecords = z.number().int().min(1).max(MIN_RECORDS_MAX);
 
+/** What a `dryRunOf` real run takes from its dry run, never from the request. */
+const DRY_RUN_OWN = [
+	"uploadId",
+	"sourceId",
+	"force",
+	"template",
+	"templateId",
+	"templateRevision",
+	"publish",
+	"journal",
+	"missing",
+	"minRecords",
+	"reuseStaged",
+	"onlyKey",
+] as const;
+
 const createInput = z
 	.object({
 		uploadId: uploadId.optional(),
@@ -660,19 +677,46 @@ const createInput = z
 		 * phase is off and `minRecords` doesn't apply; no matching record is `KEY_NOT_FOUND`.
 		 */
 		onlyKey: z.string().trim().min(1).max(ONLY_KEY_MAX).optional(),
+		/**
+		 * Task 34 fix 1 (Ruling 38): the real run of this completed dry run, built from it alone (its
+		 * file, template revision, publish, missing limit, `minRecords` and `onlyKey`), with
+		 * `dryRun: false` and at most `batchSize` and `budgetMs`. It claims the dry run, as
+		 * `jobs/start` does, so each is imported once: `DRY_RUN_USED`, `NOT_A_DRY_RUN`,
+		 * `DRY_RUN_INCOMPLETE` and `NO_STAGED_FILE` are 409.
+		 */
+		dryRunOf: jobId.optional(),
 	})
-	.refine((input) => (input.uploadId === undefined) !== (input.sourceId === undefined), {
-		message: "Set exactly one of uploadId and sourceId",
+	.refine((input) => input.dryRunOf === undefined || input.dryRun === false, {
+		message: "dryRunOf creates the real run: set dryRun to false",
 	})
+	.refine(
+		(input) => input.dryRunOf === undefined || DRY_RUN_OWN.every((k) => input[k] === undefined),
+		{
+			message: "dryRunOf takes the file, the template and the options from the dry run",
+		},
+	)
+	.refine(
+		(input) =>
+			input.dryRunOf !== undefined ||
+			(input.uploadId === undefined) !== (input.sourceId === undefined),
+		{ message: "Set exactly one of uploadId and sourceId" },
+	)
 	.refine((input) => input.reuseStaged !== true || input.sourceId !== undefined, {
 		message: "reuseStaged needs sourceId",
 	})
 	.refine((input) => input.reuseStaged !== true || input.force !== true, {
 		message: "reuseStaged takes no force: it makes no fetch",
 	})
-	.refine((input) => (input.template === undefined) !== (input.templateId === undefined), {
-		message: "Set exactly one of template and templateId",
+	// Ruling 38: a real run of a staged file imports a dry run of it, with dryRunOf.
+	.refine((input) => input.reuseStaged !== true || input.dryRun, {
+		message: "reuseStaged makes a dry run; import it with dryRunOf",
 	})
+	.refine(
+		(input) =>
+			input.dryRunOf !== undefined ||
+			(input.template === undefined) !== (input.templateId === undefined),
+		{ message: "Set exactly one of template and templateId" },
+	)
 	.refine((input) => input.templateRevision === undefined || input.templateId !== undefined, {
 		message: "templateRevision needs templateId",
 	});
@@ -1103,7 +1147,14 @@ export const routes: Record<string, PluginRoute> = {
 
 	"jobs/create": withTemplateBody(
 		route(createInput, (ctx) =>
-			withServices(ctx, (services) => createJobFrom(ctx, services, ctx.input)),
+			withServices(ctx, (services) => {
+				const { dryRunOf, batchSize, budgetMs } = ctx.input;
+				if (dryRunOf === undefined) return createJobFrom(ctx, services, ctx.input);
+				return importDryRun(
+					{ ...agentDeps(ctx, services), stored: (id) => services.uploads.exists(id) },
+					{ dryRunOf, batchSize, budgetMs },
+				);
+			}),
 		),
 	),
 

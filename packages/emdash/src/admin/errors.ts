@@ -47,8 +47,11 @@ export const WIZARD_ERROR_CODES: readonly string[] = [
 	"TOO_MANY_PAGES",
 	"PAGING_OTHER_HOST",
 	"PARTIAL_FEED",
-	// Task 34: Run again on the same file
+	// Task 34: Dry run the whole file again, and Import for real (fix 1, Ruling 38)
 	"NO_STAGED_FILE",
+	"NOT_A_DRY_RUN",
+	"DRY_RUN_INCOMPLETE",
+	"DRY_RUN_USED",
 	"CONFLICT",
 	// Templates
 	"NAME_TAKEN",
@@ -242,6 +245,19 @@ export const ERROR_MESSAGES: Readonly<Record<string, Msg>> = {
 		id: "fluximporter.error.no-staged-file",
 		message:
 			"The file from the last fetch is no longer stored. Fetch the source again, then run the import.",
+	},
+	NOT_A_DRY_RUN: {
+		id: "fluximporter.error.not-a-dry-run",
+		message: "This job is not a dry run, so there is nothing to import from it.",
+	},
+	DRY_RUN_INCOMPLETE: {
+		id: "fluximporter.error.dry-run-incomplete",
+		message: "Only a dry run that finished can be imported. Run the dry run again.",
+	},
+	DRY_RUN_USED: {
+		id: "fluximporter.error.dry-run-used",
+		message:
+			"This dry run was already imported. Open the import from the Jobs tab, or run a new dry run.",
 	},
 	CONFLICT: {
 		id: "fluximporter.error.conflict",
@@ -678,7 +694,8 @@ export const JOB_ERROR_MESSAGES = {
 	},
 	KEY_NOT_FOUND: {
 		id: "fluximporter.job-error.key-not-found",
-		message: "No record in the file has this key, so nothing was imported.",
+		message:
+			"No record in the file has this key, so nothing was imported. A file from a paged feed may hold only some of its pages.",
 	},
 } satisfies Record<string, Msg>;
 
@@ -735,6 +752,10 @@ export function describeError(e: unknown): {
 			if (e.status === 401) return { msg: ERROR_MESSAGES.UNAUTHORIZED! };
 			if (e.status === 403) return { msg: ERROR_MESSAGES.FORBIDDEN! };
 		}
+		// M1: a re-run of the staged file has no preview to run again.
+		if (e.code === "PARTIAL_FEED" && isRecord(e.details) && e.details.staged === true) {
+			return { msg: STAGED_ERROR_MESSAGES.PARTIAL_FEED };
+		}
 		const msg = own(ERROR_MESSAGES, e.code);
 		const problems = detailProblems(e.details);
 		const values = detailValues(e.details);
@@ -765,6 +786,15 @@ export function scheduleNames(e: unknown, schedules: readonly ScheduleView[]): s
 	});
 	return names.length === 0 ? null : names.join(", ");
 }
+
+/** Codes whose sentence differs on a re-run of a source's staged file (`details.staged`, M1). */
+export const STAGED_ERROR_MESSAGES = {
+	PARTIAL_FEED: {
+		id: "fluximporter.error.partial-feed-staged",
+		message:
+			"The source's last fetch holds only part of its paged feed, so the entries on its other pages would count as missing. Fetch the source again with every page, through a new import or its schedule, then run this again.",
+	},
+} satisfies Record<string, Msg>;
 
 /** A failed job's error (`job.error`), for the Run step (preflight F15). */
 export function describeJobError(error: { code: string; message: string }): {

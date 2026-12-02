@@ -51,6 +51,12 @@ export interface JobRequest {
 	reuseStaged?: boolean | undefined;
 	/** Task 34: only the records with this key (`Job.onlyKey`). */
 	onlyKey?: string | undefined;
+	/**
+	 * Task 34 fix 1, with `uploadId` (`importDryRun`): the URL source the dry run's file came from.
+	 * The job links to it as `sourceId`, and records `lastImport` when the file is still the
+	 * source's latest (`recordPinnedImport`).
+	 */
+	linkSourceId?: string | undefined;
 }
 
 /**

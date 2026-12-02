@@ -12,8 +12,10 @@ export const BUDGET_MS_DEFAULT = 4000;
 export const MIN_RECORDS_MAX = 1_000_000;
 /** The job error code for a source below the job's `minRecords` (shared with WordPress). */
 export const TOO_FEW_RECORDS = "TOO_FEW_RECORDS";
-/** The longest job option `onlyKey` (shared with WordPress). */
-export const ONLY_KEY_MAX = 200;
+/** The longest record key (shared with WordPress). */
+export const MAX_KEY_LENGTH = 256;
+/** The longest job option `onlyKey`: any key a template reads (Ruling 39, shared with WordPress). */
+export const ONLY_KEY_MAX = MAX_KEY_LENGTH;
 /** The job error code for an `onlyKey` job whose file has no record with the key (shared with WordPress). */
 export const KEY_NOT_FOUND = "KEY_NOT_FOUND";
 

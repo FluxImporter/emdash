@@ -738,7 +738,7 @@ describe("createPlugin", () => {
 		expect(toRouteError(other)).toBe(other);
 	});
 
-	it("strips origin, id, dryRunOf and the schedule markers from jobs/create's input (M6c, spec Ruling 31; M6b)", () => {
+	it("strips origin, id and the schedule markers from jobs/create's input (M6c, spec Ruling 31; M6b)", () => {
 		const create = plugin.routes["jobs/create"]!.input!;
 		const parsed = create.parse({
 			uploadId: UPLOAD_ID,
@@ -746,15 +746,20 @@ describe("createPlugin", () => {
 			dryRun: false,
 			origin: "agent",
 			id: "R1",
-			dryRunOf: "D1",
 			scheduleId: "SCH1",
 			scheduled: "open",
 			feedSourceId: "S1",
 		}) as Record<string, unknown>;
 		expect(parsed).toEqual({ uploadId: UPLOAD_ID, template: {}, dryRun: false });
-		for (const key of ["id", "dryRunOf", "scheduleId", "scheduled", "feedSourceId"]) {
+		for (const key of ["id", "scheduleId", "scheduled", "feedSourceId"]) {
 			expect(key in parsed).toBe(false);
 		}
+		// Task 34 fix 1 (Ruling 38): dryRunOf names the dry run to import, which the server claims
+		// before it marks a job with it; it never rides along on a job of the caller's own file.
+		expect(
+			create.safeParse({ uploadId: UPLOAD_ID, template: {}, dryRun: false, dryRunOf: "D1" })
+				.success,
+		).toBe(false);
 		// Only the wizard's origin is kept; createJobFrom leaves an undefined one out of the job.
 		expect(parsed.origin).toBeUndefined();
 		expect(

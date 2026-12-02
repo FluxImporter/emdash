@@ -27,6 +27,7 @@ import {
 	type SourceProvider,
 	type SourceProviders,
 } from "../sources/provider.js";
+import { isSourceMissing } from "./agent.js";
 import {
 	CREDENTIAL_NAME,
 	type CredentialSettings,
@@ -629,7 +630,7 @@ export async function assertWholeFeed(
  * `PARTIAL_FEED` when the source's latest fetch is not the whole feed `paged` reads: a URL
  * source's fetch made without that paging. Null otherwise.
  */
-function partialFeed(source: SourceRow, paged: PagedSource): ServiceError | null {
+function partialFeed(source: SourceRow, paged: PagedSource, staged = false): ServiceError | null {
 	// A connector source never pages, so its fetch has no `paged` to compare (Ruling 35).
 	if (!isUrlKind(source.kind)) return null;
 	const fetch = source.lastFetch;
@@ -638,9 +639,19 @@ function partialFeed(source: SourceRow, paged: PagedSource): ServiceError | null
 		fetch.paged === undefined
 			? `is page 1 of the source "${source.name}" only`
 			: `was fetched from the source "${source.name}" with another format, records path or paging than the template's`;
+	const lacks = "so rules.missing would treat the entries it lacks as missing";
+	// M1: a re-run of the staged file already names its source, and has no preview to run again.
+	if (staged) {
+		return new ServiceError(
+			"PARTIAL_FEED",
+			`The staged file ${read}, ${lacks}. Fetch the source again with the template's paging, or run without the missing-entries phase`,
+			409,
+			{ staged: true },
+		);
+	}
 	return new ServiceError(
 		"PARTIAL_FEED",
-		`The file ${read}, so rules.missing would treat the entries it lacks as missing. Fetch the source with the template's source block, or create the job with sourceId`,
+		`The file ${read}, ${lacks}. Fetch the source with the template's source block, or create the job with sourceId`,
 		409,
 	);
 }
@@ -1032,6 +1043,52 @@ export async function clearLastImport(
 	}
 }
 
+function noStagedFile(source: SourceRow): ServiceError {
+	return new ServiceError(
+		"NO_STAGED_FILE",
+		`The source "${source.name}" has no staged file to run again; fetch it first`,
+		409,
+	);
+}
+
+/**
+ * Task 34 fix 1: a dry run's file imported for real (`importDryRun`). While the file is still the
+ * source's latest fetch, the import is recorded as `lastImport`, so the next fetch of the same
+ * content is skipped as unchanged. A fetch since staged other content, so `lastImport` would name
+ * neither file: it is cleared, and the next run of any content runs. Best effort, like
+ * `recordImport`; a source deleted or gone is left alone.
+ */
+export async function recordPinnedImport(
+	deps: Pick<SourceDeps, "sources" | "now">,
+	sourceId: string,
+	uploadId: string,
+	jobId: string,
+	template: ImportTemplate | null,
+): Promise<void> {
+	for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+		const current = await deps.sources.getVersioned(sourceId);
+		if (!current) return;
+		const { lastImport, ...rest } = current.value;
+		const fetch = current.value.lastFetch;
+		if (fetch?.uploadId !== uploadId && lastImport === undefined) return;
+		const next: SourceRow =
+			fetch?.uploadId === uploadId
+				? {
+						...rest,
+						lastImport: {
+							sha256: fetch.sha256,
+							uploadId,
+							jobId,
+							at: iso(deps.now()),
+							...(template === null ? {} : { template }),
+						},
+					}
+				: rest;
+		const result = await deps.sources.compareAndSet(sourceId, current.revision, next);
+		if (result.applied) return;
+	}
+}
+
 /**
  * Task 34, `reuseStaged`: the source's latest staged file, without a fetch. `NO_STAGED_FILE` (409)
  * when the source was never fetched or its file is gone (a cleanup or retention removed it). With
@@ -1047,13 +1104,9 @@ async function stagedFetch(
 	const source = await getSource(deps, sourceId);
 	const fetch = source.lastFetch;
 	if (!fetch || !(await new EmDashUploads(deps.storage).exists(fetch.uploadId))) {
-		throw new ServiceError(
-			"NO_STAGED_FILE",
-			`The source "${source.name}" has no staged file to run again; fetch it first`,
-			409,
-		);
+		throw noStagedFile(source);
 	}
-	const partial = missingPhase && paged !== undefined ? partialFeed(source, paged) : null;
+	const partial = missingPhase && paged !== undefined ? partialFeed(source, paged, true) : null;
 	if (partial) throw partial;
 	return { fetched: { uploadId: fetch.uploadId, sha256: fetch.sha256 }, source };
 }
@@ -1104,7 +1157,11 @@ export async function jobFromSource(
 	) {
 		return { skipped: "unchanged", sourceId, uploadId: fetched.uploadId };
 	}
-	const job = await create(fetched.uploadId, sourceId);
+	const job = await create(fetched.uploadId, sourceId).catch((e: unknown) => {
+		// M4: the staged file went between the check and the job (retention, or a cleanup).
+		if (reuse && isSourceMissing(e)) throw noStagedFile(source);
+		throw e;
+	});
 	if (!options.dryRun && !options.onlyKey) {
 		// Best effort: the job exists, so a storage error here must not fail the request (a retry
 		// would create a second job).

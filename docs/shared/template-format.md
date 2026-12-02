@@ -721,7 +721,8 @@ The job options `reuseStaged` and `onlyKey` (both platforms, as written) meet th
 was fetched with the template's paging, format and records path; otherwise it is refused as above when it would run the
 missing-entries phase. A job with `onlyKey` never runs that phase (one record is never the whole feed), so it is never
 refused for a partial feed, and a staged page 1 serves it when the key is there (else the job ends with
-`KEY_NOT_FOUND`).
+`KEY_NOT_FOUND`). `reuseStaged` makes dry runs only: the real run names its completed dry run (`dryRunOf`) and imports
+that dry run's own file with its missing-entries limit, so it passed this rule when the dry run was created.
 
 Examples, one per kind:
 

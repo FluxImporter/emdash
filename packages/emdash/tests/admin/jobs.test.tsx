@@ -588,7 +588,7 @@ describe("JobsTab", () => {
 		await waitFor(() => expect(real(calls).length).toBeGreaterThan(before));
 	});
 
-	it("offers Run again on the same file on a finished source job whose staged file still exists", async () => {
+	it("offers Dry run the whole file again on a finished source job whose staged file still exists", async () => {
 		mockRoutes(
 			routes([
 				row({ id: "J1", staged: true }),
@@ -605,24 +605,24 @@ describe("JobsTab", () => {
 			"Open",
 			"Download log",
 			"-",
-			"Run again on the same file",
+			"Dry run the whole file again",
 			"-",
 			"Roll back",
 		]);
 		expect(
-			screen.getByRole("menuitem", { name: `Run again on the same file Products feed, ${WHEN}` }),
+			screen.getByRole("menuitem", { name: `Dry run the whole file again Products feed, ${WHEN}` }),
 		).toBeVisible();
 		await user.keyboard("{Escape}");
 		const triggers = screen.getAllByRole("button", { name: /^Actions for Deleted template/ });
 		for (const trigger of triggers) {
 			await user.click(trigger);
 			await screen.findAllByRole("menuitem");
-			expect(menu()).not.toContain("Run again on the same file");
+			expect(menu()).not.toContain("Dry run the whole file again");
 			await user.keyboard("{Escape}");
 		}
 	});
 
-	it("Run again on the same file starts a dry run from the staged file and opens it", async () => {
+	it("Dry run the whole file again starts a dry run from the staged file and opens it", async () => {
 		const assign = spyAssign();
 		const original = job({
 			id: "J1",
@@ -641,7 +641,7 @@ describe("JobsTab", () => {
 			}),
 		);
 		const { user } = show();
-		await pick(user, "Products feed", "Run again on the same file");
+		await pick(user, "Products feed", "Dry run the whole file again");
 		await waitFor(() => expect(assign).toHaveBeenCalledWith(runUrl("D1")));
 		const created = calls.filter((c) => c.route === "jobs/create").map((c) => c.body);
 		expect(created).toEqual([
@@ -667,7 +667,7 @@ describe("JobsTab", () => {
 			}),
 		);
 		const { user } = show();
-		await pick(user, "One-off import", "Run again on the same file");
+		await pick(user, "One-off import", "Dry run the whole file again");
 		await waitFor(() => expect(calls.some((c) => c.route === "jobs/create")).toBe(true));
 		expect(calls.find((c) => c.route === "jobs/create")?.body).toEqual({
 			sourceId: "S1",
@@ -692,7 +692,7 @@ describe("JobsTab", () => {
 			}),
 		);
 		const { user } = show();
-		await pick(user, "Products feed", "Run again on the same file");
+		await pick(user, "Products feed", "Dry run the whole file again");
 		const alert = await screen.findByRole("alert");
 		expect(alert).toHaveTextContent(
 			"The file from the last fetch is no longer stored. Fetch the source again, then run the import.",
@@ -702,6 +702,46 @@ describe("JobsTab", () => {
 		expect(trigger).not.toBeDisabled();
 		expect(creates).toBe(1);
 		expect(assign).not.toHaveBeenCalled();
+	});
+
+	it("blocks a busy row's other actions and announces a pick on another row (M5)", async () => {
+		spyAssign();
+		let release: (() => void) | null = null;
+		const { calls } = mockRoutes(
+			routes([row({ id: "J1", staged: true }), inline(row({ id: "J2", staged: true }))], {
+				"jobs/get": () =>
+					new Promise((resolve) => {
+						release = () =>
+							resolve(
+								job({
+									id: "J1",
+									dryRun: false,
+									status: "completed",
+									templateId: "T1",
+									sourceId: "S1",
+								}),
+							);
+					}),
+				"jobs/create": () => fail("NO_STAGED_FILE", "gone", 409),
+			}),
+		);
+		const { user } = show();
+		await pick(user, "Products feed", "Dry run the whole file again");
+		await waitFor(() => expect(release).not.toBeNull());
+		// The busy row's menu opens, but none of its items acts meanwhile.
+		await user.click(screen.getByRole("button", { name: `Actions for Products feed, ${WHEN}` }));
+		const items = await screen.findAllByRole("menuitem");
+		for (const item of items) expect(item).toHaveAttribute("aria-disabled", "true");
+		await user.keyboard("{Escape}");
+		// A pick on another row is said, not dropped in silence.
+		await pick(user, "One-off import", "Open");
+		await waitFor(() =>
+			expect(announced()).toContain("Another action is still running. Try again when it ends."),
+		);
+		expect(window.location.assign).not.toHaveBeenCalled();
+		(release as unknown as () => void)();
+		await screen.findByRole("alert");
+		expect(calls.filter((c) => c.route === "jobs/get")).toHaveLength(1);
 	});
 
 	it("pauses a running import and refreshes", async () => {
