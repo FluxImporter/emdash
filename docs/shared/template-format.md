@@ -224,6 +224,9 @@ Rules:
   with a problem at `fields.post_content.layout.pattern`.
 - The layout's blocks are copied into each post. A synced pattern is copied too, not inserted as a `core/block`
   reference, because each post gets different values.
+- A `core/block` (or `core/pattern`) reference inside the layout stays a reference: it is copied as written and never
+  expanded, so the placeholders of the pattern it points to are not filled. When a template is saved, the template
+  editor reads each referenced synced pattern (one level deep) and warns about the placeholders it holds.
 
 ### Placeholders
 
@@ -248,17 +251,20 @@ header has it (`{{Unit price}}`), in JSON and JSON Lines a dot path (`{{price.am
 
 Replacement happens in the parsed block tree (`parse_blocks()`), in block attributes and in the blocks' HTML, never in
 the serialized text. The post is then written with `serialize_blocks()`. The supported contexts are these, by core block
-name and attribute as WordPress 6.7 defines them in each block's `block.json` (checked against WordPress 6.7.1):
+name and attribute as each block's `block.json` defines them (written against WordPress 6.7.1 and checked unchanged on
+6.5, 6.9.12 and 7.1.5):
 
 | Context | Blocks and attributes | What is inserted |
 | --- | --- | --- |
 | Rich text | `core/paragraph` `content`; `core/heading` `content`; `core/list-item` `content`; `core/quote` `value` and `citation`; `core/pullquote` `value` and `citation`; `core/verse` `content`; `core/preformatted` `content`; `core/code` `content`; `core/details` `summary`; `core/table` `caption` and the `content` of each cell in `head`, `body` and `foot`; `core/button` `text`; `core/image` `caption` | The value as text, HTML-escaped (`&`, `<`, `>`, `"`, `'`). HTML in a value shows as text. |
 | Link | `href` of an `<a>` inside the rich text above; `core/button` `url`; `core/image` `href`; `core/media-text` `href` | The value when it is an absolute `http`, `https` or `mailto` URL, escaped as WordPress escapes URLs (`esc_url`). Any other value inserts nothing, with a warning. |
 | Alt text | `core/image` `alt`; `core/cover` `alt`; `core/media-text` `mediaAlt` | The value as text, trimmed, attribute-escaped, at most 1,000 characters (`alt_too_long`), as an `image` mapping's `alt`. |
-| Image | `core/image` `url` (the `<img>` `src`); `core/cover` `url`; `core/media-text` `mediaUrl` | The value is an image URL. It goes through the media pipeline (download, dedupe by hash, reuse) under the rules of an `image` mapping. The block gets the attachment's ID (`id`, or `mediaId`) and URL, and the `<img>` its `src` and `wp-image-<id>` class. An image that can't be imported leaves the block without an image, with a warning. |
+| Image | `core/image` `url` (the `<img>` `src`); `core/cover` `url` (an image cover, not a video one); `core/media-text` `mediaUrl`, each when the attribute is exactly one placeholder (spaces around it allowed) | The value is an image URL. It goes through the media pipeline (download, dedupe by hash, reuse) under the rules of an `image` mapping. The block gets the attachment's ID (`id`, or `mediaId`) and URL, and the `<img>` its `src` and `wp-image-<id>` class. An image that can't be imported leaves the block without an image, with a warning. |
 
 Any other block (including `core/html`, `core/freeform` and third-party blocks) and any other attribute, `className` and
-block comment is an unsupported context.
+block comment is an unsupported context. So is an image attribute where a placeholder is part of a larger URL
+(`https://cdn.example/{{sku}}.jpg`): an image is one URL to import, so the attribute is left as written and the
+template editor warns about it when the template is saved.
 
 Values written into block attributes are JSON-encoded by `serialize_blocks()`, which escapes `--`, `<`, `>`, `&` and
 `"`, and values in HTML are escaped as above, so a value containing `-->` or markup can't end a block comment or add
