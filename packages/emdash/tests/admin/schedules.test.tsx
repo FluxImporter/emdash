@@ -716,6 +716,90 @@ describe("the Schedules tab", () => {
 		expect(bodyOf(calls, "schedules/update")[1]).toEqual({ id: "SC1", revision: 5, notify: null });
 	});
 
+	describe("the webhook trigger (Task 33)", () => {
+		const TOKEN = "q7Vb2kN9xR4tY1uI3oP5aS6dF8gH0jK2lZ4xC6vB8nM";
+		const triggerUrl = (id: string) =>
+			`${window.location.origin}/_emdash/api/plugins/fluximporter/schedules/trigger?id=${id}`;
+
+		/** The edit dialog of Nightly (`trigger` set or not), at its trigger section. */
+		async function editTrigger(trigger: boolean) {
+			const data: Data = {
+				schedules: [
+					schedule({ id: "SC1", name: "Nightly", ...(trigger ? { trigger: true } : {}) }),
+				],
+			};
+			const { calls } = routes(data, {
+				"schedules/trigger-token": (body) => {
+					const b = body as { id: string; revoke?: boolean };
+					const { trigger: _old, ...row } = data.schedules![0]!;
+					data.schedules = [b.revoke ? row : { ...row, trigger: true }];
+					return b.revoke ? { revoked: true } : { token: TOKEN };
+				},
+			});
+			const { user } = renderTab();
+			await rowOf("Nightly");
+			await pick(user, "Nightly", "Edit");
+			const dialog = await screen.findByRole("dialog", { name: "Edit Nightly" });
+			const section = within(dialog).getByRole("group", { name: "Webhook trigger" });
+			return { calls, user, dialog, section };
+		}
+
+		it("shows the trigger URL and the token once", async () => {
+			const { calls, user, section } = await editTrigger(false);
+			expect(within(section).getByText("No webhook can start this schedule yet.")).toBeVisible();
+			expect(within(section).queryByRole("textbox", { name: "Trigger token" })).toBeNull();
+			await user.click(within(section).getByRole("button", { name: "Create a trigger token" }));
+			expect(await screen.findByRole("textbox", { name: "Trigger token" })).toHaveValue(TOKEN);
+			expect(screen.getByRole("textbox", { name: "Trigger URL" })).toHaveValue(triggerUrl("SC1"));
+			expect(
+				within(section).getByText(
+					"Give this URL and token to a service that can call a webhook. Keep the token secret; it can start this schedule.",
+				),
+			).toBeVisible();
+			expect(bodyOf(calls, "schedules/trigger-token")).toEqual([{ id: "SC1" }]);
+
+			// Shown once: the dialog opened again has the URL but no token.
+			await user.click(screen.getByRole("button", { name: "Cancel" }));
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+			await pick(user, "Nightly", "Edit");
+			const again = await screen.findByRole("dialog", { name: "Edit Nightly" });
+			const reopened = within(again).getByRole("group", { name: "Webhook trigger" });
+			expect(within(reopened).queryByRole("textbox", { name: "Trigger token" })).toBeNull();
+			expect(within(reopened).getByRole("textbox", { name: "Trigger URL" })).toHaveValue(
+				triggerUrl("SC1"),
+			);
+			expect(within(reopened).getByRole("button", { name: "Rotate the token" })).toBeVisible();
+		});
+
+		it("rotates the token, showing the new one, and revokes it", async () => {
+			const { calls, user, section } = await editTrigger(true);
+			expect(within(section).queryByRole("textbox", { name: "Trigger token" })).toBeNull();
+			await user.click(within(section).getByRole("button", { name: "Rotate the token" }));
+			expect(await within(section).findByRole("textbox", { name: "Trigger token" })).toHaveValue(
+				TOKEN,
+			);
+			await user.click(within(section).getByRole("button", { name: "Revoke the token" }));
+			expect(
+				await within(section).findByRole("button", { name: "Create a trigger token" }),
+			).toBeVisible();
+			expect(within(section).queryByRole("textbox", { name: "Trigger token" })).toBeNull();
+			expect(within(section).queryByRole("textbox", { name: "Trigger URL" })).toBeNull();
+			expect(bodyOf(calls, "schedules/trigger-token")).toEqual([
+				{ id: "SC1" },
+				{ id: "SC1", revoke: true },
+			]);
+		});
+
+		it("has no trigger section before the schedule is saved", async () => {
+			routes({ schedules: [] });
+			const { user } = renderTab();
+			await screen.findByText("No schedules yet");
+			await user.click(screen.getByRole("button", { name: "New schedule" }));
+			const dialog = await screen.findByRole("dialog", { name: "New schedule" });
+			expect(within(dialog).queryByRole("group", { name: "Webhook trigger" })).toBeNull();
+		});
+	});
+
 	it("asks for missing entries only when the template has rules.missing, sending template by default", async () => {
 		const { calls } = routes(
 			{ schedules: [], bodies: { T1: saved(T1, { maxPercent: 20 }) } },

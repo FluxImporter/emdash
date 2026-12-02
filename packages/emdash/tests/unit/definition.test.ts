@@ -62,6 +62,7 @@ const ROUTES = [
 	"schedules/run",
 	"schedules/overview",
 	"schedules/fence",
+	"schedules/trigger-token",
 ];
 const UPLOAD_ID = `01JZ0000000000000000000000${"0".repeat(32)}`;
 
@@ -148,9 +149,12 @@ describe("createPlugin", () => {
 		});
 	});
 
-	it("declares every API route with import:execute", () => {
-		expect(Object.keys(plugin.routes).sort()).toEqual([...ROUTES].sort());
+	it("declares every API route with import:execute, but for the public push trigger", () => {
+		expect(Object.keys(plugin.routes).sort()).toEqual([...ROUTES, "schedules/trigger"].sort());
 		for (const name of ROUTES) expect(plugin.routes[name]?.permission).toBe("import:execute");
+		// Task 33: checked by its token alone; no role, so no permission.
+		expect(plugin.routes["schedules/trigger"]).toMatchObject({ public: true, methods: ["POST"] });
+		expect(plugin.routes["schedules/trigger"]).not.toHaveProperty("permission");
 		expect(plugin.routes["jobs/log.csv"]).toMatchObject({ methods: ["GET"], response: "raw" });
 		expect(plugin.routes["jobs/next"]?.methods).toEqual(["POST"]);
 		expect(plugin.routes["sources/paste"]).toMatchObject({

@@ -5,6 +5,7 @@ import { allowPrivateNetwork } from "../astro/config.js";
 import { readFence } from "../emdash/fence.js";
 import { resolveSiteLocale, resolveTranslationLocale } from "../emdash/locale.js";
 import { listSchemaFields, readSuggestCollection } from "../emdash/schema.js";
+import { pluginCollections } from "../emdash/storage.js";
 import { readSiteTimezone } from "../emdash/timezone.js";
 import { isUploadId } from "../emdash/uploads.js";
 import { JobError, withoutPlannedTerms } from "../engine/jobs.js";
@@ -42,6 +43,7 @@ import { withRuntime } from "./runtime.js";
 import {
 	armPump,
 	createSchedule,
+	createTriggerToken,
 	cronOf,
 	deleteSchedule,
 	inUse,
@@ -50,8 +52,10 @@ import {
 	openRollback,
 	pauseSchedule,
 	pumpDrives,
+	type RunDeps,
 	reconcile,
 	reopenScheduled,
+	revokeTriggerToken,
 	runSchedule,
 	type ScheduleDeps,
 	type ScheduleRow,
@@ -59,7 +63,9 @@ import {
 	schedulesUsing,
 	sourcePinOf,
 	sourceWarnings,
+	TRIGGER_HEADER,
 	templateWarnings,
+	triggerSchedule,
 	updateSchedule,
 	withRollback,
 } from "./schedules.js";
@@ -815,6 +821,49 @@ function scheduleRoute<T>(
 	return { ...r, request: { body: "json", maxBytes: SCHEDULE_BODY_MAX_BYTES } };
 }
 
+/** A JSON answer of the raw trigger route, in EmDash's envelope, with `headers` added. */
+function jsonAnswer(status: number, body: unknown, headers: Record<string, string> = {}) {
+	return pluginResponse({
+		status,
+		headers: { "content-type": "application/json; charset=utf-8", ...headers },
+		body: { kind: "text", value: JSON.stringify(body) },
+	});
+}
+
+/**
+ * `schedules/trigger` (Task 33): public, for a webhook. Raw, so a refusal can carry its status
+ * and 429's `Retry-After`; each answer is EmDash's JSON envelope. The token is read from its
+ * header only, never logged and never answered. No user, so no reconciliation: the call only
+ * queues a due mark as `schedules/run` does, and the pump launches it.
+ */
+const pushTrigger: PluginRoute = {
+	public: true,
+	methods: ["POST"],
+	request: { body: "none", headers: [TRIGGER_HEADER] },
+	response: "raw",
+	handler: async (ctx) => {
+		const query = ctx.input as Record<string, unknown> | undefined;
+		const id = typeof query?.id === "string" ? query.id : undefined;
+		const token = ctx.request.headers.get(TRIGGER_HEADER) ?? undefined;
+		const deps: RunDeps = {
+			schedules: schedulesCollection(ctx.storage),
+			jobs: pluginCollections(ctx.storage).jobs,
+			cron: cronOf(ctx),
+			now: Date.now,
+			warn: (message) => ctx.log.warn(message),
+		};
+		try {
+			return jsonAnswer(202, { success: true, data: await triggerSchedule(deps, id, token) });
+		} catch (e) {
+			if (!(e instanceof ServiceError)) throw e;
+			const retryAfter = (e.details as { retryAfter?: number } | undefined)?.retryAfter;
+			const error = { code: e.code, message: e.message };
+			const headers = retryAfter === undefined ? {} : { "retry-after": String(retryAfter) };
+			return jsonAnswer(e.status, { success: false, error }, headers);
+		}
+	},
+};
+
 const logCsv: PluginRoute<{ id: string; status?: RecordStatus | undefined }> = {
 	input: z.object({ id: jobId, status: z.enum(RECORD_STATUSES).optional() }),
 	permission: PERMISSION,
@@ -1343,6 +1392,17 @@ export const routes: Record<string, PluginRoute> = {
 		z.object({ id: scheduleId, force: z.boolean().optional() }).strict(),
 		async (ctx, deps) => ({ queued: true, schedule: await runSchedule(deps, ctx.input) }),
 	),
+
+	// Task 33: makes (or rotates) the push trigger's token, answered once; `revoke` removes it.
+	"schedules/trigger-token": scheduleRoute(
+		z.object({ id: scheduleId, revoke: z.literal(true).optional() }).strict(),
+		(ctx, deps) =>
+			ctx.input.revoke
+				? revokeTriggerToken(deps, ctx.input.id)
+				: createTriggerToken(deps, ctx.input.id),
+	),
+
+	"schedules/trigger": pushTrigger,
 
 	// M6d: the agent's view of schedules: codes only, no reconciliation (spec Ruling 39).
 	"schedules/overview": {

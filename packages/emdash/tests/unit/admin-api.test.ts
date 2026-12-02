@@ -164,6 +164,7 @@ const ROUTE_INPUTS: Record<string, [method: keyof typeof api, call: () => Promis
 	"schedules/delete": ["deleteSchedule", () => api.deleteSchedule({ id: "SC1", revision: 2 })],
 	"schedules/run": ["runSchedule", () => api.runSchedule({ id: "SC1", force: true })],
 	"schedules/fence": ["fence", () => api.fence()],
+	"schedules/trigger-token": ["triggerToken", () => api.triggerToken({ id: "SC1", revoke: true })],
 };
 
 describe("callRoute", () => {

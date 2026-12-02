@@ -151,6 +151,7 @@ describe("schedules/overview (spec Rulings 39, 65)", () => {
 			pause: { reason: "cancelled", at: AT, jobId: "J8" },
 			due: true,
 			runningJobId: "J9",
+			trigger: false,
 			lastLaunch: { at: AT, outcome: "failed", errorCode: "FETCH_FAILED" },
 			runs: runs.slice(0, RUNS_SHOWN),
 			runCount: 7,
@@ -176,6 +177,17 @@ describe("schedules/overview (spec Rulings 39, 65)", () => {
 		]) {
 			expect(seen, marker).not.toContain(marker);
 		}
+	});
+
+	it("says whether a push trigger is set, never its hash (Task 33)", () => {
+		const view = {
+			...row("SC7", { triggerTokenHash: "HASHMARK" }),
+			nextRunAt: null,
+			trigger: true,
+		};
+		const summary = scheduleSummary(view as never);
+		expect(summary.trigger).toBe(true);
+		expect(JSON.stringify(summary)).not.toContain("HASHMARK");
 	});
 
 	it("shows minRecords when the schedule sets it, and no key when it does not", () => {
