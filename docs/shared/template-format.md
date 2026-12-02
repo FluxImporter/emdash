@@ -356,7 +356,9 @@ list applies to the HTML the Markdown converts to. A name listed twice is harmle
   `dt`, `dd`, `blockquote`, `pre`, `table`, `thead`, `tbody`, `tfoot`, `tr`, `td`, `th`, `caption`, `section`,
   `article`, `main`, `header`, `footer`, `aside`, `nav`, `address`, `figure`, `figcaption`, `center`, `details`,
   `summary`, `legend`, `fieldset`, `hgroup`, `menu`, `dialog` and `search`. Inline tags (`span`, `font`, `b`, `em`
-  and so on) add nothing. Inside a `pre` that stays, no space is added.
+  and so on) add nothing. Inside a `pre` that stays, no space is added, and an unwrapped `br` leaves a newline (`\n`),
+  the line break the `pre` gives a `br` when `allowedTags` isn't set, so `<pre>a<br>b</pre>` with `["pre"]` keeps
+  `a` and `b` on separate lines.
 - The attributes of a tag that stays are untouched by `allowedTags`: the platform's own rules decide them (`href`,
   `src`, `alt` and so on).
 - The record gets the warning `removed_markup` once, however many tags were unwrapped or removed (or fails with

@@ -384,7 +384,8 @@ type Unwrapped = { unwrapped: number; removed: number };
 /**
  * Applies `allowedTags` to a parsed fragment: an element not in `allowed` is replaced by its
  * children, with a space after it when it is a block or line-breaking element, so words do not
- * join (none inside a kept `pre`, which keeps its text as written). Active content (`REMOVED`,
+ * join. Inside a kept `pre`, which keeps its text as written, only a `br` leaves something: a
+ * newline, as the `pre` turns a `br` into without `allowedTags`. Active content (`REMOVED`,
  * `script` and `style` among it) goes with everything inside it.
  */
 function unwrapTags(
@@ -415,10 +416,18 @@ function unwrapTags(
 			inner.parentNode = parent;
 			kept.push(inner);
 		}
-		if (!inPre && SPACED_WHEN_UNWRAPPED.has(tag)) {
-			const space = defaultTreeAdapter.createTextNode(" ");
-			space.parentNode = parent;
-			kept.push(space);
+		// Inside a kept `pre` a `br` becomes the newline the `pre` would have given it; nothing
+		// else adds a separator there.
+		let separator: string | null = null;
+		if (inPre) {
+			if (tag === "br") separator = "\n";
+		} else if (SPACED_WHEN_UNWRAPPED.has(tag)) {
+			separator = " ";
+		}
+		if (separator !== null) {
+			const text = defaultTreeAdapter.createTextNode(separator);
+			text.parentNode = parent;
+			kept.push(text);
 		}
 	}
 	parent.childNodes = kept;
