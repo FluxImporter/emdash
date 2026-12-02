@@ -307,8 +307,9 @@ function importRequest(dryRun: Job, id: string, input: ImportInput, resolved: Re
  * it claims with `startedAs` as `jobs/start` does, so each dry run is imported once, by either
  * route. A claimed dry run is `DRY_RUN_USED` (409) while its job exists; a claim whose job was
  * never created (a crash, or a refused creation) is repaired under the same ID. A job that is no
- * dry run is `NOT_A_DRY_RUN` and an unfinished one `DRY_RUN_INCOMPLETE` (both 409); a file no
- * longer stored, before or during the creation, is `NO_STAGED_FILE` (409).
+ * dry run is `NOT_A_DRY_RUN`, an agent's dry run `AGENT_DRY_RUN` and an unfinished one
+ * `DRY_RUN_INCOMPLETE` (all 409); a file no longer stored, before or during the creation, is
+ * `NO_STAGED_FILE` (409).
  */
 export async function importDryRun(deps: ImportDeps, input: ImportInput): Promise<Job> {
 	const { dryRunOf } = input;
@@ -318,6 +319,15 @@ export async function importDryRun(deps: ImportDeps, input: ImportInput): Promis
 		const dryRun = read.value;
 		if (!dryRun.dryRun || dryRun.kind === "rollback") {
 			throw new ServiceError("NOT_A_DRY_RUN", `Job ${dryRunOf} is not a dry run`, 409);
+		}
+		// Task 34 N2: the agent's plan stays the agent's. A real run made here would carry no agent
+		// origin, so start_import would hand the agent a job its next_batch refuses (JOB_NOT_AGENT).
+		if (dryRun.origin === "agent") {
+			throw new ServiceError(
+				"AGENT_DRY_RUN",
+				`Dry run ${dryRunOf} was made by an agent with dry_run; the agent imports it with start_import`,
+				409,
+			);
 		}
 		if (dryRun.status !== "completed") {
 			throw new ServiceError(

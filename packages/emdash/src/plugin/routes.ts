@@ -42,6 +42,7 @@ import {
 	setCredential,
 } from "./credentials.js";
 import { clearDryRuns } from "./dry-runs.js";
+import { ENTRY_INFO_MAX_IDS, entriesInfo } from "./entry-info.js";
 import { resolveJobTemplate } from "./job-templates.js";
 import { NOTIFY_MAX_RECIPIENTS, recipientsProblem } from "./notify.js";
 import { schedulesOverview, sourcesOverview } from "./overviews.js";
@@ -616,6 +617,18 @@ export const SUGGEST_INPUT = z
 		message: "Set locale, or pass a base template",
 	});
 
+/**
+ * `entries/info` (Task 35): one page of a collection's entries in one locale, as the editor panel
+ * and the list column ask. IDs are EmDash content IDs (ULIDs); the bound only keeps the body small.
+ */
+export const ENTRIES_INFO_INPUT = z
+	.object({
+		collection: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
+		locale: z.string().min(1).max(35),
+		ids: z.array(z.string().min(1).max(64)).min(1).max(ENTRY_INFO_MAX_IDS),
+	})
+	.strict();
+
 /** `minRecords` on jobs and schedules (shared with WordPress). */
 const minRecords = z.number().int().min(1).max(MIN_RECORDS_MAX);
 
@@ -682,7 +695,7 @@ const createInput = z
 		 * file, template revision, publish, missing limit, `minRecords` and `onlyKey`), with
 		 * `dryRun: false` and at most `batchSize` and `budgetMs`. It claims the dry run, as
 		 * `jobs/start` does, so each is imported once: `DRY_RUN_USED`, `NOT_A_DRY_RUN`,
-		 * `DRY_RUN_INCOMPLETE` and `NO_STAGED_FILE` are 409.
+		 * `AGENT_DRY_RUN` (Task 35), `DRY_RUN_INCOMPLETE` and `NO_STAGED_FILE` are 409.
 		 */
 		dryRunOf: jobId.optional(),
 	})
@@ -1294,6 +1307,18 @@ export const routes: Record<string, PluginRoute> = {
 	),
 
 	"jobs/log.csv": logCsv,
+
+	// Task 35: the latest import of each entry of one page, for the editor panel and the list
+	// column. Plugin storage only: no runtime, no content read.
+	"entries/info": {
+		...route(ENTRIES_INFO_INPUT, async (ctx) => {
+			const { jobs, records, links } = pluginCollections(ctx.storage);
+			const templates = templatesCollection(ctx.storage);
+			const schedules = schedulesCollection(ctx.storage);
+			return entriesInfo({ jobs, records, links, templates, schedules }, ctx.input);
+		}),
+		request: { body: "json", maxBytes: 16 * 1024 },
+	},
 
 	// M6c: the agent routes behind the MCP tools (spec "Routes"). They return summaries, never
 	// job rows, and enforce the agent's limits server-side (spec Ruling 35).

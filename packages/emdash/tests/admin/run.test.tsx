@@ -564,15 +564,44 @@ describe("the Run step", () => {
 
 		it("says a reopened dry run was imported, links its import, and offers no second (M8)", async () => {
 			const used = dry({ startedAs: REAL_ID });
-			mockRoutes({ "jobs/get": () => used, "jobs/next": () => used });
+			const { calls } = mockRoutes({
+				"jobs/get": (b) =>
+					(b as { id: string }).id === REAL_ID ? real({ id: REAL_ID, status: "completed" }) : used,
+				"jobs/next": () => used,
+			});
 			renderRun(reopened);
 			expect(await screen.findByText("Dry run complete.")).toBeVisible();
-			expect(screen.getByText("This dry run was imported.")).toBeVisible();
+			expect(await screen.findByText("This dry run was imported.")).toBeVisible();
+			expect(named(calls, "jobs/get").map((c) => c.body)).toContainEqual({ id: REAL_ID });
 			expect(screen.getByRole("link", { name: "Open the import" })).toHaveAttribute(
 				"href",
 				expect.stringContaining(`job=${REAL_ID}`),
 			);
 			expect(screen.queryByRole("button", { name: "Import for real" })).toBeNull();
+		});
+
+		it("treats a claim whose import was never created as not imported, and offers the real run (Task 34 N1)", async () => {
+			// The claim was written, then the import's creation failed: its job answers 404.
+			const stuck = dry({ startedAs: REAL_ID });
+			const { calls } = mockRoutes({
+				"jobs/get": (b) =>
+					(b as { id: string }).id === REAL_ID
+						? fail("NOT_FOUND", `Job ${REAL_ID} not found`, 404)
+						: stuck,
+				"jobs/next": (b) =>
+					(b as { id: string }).id === REAL_ID
+						? real({ id: REAL_ID, status: "completed", counters: counters(1) })
+						: stuck,
+				"jobs/create": () => real({ id: REAL_ID, status: "running" }),
+			});
+			const { user } = renderRun(reopened);
+			const button = await screen.findByRole("button", { name: "Import for real" });
+			expect(screen.queryByText("This dry run was imported.")).toBeNull();
+			expect(screen.queryByRole("link", { name: "Open the import" })).toBeNull();
+			await user.click(button);
+			// The server repairs the claim under the same ID.
+			expect(named(calls, "jobs/create")[0]?.body).toEqual({ dryRunOf: JOB_ID, dryRun: false });
+			expect(await screen.findByText("Import complete.")).toBeVisible();
 		});
 
 		it("keeps the button and its focus on a 403, which it no longer acts on (M7)", async () => {
@@ -592,12 +621,14 @@ describe("the Run step", () => {
 			expect(named(calls, "jobs/create")).toHaveLength(1);
 		});
 
-		it("offers no real run for a dry run without a source, a failed one, or a real import", async () => {
+		it("offers no real run for a dry run without a source, a failed one, a real import or an agent's", async () => {
 			const { sourceId: _s, feedSourceId: _f, ...noSource } = dry();
 			for (const shown of [
 				noSource as Job,
 				dry({ status: "failed", error: { code: "KEY_NOT_FOUND", message: "x" } }),
 				real({ status: "completed", sourceId: "S1" }),
+				// Task 34 N2: an agent's dry run is the agent's to import (start_import).
+				dry({ origin: "agent" }),
 			]) {
 				mockRoutes({ "jobs/get": () => shown, "jobs/next": () => shown });
 				const { unmount } = renderRun(reopened);

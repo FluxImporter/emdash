@@ -917,6 +917,20 @@ describe("importDryRun: jobs/create's dryRunOf (Task 34 fix 1, Ruling 38)", () =
 		expect(requests).toEqual([]);
 	});
 
+	it("refuses an agent's dry run with 409 AGENT_DRY_RUN, before the claim (Task 34 N2)", async () => {
+		// Its real run would carry no agent origin, so the agent's next_batch would refuse it
+		// (JOB_NOT_AGENT): the agent imports its own dry runs with start_import.
+		const { imports, jobs, requests } = await importSetup();
+		await jobs.put("D1", sourceDryRun({ origin: "agent" }));
+		const refused = await failure(importDryRun(imports, { dryRunOf: "D1" }));
+		expect(refused).toMatchObject({ code: "AGENT_DRY_RUN", status: 409 });
+		expect(refused.message).toBe(
+			"Dry run D1 was made by an agent with dry_run; the agent imports it with start_import",
+		);
+		expect(await jobs.get("D1")).not.toHaveProperty("startedAs");
+		expect(requests).toEqual([]);
+	});
+
 	it("refuses a template edited since the dry run, and a file no longer stored, before the claim", async () => {
 		const { imports, jobs, templates, stored, requests } = await importSetup();
 		await jobs.put("D1", sourceDryRun());
@@ -963,25 +977,22 @@ describe("importDryRun: jobs/create's dryRunOf (Task 34 fix 1, Ruling 38)", () =
 		expect(requests.map((r) => r.id)).toEqual(["R1"]);
 	});
 
-	it("never imports an agent dry run that jobs/start started", async () => {
+	it("never imports an agent dry run that jobs/start started (Task 34 N2)", async () => {
 		const { deps, imports, jobs, requests } = await importSetup();
 		await jobs.put("D1", agentDryRun({ sourceId: "S1" }));
-		const started = await startFromDryRun(deps, { dryRunId: "D1" });
+		await startFromDryRun(deps, { dryRunId: "D1" });
 		const refused = await failure(importDryRun(imports, { dryRunOf: "D1" }));
-		expect(refused).toMatchObject({ code: "DRY_RUN_USED", details: { jobId: started.id } });
+		expect(refused).toMatchObject({ code: "AGENT_DRY_RUN", status: 409 });
 		expect(requests).toHaveLength(1);
 	});
 
-	it("leaves jobs/start nothing to start once it imported an agent dry run", async () => {
+	it("leaves an agent dry run to jobs/start, which still imports it (Task 34 N2)", async () => {
 		const { deps, imports, jobs, requests } = await importSetup();
 		await jobs.put("D1", agentDryRun({ sourceId: "S1" }));
-		const imported = await importDryRun(imports, { dryRunOf: "D1" });
-		// An agent dry run's real run reads its source as feedSourceId only (M6c Ruling 9).
-		expect(requests[0]).toMatchObject({ feedSourceId: "S1" });
-		expect(requests[0]).not.toHaveProperty("linkSourceId");
-		expect(requests[0]).not.toHaveProperty("origin");
-		// jobs/start answers the job the dry run already has: no second import.
-		expect((await startFromDryRun(deps, { dryRunId: "D1" })).id).toBe(imported.id);
+		await failure(importDryRun(imports, { dryRunOf: "D1" }));
+		expect(requests).toEqual([]);
+		const started = await startFromDryRun(deps, { dryRunId: "D1" });
+		expect(started).toMatchObject({ dryRunOf: "D1", origin: "agent" });
 		expect(requests).toHaveLength(1);
 		expect([...jobs.rows.values()].filter((r) => r.value.dryRunOf === "D1")).toHaveLength(1);
 	});

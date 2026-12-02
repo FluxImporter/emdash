@@ -101,6 +101,13 @@ export function RunStep() {
 	const [focusStatus, setFocusStatus] = useState(false);
 	/** "Import for real" was refused with a 403: no import can start from this page (M7). */
 	const importRefused = problem?.importing === true && isForbidden(problem.error);
+	/**
+	 * Task 34 N1: whether the import a dry run's claim (`startedAs`) names exists. A claim whose
+	 * creation failed names a job that answers 404: that dry run was not imported, and "Import for
+	 * real" repairs it under the same ID. Any other failure keeps the claim as an import.
+	 */
+	const [claim, setClaim] = useState<{ id: string; exists: boolean } | null>(null);
+	const startedAs = job?.dryRun === true ? job.startedAs : undefined;
 
 	useEffect(() => {
 		if (driver.job) setJob(driver.job);
@@ -185,6 +192,23 @@ export function RunStep() {
 			setImportBusy(false);
 		}
 	};
+
+	useEffect(() => {
+		if (startedAs === undefined) return;
+		let live = true;
+		api.getJob({ id: startedAs }).then(
+			() => {
+				if (live) setClaim({ id: startedAs, exists: true });
+			},
+			(error: unknown) => {
+				const gone = error instanceof ApiError && error.status === 404;
+				if (live) setClaim({ id: startedAs, exists: !gone });
+			},
+		);
+		return () => {
+			live = false;
+		};
+	}, [startedAs]);
 
 	useEffect(() => {
 		if (!focusStatus) return;
@@ -328,12 +352,18 @@ export function RunStep() {
 	// Task 34: a finished dry run of a source's staged file can be imported for real from here,
 	// once: a dry run already imported names its import instead (M8). The button stays, inert,
 	// after its own 403, so the focus it holds is not lost (M7).
+	// Task 34 N1: a claim is an import once its job is found; while that is checked, neither shows.
+	const claimChecked = claim !== null && claim.id === job.startedAs;
+	const imported = job.dryRun && job.startedAs !== undefined && claimChecked && claim.exists;
+	const unclaimed = job.startedAs === undefined || (claimChecked && !claim.exists);
+	// Task 34 N2: never an agent's dry run, which the agent imports with start_import.
 	const realRunOffered =
 		(controllable || importRefused) &&
 		job.dryRun &&
 		job.status === "completed" &&
 		job.kind !== "rollback" &&
-		job.startedAs === undefined &&
+		job.origin !== "agent" &&
+		unclaimed &&
 		(job.feedSourceId ?? job.sourceId) !== undefined;
 
 	return (
@@ -357,7 +387,7 @@ export function RunStep() {
 				</div>
 				{publishingLine}
 				{job.dryRun ? <p className="text-sm text-kumo-subtle">{t(M.dryRun)}</p> : null}
-				{job.dryRun && job.startedAs !== undefined ? (
+				{imported && job.startedAs !== undefined ? (
 					<p className="flex flex-wrap gap-x-2 text-sm">
 						<span>{t(M.dryRunImported)}</span>
 						<Link href={runUrl(job.startedAs)}>{t(M.openImport)}</Link>

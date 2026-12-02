@@ -2,6 +2,7 @@ import { readdir, rm } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { UPLOAD_PREFIX } from "../../src/emdash/uploads.js";
 import type { Job } from "../../src/engine/types.js";
+import type { EntryInfo } from "../../src/plugin/entry-info.js";
 import type { ClearDryRunsReply, JobListItem } from "../../src/plugin/summaries.js";
 import { Client, devBypass } from "./client.js";
 import { withDb } from "./db.js";
@@ -293,5 +294,44 @@ describe("M7b server additions on sites/dev", () => {
 		// With or without the index the query answers the same.
 		const page = await summaries({ dryRun: true });
 		expect(page.items.every((j) => j.dryRun)).toBe(true);
+	});
+
+	it("answers entries/info from the records' entry index, past a newer dry run (Task 35)", async () => {
+		const real = await createJob(productsCsv(3), false);
+		await client.runToEnd(real.id);
+		const ids = (await client.records(real.id)).flatMap((r) => (r.entryId ? [r.entryId] : []));
+		expect(ids).toHaveLength(3);
+		// A newer dry run of the same records is not an import.
+		const dry = await createJob(productsCsv(3), true);
+		await client.runToEnd(dry.id);
+		const info = (over: object = {}) =>
+			client.plugin<Record<string, EntryInfo>>("entries/info", {
+				collection: COLLECTION,
+				locale: "en",
+				ids: [...ids, "01JZNOTANENTRY000000000000"],
+				...over,
+			});
+		const answer = await info();
+		expect(Object.keys(answer).sort()).toEqual([...ids].sort());
+		for (const id of ids) {
+			expect(answer[id]).toMatchObject({ jobId: real.id, template: "", key: expect.any(String) });
+		}
+		expect(await info({ locale: "fr" })).toEqual({});
+		expect(await info({ collection: "it_other" })).toEqual({});
+		await expect(
+			client.plugin("entries/info", {
+				collection: COLLECTION,
+				locale: "en",
+				ids: Array.from({ length: 101 }, (_, i) => `E${i}`),
+			}),
+		).rejects.toMatchObject({ status: 400 });
+		const indexed = withDb(
+			server.dbPath,
+			(db) =>
+				db
+					.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?")
+					.get("idx_plugin_fluximporter_records_entryId_updatedAt") !== undefined,
+		);
+		expect(indexed).toBe(true);
 	});
 });

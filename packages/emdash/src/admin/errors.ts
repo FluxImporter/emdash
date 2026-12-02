@@ -52,6 +52,8 @@ export const WIZARD_ERROR_CODES: readonly string[] = [
 	"NOT_A_DRY_RUN",
 	"DRY_RUN_INCOMPLETE",
 	"DRY_RUN_USED",
+	// Task 34 N2 (Task 35): an agent's dry run is the agent's to import
+	"AGENT_DRY_RUN",
 	"CONFLICT",
 	// Templates
 	"NAME_TAKEN",
@@ -258,6 +260,10 @@ export const ERROR_MESSAGES: Readonly<Record<string, Msg>> = {
 		id: "fluximporter.error.dry-run-used",
 		message:
 			"This dry run was already imported. Open the import from the Jobs tab, or run a new dry run.",
+	},
+	AGENT_DRY_RUN: {
+		id: "fluximporter.error.agent-dry-run",
+		message: "An agent made this dry run, so only the agent can import it.",
 	},
 	CONFLICT: {
 		id: "fluximporter.error.conflict",
