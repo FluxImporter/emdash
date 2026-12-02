@@ -191,6 +191,112 @@ describe("the entry's import panel (Task 35)", () => {
 		expect(screen.queryByRole("button", { name: "Re-import this entry" })).toBeNull();
 	});
 
+	it("re-imports from the feed import a rollback undid, published as that import was (fix I2)", async () => {
+		const ROLLBACK_ID = "01JZ00000000000000000RBK35";
+		const { calls } = mockRoutes({
+			"entries/info": answer({
+				P9: info({ jobId: ROLLBACK_ID, status: "reverted", importJobId: jobId }),
+			}),
+			"jobs/get": (body) =>
+				(body as { id: string }).id === jobId
+					? job({
+							id: jobId,
+							dryRun: false,
+							status: "completed",
+							sourceId: "S1",
+							feedSourceId: "S1",
+							templateId: "T1",
+							publish: true,
+						})
+					: job({
+							id: ROLLBACK_ID,
+							kind: "rollback",
+							rollbackOf: jobId,
+							dryRun: false,
+							status: "completed",
+							feedSourceId: "S1",
+							templateId: "T1",
+							publish: false,
+						}),
+			"jobs/create": () => job({ id: DRY_ID }),
+		});
+		const { user } = showPanel(entry("P9"));
+		// The last run, and its log, are the rollback's.
+		expect(await screen.findByRole("link", { name: "Open the run log" })).toHaveAttribute(
+			"href",
+			expect.stringContaining(ROLLBACK_ID),
+		);
+		await user.click(await screen.findByRole("button", { name: "Re-import this entry" }));
+		await screen.findByRole("link", { name: "Open the dry run" });
+		expect(calls.find((c) => c.route === "jobs/get")?.body).toEqual({ id: jobId });
+		expect(calls.find((c) => c.route === "jobs/create")?.body).toEqual({
+			sourceId: "S1",
+			reuseStaged: true,
+			dryRun: true,
+			templateId: "T1",
+			publish: true,
+			onlyKey: "isbn-2",
+		});
+	});
+
+	it("re-imports a rolled-back one-off URL import from its own source", async () => {
+		const ROLLBACK_ID = "01JZ00000000000000000RBK36";
+		const template = {
+			version: 1,
+			collection: "books",
+			locale: "en",
+			key: { from: "isbn" },
+			fields: {},
+		};
+		const { calls } = mockRoutes({
+			"entries/info": answer({
+				P10: info(
+					{
+						jobId: ROLLBACK_ID,
+						status: "reverted",
+						importJobId: jobId,
+						sourceId: "S2",
+						template: "",
+					},
+					["templateId"],
+				),
+			}),
+			"jobs/get": () =>
+				job({
+					id: jobId,
+					dryRun: false,
+					status: "completed",
+					sourceId: "S2",
+					template: template as never,
+					publish: true,
+				}),
+			"jobs/create": () => job({ id: DRY_ID }),
+		});
+		const { user } = showPanel(entry("P10"));
+		expect(screen.queryByText(/uploaded or pasted file/)).toBeNull();
+		await user.click(await screen.findByRole("button", { name: "Re-import this entry" }));
+		await screen.findByRole("link", { name: "Open the dry run" });
+		expect(calls.find((c) => c.route === "jobs/get")?.body).toEqual({ id: jobId });
+		expect(calls.find((c) => c.route === "jobs/create")?.body).toMatchObject({
+			sourceId: "S2",
+			reuseStaged: true,
+			dryRun: true,
+			publish: true,
+			onlyKey: "isbn-2",
+		});
+	});
+
+	it("offers no Re-import once the entry's template is deleted, and says why (fix M3)", async () => {
+		mockRoutes({ "entries/info": answer({ P11: info({ template: "" }) }) });
+		showPanel(entry("P11"));
+		expect(
+			await screen.findByText(
+				"Its template was deleted: start a new import to import this entry again.",
+			),
+		).toBeVisible();
+		expect(screen.queryByRole("button", { name: "Re-import this entry" })).toBeNull();
+	});
+
 	it("the panel is hidden for an entry Flux doesn't own", async () => {
 		mockRoutes({ "entries/info": answer({ OWNED: info() }) });
 		const manualEntry = entry("MANUAL");
@@ -243,6 +349,40 @@ describe("the Last import column (Task 35)", () => {
 			locale: "en",
 			ids: ["C1", "C2", "C3"],
 		});
+	});
+
+	it("asks once per locale on a list of every locale, with only that locale's entries (fix M1)", async () => {
+		const mixed = [
+			entry("L1"),
+			entry("L2", { locale: "fr" }),
+			entry("L3"),
+			entry("L4", { locale: "fr" }),
+		];
+		mockRoutes({ "entries/info": answer({ L1: info(), L2: info({ status: "created" }) }) });
+		const spy = vi.spyOn(api, "entriesInfo");
+		renderAdmin(
+			<table>
+				<tbody>
+					{mixed.map((item) => (
+						<tr key={item.id} data-testid={item.id}>
+							<td>
+								<ImportColumn
+									collection="books"
+									locale={item.locale}
+									item={item}
+									visibleItems={mixed}
+								/>
+							</td>
+						</tr>
+					))}
+				</tbody>
+			</table>,
+		);
+		expect(await within(screen.getByTestId("L2")).findByText(/· Created/)).toBeVisible();
+		await within(screen.getByTestId("L1")).findByText(/· Updated/);
+		expect(spy).toHaveBeenCalledTimes(2);
+		expect(spy).toHaveBeenCalledWith({ collection: "books", locale: "en", ids: ["L1", "L3"] });
+		expect(spy).toHaveBeenCalledWith({ collection: "books", locale: "fr", ids: ["L2", "L4"] });
 	});
 
 	it("shows a dash, and says why to screen readers, when the info can't be read", async () => {

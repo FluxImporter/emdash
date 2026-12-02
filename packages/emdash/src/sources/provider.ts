@@ -189,7 +189,9 @@ export interface FluxImporterExtensions {
 	/**
 	 * `entry` replaces the admin entry (it must equal the descriptor's `adminEntry`); pages are
 	 * appended; settings fields are added to `settingsSchema`, and are the only settings a
-	 * provider can read. A page path or setting name the core uses throws.
+	 * provider can read. A page path or setting name the core uses throws. A replacement entry must
+	 * re-export the core's `contentEditorPanels` and `contentListColumns` (from
+	 * `@fluximporter/emdash/admin`), or the entry's Import panel and the "Last import" column go.
 	 */
 	admin?: {
 		entry: string;

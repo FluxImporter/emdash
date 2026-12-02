@@ -34,6 +34,10 @@ export const M = {
 		message:
 			"Re-import needs a URL source. This entry came from an uploaded or pasted file: start a new import with it instead.",
 	},
+	templateDeleted: {
+		id: "fluximporter.entry.template-deleted",
+		message: "Its template was deleted: start a new import to import this entry again.",
+	},
 	started: { id: "fluximporter.entry.started", message: "Dry run started." },
 	openDryRun: { id: "fluximporter.entry.open-dry-run", message: "Open the dry run" },
 	loading: { id: "fluximporter.entry.loading", message: "Loading the import" },
