@@ -60,7 +60,7 @@ Core means both platforms and the free plugin, unless the row says otherwise.
   is WordPress-only, for this reason. Other EmDash plugins can already use `content:afterSave` and
   `content:afterDelete` on entries Flux writes, because Flux writes through the runtime's content handlers
   (`src/emdash/content.ts`), and tell Flux's entries apart by the indexed `flux_source_id` field. Whether those hooks
-  fire for runtime writes is not stated in the docs: EmDash Task 29 proves it with a test and documents it.
+  fire for runtime writes is not stated in the docs: EmDash proved it with a test (#94).
 - **The site's "Webhooks (push ingestion)" row (Pro, planned)** is a different feature: the request body carries the
   records. Item 7 only starts a schedule's normal fetch. The row stays as it is.
 - **The contract work is split in two.** Items 3, 6 and 12 go in one contract PR now (item 3 blocks WordPress Task 12).
