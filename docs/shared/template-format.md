@@ -382,8 +382,9 @@ message `The markup nests more than 256 elements deep`; the record fails. What c
 open elements while it reads the field, before `allowedTags` or the removal of active content: every element it opens,
 those it adds itself included (the `tbody` of a `tr` written straight in a `table`), until it ends them, at their
 closer or where the parser ends them implicitly (a `p` at the next `p`). Elements that have no content (`br`, `img`,
-`hr`, `input` and the other void elements) don't count, and neither does text, including the content the parser
-reads as text (`script`, `style`, `textarea`, and `noscript`, as a browser with scripting on reads it). It is the
+`hr`, `input` and the other void elements, and an element written self-closing inside `svg` or `math`) don't count,
+and neither does text, including the content the parser reads as text (`script`, `style`, `textarea`, and
+`noscript`, as a browser with scripting on reads it), though such an element counts while it is open. It is the
 depth of elements, not of lists: list levels deeper than 6 are not an error (EmDash writes them at level 6). `"text"`
 has no limit.
 
