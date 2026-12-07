@@ -3132,8 +3132,16 @@ const ALLOWED_TAG_CASES = [
 		allowedTags: ["p", "a"],
 		input: 'x<<span></span>a href="https://x.test/">y',
 	},
+	{ name: "raw-less-than-alone", allowedTags: ["p"], input: "<p><<b>x</b></p>" },
 	// The parser drops a newline straight after `<pre>`: a first `br` must still give one.
 	{ name: "kept-pre-first-br", allowedTags: ["pre"], input: "<pre><br>two</pre>" },
+	{
+		name: "kept-pre-first-br-after-empty-unwrapped",
+		allowedTags: ["pre"],
+		input: "<pre><span></span><br>two</pre>",
+	},
+	// A closer before the first opener ends nothing, even when every tag is listed.
+	{ name: "stray-p-closer-first-all-listed", allowedTags: ["p"], input: "x</p>y" },
 	// More than 256 open elements fail the field, with or without allowedTags (template-format.md §5,
 	// "Nesting"); `allowedTags: null` is a mapping without the option.
 	{ name: "nesting-past-limit", allowedTags: null, input: `${"<div>".repeat(257)}x` },

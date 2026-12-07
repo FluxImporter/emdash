@@ -1529,6 +1529,31 @@
 		}
 	},
 	{
+		"name": "raw-less-than-alone",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p><<b>x</b></p>",
+		"expected": {
+			"text": "<x",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"<x"
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
 		"name": "kept-pre-first-br",
 		"format": "html",
 		"allowedTags": [
@@ -1551,6 +1576,51 @@
 				"code": "removed_markup",
 				"message": "Kept the text of 1 element outside allowedTags"
 			}
+		}
+	},
+	{
+		"name": "kept-pre-first-br-after-empty-unwrapped",
+		"format": "html",
+		"allowedTags": [
+			"pre"
+		],
+		"unknownMarkup": "warn",
+		"input": "<pre><span></span><br>two</pre>",
+		"expected": {
+			"text": "\ntwo",
+			"tags": [
+				"pre"
+			],
+			"top": [
+				[
+					"pre",
+					"\ntwo"
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "stray-p-closer-first-all-listed",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "x</p>y",
+		"expected": {
+			"text": "xy",
+			"tags": [],
+			"top": [
+				[
+					null,
+					"xy"
+				]
+			],
+			"issue": null
 		}
 	},
 	{
