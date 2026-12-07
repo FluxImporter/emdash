@@ -1732,6 +1732,25 @@
 		}
 	},
 	{
+		"name": "nesting-implied-table-parts-all-listed",
+		"format": "html",
+		"allowedTags": [
+			"table",
+			"td"
+		],
+		"unknownMarkup": "warn",
+		"input": "<table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td>x",
+		"expected": {
+			"text": null,
+			"tags": null,
+			"top": null,
+			"issue": {
+				"code": "portable_text_too_complex",
+				"message": "The markup nests more than 256 elements deep"
+			}
+		}
+	},
+	{
 		"name": "nesting-self-closing-svg-not-counted",
 		"format": "html",
 		"allowedTags": [],
