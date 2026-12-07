@@ -238,7 +238,9 @@ their field names, which the functions take as written.
 An array of `{ name, format, allowedTags, unknownMarkup, input, expected }`. `format` is `html` or `markdown`;
 `input` is the field's source text; `allowedTags` is `null` for a mapping without the option (the `nesting-*` cases,
 `template-format.md` §5 "Nesting"). Each case is about `allowedTags` alone: no link, image or address in it gives
-another warning on either platform, and every attribute in it is one `wp_kses_post` keeps.
+another warning on either platform, and every attribute in it is one `wp_kses_post` keeps. The `*comment*` cases pin
+that an HTML comment (bogus ones too, and one left open to the end) is dropped with everything written inside it, and
+counts as neither unwrapped nor removed.
 
 `expected` pins what `allowedTags` leaves, before the conversion: EmDash then builds Portable Text from it, WordPress
 sanitises it as HTML, so the outputs themselves aren't comparable. It holds:

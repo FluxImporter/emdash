@@ -1827,6 +1827,135 @@
 		}
 	},
 	{
+		"name": "comment-dropped",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a<!-- <p>b</p> -->c</p>",
+		"expected": {
+			"text": "ac",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"ac"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "comment-between-blocks",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"h2"
+		],
+		"unknownMarkup": "warn",
+		"input": "<h2>t</h2><!-- note --><p>x</p>",
+		"expected": {
+			"text": "tx",
+			"tags": [
+				"h2",
+				"p"
+			],
+			"top": [
+				[
+					"h2",
+					"t"
+				],
+				[
+					"p",
+					"x"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "comment-unclosed-at-end",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a</p><!-- <p>b</p>",
+		"expected": {
+			"text": "a",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"a"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "bogus-comments-dropped",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a<!x>b<?pi?>c</p>",
+		"expected": {
+			"text": "abc",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"abc"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "markdown-comment",
+		"format": "markdown",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "a\n\n<!-- <p>hidden</p> -->\n\nb",
+		"expected": {
+			"text": "a\n\nb\n",
+			"tags": [
+				"p",
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"a"
+				],
+				[
+					null,
+					"\n\n"
+				],
+				[
+					"p",
+					"b"
+				],
+				[
+					null,
+					"\n"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
 		"name": "nothing-but-text",
 		"format": "html",
 		"allowedTags": [],
