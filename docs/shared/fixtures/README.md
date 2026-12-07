@@ -38,6 +38,7 @@ behaviour change the new outputs ask for.
 | `paging-cases.json` | Paged URL sources (`source.paging`, `template-format.md` §10) as EmDash's fetcher reads them (`sources/fetcher.ts`, `sources/paging.ts`): the requests made with the headers each sent, and the merged staged file, the error code, or the template problem paths. |
 | `diff-cases.json` | Whether a stored value equals a mapped one under each comparison (`same`, `engine/diff.ts`), which decides whether a record is `update` or `unchanged`. |
 | `rules-cases.json` | The record rules (`engine/rules.ts`: `modeSkip`, `narrowRecord`, `editedMappings`, `sameFields`, `protectPlan`) and the missing phase's threshold, its entry and its count (`missingLimitOf`, `engine/jobs.ts`; `enterMissing`, `missingPass`, `engine/missing.ts`). |
+| `allowed-tags-cases.json` | A `portableText` mapping's `allowedTags` (`template-format.md` §5) as EmDash applies it (`unwrapTags`, `engine/portable-text.ts`): the text and elements left, and the field's warning or error. |
 
 ### `jsonata-cases.json`
 
@@ -231,3 +232,31 @@ their field names, which the functions take as written.
   `foreign` gives one candidate another saved source. `result` holds the verdict (`act` or `refused`), the stage
   after the count (`done`, or `act` to go on) and the job warning with its numbers. The base is the candidates less the
   job's creates on a real run, the candidates on a dry run.
+
+### `allowed-tags-cases.json`
+
+An array of `{ name, format, allowedTags, unknownMarkup, input, expected }`. `format` is `html` or `markdown`;
+`input` is the field's source text. Each case is about `allowedTags` alone: no link, image or address in it gives
+another warning on either platform, and every attribute in it is one `wp_kses_post` keeps.
+
+`expected` pins what `allowedTags` leaves, before the conversion: EmDash then builds Portable Text from it, WordPress
+sanitises it as HTML, so the outputs themselves aren't comparable. It holds:
+
+- `text`: the text of what is left, every character of every text node in document order, character references
+  decoded and nothing trimmed or collapsed: the spaces and newlines unwrapping adds (Ruling 40) are in it. For a
+  `markdown` case it includes the newlines the Markdown renderer writes between blocks (`markdown-it` on EmDash,
+  `league/commonmark` on WordPress, which write the same HTML for these cases);
+- `tags`: the names of the elements left, in document order;
+- `issue`: the field's `removed_markup` warning, or with `unknownMarkup: "fail"` its `unknown_markup` error, as
+  `{ code, message }`, or `null` when nothing was unwrapped or removed. The message is EmDash's, which counts the
+  elements whose text was kept and the elements of active content removed with their text. On WordPress the same
+  words open the message, and markup `wp_kses_post` removes besides is named after them.
+
+A case whose field fails (`unknown_markup`) has `text` and `tags` `null`: nothing is written.
+
+The text and elements are those of the fragment as the HTML standard's parser builds it (EmDash uses `parse5`), so an
+element the parser adds counts like one written (`table-implied-tbody`: the `tbody` of a `tr` written straight in a
+`table`), and so does one it ends early (`implied-paragraph-ends`, `implied-list-item-ends`: a `p` or `li` left
+open ends where the next one starts). `parse5` reads the fragment in a `template`: a closer before any opener is
+ignored (`stray-closers`), and after one a `</p>` is an empty paragraph and a `</br>` a `br`
+(`stray-closers-after-a-tag`). An unfinished tag at the end gives nothing (`unfinished-tag-at-end`).

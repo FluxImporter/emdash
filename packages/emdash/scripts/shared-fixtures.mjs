@@ -40,6 +40,12 @@ export { recordMappings } from "./src/engine/fingerprints.ts";
 export { enterMissing, missingPass } from "./src/engine/missing.ts";
 export { missingLimitOf } from "./src/engine/jobs.ts";
 export { LookupCache } from "./src/engine/resolve.ts";
+export {
+	convertPortableText,
+	parseHtml,
+	renderMarkdown,
+	unwrapTags,
+} from "./src/engine/portable-text.ts";
 `;
 
 async function loadEngine() {
@@ -2903,6 +2909,268 @@ files.set(
 		count: countCases,
 	}),
 );
+
+// ---------------------------------------------------------------------------------------------
+// allowed-tags-cases.json: a `portableText` mapping's `allowedTags` (template-format.md §5) as
+// EmDash applies it (`unwrapTags`, engine/portable-text.ts): the fragment it leaves, before the
+// conversion to Portable Text, and the warning or error the field gets.
+// ---------------------------------------------------------------------------------------------
+
+const IMG = '<img src="https://img.test/a.png" alt="A">';
+const ALLOWED_TAG_CASES = [
+	// The cases of packages/emdash/tests/unit/portable-text.test.ts ("allowedTags").
+	{ name: "heading-unwrapped", allowedTags: ["p"], input: "<h2>Hi</h2><p>x</p><h3>y</h3>" },
+	{ name: "case-insensitive", allowedTags: ["p", "strong"], input: "<P><STRONG>a</STRONG></P>" },
+	{ name: "nothing-removed", allowedTags: ["p", "em"], input: "<p>a <em>b</em></p>" },
+	{
+		name: "outside-fixed-set",
+		allowedTags: ["p"],
+		input: "<h1>a</h1><table><tbody><tr><td>b</td></tr></tbody></table><p><span>c</span></p>",
+	},
+	{
+		name: "table-implied-tbody",
+		allowedTags: ["p"],
+		input: "<table><tr><td>a</td><td>b</td></tr><tr><th>c</th></tr></table>",
+	},
+	{
+		name: "script-and-style",
+		allowedTags: ["p"],
+		input: "<p>a</p><script>evil()</script><style>p{}</style>",
+	},
+	{
+		name: "list-and-quote-spaced",
+		allowedTags: ["p"],
+		input: "<ul><li>one</li><li>two</li></ul><blockquote>q</blockquote>",
+	},
+	{ name: "inline-not-spaced", allowedTags: ["p"], input: "<p>un<b>bold</b>ed</p>" },
+	{ name: "img-not-listed", allowedTags: ["p"], input: `<p>${IMG}t</p>` },
+	{ name: "img-listed", allowedTags: ["p", "img"], input: `<p>${IMG}t</p>` },
+	{ name: "link-not-listed", allowedTags: ["p"], input: '<p><a href="https://x.test/">go</a></p>' },
+	{
+		name: "link-listed",
+		allowedTags: ["p", "a"],
+		input: '<p><a href="https://x.test/">go</a></p>',
+	},
+	{
+		name: "unknown-markup-fail",
+		allowedTags: ["p"],
+		unknownMarkup: "fail",
+		input: "<h2>Hi</h2><h3>x</h3>",
+	},
+	{
+		name: "unknown-markup-fail-clean",
+		allowedTags: ["p"],
+		unknownMarkup: "fail",
+		input: "<p>ok</p>",
+	},
+	{
+		name: "empty-list",
+		allowedTags: [],
+		input: `<p>a</p><ul><li>b</li></ul><hr>${IMG}`,
+	},
+	{ name: "markdown", format: "markdown", allowedTags: ["p"], input: "# Title\n\nbody *em*" },
+	{
+		name: "every-tag-of-the-set",
+		allowedTags: [
+			"p",
+			"br",
+			"strong",
+			"b",
+			"em",
+			"i",
+			"u",
+			"s",
+			"a",
+			"ul",
+			"ol",
+			"li",
+			"blockquote",
+			"h2",
+			"h3",
+			"h4",
+			"h5",
+			"h6",
+			"code",
+			"pre",
+			"hr",
+			"img",
+		],
+		input: '<h2>a</h2><p>b <b>c</b> <a href="https://x.test/">d</a></p><ul><li>e</li></ul><hr>',
+	},
+	{ name: "br-spaced", allowedTags: ["p", "a"], input: "a<br>b" },
+	{ name: "div-spaced", allowedTags: ["p", "a"], input: "<div>a</div><div>b</div>" },
+	{ name: "h1-h2-spaced", allowedTags: ["p", "a"], input: "<h1>a</h1><h2>b</h2>" },
+	{
+		name: "sections-spaced",
+		allowedTags: ["p", "a"],
+		input: "<section>a</section><article>b</article>",
+	},
+	{ name: "dl-spaced", allowedTags: ["p", "a"], input: "<dl><dt>a</dt><dd>b</dd></dl>" },
+	{ name: "kept-pre-no-space", allowedTags: ["pre"], input: "<pre>a<div>b</div>c</pre>" },
+	{
+		name: "kept-pre-br-newline",
+		allowedTags: ["pre"],
+		input: "<pre>one<br>two<BR/>three<span><br></span>four</pre>",
+	},
+	{
+		name: "active-content-removed",
+		allowedTags: ["p"],
+		input: "<p>a</p><iframe>inner</iframe><form><input>fx</form><object>o</object>",
+	},
+	{ name: "unwrapped-and-removed", allowedTags: ["p"], input: "<h2>a</h2><script>x</script>" },
+	// More: Ruling 40's spacing and the contract's other rules.
+	{ name: "unwrapped-pre-br-spaced", allowedTags: ["p"], input: "<pre>a<br>b</pre>c" },
+	{ name: "hr-spaced", allowedTags: ["p"], input: "a<hr>b" },
+	{
+		name: "more-blocks-spaced",
+		allowedTags: ["strong"],
+		input:
+			"<main>a</main><header>b</header><footer>c</footer><aside>d</aside><nav>e</nav><address>f</address>" +
+			"<figure>g<figcaption>h</figcaption></figure><center>i</center><details><summary>j</summary>k</details>" +
+			"<fieldset><legend>l</legend>m</fieldset><hgroup>n</hgroup><menu>o</menu><dialog>p</dialog><search>q</search>",
+	},
+	{
+		name: "inline-tags-not-spaced",
+		allowedTags: ["p"],
+		input:
+			"<p>a<span>b</span><font>c</font><em>d</em><i>e</i><u>f</u><s>g</s><code>h</code><small>i</small></p>",
+	},
+	{
+		name: "implied-paragraph-ends",
+		allowedTags: ["strong"],
+		input: "<p>one<p><strong>two</strong>",
+	},
+	{ name: "implied-list-item-ends", allowedTags: ["ul"], input: "<ul><li>one<li>two</ul>after" },
+	{
+		name: "noscript-image-removed",
+		allowedTags: ["p", "img"],
+		input: `<p>t</p><noscript>${IMG}</noscript>`,
+	},
+	{
+		name: "listed-twice",
+		allowedTags: ["p", "p", "strong"],
+		input: "<p><strong>a</strong><em>b</em></p>",
+	},
+	{
+		name: "entities-kept",
+		allowedTags: ["p"],
+		input: "<p>Fish &amp; chips&nbsp;<b>&lt;3</b> &copy;</p>",
+	},
+	{
+		name: "nested-lists-li-kept",
+		allowedTags: ["li"],
+		input: "<ol><li>a<ul><li>b</li></ul></li><li>c</li></ol>",
+	},
+	{
+		name: "headings-narrowed",
+		allowedTags: ["h2", "h4"],
+		input: "<h2>a</h2><h3>b</h3><h4>c</h4><h6>d</h6>",
+	},
+	{
+		name: "blocks-unwrapped-inline-kept",
+		allowedTags: ["strong", "em"],
+		input: "<div><strong>a</strong></div><div><em>b</em></div>",
+	},
+	{
+		name: "markdown-code-block",
+		format: "markdown",
+		allowedTags: ["p"],
+		input: "Text\n\n```\na\nb\n```\n",
+	},
+	{
+		name: "markdown-list-and-html",
+		format: "markdown",
+		allowedTags: ["li", "strong"],
+		input: "- one <span>x</span>\n- **two**\n",
+	},
+	{
+		name: "markdown-pre-kept",
+		format: "markdown",
+		allowedTags: ["pre", "code"],
+		input: "    a\n    b\n\n> quote\n",
+	},
+	// Elements the HTML parser ends or adds itself, and tokens it reads its own way.
+	{
+		name: "table-parts-left-open",
+		allowedTags: ["p"],
+		input: "<table><tr><td>a<td>b<tr><td>c</table>d",
+	},
+	{
+		name: "table-sections",
+		allowedTags: [],
+		input: "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>",
+	},
+	{ name: "heading-left-open", allowedTags: ["p"], input: "<h2>a<h3>b" },
+	{ name: "stray-closers", allowedTags: ["strong"], input: "a</div>b</p>c" },
+	{
+		name: "stray-closers-after-a-tag",
+		allowedTags: ["strong"],
+		input: "<b>x</b>a</div>b</p>c</br>d",
+	},
+	{ name: "br-closer", allowedTags: ["p"], input: "a</br>b" },
+	{ name: "unfinished-tag-at-end", allowedTags: ["p"], input: "<p>a</p><b" },
+	{
+		name: "attribute-holding-angle",
+		allowedTags: ["p"],
+		input: "<DIV CLASS=\"x\" title='a>b'>a</DIV>b",
+	},
+	{ name: "only-active-content", allowedTags: ["p"], input: "<script>x()</script>" },
+	{ name: "nothing-but-text", allowedTags: [], input: "plain text" },
+];
+
+/** The text and element names, in document order, of the fragment `unwrapTags` leaves. */
+function narrowedFragment(input, format, allowedTags) {
+	const html = format === "markdown" ? engine.renderMarkdown(input) : input;
+	const fragment = engine.parseHtml(html);
+	engine.unwrapTags(fragment, new Set(allowedTags), { unwrapped: 0, removed: 0 });
+	let text = "";
+	const tags = [];
+	const walk = (node) => {
+		for (const child of node.childNodes) {
+			if (child.nodeName === "#text") text += child.value;
+			else if ("tagName" in child) {
+				tags.push(child.tagName);
+				walk(child);
+			}
+		}
+	};
+	walk(fragment);
+	return { text, tags };
+}
+
+const allowedTagsCases = ALLOWED_TAG_CASES.map((c) => {
+	const format = c.format ?? "html";
+	const unknownMarkup = c.unknownMarkup ?? "warn";
+	const converted = engine.convertPortableText(c.input, {
+		format,
+		baseUrl: null,
+		images: "import",
+		imageErrors: "drop",
+		unknownMarkup,
+		allowedTags: c.allowedTags,
+	});
+	const issues = [...converted.errors, ...converted.warnings];
+	// Each case is about allowedTags alone: no other warning (a dropped link, an image) muddles it.
+	if (
+		issues.some((i) => i.code !== "removed_markup" && i.code !== "unknown_markup") ||
+		issues.length > 1
+	) {
+		throw new Error(`allowed-tags case ${c.name}: ${JSON.stringify(issues)}`);
+	}
+	const issue = issues[0] ?? null;
+	const failed = converted.errors.length > 0;
+	const { text, tags } = narrowedFragment(c.input, format, c.allowedTags);
+	return {
+		name: c.name,
+		format,
+		allowedTags: c.allowedTags,
+		unknownMarkup,
+		input: c.input,
+		expected: failed ? { text: null, tags: null, issue } : { text, tags, issue },
+	};
+});
+
+files.set("allowed-tags-cases.json", json(allowedTagsCases));
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md is written by hand.

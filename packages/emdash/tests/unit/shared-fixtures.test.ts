@@ -3,6 +3,13 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import {
+	convertPortableText,
+	type PortableTextFormat,
+	parseHtml,
+	renderMarkdown,
+	unwrapTags,
+} from "../../src/engine/portable-text.js";
 
 const script = fileURLToPath(new URL("../../scripts/shared-fixtures.mjs", import.meta.url));
 const fixtures = new URL("../../../../docs/shared/fixtures/", import.meta.url);
@@ -19,5 +26,68 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 	it("keep the 512 JSONata cases of the spike, plus 81 added since", () => {
 		const cases = JSON.parse(readFileSync(new URL("jsonata-cases.json", fixtures), "utf8"));
 		expect(cases).toHaveLength(593);
+	});
+});
+
+type AllowedTagsCase = {
+	name: string;
+	format: PortableTextFormat;
+	allowedTags: string[];
+	unknownMarkup: "warn" | "fail";
+	input: string;
+	expected: {
+		text: string | null;
+		tags: string[] | null;
+		issue: { code: string; message: string } | null;
+	};
+};
+
+describe("allowed-tags-cases.json", () => {
+	const cases: AllowedTagsCase[] = JSON.parse(
+		readFileSync(new URL("allowed-tags-cases.json", fixtures), "utf8"),
+	);
+
+	it("holds cases for each rule of template-format.md section 5", () => {
+		expect(cases.length).toBeGreaterThanOrEqual(40);
+		expect(new Set(cases.map((c) => c.name)).size).toBe(cases.length);
+	});
+
+	it.each(cases.map((c) => [c.name, c] as const))("%s: EmDash gives what it pins", (_, c) => {
+		const converted = convertPortableText(c.input, {
+			format: c.format,
+			baseUrl: null,
+			images: "import",
+			imageErrors: "drop",
+			unknownMarkup: c.unknownMarkup,
+			allowedTags: c.allowedTags,
+		});
+		const issues = [...converted.errors, ...converted.warnings];
+		expect(issues).toEqual(c.expected.issue === null ? [] : [c.expected.issue]);
+		if (c.expected.text === null) {
+			// The field fails, so the record writes nothing.
+			expect(converted.errors.map((e) => e.code)).toEqual(["unknown_markup"]);
+			return;
+		}
+		const html = c.format === "markdown" ? (renderMarkdown(c.input) ?? "") : c.input;
+		const fragment = parseHtml(html);
+		unwrapTags(fragment, new Set(c.allowedTags), { unwrapped: 0, removed: 0 });
+		let text = "";
+		const tags: string[] = [];
+		const walk = (node: { childNodes: unknown[] }) => {
+			for (const child of node.childNodes as {
+				nodeName: string;
+				value?: string;
+				tagName?: string;
+			}[]) {
+				if (child.nodeName === "#text") text += child.value ?? "";
+				else if (child.tagName !== undefined) {
+					tags.push(child.tagName);
+					walk(child as unknown as { childNodes: unknown[] });
+				}
+			}
+		};
+		walk(fragment);
+		expect(text).toBe(c.expected.text);
+		expect(tags).toEqual(c.expected.tags);
 	});
 });

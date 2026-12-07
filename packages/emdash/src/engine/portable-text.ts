@@ -379,16 +379,17 @@ export function parseHtml(html: string): DefaultTreeAdapterTypes.DocumentFragmen
 }
 
 /** What `unwrapTags` did: elements unwrapped (text kept) and active content removed (text too). */
-type Unwrapped = { unwrapped: number; removed: number };
+export type Unwrapped = { unwrapped: number; removed: number };
 
 /**
  * Applies `allowedTags` to a parsed fragment: an element not in `allowed` is replaced by its
  * children, with a space after it when it is a block or line-breaking element, so words do not
  * join. Inside a kept `pre`, which keeps its text as written, only a `br` leaves something: a
  * newline, as the `pre` turns a `br` into without `allowedTags`. Active content (`REMOVED`,
- * `script` and `style` among it) goes with everything inside it.
+ * `script` and `style` among it) goes with everything inside it. Exported for the shared fixtures
+ * (`allowed-tags-cases.json`), which pin the fragment it leaves.
  */
-function unwrapTags(
+export function unwrapTags(
 	parent: DefaultTreeAdapterTypes.ParentNode,
 	allowed: ReadonlySet<string>,
 	found: Unwrapped,

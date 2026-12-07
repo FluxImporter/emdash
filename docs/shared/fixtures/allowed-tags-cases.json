@@ -1,0 +1,946 @@
+[
+	{
+		"name": "heading-unwrapped",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<h2>Hi</h2><p>x</p><h3>y</h3>",
+		"expected": {
+			"text": "Hi xy ",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "case-insensitive",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"strong"
+		],
+		"unknownMarkup": "warn",
+		"input": "<P><STRONG>a</STRONG></P>",
+		"expected": {
+			"text": "a",
+			"tags": [
+				"p",
+				"strong"
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "nothing-removed",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"em"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a <em>b</em></p>",
+		"expected": {
+			"text": "a b",
+			"tags": [
+				"p",
+				"em"
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "outside-fixed-set",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<h1>a</h1><table><tbody><tr><td>b</td></tr></tbody></table><p><span>c</span></p>",
+		"expected": {
+			"text": "a b    c",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 6 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "table-implied-tbody",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<table><tr><td>a</td><td>b</td></tr><tr><th>c</th></tr></table>",
+		"expected": {
+			"text": "a b  c    ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 7 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "script-and-style",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a</p><script>evil()</script><style>p{}</style>",
+		"expected": {
+			"text": "a",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Removed 2 elements of active content with its text"
+			}
+		}
+	},
+	{
+		"name": "list-and-quote-spaced",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<ul><li>one</li><li>two</li></ul><blockquote>q</blockquote>",
+		"expected": {
+			"text": "one two  q ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 4 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "inline-not-spaced",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>un<b>bold</b>ed</p>",
+		"expected": {
+			"text": "unbolded",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "img-not-listed",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p><img src=\"https://img.test/a.png\" alt=\"A\">t</p>",
+		"expected": {
+			"text": "t",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "img-listed",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"img"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p><img src=\"https://img.test/a.png\" alt=\"A\">t</p>",
+		"expected": {
+			"text": "t",
+			"tags": [
+				"p",
+				"img"
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "link-not-listed",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p><a href=\"https://x.test/\">go</a></p>",
+		"expected": {
+			"text": "go",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "link-listed",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"a"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p><a href=\"https://x.test/\">go</a></p>",
+		"expected": {
+			"text": "go",
+			"tags": [
+				"p",
+				"a"
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "unknown-markup-fail",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "fail",
+		"input": "<h2>Hi</h2><h3>x</h3>",
+		"expected": {
+			"text": null,
+			"tags": null,
+			"issue": {
+				"code": "unknown_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "unknown-markup-fail-clean",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "fail",
+		"input": "<p>ok</p>",
+		"expected": {
+			"text": "ok",
+			"tags": [
+				"p"
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "empty-list",
+		"format": "html",
+		"allowedTags": [],
+		"unknownMarkup": "warn",
+		"input": "<p>a</p><ul><li>b</li></ul><hr><img src=\"https://img.test/a.png\" alt=\"A\">",
+		"expected": {
+			"text": "a b   ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 5 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "markdown",
+		"format": "markdown",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "# Title\n\nbody *em*",
+		"expected": {
+			"text": "Title \nbody em\n",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "every-tag-of-the-set",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"br",
+			"strong",
+			"b",
+			"em",
+			"i",
+			"u",
+			"s",
+			"a",
+			"ul",
+			"ol",
+			"li",
+			"blockquote",
+			"h2",
+			"h3",
+			"h4",
+			"h5",
+			"h6",
+			"code",
+			"pre",
+			"hr",
+			"img"
+		],
+		"unknownMarkup": "warn",
+		"input": "<h2>a</h2><p>b <b>c</b> <a href=\"https://x.test/\">d</a></p><ul><li>e</li></ul><hr>",
+		"expected": {
+			"text": "ab c de",
+			"tags": [
+				"h2",
+				"p",
+				"b",
+				"a",
+				"ul",
+				"li",
+				"hr"
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "br-spaced",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"a"
+		],
+		"unknownMarkup": "warn",
+		"input": "a<br>b",
+		"expected": {
+			"text": "a b",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "div-spaced",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"a"
+		],
+		"unknownMarkup": "warn",
+		"input": "<div>a</div><div>b</div>",
+		"expected": {
+			"text": "a b ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "h1-h2-spaced",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"a"
+		],
+		"unknownMarkup": "warn",
+		"input": "<h1>a</h1><h2>b</h2>",
+		"expected": {
+			"text": "a b ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "sections-spaced",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"a"
+		],
+		"unknownMarkup": "warn",
+		"input": "<section>a</section><article>b</article>",
+		"expected": {
+			"text": "a b ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "dl-spaced",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"a"
+		],
+		"unknownMarkup": "warn",
+		"input": "<dl><dt>a</dt><dd>b</dd></dl>",
+		"expected": {
+			"text": "a b  ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 3 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "kept-pre-no-space",
+		"format": "html",
+		"allowedTags": [
+			"pre"
+		],
+		"unknownMarkup": "warn",
+		"input": "<pre>a<div>b</div>c</pre>",
+		"expected": {
+			"text": "abc",
+			"tags": [
+				"pre"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "kept-pre-br-newline",
+		"format": "html",
+		"allowedTags": [
+			"pre"
+		],
+		"unknownMarkup": "warn",
+		"input": "<pre>one<br>two<BR/>three<span><br></span>four</pre>",
+		"expected": {
+			"text": "one\ntwo\nthree\nfour",
+			"tags": [
+				"pre"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 4 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "active-content-removed",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a</p><iframe>inner</iframe><form><input>fx</form><object>o</object>",
+		"expected": {
+			"text": "a",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Removed 3 elements of active content with its text"
+			}
+		}
+	},
+	{
+		"name": "unwrapped-and-removed",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<h2>a</h2><script>x</script>",
+		"expected": {
+			"text": "a ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags; removed 1 element of active content with its text"
+			}
+		}
+	},
+	{
+		"name": "unwrapped-pre-br-spaced",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<pre>a<br>b</pre>c",
+		"expected": {
+			"text": "a b c",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "hr-spaced",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "a<hr>b",
+		"expected": {
+			"text": "a b",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "more-blocks-spaced",
+		"format": "html",
+		"allowedTags": [
+			"strong"
+		],
+		"unknownMarkup": "warn",
+		"input": "<main>a</main><header>b</header><footer>c</footer><aside>d</aside><nav>e</nav><address>f</address><figure>g<figcaption>h</figcaption></figure><center>i</center><details><summary>j</summary>k</details><fieldset><legend>l</legend>m</fieldset><hgroup>n</hgroup><menu>o</menu><dialog>p</dialog><search>q</search>",
+		"expected": {
+			"text": "a b c d e f gh  i j k l m n o p q ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 17 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "inline-tags-not-spaced",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a<span>b</span><font>c</font><em>d</em><i>e</i><u>f</u><s>g</s><code>h</code><small>i</small></p>",
+		"expected": {
+			"text": "abcdefghi",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 8 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "implied-paragraph-ends",
+		"format": "html",
+		"allowedTags": [
+			"strong"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>one<p><strong>two</strong>",
+		"expected": {
+			"text": "one two ",
+			"tags": [
+				"strong"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "implied-list-item-ends",
+		"format": "html",
+		"allowedTags": [
+			"ul"
+		],
+		"unknownMarkup": "warn",
+		"input": "<ul><li>one<li>two</ul>after",
+		"expected": {
+			"text": "one two after",
+			"tags": [
+				"ul"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "noscript-image-removed",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"img"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>t</p><noscript><img src=\"https://img.test/a.png\" alt=\"A\"></noscript>",
+		"expected": {
+			"text": "t",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Removed 1 element of active content with its text"
+			}
+		}
+	},
+	{
+		"name": "listed-twice",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"p",
+			"strong"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p><strong>a</strong><em>b</em></p>",
+		"expected": {
+			"text": "ab",
+			"tags": [
+				"p",
+				"strong"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "entities-kept",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>Fish &amp; chips&nbsp;<b>&lt;3</b> &copy;</p>",
+		"expected": {
+			"text": "Fish & chips <3 ©",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "nested-lists-li-kept",
+		"format": "html",
+		"allowedTags": [
+			"li"
+		],
+		"unknownMarkup": "warn",
+		"input": "<ol><li>a<ul><li>b</li></ul></li><li>c</li></ol>",
+		"expected": {
+			"text": "ab c ",
+			"tags": [
+				"li",
+				"li",
+				"li"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "headings-narrowed",
+		"format": "html",
+		"allowedTags": [
+			"h2",
+			"h4"
+		],
+		"unknownMarkup": "warn",
+		"input": "<h2>a</h2><h3>b</h3><h4>c</h4><h6>d</h6>",
+		"expected": {
+			"text": "ab cd ",
+			"tags": [
+				"h2",
+				"h4"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "blocks-unwrapped-inline-kept",
+		"format": "html",
+		"allowedTags": [
+			"strong",
+			"em"
+		],
+		"unknownMarkup": "warn",
+		"input": "<div><strong>a</strong></div><div><em>b</em></div>",
+		"expected": {
+			"text": "a b ",
+			"tags": [
+				"strong",
+				"em"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "markdown-code-block",
+		"format": "markdown",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "Text\n\n```\na\nb\n```\n",
+		"expected": {
+			"text": "Text\na\nb\n \n",
+			"tags": [
+				"p"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "markdown-list-and-html",
+		"format": "markdown",
+		"allowedTags": [
+			"li",
+			"strong"
+		],
+		"unknownMarkup": "warn",
+		"input": "- one <span>x</span>\n- **two**\n",
+		"expected": {
+			"text": "\none x\ntwo\n \n",
+			"tags": [
+				"li",
+				"li",
+				"strong"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "markdown-pre-kept",
+		"format": "markdown",
+		"allowedTags": [
+			"pre",
+			"code"
+		],
+		"unknownMarkup": "warn",
+		"input": "    a\n    b\n\n> quote\n",
+		"expected": {
+			"text": "a\nb\n\n\nquote \n \n",
+			"tags": [
+				"pre",
+				"code"
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "table-parts-left-open",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<table><tr><td>a<td>b<tr><td>c</table>d",
+		"expected": {
+			"text": "a b  c    d",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 7 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "table-sections",
+		"format": "html",
+		"allowedTags": [],
+		"unknownMarkup": "warn",
+		"input": "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>",
+		"expected": {
+			"text": "a   b    ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 7 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "heading-left-open",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<h2>a<h3>b",
+		"expected": {
+			"text": "a b ",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "stray-closers",
+		"format": "html",
+		"allowedTags": [
+			"strong"
+		],
+		"unknownMarkup": "warn",
+		"input": "a</div>b</p>c",
+		"expected": {
+			"text": "abc",
+			"tags": [],
+			"issue": null
+		}
+	},
+	{
+		"name": "stray-closers-after-a-tag",
+		"format": "html",
+		"allowedTags": [
+			"strong"
+		],
+		"unknownMarkup": "warn",
+		"input": "<b>x</b>a</div>b</p>c</br>d",
+		"expected": {
+			"text": "xab c d",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 3 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "br-closer",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "a</br>b",
+		"expected": {
+			"text": "ab",
+			"tags": [],
+			"issue": null
+		}
+	},
+	{
+		"name": "unfinished-tag-at-end",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a</p><b",
+		"expected": {
+			"text": "a",
+			"tags": [
+				"p"
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "attribute-holding-angle",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<DIV CLASS=\"x\" title='a>b'>a</DIV>b",
+		"expected": {
+			"text": "a b",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "only-active-content",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<script>x()</script>",
+		"expected": {
+			"text": "",
+			"tags": [],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Removed 1 element of active content with its text"
+			}
+		}
+	},
+	{
+		"name": "nothing-but-text",
+		"format": "html",
+		"allowedTags": [],
+		"unknownMarkup": "warn",
+		"input": "plain text",
+		"expected": {
+			"text": "plain text",
+			"tags": [],
+			"issue": null
+		}
+	}
+]
