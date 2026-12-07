@@ -1734,7 +1734,7 @@
 	{
 		"name": "nesting-self-closing-svg-not-counted",
 		"format": "html",
-		"allowedTags": null,
+		"allowedTags": [],
 		"unknownMarkup": "warn",
 		"input": "<div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><svg><path d=\"M0 0\"/><path d=\"M0 0\"/><path d=\"M0 0\"/></svg>x",
 		"expected": {
@@ -1748,7 +1748,7 @@
 			],
 			"issue": {
 				"code": "removed_markup",
-				"message": "Removed 1 <svg> element"
+				"message": "Kept the text of 255 elements outside allowedTags; removed 1 element of active content with its text"
 			}
 		}
 	},
@@ -1771,7 +1771,7 @@
 	{
 		"name": "nesting-noscript-content-not-counted",
 		"format": "html",
-		"allowedTags": null,
+		"allowedTags": [],
 		"unknownMarkup": "warn",
 		"input": "<noscript><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div></noscript>x",
 		"expected": {
@@ -1785,7 +1785,7 @@
 			],
 			"issue": {
 				"code": "removed_markup",
-				"message": "Removed 1 <noscript> element"
+				"message": "Removed 1 element of active content with its text"
 			}
 		}
 	},

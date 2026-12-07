@@ -3161,7 +3161,7 @@ const ALLOWED_TAG_CASES = [
 	{ name: "nesting-implied-table-parts", allowedTags: null, input: `${"<table><td>".repeat(65)}x` },
 	{
 		name: "nesting-self-closing-svg-not-counted",
-		allowedTags: null,
+		allowedTags: [],
 		input: `${"<div>".repeat(255)}<svg>${'<path d="M0 0"/>'.repeat(3)}</svg>x`,
 	},
 	{
@@ -3171,7 +3171,7 @@ const ALLOWED_TAG_CASES = [
 	},
 	{
 		name: "nesting-noscript-content-not-counted",
-		allowedTags: null,
+		allowedTags: [],
 		input: `<noscript>${"<div>".repeat(300)}</noscript>x`,
 	},
 	{ name: "only-active-content", allowedTags: ["p"], input: "<script>x()</script>" },
