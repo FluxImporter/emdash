@@ -3159,6 +3159,12 @@ const ALLOWED_TAG_CASES = [
 		input: `${"<div>".repeat(255)}<p>a<br><img src="https://img.test/a.png"><p>b</p>${"<span></span>".repeat(300)}`,
 	},
 	{ name: "nesting-implied-table-parts", allowedTags: null, input: `${"<table><td>".repeat(65)}x` },
+	// Outside the contract's set, so only without template validation, but every tag is listed.
+	{
+		name: "nesting-implied-table-parts-all-listed",
+		allowedTags: ["table", "td"],
+		input: `${"<table><td>".repeat(100)}x`,
+	},
 	{
 		name: "nesting-self-closing-svg-not-counted",
 		allowedTags: [],
