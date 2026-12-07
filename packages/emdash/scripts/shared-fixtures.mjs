@@ -3134,6 +3134,22 @@ const ALLOWED_TAG_CASES = [
 	},
 	// The parser drops a newline straight after `<pre>`: a first `br` must still give one.
 	{ name: "kept-pre-first-br", allowedTags: ["pre"], input: "<pre><br>two</pre>" },
+	// More than 256 open elements fail the field, with or without allowedTags (template-format.md §5,
+	// "Nesting"); `allowedTags: null` is a mapping without the option.
+	{ name: "nesting-past-limit", allowedTags: null, input: `${"<div>".repeat(257)}x` },
+	{
+		name: "nesting-past-limit-markdown",
+		format: "markdown",
+		allowedTags: null,
+		input: `${"<div>".repeat(257)}x`,
+	},
+	{ name: "nesting-past-limit-allowed-tags", allowedTags: ["p"], input: `${"<div>".repeat(257)}x` },
+	{ name: "nesting-at-limit", allowedTags: [], input: `${"<div>".repeat(256)}x` },
+	{
+		name: "nesting-void-and-ended-elements-not-counted",
+		allowedTags: [],
+		input: `${"<div>".repeat(255)}<p>a<br><img src="https://img.test/a.png"><p>b</p>${"<span></span>".repeat(300)}`,
+	},
 	{ name: "only-active-content", allowedTags: ["p"], input: "<script>x()</script>" },
 	{ name: "nothing-but-text", allowedTags: [], input: "plain text" },
 ];
@@ -3188,26 +3204,35 @@ const allowedTagsCases = ALLOWED_TAG_CASES.map((c) => {
 		images: "import",
 		imageErrors: "drop",
 		unknownMarkup,
-		allowedTags: c.allowedTags,
+		...(c.allowedTags === null ? {} : { allowedTags: c.allowedTags }),
 	});
 	const issues = [...converted.errors, ...converted.warnings];
-	// Each case is about allowedTags alone: no other warning (a dropped link, an image) muddles it.
-	if (
-		issues.some((i) => i.code !== "removed_markup" && i.code !== "unknown_markup") ||
-		issues.length > 1
-	) {
+	// Each case is about allowedTags (or the nesting limit) alone: no other warning (a dropped link,
+	// an image) muddles it.
+	const codes = ["removed_markup", "unknown_markup", "portable_text_too_complex"];
+	if (issues.some((i) => !codes.includes(i.code)) || issues.length > 1) {
 		throw new Error(`allowed-tags case ${c.name}: ${JSON.stringify(issues)}`);
 	}
 	const issue = issues[0] ?? null;
 	const failed = converted.errors.length > 0;
-	const { text, tags, top } = narrowedFragment(c.input, format, c.allowedTags);
+	if (failed) {
+		return {
+			name: c.name,
+			format,
+			allowedTags: c.allowedTags,
+			unknownMarkup,
+			input: c.input,
+			expected: { text: null, tags: null, top: null, issue },
+		};
+	}
+	const { text, tags, top } = narrowedFragment(c.input, format, c.allowedTags ?? []);
 	return {
 		name: c.name,
 		format,
 		allowedTags: c.allowedTags,
 		unknownMarkup,
 		input: c.input,
-		expected: failed ? { text: null, tags: null, top: null, issue } : { text, tags, top, issue },
+		expected: { text, tags, top, issue },
 	};
 });
 

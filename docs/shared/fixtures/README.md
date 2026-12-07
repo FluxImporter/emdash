@@ -236,7 +236,8 @@ their field names, which the functions take as written.
 ### `allowed-tags-cases.json`
 
 An array of `{ name, format, allowedTags, unknownMarkup, input, expected }`. `format` is `html` or `markdown`;
-`input` is the field's source text. Each case is about `allowedTags` alone: no link, image or address in it gives
+`input` is the field's source text; `allowedTags` is `null` for a mapping without the option (the `nesting-*` cases,
+`template-format.md` §5 "Nesting"). Each case is about `allowedTags` alone: no link, image or address in it gives
 another warning on either platform, and every attribute in it is one `wp_kses_post` keeps.
 
 `expected` pins what `allowedTags` leaves, before the conversion: EmDash then builds Portable Text from it, WordPress
@@ -252,12 +253,14 @@ sanitises it as HTML, so the outputs themselves aren't comparable. It holds:
   ends at a tag that is unwrapped ends there, so the unwrapped text that follows is outside it
   (`kept-p-ended-by-unwrapped-div`: `[["p", "Intro"], [null, "Body "]]`), and a platform that writes HTML must close
   it there;
-- `issue`: the field's `removed_markup` warning, or with `unknownMarkup: "fail"` its `unknown_markup` error, as
-  `{ code, message }`, or `null` when nothing was unwrapped or removed. The message is EmDash's, which counts the
+- `issue`: the field's `removed_markup` warning, or its error (`unknown_markup` with `unknownMarkup: "fail"`, or
+  `portable_text_too_complex` past the nesting limit), as `{ code, message }`, or `null` when nothing was unwrapped or
+  removed. The message is EmDash's, which counts the
   elements whose text was kept and the elements of active content removed with their text. On WordPress the same
   words open the message, and markup `wp_kses_post` removes besides is named after them.
 
-A case whose field fails (`unknown_markup`) has `text`, `tags` and `top` `null`: nothing is written.
+A case whose field fails (`unknown_markup`, `portable_text_too_complex`) has `text`, `tags` and `top` `null`: nothing
+is written.
 
 The text and elements are those of the fragment as the HTML standard's parser builds it (EmDash uses `parse5`), so an
 element the parser adds counts like one written (`table-implied-tbody`: the `tbody` of a `tr` written straight in a
