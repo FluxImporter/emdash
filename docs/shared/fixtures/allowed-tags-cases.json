@@ -1529,6 +1529,31 @@
 		}
 	},
 	{
+		"name": "raw-less-than-alone",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p><<b>x</b></p>",
+		"expected": {
+			"text": "<x",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"<x"
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
 		"name": "kept-pre-first-br",
 		"format": "html",
 		"allowedTags": [
@@ -1550,6 +1575,217 @@
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "kept-pre-first-br-after-empty-unwrapped",
+		"format": "html",
+		"allowedTags": [
+			"pre"
+		],
+		"unknownMarkup": "warn",
+		"input": "<pre><span></span><br>two</pre>",
+		"expected": {
+			"text": "\ntwo",
+			"tags": [
+				"pre"
+			],
+			"top": [
+				[
+					"pre",
+					"\ntwo"
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "stray-p-closer-first-all-listed",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "x</p>y",
+		"expected": {
+			"text": "xy",
+			"tags": [],
+			"top": [
+				[
+					null,
+					"xy"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "nesting-past-limit",
+		"format": "html",
+		"allowedTags": null,
+		"unknownMarkup": "warn",
+		"input": "<div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div>x",
+		"expected": {
+			"text": null,
+			"tags": null,
+			"top": null,
+			"issue": {
+				"code": "portable_text_too_complex",
+				"message": "The markup nests more than 256 elements deep"
+			}
+		}
+	},
+	{
+		"name": "nesting-past-limit-markdown",
+		"format": "markdown",
+		"allowedTags": null,
+		"unknownMarkup": "warn",
+		"input": "<div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div>x",
+		"expected": {
+			"text": null,
+			"tags": null,
+			"top": null,
+			"issue": {
+				"code": "portable_text_too_complex",
+				"message": "The markup nests more than 256 elements deep"
+			}
+		}
+	},
+	{
+		"name": "nesting-past-limit-allowed-tags",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div>x",
+		"expected": {
+			"text": null,
+			"tags": null,
+			"top": null,
+			"issue": {
+				"code": "portable_text_too_complex",
+				"message": "The markup nests more than 256 elements deep"
+			}
+		}
+	},
+	{
+		"name": "nesting-at-limit",
+		"format": "html",
+		"allowedTags": [],
+		"unknownMarkup": "warn",
+		"input": "<div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div>x",
+		"expected": {
+			"text": "x                                                                                                                                                                                                                                                                ",
+			"tags": [],
+			"top": [
+				[
+					null,
+					"x                                                                                                                                                                                                                                                                "
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 256 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "nesting-void-and-ended-elements-not-counted",
+		"format": "html",
+		"allowedTags": [],
+		"unknownMarkup": "warn",
+		"input": "<div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><p>a<br><img src=\"https://img.test/a.png\"><p>b</p><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>",
+		"expected": {
+			"text": "a  b                                                                                                                                                                                                                                                                ",
+			"tags": [],
+			"top": [
+				[
+					null,
+					"a  b                                                                                                                                                                                                                                                                "
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 559 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "nesting-implied-table-parts",
+		"format": "html",
+		"allowedTags": null,
+		"unknownMarkup": "warn",
+		"input": "<table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td><table><td>x",
+		"expected": {
+			"text": null,
+			"tags": null,
+			"top": null,
+			"issue": {
+				"code": "portable_text_too_complex",
+				"message": "The markup nests more than 256 elements deep"
+			}
+		}
+	},
+	{
+		"name": "nesting-self-closing-svg-not-counted",
+		"format": "html",
+		"allowedTags": [],
+		"unknownMarkup": "warn",
+		"input": "<div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><svg><path d=\"M0 0\"/><path d=\"M0 0\"/><path d=\"M0 0\"/></svg>x",
+		"expected": {
+			"text": "x                                                                                                                                                                                                                                                               ",
+			"tags": [],
+			"top": [
+				[
+					null,
+					"x                                                                                                                                                                                                                                                               "
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 255 elements outside allowedTags; removed 1 element of active content with its text"
+			}
+		}
+	},
+	{
+		"name": "nesting-raw-text-element-counted",
+		"format": "html",
+		"allowedTags": null,
+		"unknownMarkup": "warn",
+		"input": "<div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><script>x</script>",
+		"expected": {
+			"text": null,
+			"tags": null,
+			"top": null,
+			"issue": {
+				"code": "portable_text_too_complex",
+				"message": "The markup nests more than 256 elements deep"
+			}
+		}
+	},
+	{
+		"name": "nesting-noscript-content-not-counted",
+		"format": "html",
+		"allowedTags": [],
+		"unknownMarkup": "warn",
+		"input": "<noscript><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div></noscript>x",
+		"expected": {
+			"text": "x",
+			"tags": [],
+			"top": [
+				[
+					null,
+					"x"
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Removed 1 element of active content with its text"
 			}
 		}
 	},

@@ -376,6 +376,18 @@ list applies to the HTML the Markdown converts to. A name listed twice is harmle
   dropped.
 - An empty list unwraps every tag, so only the text stays.
 
+**Nesting.** For `"html"` and `"markdown"`, with or without `allowedTags`, a field whose HTML (for `"markdown"`, the
+HTML the Markdown converts to) has more than 256 elements open at once fails with `portable_text_too_complex` and the
+message `The markup nests more than 256 elements deep`; the record fails. What counts is the HTML parser's stack of
+open elements while it reads the field, before `allowedTags` or the removal of active content: every element it opens,
+those it adds itself included (the `tbody` of a `tr` written straight in a `table`), until it ends them, at their
+closer or where the parser ends them implicitly (a `p` at the next `p`). Elements that have no content (`br`, `img`,
+`hr`, `input` and the other void elements, and an element written self-closing inside `svg` or `math`) don't count,
+and neither does text, including the content the parser reads as text (`script`, `style`, `textarea`, and
+`noscript`, as a browser with scripting on reads it), though such an element counts while it is open. It is the
+depth of elements, not of lists: list levels deeper than 6 are not an error (EmDash writes them at level 6). `"text"`
+has no limit.
+
 **First release.** A plugin older than the release below refuses a template that uses the key, as it refused `target`
 before 0.9.0:
 

@@ -32,7 +32,8 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 type AllowedTagsCase = {
 	name: string;
 	format: PortableTextFormat;
-	allowedTags: string[];
+	/** Null: a mapping without the option. */
+	allowedTags: string[] | null;
 	unknownMarkup: "warn" | "fail";
 	input: string;
 	expected: {
@@ -60,18 +61,18 @@ describe("allowed-tags-cases.json", () => {
 			images: "import",
 			imageErrors: "drop",
 			unknownMarkup: c.unknownMarkup,
-			allowedTags: c.allowedTags,
+			...(c.allowedTags === null ? {} : { allowedTags: c.allowedTags }),
 		});
 		const issues = [...converted.errors, ...converted.warnings];
 		expect(issues).toEqual(c.expected.issue === null ? [] : [c.expected.issue]);
 		if (c.expected.text === null) {
 			// The field fails, so the record writes nothing.
-			expect(converted.errors.map((e) => e.code)).toEqual(["unknown_markup"]);
+			expect(converted.errors).toEqual([c.expected.issue]);
 			return;
 		}
 		const html = c.format === "markdown" ? (renderMarkdown(c.input) ?? "") : c.input;
 		const fragment = parseHtml(html);
-		unwrapTags(fragment, new Set(c.allowedTags), { unwrapped: 0, removed: 0 });
+		unwrapTags(fragment, new Set(c.allowedTags ?? []), { unwrapped: 0, removed: 0 });
 		let text = "";
 		const tags: string[] = [];
 		const walk = (node: { childNodes: unknown[] }) => {
