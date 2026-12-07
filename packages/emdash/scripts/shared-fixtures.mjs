@@ -3197,6 +3197,35 @@ const ALLOWED_TAG_CASES = [
 		allowedTags: ["p"],
 		input: "a\n\n<!-- <p>hidden</p> -->\n\nb",
 	},
+	// The other forms the parser reads as a comment or ignores. A processing instruction, CDATA and
+	// `</3>` are bogus comments that end at the first `>`, so a `>` inside one ends it there and what
+	// follows is text.
+	{
+		name: "processing-instruction-dropped",
+		allowedTags: ["p"],
+		input: "<p>a<?php echo 1; ?>b</p>",
+	},
+	{
+		name: "processing-instructions-other-targets",
+		allowedTags: ["p"],
+		input: '<?xml version="1.0"?><p>a<?php echo 1; ?>b<?x-y z?>c</p>',
+	},
+	{ name: "comment-short-forms", allowedTags: ["p"], input: "<p>a<!-->b<!--->c<!---->d</p>" },
+	{ name: "comment-ended-by-bang", allowedTags: ["p"], input: "<p>a<!-- <b>x</b> --!>b</p>" },
+	{
+		name: "conditional-comments",
+		allowedTags: ["p"],
+		input: "<!--[if IE]><p>old</p><![endif]--><p>a</p><![if !IE]><p>b</p><![endif]>",
+	},
+	{ name: "cdata-dropped", allowedTags: ["p"], input: "<p>a<![CDATA[x]]>b</p>" },
+	{
+		name: "cdata-ended-at-first-angle",
+		allowedTags: ["p"],
+		input: "<p>a<![CDATA[ <b>x</b> ]]>b</p>",
+	},
+	{ name: "doctype-dropped", allowedTags: ["p"], input: "<!DOCTYPE html><p>a</p>" },
+	{ name: "closer-comments-dropped", allowedTags: ["p"], input: "<p>a</3>b</>c</ x>d</p>" },
+	{ name: "closer-comment-at-end", allowedTags: ["p", "b"], input: "<p>a</3><b>b</b></p></ >c" },
 	{ name: "nothing-but-text", allowedTags: [], input: "plain text" },
 ];
 
