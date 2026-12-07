@@ -38,6 +38,7 @@ type AllowedTagsCase = {
 	expected: {
 		text: string | null;
 		tags: string[] | null;
+		top: [string | null, string][] | null;
 		issue: { code: string; message: string } | null;
 	};
 };
@@ -89,5 +90,33 @@ describe("allowed-tags-cases.json", () => {
 		walk(fragment);
 		expect(text).toBe(c.expected.text);
 		expect(tags).toEqual(c.expected.tags);
+		// The top-level nodes: an element with its text, a run of text on its own.
+		const top: [string | null, string][] = [];
+		for (const child of fragment.childNodes as {
+			nodeName: string;
+			value?: string;
+			tagName?: string;
+		}[]) {
+			if (child.nodeName === "#text") {
+				const last = top[top.length - 1];
+				if (last !== undefined && last[0] === null) last[1] += child.value ?? "";
+				else top.push([null, child.value ?? ""]);
+			} else if (child.tagName !== undefined) {
+				let inner = "";
+				const collect = (node: { childNodes: unknown[] }) => {
+					for (const c of node.childNodes as {
+						nodeName: string;
+						value?: string;
+						tagName?: string;
+					}[]) {
+						if (c.nodeName === "#text") inner += c.value ?? "";
+						else if (c.tagName !== undefined) collect(c as unknown as { childNodes: unknown[] });
+					}
+				};
+				collect(child as unknown as { childNodes: unknown[] });
+				top.push([child.tagName, inner]);
+			}
+		}
+		expect(top).toEqual(c.expected.top);
 	});
 });

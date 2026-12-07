@@ -3114,11 +3114,25 @@ const ALLOWED_TAG_CASES = [
 		allowedTags: ["p"],
 		input: "<DIV CLASS=\"x\" title='a>b'>a</DIV>b",
 	},
+	// A kept element the parser ends at an unwrapped tag ends there: the unwrapped text is outside it.
+	{
+		name: "kept-p-ended-by-unwrapped-list",
+		allowedTags: ["p", "strong", "em"],
+		input: "<p>See:<ul><li>one</li></ul>",
+	},
+	{ name: "kept-p-ended-by-unwrapped-div", allowedTags: ["p"], input: "<p>Intro<div>Body</div>" },
+	{ name: "kept-heading-ended-by-heading", allowedTags: ["h2"], input: "<h2>Title<h3>Sub" },
+	{ name: "kept-p-ended-by-unwrapped-closer", allowedTags: ["p"], input: "<div><p>a</div>b" },
+	{ name: "kept-li-ended-by-li", allowedTags: ["li"], input: "<ul><li>a<li>b</ul>c" },
+	{ name: "kept-p-left-open", allowedTags: ["p", "em"], input: "<p>a<em>b</em>" },
 	{ name: "only-active-content", allowedTags: ["p"], input: "<script>x()</script>" },
 	{ name: "nothing-but-text", allowedTags: [], input: "plain text" },
 ];
 
-/** The text and element names, in document order, of the fragment `unwrapTags` leaves. */
+/**
+ * The text and element names, in document order, of the fragment `unwrapTags` leaves, and its
+ * top-level nodes: `[name, text]` for an element, `[null, text]` for a run of text.
+ */
 function narrowedFragment(input, format, allowedTags) {
 	const html = format === "markdown" ? engine.renderMarkdown(input) : input;
 	const fragment = engine.parseHtml(html);
@@ -3135,7 +3149,25 @@ function narrowedFragment(input, format, allowedTags) {
 		}
 	};
 	walk(fragment);
-	return { text, tags };
+	const top = [];
+	for (const child of fragment.childNodes) {
+		if (child.nodeName === "#text") {
+			const last = top[top.length - 1];
+			if (last !== undefined && last[0] === null) last[1] += child.value;
+			else top.push([null, child.value]);
+		} else if ("tagName" in child) {
+			let inner = "";
+			const collect = (node) => {
+				for (const c of node.childNodes) {
+					if (c.nodeName === "#text") inner += c.value;
+					else if ("tagName" in c) collect(c);
+				}
+			};
+			collect(child);
+			top.push([child.tagName, inner]);
+		}
+	}
+	return { text, tags, top };
 }
 
 const allowedTagsCases = ALLOWED_TAG_CASES.map((c) => {
@@ -3159,14 +3191,14 @@ const allowedTagsCases = ALLOWED_TAG_CASES.map((c) => {
 	}
 	const issue = issues[0] ?? null;
 	const failed = converted.errors.length > 0;
-	const { text, tags } = narrowedFragment(c.input, format, c.allowedTags);
+	const { text, tags, top } = narrowedFragment(c.input, format, c.allowedTags);
 	return {
 		name: c.name,
 		format,
 		allowedTags: c.allowedTags,
 		unknownMarkup,
 		input: c.input,
-		expected: failed ? { text: null, tags: null, issue } : { text, tags, issue },
+		expected: failed ? { text: null, tags: null, top: null, issue } : { text, tags, top, issue },
 	};
 });
 

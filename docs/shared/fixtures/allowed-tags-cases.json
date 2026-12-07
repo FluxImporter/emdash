@@ -12,6 +12,20 @@
 			"tags": [
 				"p"
 			],
+			"top": [
+				[
+					null,
+					"Hi "
+				],
+				[
+					"p",
+					"x"
+				],
+				[
+					null,
+					"y "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -33,6 +47,12 @@
 				"p",
 				"strong"
 			],
+			"top": [
+				[
+					"p",
+					"a"
+				]
+			],
 			"issue": null
 		}
 	},
@@ -51,6 +71,12 @@
 				"p",
 				"em"
 			],
+			"top": [
+				[
+					"p",
+					"a b"
+				]
+			],
 			"issue": null
 		}
 	},
@@ -66,6 +92,16 @@
 			"text": "a b    c",
 			"tags": [
 				"p"
+			],
+			"top": [
+				[
+					null,
+					"a b    "
+				],
+				[
+					"p",
+					"c"
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -84,6 +120,12 @@
 		"expected": {
 			"text": "a b  c    ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b  c    "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 7 elements outside allowedTags"
@@ -103,6 +145,12 @@
 			"tags": [
 				"p"
 			],
+			"top": [
+				[
+					"p",
+					"a"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Removed 2 elements of active content with its text"
@@ -120,6 +168,12 @@
 		"expected": {
 			"text": "one two  q ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"one two  q "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 4 elements outside allowedTags"
@@ -139,6 +193,12 @@
 			"tags": [
 				"p"
 			],
+			"top": [
+				[
+					"p",
+					"unbolded"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 1 element outside allowedTags"
@@ -157,6 +217,12 @@
 			"text": "t",
 			"tags": [
 				"p"
+			],
+			"top": [
+				[
+					"p",
+					"t"
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -179,6 +245,12 @@
 				"p",
 				"img"
 			],
+			"top": [
+				[
+					"p",
+					"t"
+				]
+			],
 			"issue": null
 		}
 	},
@@ -194,6 +266,12 @@
 			"text": "go",
 			"tags": [
 				"p"
+			],
+			"top": [
+				[
+					"p",
+					"go"
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -216,6 +294,12 @@
 				"p",
 				"a"
 			],
+			"top": [
+				[
+					"p",
+					"go"
+				]
+			],
 			"issue": null
 		}
 	},
@@ -230,6 +314,7 @@
 		"expected": {
 			"text": null,
 			"tags": null,
+			"top": null,
 			"issue": {
 				"code": "unknown_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -249,6 +334,12 @@
 			"tags": [
 				"p"
 			],
+			"top": [
+				[
+					"p",
+					"ok"
+				]
+			],
 			"issue": null
 		}
 	},
@@ -261,6 +352,12 @@
 		"expected": {
 			"text": "a b   ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b   "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 5 elements outside allowedTags"
@@ -279,6 +376,20 @@
 			"text": "Title \nbody em\n",
 			"tags": [
 				"p"
+			],
+			"top": [
+				[
+					null,
+					"Title \n"
+				],
+				[
+					"p",
+					"body em"
+				],
+				[
+					null,
+					"\n"
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -326,6 +437,24 @@
 				"li",
 				"hr"
 			],
+			"top": [
+				[
+					"h2",
+					"a"
+				],
+				[
+					"p",
+					"b c d"
+				],
+				[
+					"ul",
+					"e"
+				],
+				[
+					"hr",
+					""
+				]
+			],
 			"issue": null
 		}
 	},
@@ -341,6 +470,12 @@
 		"expected": {
 			"text": "a b",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 1 element outside allowedTags"
@@ -359,6 +494,12 @@
 		"expected": {
 			"text": "a b ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -377,6 +518,12 @@
 		"expected": {
 			"text": "a b ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -395,6 +542,12 @@
 		"expected": {
 			"text": "a b ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -413,6 +566,12 @@
 		"expected": {
 			"text": "a b  ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b  "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 3 elements outside allowedTags"
@@ -431,6 +590,12 @@
 			"text": "abc",
 			"tags": [
 				"pre"
+			],
+			"top": [
+				[
+					"pre",
+					"abc"
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -451,6 +616,12 @@
 			"tags": [
 				"pre"
 			],
+			"top": [
+				[
+					"pre",
+					"one\ntwo\nthree\nfour"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 4 elements outside allowedTags"
@@ -470,6 +641,12 @@
 			"tags": [
 				"p"
 			],
+			"top": [
+				[
+					"p",
+					"a"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Removed 3 elements of active content with its text"
@@ -487,6 +664,12 @@
 		"expected": {
 			"text": "a ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 1 element outside allowedTags; removed 1 element of active content with its text"
@@ -504,6 +687,12 @@
 		"expected": {
 			"text": "a b c",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b c"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -521,6 +710,12 @@
 		"expected": {
 			"text": "a b",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 1 element outside allowedTags"
@@ -538,6 +733,12 @@
 		"expected": {
 			"text": "a b c d e f gh  i j k l m n o p q ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b c d e f gh  i j k l m n o p q "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 17 elements outside allowedTags"
@@ -556,6 +757,12 @@
 			"text": "abcdefghi",
 			"tags": [
 				"p"
+			],
+			"top": [
+				[
+					"p",
+					"abcdefghi"
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -576,6 +783,20 @@
 			"tags": [
 				"strong"
 			],
+			"top": [
+				[
+					null,
+					"one "
+				],
+				[
+					"strong",
+					"two"
+				],
+				[
+					null,
+					" "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -594,6 +815,16 @@
 			"text": "one two after",
 			"tags": [
 				"ul"
+			],
+			"top": [
+				[
+					"ul",
+					"one two "
+				],
+				[
+					null,
+					"after"
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -614,6 +845,12 @@
 			"text": "t",
 			"tags": [
 				"p"
+			],
+			"top": [
+				[
+					"p",
+					"t"
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -637,6 +874,12 @@
 				"p",
 				"strong"
 			],
+			"top": [
+				[
+					"p",
+					"ab"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 1 element outside allowedTags"
@@ -655,6 +898,12 @@
 			"text": "Fish & chips <3 ©",
 			"tags": [
 				"p"
+			],
+			"top": [
+				[
+					"p",
+					"Fish & chips <3 ©"
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -677,6 +926,20 @@
 				"li",
 				"li"
 			],
+			"top": [
+				[
+					"li",
+					"ab "
+				],
+				[
+					"li",
+					"c"
+				],
+				[
+					null,
+					" "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -697,6 +960,24 @@
 			"tags": [
 				"h2",
 				"h4"
+			],
+			"top": [
+				[
+					"h2",
+					"a"
+				],
+				[
+					null,
+					"b "
+				],
+				[
+					"h4",
+					"c"
+				],
+				[
+					null,
+					"d "
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -719,6 +1000,24 @@
 				"strong",
 				"em"
 			],
+			"top": [
+				[
+					"strong",
+					"a"
+				],
+				[
+					null,
+					" "
+				],
+				[
+					"em",
+					"b"
+				],
+				[
+					null,
+					" "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -737,6 +1036,16 @@
 			"text": "Text\na\nb\n \n",
 			"tags": [
 				"p"
+			],
+			"top": [
+				[
+					"p",
+					"Text"
+				],
+				[
+					null,
+					"\na\nb\n \n"
+				]
 			],
 			"issue": {
 				"code": "removed_markup",
@@ -760,6 +1069,28 @@
 				"li",
 				"strong"
 			],
+			"top": [
+				[
+					null,
+					"\n"
+				],
+				[
+					"li",
+					"one x"
+				],
+				[
+					null,
+					"\n"
+				],
+				[
+					"li",
+					"two"
+				],
+				[
+					null,
+					"\n \n"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -781,6 +1112,16 @@
 				"pre",
 				"code"
 			],
+			"top": [
+				[
+					"pre",
+					"a\nb\n"
+				],
+				[
+					null,
+					"\n\nquote \n \n"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -798,6 +1139,12 @@
 		"expected": {
 			"text": "a b  c    d",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b  c    d"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 7 elements outside allowedTags"
@@ -813,6 +1160,12 @@
 		"expected": {
 			"text": "a   b    ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a   b    "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 7 elements outside allowedTags"
@@ -830,6 +1183,12 @@
 		"expected": {
 			"text": "a b ",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b "
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 2 elements outside allowedTags"
@@ -847,6 +1206,12 @@
 		"expected": {
 			"text": "abc",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"abc"
+				]
+			],
 			"issue": null
 		}
 	},
@@ -861,6 +1226,12 @@
 		"expected": {
 			"text": "xab c d",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"xab c d"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 3 elements outside allowedTags"
@@ -878,6 +1249,12 @@
 		"expected": {
 			"text": "ab",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"ab"
+				]
+			],
 			"issue": null
 		}
 	},
@@ -894,6 +1271,12 @@
 			"tags": [
 				"p"
 			],
+			"top": [
+				[
+					"p",
+					"a"
+				]
+			],
 			"issue": null
 		}
 	},
@@ -908,10 +1291,192 @@
 		"expected": {
 			"text": "a b",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"a b"
+				]
+			],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Kept the text of 1 element outside allowedTags"
 			}
+		}
+	},
+	{
+		"name": "kept-p-ended-by-unwrapped-list",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"strong",
+			"em"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>See:<ul><li>one</li></ul>",
+		"expected": {
+			"text": "See:one  ",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"See:"
+				],
+				[
+					null,
+					"one  "
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 2 elements outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "kept-p-ended-by-unwrapped-div",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>Intro<div>Body</div>",
+		"expected": {
+			"text": "IntroBody ",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"Intro"
+				],
+				[
+					null,
+					"Body "
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "kept-heading-ended-by-heading",
+		"format": "html",
+		"allowedTags": [
+			"h2"
+		],
+		"unknownMarkup": "warn",
+		"input": "<h2>Title<h3>Sub",
+		"expected": {
+			"text": "TitleSub ",
+			"tags": [
+				"h2"
+			],
+			"top": [
+				[
+					"h2",
+					"Title"
+				],
+				[
+					null,
+					"Sub "
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "kept-p-ended-by-unwrapped-closer",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<div><p>a</div>b",
+		"expected": {
+			"text": "a b",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"a"
+				],
+				[
+					null,
+					" b"
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "kept-li-ended-by-li",
+		"format": "html",
+		"allowedTags": [
+			"li"
+		],
+		"unknownMarkup": "warn",
+		"input": "<ul><li>a<li>b</ul>c",
+		"expected": {
+			"text": "ab c",
+			"tags": [
+				"li",
+				"li"
+			],
+			"top": [
+				[
+					"li",
+					"a"
+				],
+				[
+					"li",
+					"b"
+				],
+				[
+					null,
+					" c"
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "kept-p-left-open",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"em"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a<em>b</em>",
+		"expected": {
+			"text": "ab",
+			"tags": [
+				"p",
+				"em"
+			],
+			"top": [
+				[
+					"p",
+					"ab"
+				]
+			],
+			"issue": null
 		}
 	},
 	{
@@ -925,6 +1490,7 @@
 		"expected": {
 			"text": "",
 			"tags": [],
+			"top": [],
 			"issue": {
 				"code": "removed_markup",
 				"message": "Removed 1 element of active content with its text"
@@ -940,6 +1506,12 @@
 		"expected": {
 			"text": "plain text",
 			"tags": [],
+			"top": [
+				[
+					null,
+					"plain text"
+				]
+			],
 			"issue": null
 		}
 	}

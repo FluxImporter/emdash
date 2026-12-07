@@ -247,12 +247,17 @@ sanitises it as HTML, so the outputs themselves aren't comparable. It holds:
   `markdown` case it includes the newlines the Markdown renderer writes between blocks (`markdown-it` on EmDash,
   `league/commonmark` on WordPress, which write the same HTML for these cases);
 - `tags`: the names of the elements left, in document order;
+- `top`: the fragment's top-level nodes in order, `[name, text]` for an element (with all the text inside it) and
+  `[null, text]` for a run of text. It pins where a kept element ends: a kept `p`, `li` or heading that the parser
+  ends at a tag that is unwrapped ends there, so the unwrapped text that follows is outside it
+  (`kept-p-ended-by-unwrapped-div`: `[["p", "Intro"], [null, "Body "]]`), and a platform that writes HTML must close
+  it there;
 - `issue`: the field's `removed_markup` warning, or with `unknownMarkup: "fail"` its `unknown_markup` error, as
   `{ code, message }`, or `null` when nothing was unwrapped or removed. The message is EmDash's, which counts the
   elements whose text was kept and the elements of active content removed with their text. On WordPress the same
   words open the message, and markup `wp_kses_post` removes besides is named after them.
 
-A case whose field fails (`unknown_markup`) has `text` and `tags` `null`: nothing is written.
+A case whose field fails (`unknown_markup`) has `text`, `tags` and `top` `null`: nothing is written.
 
 The text and elements are those of the fragment as the HTML standard's parser builds it (EmDash uses `parse5`), so an
 element the parser adds counts like one written (`table-implied-tbody`: the `tbody` of a `tr` written straight in a
@@ -260,3 +265,9 @@ element the parser adds counts like one written (`table-implied-tbody`: the `tbo
 open ends where the next one starts). `parse5` reads the fragment in a `template`: a closer before any opener is
 ignored (`stray-closers`), and after one a `</p>` is an empty paragraph and a `</br>` a `br`
 (`stray-closers-after-a-tag`). An unfinished tag at the end gives nothing (`unfinished-tag-at-end`).
+
+The cases keep to markup whose tree a token walk can rebuild. The WordPress plugin, which reads tokens with
+WordPress's HTML API rather than building parse5's tree, doesn't reproduce these, and no case holds them: formatting
+elements reopened after a misnested closer (the adoption agency algorithm, `<b><p>a</b>b</p>`), text or elements
+moved out of a table (foster parenting, `<table>a<tr>`), and a table cell or row written outside any table
+(which parse5's `template` context still reads as one). Where they differ, the counts in the message or a space may differ; the text is kept on both.
