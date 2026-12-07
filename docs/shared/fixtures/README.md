@@ -264,7 +264,9 @@ element the parser adds counts like one written (`table-implied-tbody`: the `tbo
 `table`), and so does one it ends early (`implied-paragraph-ends`, `implied-list-item-ends`: a `p` or `li` left
 open ends where the next one starts). `parse5` reads the fragment in a `template`: a closer before any opener is
 ignored (`stray-closers`), and after one a `</p>` is an empty paragraph and a `</br>` a `br`
-(`stray-closers-after-a-tag`). An unfinished tag at the end gives nothing (`unfinished-tag-at-end`).
+(`stray-closers-after-a-tag`). An unfinished tag at the end gives nothing (`unfinished-tag-at-end`). A `<` in
+text stays text when the tag after it is unwrapped (`raw-less-than-before-unwrapped`), and a `br` first in a kept
+`pre` still gives a newline although the parser drops one straight after `<pre>` (`kept-pre-first-br`).
 
 The cases keep to markup whose tree a token walk can rebuild. The WordPress plugin, which reads tokens with
 WordPress's HTML API rather than building parse5's tree, doesn't reproduce these, and no case holds them: formatting

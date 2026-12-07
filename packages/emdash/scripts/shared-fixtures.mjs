@@ -3125,6 +3125,15 @@ const ALLOWED_TAG_CASES = [
 	{ name: "kept-p-ended-by-unwrapped-closer", allowedTags: ["p"], input: "<div><p>a</div>b" },
 	{ name: "kept-li-ended-by-li", allowedTags: ["li"], input: "<ul><li>a<li>b</ul>c" },
 	{ name: "kept-p-left-open", allowedTags: ["p", "em"], input: "<p>a<em>b</em>" },
+	// A raw `<` in text stays text once the tag after it is unwrapped.
+	{ name: "raw-less-than-before-unwrapped", allowedTags: ["p"], input: "<p>a <<b>b</b> c</p>" },
+	{
+		name: "raw-less-than-before-link-text",
+		allowedTags: ["p", "a"],
+		input: 'x<<span></span>a href="https://x.test/">y',
+	},
+	// The parser drops a newline straight after `<pre>`: a first `br` must still give one.
+	{ name: "kept-pre-first-br", allowedTags: ["pre"], input: "<pre><br>two</pre>" },
 	{ name: "only-active-content", allowedTags: ["p"], input: "<script>x()</script>" },
 	{ name: "nothing-but-text", allowedTags: [], input: "plain text" },
 ];

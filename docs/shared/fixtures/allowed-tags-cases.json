@@ -1480,6 +1480,80 @@
 		}
 	},
 	{
+		"name": "raw-less-than-before-unwrapped",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a <<b>b</b> c</p>",
+		"expected": {
+			"text": "a <b c",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"a <b c"
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "raw-less-than-before-link-text",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"a"
+		],
+		"unknownMarkup": "warn",
+		"input": "x<<span></span>a href=\"https://x.test/\">y",
+		"expected": {
+			"text": "x<a href=\"https://x.test/\">y",
+			"tags": [],
+			"top": [
+				[
+					null,
+					"x<a href=\"https://x.test/\">y"
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
+		"name": "kept-pre-first-br",
+		"format": "html",
+		"allowedTags": [
+			"pre"
+		],
+		"unknownMarkup": "warn",
+		"input": "<pre><br>two</pre>",
+		"expected": {
+			"text": "\ntwo",
+			"tags": [
+				"pre"
+			],
+			"top": [
+				[
+					"pre",
+					"\ntwo"
+				]
+			],
+			"issue": {
+				"code": "removed_markup",
+				"message": "Kept the text of 1 element outside allowedTags"
+			}
+		}
+	},
+	{
 		"name": "only-active-content",
 		"format": "html",
 		"allowedTags": [
