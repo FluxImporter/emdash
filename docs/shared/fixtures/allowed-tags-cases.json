@@ -1956,6 +1956,237 @@
 		}
 	},
 	{
+		"name": "processing-instruction-dropped",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a<?php echo 1; ?>b</p>",
+		"expected": {
+			"text": "ab",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"ab"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "processing-instructions-other-targets",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<?xml version=\"1.0\"?><p>a<?php echo 1; ?>b<?x-y z?>c</p>",
+		"expected": {
+			"text": "abc",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"abc"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "comment-short-forms",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a<!-->b<!--->c<!---->d</p>",
+		"expected": {
+			"text": "abcd",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"abcd"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "comment-ended-by-bang",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a<!-- <b>x</b> --!>b</p>",
+		"expected": {
+			"text": "ab",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"ab"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "conditional-comments",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<!--[if IE]><p>old</p><![endif]--><p>a</p><![if !IE]><p>b</p><![endif]>",
+		"expected": {
+			"text": "ab",
+			"tags": [
+				"p",
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"a"
+				],
+				[
+					"p",
+					"b"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "cdata-dropped",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a<![CDATA[x]]>b</p>",
+		"expected": {
+			"text": "ab",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"ab"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "cdata-ended-at-first-angle",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a<![CDATA[ <b>x</b> ]]>b</p>",
+		"expected": {
+			"text": "ax ]]>b",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"ax ]]>b"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "doctype-dropped",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<!DOCTYPE html><p>a</p>",
+		"expected": {
+			"text": "a",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"a"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "closer-comments-dropped",
+		"format": "html",
+		"allowedTags": [
+			"p"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a</3>b</>c</ x>d</p>",
+		"expected": {
+			"text": "abcd",
+			"tags": [
+				"p"
+			],
+			"top": [
+				[
+					"p",
+					"abcd"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
+		"name": "closer-comment-at-end",
+		"format": "html",
+		"allowedTags": [
+			"p",
+			"b"
+		],
+		"unknownMarkup": "warn",
+		"input": "<p>a</3><b>b</b></p></ >c",
+		"expected": {
+			"text": "abc",
+			"tags": [
+				"p",
+				"b"
+			],
+			"top": [
+				[
+					"p",
+					"ab"
+				],
+				[
+					null,
+					"c"
+				]
+			],
+			"issue": null
+		}
+	},
+	{
 		"name": "nothing-but-text",
 		"format": "html",
 		"allowedTags": [],
