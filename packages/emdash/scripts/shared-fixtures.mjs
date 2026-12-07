@@ -3181,6 +3181,22 @@ const ALLOWED_TAG_CASES = [
 		input: `<noscript>${"<div>".repeat(300)}</noscript>x`,
 	},
 	{ name: "only-active-content", allowedTags: ["p"], input: "<script>x()</script>" },
+	// HTML comments are no content: the parser drops them, with any markup written inside them,
+	// and they are neither unwrapped nor removed.
+	{ name: "comment-dropped", allowedTags: ["p"], input: "<p>a<!-- <p>b</p> -->c</p>" },
+	{
+		name: "comment-between-blocks",
+		allowedTags: ["p", "h2"],
+		input: "<h2>t</h2><!-- note --><p>x</p>",
+	},
+	{ name: "comment-unclosed-at-end", allowedTags: ["p"], input: "<p>a</p><!-- <p>b</p>" },
+	{ name: "bogus-comments-dropped", allowedTags: ["p"], input: "<p>a<!x>b<?pi?>c</p>" },
+	{
+		name: "markdown-comment",
+		format: "markdown",
+		allowedTags: ["p"],
+		input: "a\n\n<!-- <p>hidden</p> -->\n\nb",
+	},
 	{ name: "nothing-but-text", allowedTags: [], input: "plain text" },
 ];
 
