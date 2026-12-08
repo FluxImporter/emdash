@@ -202,11 +202,18 @@ Rules:
   - `post_parent` from `text` or `number` is `0` or the ID of a post of the same type (`parent_not_found`).
   - A term's `parent` is a term of the target taxonomy matched by slug, then name (exactly, then ignoring case; two
     matches are `ambiguous_term`), then ID; `0` is the top level (`parent_not_found`).
-  - `role` is a role of the site (`role_not_found`). A role with the capability `manage_options` or `promote_users`
-    is refused with `role_not_allowed`, so a feed can't create administrators.
+  - `role` is a role of the site (`role_not_found`). A role granted `manage_options`, `promote_users`, `edit_users`,
+    `create_users`, `delete_users` or any capability starting with `manage_network` is refused with
+    `role_not_allowed`, so a feed can't create administrators or user managers.
   - An update whose `post_parent` or term `parent` is the entity itself, or below it, fails with `parent_loop`
     (WordPress would otherwise store `0` and say nothing).
   - An empty value keeps WordPress's own meaning (`0`, no author or no parent; for `role`, no role on the site).
+- **Capability meta.** A user target never writes, through `meta:<key>` or `acf:<field>`, the user meta that holds
+  roles and capabilities: `<prefix>capabilities` and `<prefix>user_level`, where `<prefix>` is the database's base
+  table prefix, alone or followed by a site ID and `_` (any site of a network). The key is compared as the database
+  compares meta keys (case, accents and trailing spaces don't matter). Such a mapping is a problem at `fields.<key>`
+  with the code `capability_meta` when a job is created, and the write is refused again, with nothing written, for a
+  template stored before the check. A role is mapped to `role`, whose rules are above.
 
 A complete WordPress template writing core fields, meta and an ACF field. It maps `post_status`, so it has no
 `publishAt`:
