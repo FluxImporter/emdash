@@ -11,6 +11,10 @@ import {
 	renderMarkdown,
 	unwrapTags,
 } from "../../src/engine/portable-text.js";
+import { createMapper } from "../../src/engine/suggest.js";
+import { buildPayload, userMessage } from "../../src/plugin/ai/payload.js";
+import { REPLY_SCHEMA, SYSTEM_PROMPT, validateReply } from "../../src/plugin/ai/reply.js";
+import type { SourceFormat } from "../../src/sources/reader.js";
 
 const script = fileURLToPath(new URL("../../scripts/shared-fixtures.mjs", import.meta.url));
 const fixtures = new URL("../../../../docs/shared/fixtures/", import.meta.url);
@@ -48,6 +52,57 @@ describe("csv-cell-cases.json", () => {
 	it.each(cases.map((c) => [c.name, c] as const))("%s: EmDash writes what it pins", (_, c) => {
 		// A case without an input is undefined, which JSON can't hold.
 		expect(csvCell("input" in c ? c.input : undefined)).toBe(c.output);
+	});
+});
+
+describe("ai-suggest-cases.json", () => {
+	const file = JSON.parse(readFileSync(new URL("ai-suggest-cases.json", fixtures), "utf8"));
+	const sample = (s: {
+		format: SourceFormat;
+		keys: string[];
+		rows: Record<string, unknown>[];
+	}) => ({
+		format: s.format,
+		keys: s.keys,
+		rows: s.rows.map((row) => new Map(Object.entries(row))),
+	});
+
+	it("pins the prompt and the reply schema the providers get", () => {
+		expect(file.system).toBe(SYSTEM_PROMPT);
+		expect(file.schema).toEqual(REPLY_SCHEMA);
+	});
+
+	it("builds the payloads it pins", () => {
+		for (const c of file.payloads) {
+			const built = buildPayload({ ...c, sample: sample(c.sample) });
+			expect(built.ok, c.name).toBe(c.expected.ok);
+			expect(built.steps, c.name).toEqual(c.expected.steps);
+			expect(built.warnings, c.name).toEqual(c.expected.warnings);
+			if (built.ok) expect(userMessage(built.data), c.name).toBe(c.expected.user);
+		}
+	});
+
+	it("keeps a reply's sent fields and keys only", () => {
+		const { cases } = file.replies;
+		const invented = cases.find(
+			(c: { name: string }) => c.name === "invented-targets-and-keys-dropped",
+		);
+		const fields = invented.expected.items.map((i: { field: string }) => i.field);
+		expect(fields).not.toContain("post_author");
+		expect(fields).not.toContain("meta:invented");
+		expect(invented.expected.warnings[0]).toEqual({ code: "ai_unknown_field", count: 3 });
+		const s = sample(file.replies.sample);
+		for (const c of cases) {
+			expect(
+				validateReply(c.reply, {
+					fields: file.replies.fields,
+					keys: file.replies.keys,
+					sample: s,
+					mapper: createMapper(s),
+					...c.context,
+				}),
+			).toEqual(c.expected);
+		}
 	});
 });
 
