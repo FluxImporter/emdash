@@ -3843,14 +3843,18 @@ files.set(
 // without the descriptions (the WordPress plugin words its own).
 // ---------------------------------------------------------------------------------------------
 
-/** The schema without `description` and `$schema` at any depth, keys in their own order. */
-function bareSchema(value) {
-	if (Array.isArray(value)) return value.map(bareSchema);
+/**
+ * The schema without its `description` and `$schema` keywords at any depth, keys in their own
+ * order. The keys of a `properties` object are property names, not keywords: an input property
+ * named `description` stays.
+ */
+function bareSchema(value, names = false) {
+	if (Array.isArray(value)) return value.map((v) => bareSchema(v));
 	if (typeof value !== "object" || value === null) return value;
 	return Object.fromEntries(
 		Object.entries(value)
-			.filter(([k]) => k !== "description" && k !== "$schema")
-			.map(([k, v]) => [k, bareSchema(v)]),
+			.filter(([k]) => names || (k !== "description" && k !== "$schema"))
+			.map(([k, v]) => [k, bareSchema(v, !names && k === "properties")]),
 	);
 }
 
