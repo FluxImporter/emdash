@@ -203,24 +203,31 @@ Rules:
   - A term's `parent` is a term of the target taxonomy matched by slug, then name (exactly, then ignoring case; two
     matches are `ambiguous_term`), then ID; `0` is the top level (`parent_not_found`).
   - `role` is a role of the site (`role_not_found`). A role granted `manage_options`, `promote_users`, `edit_users`,
-    `create_users`, `delete_users`, `install_plugins`, `activate_plugins`, `edit_plugins`, `edit_themes`,
-    `update_core`, `edit_files` or any capability starting with `manage_network` is refused with
+    `create_users`, `delete_users`, `install_plugins`, `install_themes`, `activate_plugins`, `edit_plugins`,
+    `edit_themes`, `update_core`, `edit_files` or any capability starting with `manage_network` is refused with
     `role_not_allowed`, so a feed can't create administrators, user managers or users who can run code.
   - An update whose `post_parent` or term `parent` is the entity itself, or below it, fails with `parent_loop`
     (WordPress would otherwise store `0` and say nothing). The real run writes record by record, so each record sees
     the parents earlier records wrote; a dry run reads the site with the parents its earlier records plan laid over
-    it, so both give the same answer for a feed that reorders the hierarchy.
+    it, so both give the same answer for a feed that reorders the hierarchy. Two cases still differ, both rare: a dry
+    run can't see a loop through a post it would create first (it has no ID yet), and a later record that sets an
+    entity's parent back to the stored one leaves the earlier planned parent in place.
   - An empty value keeps WordPress's own meaning (`0`, no author or no parent; for `role`, no role on the site).
 - **Meta keys as stored.** WordPress stores a meta key through `wp_unslash()`, which removes its backslashes
-  (`wp_\capabilities` is stored as `wp_capabilities`). A `meta:<key>` or `acf:<field>` key, or on a user target a
-  registered `<prefix>:<name>` key, that `wp_unslash()` would change is a problem at `fields.<key>` with the code
-  `meta_key_backslash`; every rule below reads the key as stored.
+  (`wp_\capabilities` is stored as `wp_capabilities`). A `meta:<key>`, `acf:<field>` or registered `<prefix>:<name>`
+  key that `wp_unslash()` would change is a problem at `fields.<key>` with the code `meta_key_backslash`; every rule
+  below reads the key as stored.
+- **User meta keys are plain ASCII.** Every key written to a user, through `meta:`, `acf:` or a registered
+  destination (its key and each meta key it says it stores), must match `^[A-Za-z0-9_-]+$` as stored. Anything else is
+  a problem at `fields.<key>` with the code `meta_key_invalid` when a job is created, and the write is refused again
+  for a template stored before the check. So no look-alike (a non-ASCII digit or low line, a trailing space) can
+  collate with a key that holds roles. Post and term meta keys keep their own rules.
 - **Capability meta.** A user target never writes, through `meta:<key>`, `acf:<field>` or a registered
   `<prefix>:<name>` (its key, and each meta key the destination says it stores), the user meta that holds roles and
   capabilities: `<prefix>capabilities` and `<prefix>user_level`, where `<prefix>` is the database's base table prefix,
-  alone or followed by a site ID and `_` (any site of a network). The stored key is compared as the database compares
-  meta keys (case, accents and trailing spaces don't matter), with exactly those keys: a plugin's own
-  `wp_myplugin_capabilities` is not one. Such a mapping is a problem at `fields.<key>` with the code `capability_meta`
+  alone or followed by a site ID and `_` (any site of a network). The plain ASCII key is compared without regard to
+  case, and, as a backstop, by the database under the user meta column's collation with exactly those keys of every
+  site: a plugin's own `wp_myplugin_capabilities` is not one. Such a mapping is a problem at `fields.<key>` with the code `capability_meta`
   when a job is created, and the write is refused again, with nothing written, for a template stored before the
   check. A role is mapped to `role`, whose rules are above.
 
