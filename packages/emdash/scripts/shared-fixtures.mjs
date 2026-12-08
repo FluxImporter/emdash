@@ -33,6 +33,7 @@ export { applyRemap, remapNeeds } from "./src/engine/remap.ts";
 export { CRON_MAX_LENGTH, cronProblem } from "./src/plugin/cron-syntax.ts";
 export { downloadSource } from "./src/sources/fetcher.ts";
 export { same } from "./src/engine/diff.ts";
+export { csvCell, LOG_COLUMNS } from "./src/engine/log.ts";
 export { UrlSourceError } from "./src/sources/net.ts";
 export { sourceSchema } from "./src/engine/template.ts";
 export { editedMappings, modeSkip, narrowRecord, protectPlan, sameFields } from "./src/engine/rules.ts";
@@ -3312,6 +3313,111 @@ const allowedTagsCases = ALLOWED_TAG_CASES.map((c) => {
 });
 
 files.set("allowed-tags-cases.json", json(allowedTagsCases));
+
+// ---------------------------------------------------------------------------------------------
+// csv-cell-cases.json: one cell of a job's log CSV as engine/log.ts csvCell() writes it: a cell
+// that starts with = + - @ tab or CR gets a ' first (so a spreadsheet doesn't run it as a
+// formula), and one with a quote, comma, CR or LF, or whitespace at either end that JavaScript's
+// trim() removes, is quoted with its quotes doubled.
+// ---------------------------------------------------------------------------------------------
+
+/** [name, input]; a case without an input is undefined (JSON has none, nor -0). */
+const CSV_CELL_INPUTS = [
+	["undefined"],
+	["null", null],
+	["empty", ""],
+	["plain", "plain"],
+	["status", "created"],
+	["key-with-dash-inside", "sku-0001"],
+	["integer", 42],
+	["zero", 0],
+	["negative-integer", -1],
+	["fraction", 1.5],
+	["negative-fraction", -0.5],
+	["small-fraction", 0.1],
+	["large-exponent", 1e21],
+	["below-exponent", 123456789012345680000],
+	["small-exponent", 1e-7],
+	["true", true],
+	["false", false],
+	["empty-object", {}],
+	["object", { a: 1, b: "x" }],
+	["empty-array", []],
+	["array-one", ["a"]],
+	["array-joined-with-comma", [1, 2]],
+	["array-with-null-and-boolean", ["a", null, true]],
+	["array-nested", [[1, 2], 3]],
+	["array-starting-with-formula", ["=1", 2]],
+	["formula-equals", "=1+1"],
+	["formula-equals-alone", "="],
+	["formula-hyperlink", '=HYPERLINK("http://example.com","click")'],
+	["formula-plus", "+1"],
+	["formula-plus-alone", "+"],
+	["formula-minus", "-1"],
+	["formula-minus-text", "-5 items"],
+	["formula-minus-zero-text", "-0"],
+	["formula-at", "@SUM(A1)"],
+	["formula-tab", "\tx"],
+	["formula-tab-alone", "\t"],
+	["formula-tab-then-equals", "\t=1"],
+	["formula-cr", "\rx"],
+	["formula-cr-alone", "\r"],
+	["formula-cr-then-equals", "\r=1"],
+	["formula-with-comma-and-quotes", '=A1,"x"'],
+	["formula-with-trailing-space", "=1 "],
+	["formula-with-newline", "=1\n+2"],
+	["formula-cmd", "=cmd|' /C calc'!A0"],
+	["not-formula-inside", "a=b"],
+	["not-formula-sum", "1+1"],
+	["not-formula-email", "x@example.com"],
+	["not-formula-single-quote", "'already"],
+	["not-formula-percent", "%x"],
+	["space-then-equals", " =1+1"],
+	["spaces-then-plus", "  +1"],
+	["space-then-at", " @SUM(A1)"],
+	["space-then-minus", " -1"],
+	["newline-then-equals", "\n=1"],
+	["nbsp-then-equals", " =1"],
+	["fullwidth-equals", "＝1+1"],
+	["quote", 'say "hi"'],
+	["quote-alone", '"'],
+	["two-quotes", '""'],
+	["apostrophe", "it's"],
+	["comma", "a,b"],
+	["comma-alone", ","],
+	["semicolon", "a; b"],
+	["lf", "two\nlines"],
+	["crlf", "two\r\nlines"],
+	["cr-inside", "two\rlines"],
+	["trailing-lf", "line\n"],
+	["leading-space", " padded"],
+	["trailing-space", "padded "],
+	["space-alone", " "],
+	["tab-inside", "a\tb"],
+	["trailing-tab", "a\t"],
+	["vertical-tab-and-form-feed", "\u000bx\f"],
+	["nbsp-at-end", "x "],
+	["ideographic-space-at-start", "　x"],
+	["bom-at-start", "﻿x"],
+	["line-separator-at-end", "x "],
+	["paragraph-separator-at-end", "x "],
+	["zero-width-space-at-start", "​x"],
+	["next-line-at-end", "x\u0085"],
+	["accents", "café"],
+	["cjk", "日本語"],
+	["emoji", "emoji 😀"],
+	["emoji-after-equals", "=😀"],
+	["rtl", "שלום"],
+	["unicode-with-comma", "Ünïcödé, ok"],
+	["message-list", "Title is required; Price is not a number"],
+	["warning-list", 'post_title: removed_markup: 2 elements removed; meta:price: x: "y"'],
+];
+const csvCellCases = CSV_CELL_INPUTS.map(([name, ...input]) => ({
+	name,
+	...(input.length === 0 ? {} : { input: input[0] }),
+	output: engine.csvCell(input.length === 0 ? undefined : input[0]),
+}));
+files.set("csv-cell-cases.json", json(csvCellCases));
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md is written by hand.

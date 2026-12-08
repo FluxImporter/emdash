@@ -1,0 +1,462 @@
+[
+	{
+		"name": "undefined",
+		"output": ""
+	},
+	{
+		"name": "null",
+		"input": null,
+		"output": ""
+	},
+	{
+		"name": "empty",
+		"input": "",
+		"output": ""
+	},
+	{
+		"name": "plain",
+		"input": "plain",
+		"output": "plain"
+	},
+	{
+		"name": "status",
+		"input": "created",
+		"output": "created"
+	},
+	{
+		"name": "key-with-dash-inside",
+		"input": "sku-0001",
+		"output": "sku-0001"
+	},
+	{
+		"name": "integer",
+		"input": 42,
+		"output": "42"
+	},
+	{
+		"name": "zero",
+		"input": 0,
+		"output": "0"
+	},
+	{
+		"name": "negative-integer",
+		"input": -1,
+		"output": "'-1"
+	},
+	{
+		"name": "fraction",
+		"input": 1.5,
+		"output": "1.5"
+	},
+	{
+		"name": "negative-fraction",
+		"input": -0.5,
+		"output": "'-0.5"
+	},
+	{
+		"name": "small-fraction",
+		"input": 0.1,
+		"output": "0.1"
+	},
+	{
+		"name": "large-exponent",
+		"input": 1e+21,
+		"output": "1e+21"
+	},
+	{
+		"name": "below-exponent",
+		"input": 123456789012345680000,
+		"output": "123456789012345680000"
+	},
+	{
+		"name": "small-exponent",
+		"input": 1e-7,
+		"output": "1e-7"
+	},
+	{
+		"name": "true",
+		"input": true,
+		"output": "true"
+	},
+	{
+		"name": "false",
+		"input": false,
+		"output": "false"
+	},
+	{
+		"name": "empty-object",
+		"input": {},
+		"output": "[object Object]"
+	},
+	{
+		"name": "object",
+		"input": {
+			"a": 1,
+			"b": "x"
+		},
+		"output": "[object Object]"
+	},
+	{
+		"name": "empty-array",
+		"input": [],
+		"output": ""
+	},
+	{
+		"name": "array-one",
+		"input": [
+			"a"
+		],
+		"output": "a"
+	},
+	{
+		"name": "array-joined-with-comma",
+		"input": [
+			1,
+			2
+		],
+		"output": "\"1,2\""
+	},
+	{
+		"name": "array-with-null-and-boolean",
+		"input": [
+			"a",
+			null,
+			true
+		],
+		"output": "\"a,,true\""
+	},
+	{
+		"name": "array-nested",
+		"input": [
+			[
+				1,
+				2
+			],
+			3
+		],
+		"output": "\"1,2,3\""
+	},
+	{
+		"name": "array-starting-with-formula",
+		"input": [
+			"=1",
+			2
+		],
+		"output": "\"'=1,2\""
+	},
+	{
+		"name": "formula-equals",
+		"input": "=1+1",
+		"output": "'=1+1"
+	},
+	{
+		"name": "formula-equals-alone",
+		"input": "=",
+		"output": "'="
+	},
+	{
+		"name": "formula-hyperlink",
+		"input": "=HYPERLINK(\"http://example.com\",\"click\")",
+		"output": "\"'=HYPERLINK(\"\"http://example.com\"\",\"\"click\"\")\""
+	},
+	{
+		"name": "formula-plus",
+		"input": "+1",
+		"output": "'+1"
+	},
+	{
+		"name": "formula-plus-alone",
+		"input": "+",
+		"output": "'+"
+	},
+	{
+		"name": "formula-minus",
+		"input": "-1",
+		"output": "'-1"
+	},
+	{
+		"name": "formula-minus-text",
+		"input": "-5 items",
+		"output": "'-5 items"
+	},
+	{
+		"name": "formula-minus-zero-text",
+		"input": "-0",
+		"output": "'-0"
+	},
+	{
+		"name": "formula-at",
+		"input": "@SUM(A1)",
+		"output": "'@SUM(A1)"
+	},
+	{
+		"name": "formula-tab",
+		"input": "\tx",
+		"output": "'\tx"
+	},
+	{
+		"name": "formula-tab-alone",
+		"input": "\t",
+		"output": "\"'\t\""
+	},
+	{
+		"name": "formula-tab-then-equals",
+		"input": "\t=1",
+		"output": "'\t=1"
+	},
+	{
+		"name": "formula-cr",
+		"input": "\rx",
+		"output": "\"'\rx\""
+	},
+	{
+		"name": "formula-cr-alone",
+		"input": "\r",
+		"output": "\"'\r\""
+	},
+	{
+		"name": "formula-cr-then-equals",
+		"input": "\r=1",
+		"output": "\"'\r=1\""
+	},
+	{
+		"name": "formula-with-comma-and-quotes",
+		"input": "=A1,\"x\"",
+		"output": "\"'=A1,\"\"x\"\"\""
+	},
+	{
+		"name": "formula-with-trailing-space",
+		"input": "=1 ",
+		"output": "\"'=1 \""
+	},
+	{
+		"name": "formula-with-newline",
+		"input": "=1\n+2",
+		"output": "\"'=1\n+2\""
+	},
+	{
+		"name": "formula-cmd",
+		"input": "=cmd|' /C calc'!A0",
+		"output": "'=cmd|' /C calc'!A0"
+	},
+	{
+		"name": "not-formula-inside",
+		"input": "a=b",
+		"output": "a=b"
+	},
+	{
+		"name": "not-formula-sum",
+		"input": "1+1",
+		"output": "1+1"
+	},
+	{
+		"name": "not-formula-email",
+		"input": "x@example.com",
+		"output": "x@example.com"
+	},
+	{
+		"name": "not-formula-single-quote",
+		"input": "'already",
+		"output": "'already"
+	},
+	{
+		"name": "not-formula-percent",
+		"input": "%x",
+		"output": "%x"
+	},
+	{
+		"name": "space-then-equals",
+		"input": " =1+1",
+		"output": "\" =1+1\""
+	},
+	{
+		"name": "spaces-then-plus",
+		"input": "  +1",
+		"output": "\"  +1\""
+	},
+	{
+		"name": "space-then-at",
+		"input": " @SUM(A1)",
+		"output": "\" @SUM(A1)\""
+	},
+	{
+		"name": "space-then-minus",
+		"input": " -1",
+		"output": "\" -1\""
+	},
+	{
+		"name": "newline-then-equals",
+		"input": "\n=1",
+		"output": "\"\n=1\""
+	},
+	{
+		"name": "nbsp-then-equals",
+		"input": " =1",
+		"output": "\" =1\""
+	},
+	{
+		"name": "fullwidth-equals",
+		"input": "＝1+1",
+		"output": "＝1+1"
+	},
+	{
+		"name": "quote",
+		"input": "say \"hi\"",
+		"output": "\"say \"\"hi\"\"\""
+	},
+	{
+		"name": "quote-alone",
+		"input": "\"",
+		"output": "\"\"\"\""
+	},
+	{
+		"name": "two-quotes",
+		"input": "\"\"",
+		"output": "\"\"\"\"\"\""
+	},
+	{
+		"name": "apostrophe",
+		"input": "it's",
+		"output": "it's"
+	},
+	{
+		"name": "comma",
+		"input": "a,b",
+		"output": "\"a,b\""
+	},
+	{
+		"name": "comma-alone",
+		"input": ",",
+		"output": "\",\""
+	},
+	{
+		"name": "semicolon",
+		"input": "a; b",
+		"output": "a; b"
+	},
+	{
+		"name": "lf",
+		"input": "two\nlines",
+		"output": "\"two\nlines\""
+	},
+	{
+		"name": "crlf",
+		"input": "two\r\nlines",
+		"output": "\"two\r\nlines\""
+	},
+	{
+		"name": "cr-inside",
+		"input": "two\rlines",
+		"output": "\"two\rlines\""
+	},
+	{
+		"name": "trailing-lf",
+		"input": "line\n",
+		"output": "\"line\n\""
+	},
+	{
+		"name": "leading-space",
+		"input": " padded",
+		"output": "\" padded\""
+	},
+	{
+		"name": "trailing-space",
+		"input": "padded ",
+		"output": "\"padded \""
+	},
+	{
+		"name": "space-alone",
+		"input": " ",
+		"output": "\" \""
+	},
+	{
+		"name": "tab-inside",
+		"input": "a\tb",
+		"output": "a\tb"
+	},
+	{
+		"name": "trailing-tab",
+		"input": "a\t",
+		"output": "\"a\t\""
+	},
+	{
+		"name": "vertical-tab-and-form-feed",
+		"input": "\u000bx\f",
+		"output": "\"\u000bx\f\""
+	},
+	{
+		"name": "nbsp-at-end",
+		"input": "x ",
+		"output": "\"x \""
+	},
+	{
+		"name": "ideographic-space-at-start",
+		"input": "　x",
+		"output": "\"　x\""
+	},
+	{
+		"name": "bom-at-start",
+		"input": "﻿x",
+		"output": "\"﻿x\""
+	},
+	{
+		"name": "line-separator-at-end",
+		"input": "x ",
+		"output": "\"x \""
+	},
+	{
+		"name": "paragraph-separator-at-end",
+		"input": "x ",
+		"output": "\"x \""
+	},
+	{
+		"name": "zero-width-space-at-start",
+		"input": "​x",
+		"output": "​x"
+	},
+	{
+		"name": "next-line-at-end",
+		"input": "x",
+		"output": "x"
+	},
+	{
+		"name": "accents",
+		"input": "café",
+		"output": "café"
+	},
+	{
+		"name": "cjk",
+		"input": "日本語",
+		"output": "日本語"
+	},
+	{
+		"name": "emoji",
+		"input": "emoji 😀",
+		"output": "emoji 😀"
+	},
+	{
+		"name": "emoji-after-equals",
+		"input": "=😀",
+		"output": "'=😀"
+	},
+	{
+		"name": "rtl",
+		"input": "שלום",
+		"output": "שלום"
+	},
+	{
+		"name": "unicode-with-comma",
+		"input": "Ünïcödé, ok",
+		"output": "\"Ünïcödé, ok\""
+	},
+	{
+		"name": "message-list",
+		"input": "Title is required; Price is not a number",
+		"output": "Title is required; Price is not a number"
+	},
+	{
+		"name": "warning-list",
+		"input": "post_title: removed_markup: 2 elements removed; meta:price: x: \"y\"",
+		"output": "\"post_title: removed_markup: 2 elements removed; meta:price: x: \"\"y\"\"\""
+	}
+]

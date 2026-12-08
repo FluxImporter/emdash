@@ -39,6 +39,7 @@ behaviour change the new outputs ask for.
 | `diff-cases.json` | Whether a stored value equals a mapped one under each comparison (`same`, `engine/diff.ts`), which decides whether a record is `update` or `unchanged`. |
 | `rules-cases.json` | The record rules (`engine/rules.ts`: `modeSkip`, `narrowRecord`, `editedMappings`, `sameFields`, `protectPlan`) and the missing phase's threshold, its entry and its count (`missingLimitOf`, `engine/jobs.ts`; `enterMissing`, `missingPass`, `engine/missing.ts`). |
 | `allowed-tags-cases.json` | A `portableText` mapping's `allowedTags` (`template-format.md` §5) as EmDash applies it (`unwrapTags`, `engine/portable-text.ts`): the text and elements left, and the field's warning or error. |
+| `csv-cell-cases.json` | One cell of a job's log CSV as EmDash writes it (`csvCell`, `engine/log.ts`): the formula guard and the quoting. |
 
 ### `jsonata-cases.json`
 
@@ -280,3 +281,25 @@ WordPress's HTML API rather than building parse5's tree, doesn't reproduce these
 elements reopened after a misnested closer (the adoption agency algorithm, `<b><p>a</b>b</p>`), text or elements
 moved out of a table (foster parenting, `<table>a<tr>`), and a table cell or row written outside any table
 (which parse5's `template` context still reads as one). Where they differ, the counts in the message or a space may differ; the text is kept on both.
+
+### `csv-cell-cases.json`
+
+An array of `{ name, input?, output }`: `output` is what `csvCell(input)` writes for one cell of a job's log CSV
+(`jobs/log.csv`, whose columns are `LOG_COLUMNS` in `engine/log.ts`). A case without `input` is `undefined`, which JSON
+can't hold; it writes the same empty cell as `null`. Two rules, in this order:
+
+1. **The formula guard.** A cell whose text starts with `=`, `+`, `-`, `@`, a tab or a CR gets a `'` first, so a
+   spreadsheet shows it rather than running it. Only the first character counts: a cell that starts with a space, an
+   LF or a no-break space before one of these isn't prefixed (it is quoted by rule 2 instead), nor is a full-width
+   `＝`. A negative number is prefixed too (`-1` writes `'-1`).
+2. **Quoting.** A cell, prefix included, that holds a `"`, a comma, a CR or an LF, or that JavaScript's `trim()` would
+   change, is wrapped in `"` with each `"` doubled. `trim()` removes JavaScript's whitespace and line terminators at
+   either end: space, tab, vertical tab, form feed, no-break space, the byte order mark, every other Unicode space
+   separator (U+3000 among them), LF, CR, U+2028 and U+2029, but not a zero-width space (U+200B) or NEL (U+0085). So a
+   tab first is prefixed and not quoted (`'\tx`), and a tab alone is both (`"'\t"`).
+
+Values are turned to text as JavaScript's `String()` does: `null` and `undefined` as empty, numbers as JavaScript
+writes them (`1e+21`, `1e-7`), booleans as `true` and `false`, an array as its items' text joined with commas (a
+`null` item empty, nested arrays flattened), and any other object as `[object Object]`. The log's own cells are only
+text, whole numbers and empty, so the arrays and objects pin `String()` rather than anything the log writes.
+
