@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { csvCell } from "../../src/engine/log.js";
 import {
 	convertPortableText,
 	type PortableTextFormat,
@@ -26,6 +27,27 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 	it("keep the 512 JSONata cases of the spike, plus 81 added since", () => {
 		const cases = JSON.parse(readFileSync(new URL("jsonata-cases.json", fixtures), "utf8"));
 		expect(cases).toHaveLength(593);
+	});
+});
+
+type CsvCellCase = { name: string; input?: unknown; output: string };
+
+describe("csv-cell-cases.json", () => {
+	const cases: CsvCellCase[] = JSON.parse(
+		readFileSync(new URL("csv-cell-cases.json", fixtures), "utf8"),
+	);
+
+	it("holds named cases for each rule of csvCell", () => {
+		expect(cases.length).toBeGreaterThanOrEqual(80);
+		expect(new Set(cases.map((c) => c.name)).size).toBe(cases.length);
+		// A formula prefix and a quoted cell are both pinned.
+		expect(cases.find((c) => c.name === "formula-equals")?.output).toBe("'=1+1");
+		expect(cases.find((c) => c.name === "comma")?.output).toBe('"a,b"');
+	});
+
+	it.each(cases.map((c) => [c.name, c] as const))("%s: EmDash writes what it pins", (_, c) => {
+		// A case without an input is undefined, which JSON can't hold.
+		expect(csvCell("input" in c ? c.input : undefined)).toBe(c.output);
 	});
 });
 
