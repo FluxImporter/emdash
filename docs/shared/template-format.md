@@ -203,17 +203,26 @@ Rules:
   - A term's `parent` is a term of the target taxonomy matched by slug, then name (exactly, then ignoring case; two
     matches are `ambiguous_term`), then ID; `0` is the top level (`parent_not_found`).
   - `role` is a role of the site (`role_not_found`). A role granted `manage_options`, `promote_users`, `edit_users`,
-    `create_users`, `delete_users` or any capability starting with `manage_network` is refused with
-    `role_not_allowed`, so a feed can't create administrators or user managers.
+    `create_users`, `delete_users`, `install_plugins`, `activate_plugins`, `edit_plugins`, `edit_themes`,
+    `update_core`, `edit_files` or any capability starting with `manage_network` is refused with
+    `role_not_allowed`, so a feed can't create administrators, user managers or users who can run code.
   - An update whose `post_parent` or term `parent` is the entity itself, or below it, fails with `parent_loop`
-    (WordPress would otherwise store `0` and say nothing).
+    (WordPress would otherwise store `0` and say nothing). The real run writes record by record, so each record sees
+    the parents earlier records wrote; a dry run reads the site with the parents its earlier records plan laid over
+    it, so both give the same answer for a feed that reorders the hierarchy.
   - An empty value keeps WordPress's own meaning (`0`, no author or no parent; for `role`, no role on the site).
-- **Capability meta.** A user target never writes, through `meta:<key>` or `acf:<field>`, the user meta that holds
-  roles and capabilities: `<prefix>capabilities` and `<prefix>user_level`, where `<prefix>` is the database's base
-  table prefix, alone or followed by a site ID and `_` (any site of a network). The key is compared as the database
-  compares meta keys (case, accents and trailing spaces don't matter). Such a mapping is a problem at `fields.<key>`
-  with the code `capability_meta` when a job is created, and the write is refused again, with nothing written, for a
-  template stored before the check. A role is mapped to `role`, whose rules are above.
+- **Meta keys as stored.** WordPress stores a meta key through `wp_unslash()`, which removes its backslashes
+  (`wp_\capabilities` is stored as `wp_capabilities`). A `meta:<key>` or `acf:<field>` key, or on a user target a
+  registered `<prefix>:<name>` key, that `wp_unslash()` would change is a problem at `fields.<key>` with the code
+  `meta_key_backslash`; every rule below reads the key as stored.
+- **Capability meta.** A user target never writes, through `meta:<key>`, `acf:<field>` or a registered
+  `<prefix>:<name>` (its key, and each meta key the destination says it stores), the user meta that holds roles and
+  capabilities: `<prefix>capabilities` and `<prefix>user_level`, where `<prefix>` is the database's base table prefix,
+  alone or followed by a site ID and `_` (any site of a network). The stored key is compared as the database compares
+  meta keys (case, accents and trailing spaces don't matter), with exactly those keys: a plugin's own
+  `wp_myplugin_capabilities` is not one. Such a mapping is a problem at `fields.<key>` with the code `capability_meta`
+  when a job is created, and the write is refused again, with nothing written, for a template stored before the
+  check. A role is mapped to `role`, whose rules are above.
 
 A complete WordPress template writing core fields, meta and an ACF field. It maps `post_status`, so it has no
 `publishAt`:
