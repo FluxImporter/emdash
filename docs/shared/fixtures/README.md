@@ -40,6 +40,7 @@ behaviour change the new outputs ask for.
 | `rules-cases.json` | The record rules (`engine/rules.ts`: `modeSkip`, `narrowRecord`, `editedMappings`, `sameFields`, `protectPlan`) and the missing phase's threshold, its entry and its count (`missingLimitOf`, `engine/jobs.ts`; `enterMissing`, `missingPass`, `engine/missing.ts`). |
 | `allowed-tags-cases.json` | A `portableText` mapping's `allowedTags` (`template-format.md` §5) as EmDash applies it (`unwrapTags`, `engine/portable-text.ts`): the text and elements left, and the field's warning or error. |
 | `csv-cell-cases.json` | One cell of a job's log CSV as EmDash writes it (`csvCell`, `engine/log.ts`): the formula guard and the quoting. |
+| `ai-suggest-cases.json` | What a mapping suggestion sends an AI provider and how its answer is read (`plugin/ai/*`): the prompt, the reply schema, the payload with its cuts and size cap, the reply validation, and each provider's request and envelope. |
 
 ### `jsonata-cases.json`
 
@@ -303,3 +304,28 @@ writes them (`1e+21`, `1e-7`), booleans as `true` and `false`, an array as its i
 `null` item empty, nested arrays flattened), and any other object as `[object Object]`. The log's own cells are only
 text, whole numbers and empty, so the arrays and objects pin `String()` rather than anything the log writes.
 
+### `ai-suggest-cases.json`
+
+One object pinning EmDash's mapping suggestions (M6d spec "What data leaves the site", "Provider requests",
+"Validating a reply"), so the WordPress plugin's AI suggester sends the same request and keeps the same answer:
+
+- `system` and `schema`: the static system prompt (`SYSTEM_PROMPT`) and reply schema (`REPLY_SCHEMA`), the same for
+  every request and both providers. `payloadMaxBytes`, `maxTokens`, `defaultModel` and `fallbackBeta` are the constants
+  around them.
+- `payloads`: `{ name, collection, fields, sample, keys, expected }`. `buildPayload` builds the user message from the
+  fields and keys sent and the sample's first records. `sample.rows` are objects here; a key a record lacks is absent,
+  which differs from `null` (sent as `"null"`). `expected` is `{ ok: true, user, sent, fieldsSent, keysSent, steps,
+  warnings }`, `user` being the whole user message (`<import_data>`, the payload as JSON with `<`, `>`, `&`, U+2028 and
+  U+2029 escaped, `</import_data>`), or `{ ok: false, steps, warnings }` when the payload can't fit 48 KiB after the
+  seven reductions, and no call is made. `steps` lists the reductions applied.
+- `replies`: a model's answer as `validateReply` keeps it, against `fields`, `keys` and `sample` (the context's
+  `keyColumn`, `keepKey` and `keepSlug` per case). An item for a field that wasn't sent, a second item for a field, and
+  a key not sent are dropped and counted (`ai_unknown_field`, `ai_duplicate_field`, `ai_unknown_key`); a key already used
+  leaves its field without one (`ai_duplicate_key`). Each kept pair carries the mapping the suggester's value checks
+  give its field type, with the model's `dateFormat`, `decimalComma` or `portableTextFormat` only when every sampled
+  value reads with it (`ai_option_dropped` otherwise). A reply that breaks the schema is `null`.
+- `anthropic`: `params`, the request body for the default model and another (the SDK sends `betas` as the
+  `anthropic-beta` header, not in the body), and `messages`, a Messages API body and the outcome `readMessage` gives.
+- `openai`: which token field an OpenAI-compatible endpoint gets (`tokenField`), and `completions`, a Chat Completions
+  body and the outcome `readCompletion` gives (with model `model-x` and status 200).
+- `timeouts` (`aiTimeoutMs`, by fields sent) and `statuses` (`codeForStatus`, an HTTP status's failure code).
