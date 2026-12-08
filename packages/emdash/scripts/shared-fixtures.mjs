@@ -54,6 +54,8 @@ export {
 	renderMarkdown,
 	unwrapTags,
 } from "./src/engine/portable-text.ts";
+export { MCP_TOOLS } from "./src/plugin/mcp.ts";
+export { z as zod } from "astro/zod";
 `;
 
 async function loadEngine() {
@@ -3833,6 +3835,35 @@ files.set(
 		})),
 	}),
 );
+
+// ---------------------------------------------------------------------------------------------
+// agent-tools.json: the MCP tools an agent calls (plugin/mcp.ts), for the WordPress plugin's
+// agent access (its parity slice 14). Each tool's name, route and destructive flag, and its input
+// as the agent sees it: draft-7 JSON Schema in input mode, as tests/unit/mcp.test.ts reads it,
+// without the descriptions (the WordPress plugin words its own).
+// ---------------------------------------------------------------------------------------------
+
+/** The schema without `description` and `$schema` at any depth, keys in their own order. */
+function bareSchema(value) {
+	if (Array.isArray(value)) return value.map(bareSchema);
+	if (typeof value !== "object" || value === null) return value;
+	return Object.fromEntries(
+		Object.entries(value)
+			.filter(([k]) => k !== "description" && k !== "$schema")
+			.map(([k, v]) => [k, bareSchema(v)]),
+	);
+}
+
+const agentTools = Object.entries(engine.MCP_TOOLS)
+	.map(([name, tool]) => ({
+		name,
+		route: tool.route,
+		destructive: tool.destructive === true,
+		input: bareSchema(engine.zod.toJSONSchema(tool.input, { target: "draft-7", io: "input" })),
+	}))
+	.sort((a, b) => a.name.localeCompare(b.name));
+
+files.set("agent-tools.json", json({ tools: agentTools }));
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md is written by hand.

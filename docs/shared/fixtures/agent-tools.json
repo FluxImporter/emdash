@@ -1,0 +1,202 @@
+{
+	"tools": [
+		{
+			"name": "dry_run",
+			"route": "jobs/plan",
+			"destructive": false,
+			"input": {
+				"type": "object",
+				"properties": {
+					"templateId": {
+						"type": "string",
+						"pattern": "^[0-9A-Za-z_-]{1,64}$"
+					},
+					"templateRevision": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 9007199254740991
+					},
+					"text": {
+						"type": "string",
+						"minLength": 1
+					},
+					"sourceId": {
+						"type": "string",
+						"pattern": "^[0-9A-Za-z_-]{1,64}$"
+					},
+					"publish": {
+						"type": "boolean"
+					},
+					"batchSize": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 500
+					},
+					"budgetMs": {
+						"type": "integer",
+						"minimum": 500,
+						"maximum": 25000
+					}
+				},
+				"required": [
+					"templateId"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "get_template",
+			"route": "templates/get",
+			"destructive": false,
+			"input": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^[0-9A-Za-z_-]{1,64}$"
+					}
+				},
+				"required": [
+					"id"
+				]
+			}
+		},
+		{
+			"name": "import_status",
+			"route": "jobs/status",
+			"destructive": false,
+			"input": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^[0-9A-Za-z_-]{1,64}$"
+					},
+					"records": {
+						"type": "string",
+						"enum": [
+							"writing",
+							"created",
+							"updated",
+							"unchanged",
+							"locked",
+							"conflict",
+							"failed",
+							"planned",
+							"filtered",
+							"reverted",
+							"removed"
+						]
+					},
+					"cursor": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 1024
+					}
+				},
+				"required": [
+					"id"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "list_schedules",
+			"route": "schedules/overview",
+			"destructive": false,
+			"input": {
+				"type": "object",
+				"properties": {
+					"cursor": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 1024
+					}
+				},
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "list_sources",
+			"route": "sources/overview",
+			"destructive": false,
+			"input": {
+				"type": "object",
+				"properties": {
+					"cursor": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 1024
+					}
+				},
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "list_templates",
+			"route": "templates/list",
+			"destructive": false,
+			"input": {
+				"type": "object",
+				"properties": {
+					"collection": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 63
+					},
+					"cursor": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 1024
+					}
+				}
+			}
+		},
+		{
+			"name": "next_batch",
+			"route": "jobs/step",
+			"destructive": true,
+			"input": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^[0-9A-Za-z_-]{1,64}$"
+					}
+				},
+				"required": [
+					"id"
+				],
+				"additionalProperties": false
+			}
+		},
+		{
+			"name": "start_import",
+			"route": "jobs/start",
+			"destructive": true,
+			"input": {
+				"type": "object",
+				"properties": {
+					"dryRunId": {
+						"type": "string",
+						"pattern": "^[0-9A-Za-z_-]{1,64}$"
+					},
+					"batchSize": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 500
+					},
+					"budgetMs": {
+						"type": "integer",
+						"minimum": 500,
+						"maximum": 25000
+					}
+				},
+				"required": [
+					"dryRunId"
+				],
+				"additionalProperties": false
+			}
+		}
+	]
+}

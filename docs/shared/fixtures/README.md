@@ -41,6 +41,7 @@ behaviour change the new outputs ask for.
 | `allowed-tags-cases.json` | A `portableText` mapping's `allowedTags` (`template-format.md` §5) as EmDash applies it (`unwrapTags`, `engine/portable-text.ts`): the text and elements left, and the field's warning or error. |
 | `csv-cell-cases.json` | One cell of a job's log CSV as EmDash writes it (`csvCell`, `engine/log.ts`): the formula guard and the quoting. |
 | `ai-suggest-cases.json` | What a mapping suggestion sends an AI provider and how its answer is read (`plugin/ai/*`): the prompt, the reply schema, the payload with its cuts and size cap, the reply validation, and each provider's request and envelope. |
+| `agent-tools.json` | The MCP tools an AI agent calls (`plugin/mcp.ts`): each tool's name, route, whether it is destructive, and its input schema. |
 
 ### `jsonata-cases.json`
 
@@ -329,3 +330,14 @@ One object pinning EmDash's mapping suggestions (M6d spec "What data leaves the 
 - `openai`: which token field an OpenAI-compatible endpoint gets (`tokenField`), and `completions`, a Chat Completions
   body and the outcome `readCompletion` gives (with model `model-x` and status 200).
 - `timeouts` (`aiTimeoutMs`, by fields sent) and `statuses` (`codeForStatus`, an HTTP status's failure code).
+
+### `agent-tools.json`
+
+The eight MCP tools of `plugin/mcp.ts` (`MCP_TOOLS`), sorted by name, so the WordPress plugin's agent access (its
+parity slice 14) offers a counterpart for each with the same inputs. Each item is `{ name, route, destructive, input }`:
+
+- `route` is the plugin route the tool calls, and `destructive` whether clients ask before each call.
+- `input` is the tool's input as an agent sees it: draft-7 JSON Schema in input mode (`z.toJSONSchema(input, { target:
+  "draft-7", io: "input" })`), as `tests/unit/mcp.test.ts` reads it, without `description` or `$schema`. A strict input
+  has `"additionalProperties": false`. Rules JSON Schema can't hold are not here: `dry_run` takes exactly one of `text`
+  and `sourceId`, and `text` is at most 1 MiB.
