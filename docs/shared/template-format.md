@@ -153,6 +153,9 @@ Rules:
     and the numbers, booleans and `null` inside it as PHP `int` or `float`, `bool` and `null`. `{}` and `[]` both
     read back as an empty array. A string, number or boolean at the top level is written as the rows above write
     text, numbers and booleans.
+  - `reference`: a PHP list of the linked posts' IDs as `int`, in the source's order, even for one item, as EmDash
+    keeps a reference as a list of entry IDs. An item a dry run can't resolve yet doesn't reach meta (a dry run writes
+    nothing).
   - An empty value (`null`) deletes the meta key.
 
   An `acf:<field>` target receives the same PHP value (a boolean as `true` or `false`, a number as `int` or `float`)
@@ -180,6 +183,30 @@ Rules:
   `thumbnail_not_supported` when a job is created, and by a dry run too. On EmDash the featured image is an ordinary
   `image` field of the collection, not a core field, so an `image` mapping into an `image` field is the counterpart;
   the re-map step (section 6) needs no change, because `post_thumbnail` is one more field to map.
+- **`reference`** links posts of the template's own `target.postType`, never another post type, a user or a term
+  (WordPress meta has no field type to name a target collection). It is valid only for `"entity": "post"`, and only
+  into `post_parent`, `meta:<key>`, `acf:<field>` or a registered `<prefix>:<name>`; any other entity or core field is
+  a problem at `fields.<key>` when a job is created. The value is converted as on EmDash (`engine/links.ts`
+  `referenceConverter`: items split on `separator`, trimmed, deduplicated, at most 50, each 1-200 characters or 256
+  with `match: "key"`), and `post_parent` takes at most one item and one ID. Each item is looked up among posts of the
+  type in any status but `trash` and `auto-draft`, exactly as written: `"id"` by the post ID (the item must be the
+  ID's own digits), `"slug"` by `post_name`, `"key"` by the import key in `_flux_importer_key`, whichever template
+  wrote it. A miss fails the record with `reference_not_found`; two posts with the key fail it with
+  `ambiguous_source_id`, as on EmDash, and two with the slug (pages under different parents) with
+  `ambiguous_reference`. In a dry run a key an earlier record of the same dry run would create counts as found, as on
+  EmDash.
+- **Lookup fields.** Before a record is planned, in a dry run as in a real run:
+  - `post_author` (any type but `reference`) is an existing user of the site, matched by ID (its own digits), then
+    login, then email; on a multisite network a user who isn't a member of the site isn't matched. No user is ever
+    created. A miss is `author_not_found`.
+  - `post_parent` from `text` or `number` is `0` or the ID of a post of the same type (`parent_not_found`).
+  - A term's `parent` is a term of the target taxonomy matched by slug, then name (exactly, then ignoring case; two
+    matches are `ambiguous_term`), then ID; `0` is the top level (`parent_not_found`).
+  - `role` is a role of the site (`role_not_found`). A role with the capability `manage_options` or `promote_users`
+    is refused with `role_not_allowed`, so a feed can't create administrators.
+  - An update whose `post_parent` or term `parent` is the entity itself, or below it, fails with `parent_loop`
+    (WordPress would otherwise store `0` and say nothing).
+  - An empty value keeps WordPress's own meaning (`0`, no author or no parent; for `role`, no role on the site).
 
 A complete WordPress template writing core fields, meta and an ACF field. It maps `post_status`, so it has no
 `publishAt`:
@@ -317,6 +344,7 @@ its description as escaped text.
 | `"type": "portableText"` | Supported. | Written as sanitised HTML (D2, section 9; WordPress track plan, Decision P8): `"html"` through `wp_kses_post`; `"markdown"` converted with CommonMark (`league/commonmark`), then `wp_kses_post`; `"text"` as paragraphs split on blank lines, with single line breaks as `<br>` and every value escaped. When kses removes markup the record gets the warning `removed_markup`, or with `unknownMarkup: "fail"` fails with `unknown_markup`. `baseUrl`, `images` and `imageErrors` keep their EmDash meaning. The option `allowedTags` is described below. |
 | `post_thumbnail` | Invalid, as for any WordPress target: map an `image` mapping to an `image` field instead (section 3). | Section 3. |
 | `source.paging` | Supported on 0.10.0 and later. | Section 10. |
+| `"type": "reference"` | Links entries of the reference field's target collection. | Links posts of the template's own post type only, into `post_parent`, meta, ACF and prefixed targets (section 3). |
 
 "Ignored and kept" means the key is validated as the EmDash page defines it, has no effect, and is written back
 unchanged on save and export.
@@ -406,7 +434,9 @@ re-map each one:
 
 - **EmDash to WordPress:** the wizard asks for `target`, a WordPress target for each field, and a WordPress taxonomy
   for each key of `taxonomies` that WordPress's name rule refuses (longer than 32 characters, section 2). `collection`
-  and `locale` stay in the template, unused.
+  and `locale` stay in the template, unused. A `reference` mapping keeps its `match` and `separator`, but on WordPress
+  it links posts of the template's own post type (section 3), not the collection it linked on EmDash, so the step
+  says so beside each one: a key or slug that also exists among those posts would otherwise link the wrong post.
 - **WordPress to EmDash:** the re-map step asks for `collection`, `locale`, a collection field for each mapping, and
   an EmDash taxonomy for each key of `taxonomies` that EmDash's name rule refuses (section 2). A
   `blocks` mapping has no EmDash target yet (a Portable Text layout comes later); the step asks to re-map it as
