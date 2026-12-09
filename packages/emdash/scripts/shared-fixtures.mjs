@@ -1663,7 +1663,7 @@ files.set("templates/books.csv", BOOKS_CSV);
 
 // templates/wordpress-posts-csv.json: the file the WordPress plugin exports for the posts template
 // above after its re-map to WordPress (`TemplateRoundTripTest::test_wordpress_export_fixture_written`
-// in FluxImporter/fluximporter, which checks that its export equals this file). It is copied here
+// in FluxImporter/wordpress, which checks that its export equals this file). It is copied here
 // as that test writes it. wordpress-posts-csv.remap.json pins its import back into EmDash (§6) on
 // a site whose posts collection has the fields the posts template maps: what the re-map step asks
 // (remapNeeds with that collection's fields, as a file another platform wrote is checked), the
