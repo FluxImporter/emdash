@@ -173,6 +173,11 @@ Rules:
   ("rules.missing applies only to a post target"). `rules.owner` stays valid for every entity. The owner is kept in
   the entry's meta `_flux_importer_id`, where the WordPress rewrite kept its importer id, so the entries an importer
   wrote stay owned by the template the migration made of it.
+
+  When the threshold refuses the missing entries, WordPress's warning is EmDash's (`engine/missing.ts`, the `count`
+  cases of `fixtures/rules-cases.json`) without its last clause, "(with force: true for an unchanged URL source)":
+  the sentence ends "to apply it." A WordPress job reads its source's latest fetch and never fetches, so it has no
+  `force` to add.
 - **`post_thumbnail`** is the post's featured image. It is valid only with the `image` mapping type and only for
   `"entity": "post"`; any other type or entity is a problem at the path `fields.post_thumbnail`, with the code the
   platform uses for a malformed template (`INVALID_TEMPLATE` on EmDash). The `image` mapping does what it does for any
