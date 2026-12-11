@@ -1578,7 +1578,8 @@ const POSTS_TEMPLATE = {
 	},
 	publishAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "site" },
 	// §11, D15: the past row is published with this date, the future one scheduled without it.
-	publishedAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "UTC" },
+	// The same column read the same way as publishAt, so both name one instant.
+	publishedAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "site" },
 	rules: {
 		mode: "upsert",
 		updateFields: ["title", "excerpt", "reading_minutes", "taxonomies.category"],
@@ -1698,7 +1699,7 @@ const WORDPRESS_POSTS_FILE = {
 			post_tag: { from: "tags", match: "label", create: true },
 		},
 		publishAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "site" },
-		publishedAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "UTC" },
+		publishedAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "site" },
 		rules: {
 			mode: "upsert",
 			updateFields: ["post_title", "post_excerpt", "meta:reading_minutes", "taxonomies.category"],

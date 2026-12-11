@@ -959,7 +959,9 @@ async function decideRecord(
 
 	const { key: sourceKey } = mapped.value;
 	const { collection, locale } = job.template;
-	const target = targetOf(job, mapped.value, deps.now());
+	// One clock read decides both the schedule and the future rule (section 11.1, review M3).
+	const now = deps.now();
+	const target = targetOf(job, mapped.value, now);
 	let readRecord = mapped.value;
 	if (target.kind === "at") {
 		// D15: a record that `publishAt` schedules neither checks nor writes its published date;
@@ -967,7 +969,7 @@ async function decideRecord(
 		readRecord = narrowRecord(mapped.value, (name) => name !== "publishedAt");
 	} else if (
 		typeof mapped.value.publishedAt === "string" &&
-		publishedInFuture(mapped.value.publishedAt, deps.now())
+		publishedInFuture(mapped.value.publishedAt, now)
 	) {
 		return {
 			status: "failed",
@@ -1805,6 +1807,18 @@ function updateLinks(
 	return writes;
 }
 
+/**
+ * Whether the write can move the entry's published date, so the pre-image keeps it (section 11.5,
+ * review I1): the template maps `publishedAt` and the record sends a date, publishes now (EmDash
+ * stamps the publish time on an entry with no date), or schedules an entry with no date (the
+ * scheduler stamps the scheduled time).
+ */
+function movesDate(ctx: RecordCtx, entry: EntrySnapshot, dated: string | undefined): boolean {
+	if (ctx.job.template.publishedAt === undefined) return false;
+	if (dated !== undefined || ctx.target.kind === "now") return true;
+	return ctx.target.kind === "at" && (entry.publishedAt ?? null) === null;
+}
+
 /** Journals the publish of the importer's own pending draft: every field it makes live (M5a). */
 async function journalPublish(
 	ctx: RecordCtx,
@@ -1817,6 +1831,7 @@ async function journalPublish(
 		taxonomies: [],
 		references: [],
 		bylines: false,
+		...(movesDate(ctx, entry, undefined) ? { publishedAt: true } : {}),
 		// Only a published entry with a pending draft: the read gave the draft's selection.
 		referencesUnknown:
 			entry.status === "published" && entry.hasDraft && ctx.links?.references !== undefined,
@@ -1865,7 +1880,7 @@ async function journalWrite(
 		),
 		references: Object.keys(resolved?.references ?? {}).filter((f) => changed.has(f)),
 		bylines: resolved?.bylines !== undefined && changed.has("bylines"),
-		...(dated === undefined ? {} : { publishedAt: true }),
+		...(movesDate(ctx, entry, dated) ? { publishedAt: true } : {}),
 		// The read gives the draft's selection only, and the publish makes it live.
 		referencesUnknown:
 			ctx.job.publish &&

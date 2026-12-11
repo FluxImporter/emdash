@@ -182,9 +182,10 @@ export interface ContentPort {
 		} & LinkWrites,
 	): Promise<WriteResult>;
 	/**
-	 * Makes the given revision live. On collections without revisions this succeeds as a no-op
-	 * returning the current revision. With `publishedAt` (section 11) the entry gets that date;
-	 * without it EmDash keeps the entry's date, or sets now for an entry that has none.
+	 * Makes the given revision live, on a collection without revisions too: EmDash sets the status
+	 * and `published_at` and returns a new revision (repositories/content.ts publish). With
+	 * `publishedAt` (section 11) the entry gets that date; without it EmDash keeps the entry's date,
+	 * or sets now for an entry that has none.
 	 */
 	publish(input: {
 		collection: string;

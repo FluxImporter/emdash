@@ -119,6 +119,30 @@ describe("DetailPanel: the Published date row (template-format.md section 11)", 
 		expect(last(onChange)).toStrictEqual({ from: "date_gmt", tz: "Europe/Bucharest" });
 	});
 
+	it("never saves UTC behind Another timezone, and shows a loaded zone (review M7)", async () => {
+		const { user, onChange } = setup(row, { from: "date_gmt", tz: "UTC" }, { columns: dates });
+		await choose(user, "Timezone", "Another timezone");
+		expect(last(onChange)).toStrictEqual({ from: "date_gmt" });
+		expect(screen.getByRole("combobox", { name: "Timezone" })).toHaveTextContent(
+			"Another timezone",
+		);
+		expect(screen.getByRole("textbox", { name: "IANA timezone" })).toHaveValue("");
+		await user.type(screen.getByRole("textbox", { name: "IANA timezone" }), "Asia/Tokyo");
+		await user.tab();
+		expect(last(onChange)).toStrictEqual({ from: "date_gmt", tz: "Asia/Tokyo" });
+		await choose(user, "Timezone", "The site's timezone");
+		expect(last(onChange)).toStrictEqual({ from: "date_gmt", tz: "site" });
+		expect(screen.queryByRole("textbox", { name: "IANA timezone" })).toBeNull();
+	});
+
+	it("shows a saved template's own zone as Another timezone", () => {
+		setup(row, { from: "date_gmt", tz: "Europe/Paris" }, { columns: dates });
+		expect(screen.getByRole("combobox", { name: "Timezone" })).toHaveTextContent(
+			"Another timezone",
+		);
+		expect(screen.getByRole("textbox", { name: "IANA timezone" })).toHaveValue("Europe/Paris");
+	});
+
 	it("gives no hint for dates with an offset", () => {
 		setup(row, { from: "pubDate", format: "EEE, dd MMM yyyy HH:mm:ss ZZZ" }, { columns: dates });
 		expect(screen.queryByText(HINT)).toBeNull();

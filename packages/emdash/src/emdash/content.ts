@@ -110,6 +110,11 @@ export interface ContentRuntime {
 	): Promise<HandlerResult>;
 }
 
+/** Whether a stored time names the instant `want` names. */
+function sameTime(stored: string | null | undefined, want: string): boolean {
+	return typeof stored === "string" && Date.parse(stored) === Date.parse(want);
+}
+
 /** The codes EmDash's policy hooks refuse a publish, unpublish or schedule with (M5a). */
 const HOOK_REFUSALS: ReadonlySet<string> = new Set([
 	"PUBLISH_REJECTED",
@@ -486,8 +491,21 @@ export class EmDashContent implements ContentPort {
 			...linksOf(input),
 		});
 		if (!result.success) throw writeError("Creating the entry", result.error);
-		const { id, rev } = snapshotOf(result.data, "Creating the entry");
-		return { id, rev };
+		const created = snapshotOf(result.data, "Creating the entry");
+		const { id, rev } = created;
+		const wanted = input.publishedAt;
+		// EmDash writes the create body's `publishedAt` only because its runtime passes the whole body
+		// to the handler; no public type declares it. A core release that drops it would leave the
+		// draft undated, so the date then follows with an update (section 11.6, review M1).
+		if (wanted === undefined || sameTime(created.publishedAt, wanted)) return { id, rev };
+		const dated = await this.runtime.handleContentUpdate(input.collection, id, {
+			locale: input.locale,
+			_rev: rev,
+			...this.as,
+			publishedAt: wanted,
+		});
+		if (!dated.success) throw writeError("Dating the entry", dated.error);
+		return { id, rev: snapshotOf(dated.data, "Dating the entry").rev };
 	}
 
 	/**
