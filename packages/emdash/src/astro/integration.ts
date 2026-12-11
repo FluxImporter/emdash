@@ -33,6 +33,32 @@ const KYSELY_MODULES = /node_modules[\\/]kysely[\\/]/;
 const PACKAGE = "@fluximporter/emdash";
 
 /**
+ * The folder of the `@tanstack/react-query` copy that EmDash's admin uses, found the way EmDash
+ * finds the admin's Lingui: from the site's `emdash`, through its `@emdash-cms/admin`. Undefined
+ * when it can't be found.
+ *
+ * The admin depends on an exact React Query version, while plugins peer-depend on `*` as EmDash's
+ * docs say. npm 11 installs the newest React Query for the peer at the site's root and nests the
+ * admin's own copy, so the plugin's pages would get a second React Query and fail with "No
+ * QueryClient set". pnpm shares one copy. EmDash already points `@lingui/core` and `@lingui/react`
+ * at the admin's copies; React Query needs the same.
+ *
+ * `process.getBuiltinModule` keeps `node:module` out of the module's imports: this file is also
+ * bundled into the site's server, Workers included, where only this config-time code would use it.
+ */
+export function adminReactQueryDir(root: URL): string | undefined {
+	try {
+		const { createRequire } = process.getBuiltinModule("node:module");
+		const { dirname } = process.getBuiltinModule("node:path");
+		const emdash = createRequire(new URL("package.json", root)).resolve("emdash");
+		const admin = createRequire(emdash).resolve("@emdash-cms/admin");
+		return dirname(createRequire(admin).resolve("@tanstack/react-query/package.json"));
+	} catch {
+		return undefined;
+	}
+}
+
+/**
  * Adds the streamed upload route. Plugin routes buffer bodies and cap them at 8 MiB, so the
  * upload is a trusted Astro route under `/_emdash/api/`, where EmDash's auth and CSRF
  * middleware apply (verification report, question 5).
@@ -52,9 +78,18 @@ export function fluxImporterRoutes(options: FluxImporterRoutesOptions = {}): Ast
 	return {
 		name: "fluximporter-routes",
 		hooks: {
-			"astro:config:setup": ({ injectRoute, updateConfig }) => {
+			"astro:config:setup": ({ config, injectRoute, logger, updateConfig }) => {
+				const reactQuery = adminReactQueryDir(config.root);
+				if (reactQuery === undefined) {
+					logger.warn(
+						"Couldn't find the admin's @tanstack/react-query; if Flux Importer's pages say \"No QueryClient set\", install the admin's React Query version in the site.",
+					);
+				}
 				updateConfig({
 					vite: {
+						resolve: {
+							alias: reactQuery ? [{ find: "@tanstack/react-query", replacement: reactQuery }] : [],
+						},
 						define: {
 							__FLUX_IMPORTER_MAX_SOURCE_BYTES__: JSON.stringify(max),
 							__FLUX_IMPORTER_ALLOW_PRIVATE_NETWORK__: JSON.stringify(

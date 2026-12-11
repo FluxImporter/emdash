@@ -30,3 +30,22 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+
+  # A fresh EmDash site that installs the packed plugin with npm must get one React Query in its
+  # admin bundle (scripts/npm-install-smoke.mjs). It installs the newest EmDash from npm, so an
+  # EmDash release can fail it without a change here; branch protection doesn't require it.
+  npm-install:
+    name: npm install smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      # Node 22 ships npm 10; sites are made with npm 11.
+      - run: npm install --global npm@11
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/npm-install-smoke.mjs
