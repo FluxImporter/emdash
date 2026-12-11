@@ -525,6 +525,49 @@ describe("counting and modes (review M4)", () => {
 		}
 	});
 
+	it("marks a zoneless date that was parsed and then failed the floor or the future rule (section 11.1)", async () => {
+		const now = Date.parse("2026-11-30T12:00:00.000Z");
+		expect(readPublishedAt("2027-01-01T00:00:00", {}, "UTC", now)).toMatchObject({
+			ok: false,
+			code: "published_in_future",
+			noTimezone: true,
+		});
+		expect(readPublishedAt("0999-12-31T00:00:00", {}, "UTC", now)).toMatchObject({
+			ok: false,
+			code: "invalid_date",
+			noTimezone: true,
+		});
+		// Text that can't be read was never parsed as a date; a named zone is no mark.
+		expect(readPublishedAt("not a date", {}, "UTC", now)).not.toHaveProperty("noTimezone");
+		expect(readPublishedAt("2027-01-01T00:00:00Z", {}, "UTC", now)).toMatchObject({
+			ok: false,
+			noTimezone: false,
+		});
+		expect(readPublishedAt("2027-01-01T00:00:00", { tz: "UTC" }, "UTC", now)).toMatchObject({
+			ok: false,
+			noTimezone: false,
+		});
+	});
+
+	it("warns once when zoneless dates fail the future rule or the year floor", async () => {
+		for (const [code, dates] of [
+			["published_in_future", ["2026-12-24T10:00:00", "2027-01-01"]],
+			["invalid_date", ["0999-12-31T00:00:00", "0500-01-01"]],
+		] as const) {
+			const { deps } = makeDeps();
+			const job = await run(
+				deps,
+				dates.map((date, i) => ({ id: String(i + 1), title: `T${i}`, date })),
+				{ publishedAt: { from: "date" } },
+			);
+			expect(job.counters, code).toMatchObject({ failed: 2, created: 0 });
+			for (const row of await rowsOf(deps, job.id)) {
+				expect(row.errors, code).toEqual([expect.objectContaining({ field: "publishedAt", code })]);
+			}
+			expect(job.warnings, code).toEqual([NO_TIMEZONE]);
+		}
+	});
+
 	it("dates only new entries in mode create, and only existing ones in mode update", async () => {
 		const { deps } = makeDeps();
 		await run(deps, [{ id: "1", title: "A", date: "2024-03-01T09:30:00Z" }]);

@@ -1041,10 +1041,10 @@ export async function applyTemplate(
 		const raw = await read("publishedAt", t.publishedAt.from, c.publishedAt.expr);
 		if (raw !== FAILED) {
 			const result = c.publishedAt.read(raw);
-			if (result.ok) {
-				publishedAt = result.value;
-				noTimezone = result.noTimezone;
-			} else errors.push({ field: "publishedAt", code: result.code, message: result.message });
+			// Section 11.1: a zoneless date counts once parsed, whether or not the record then fails.
+			noTimezone = result.noTimezone === true;
+			if (result.ok) publishedAt = result.value;
+			else errors.push({ field: "publishedAt", code: result.code, message: result.message });
 		}
 	}
 

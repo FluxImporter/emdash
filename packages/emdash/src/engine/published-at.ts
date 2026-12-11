@@ -28,9 +28,19 @@ export const PUBLISHED_SCHEDULED_MESSAGE = "The entry is scheduled, so its date 
 /** The keys of `publishedAt` that change how a value is read. */
 export type PublishedAtOptions = { format?: string | undefined; tz?: string | undefined };
 
+/**
+ * `noTimezone` marks a value parsed as a date that named no timezone, without `tz` (section 11.1):
+ * on a date read, and on a parsed date that then fails the year floor or the future rule. A value
+ * that can't be parsed carries no mark.
+ */
 export type PublishedAtRead =
 	| { ok: true; value: string | null; noTimezone: boolean }
-	| { ok: false; code: "invalid_date" | "not_scalar" | "published_in_future"; message: string };
+	| {
+			ok: false;
+			code: "invalid_date" | "not_scalar" | "published_in_future";
+			message: string;
+			noTimezone?: boolean;
+	  };
 
 /** The instant truncated to its whole second, toward the past (section 11.1, D16). */
 export function wholeSecond(ms: number): number {
@@ -73,7 +83,8 @@ export function publishedInFuture(value: string, nowMs: number): boolean {
  * `siteTimezone`. The returned function reads one raw value by section 11.1, in its order: the
  * zero dates are empty, then the conversion, the whole second, the year floor and, when `nowMs`
  * is given, the future rule (a record that `publishAt` schedules skips it, D15). `noTimezone` is
- * true for a date read from a value that names no timezone when the template sets no `tz`.
+ * true for a date parsed from a value that names no timezone when the template sets no `tz`,
+ * also when that date then fails the floor or the future rule (section 11.1).
  */
 export function publishedAtReader(
 	options: PublishedAtOptions,
@@ -91,19 +102,17 @@ export function publishedAtReader(
 		const converted = convert(raw);
 		if (!converted.ok) return converted;
 		if (converted.value === null) return { ok: true, value: null, noTimezone: false };
+		const noTimezone = options.tz === undefined && namesNoTimezone(options.format, raw);
 		const at = wholeSecond(Date.parse(converted.value));
 		if (at < PUBLISHED_AT_FLOOR_MS) {
-			return { ok: false, code: "invalid_date", message: PUBLISHED_FLOOR_MESSAGE };
+			return { ok: false, code: "invalid_date", message: PUBLISHED_FLOOR_MESSAGE, noTimezone };
 		}
 		const value = new Date(at).toISOString();
 		if (nowMs !== undefined && publishedInFuture(value, nowMs)) {
-			return { ok: false, code: "published_in_future", message: PUBLISHED_IN_FUTURE_MESSAGE };
+			const message = PUBLISHED_IN_FUTURE_MESSAGE;
+			return { ok: false, code: "published_in_future", message, noTimezone };
 		}
-		return {
-			ok: true,
-			value,
-			noTimezone: options.tz === undefined && namesNoTimezone(options.format, raw),
-		};
+		return { ok: true, value, noTimezone };
 	};
 }
 
