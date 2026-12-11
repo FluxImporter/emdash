@@ -37,6 +37,8 @@ class FakeRuntime implements ContentRuntime {
 	listOverride: HandlerResult | null = null;
 	/** What handleContentTranslations answers. */
 	translationsResult: HandlerResult = fail("NOT_FOUND", "Content item not found");
+	/** An EmDash that ignores publishedAt on create (review M1). */
+	dropCreatePublishedAt = false;
 	/** When set, what the next rollback handler (delete, unpublish, schedule, discard) answers. */
 	stepOverride: HandlerResult | null = null;
 	private next = 0;
@@ -69,6 +71,10 @@ class FakeRuntime implements ContentRuntime {
 			data: body.data as Record<string, unknown>,
 			draftRevisionId: null,
 			version: 1,
+			// As EmDash 1.6 and 1.7: the handler writes the body's publishedAt (section 11.6).
+			...(this.dropCreatePublishedAt || body.publishedAt === undefined
+				? {}
+				: { publishedAt: body.publishedAt as string }),
 		};
 		this.items.set(id, item);
 		return this.envelope(item);
@@ -78,7 +84,10 @@ class FakeRuntime implements ContentRuntime {
 		const item = this.items.get(id);
 		if (!item) return fail("NOT_FOUND");
 		if (body._rev !== `rev-${item.version}`) return fail("CONFLICT", "version conflict");
-		item.data = { ...item.data, ...(body.data as Record<string, unknown>) };
+		if (body.data !== undefined) {
+			item.data = { ...item.data, ...(body.data as Record<string, unknown>) };
+		}
+		if (body.publishedAt !== undefined) item.publishedAt = body.publishedAt as string | null;
 		item.draftRevisionId = `d${item.version}`;
 		item.version++;
 		return this.envelope(item);
@@ -769,6 +778,37 @@ describe("EmDashContent for rollbacks (M5a)", () => {
 		// Without a date, none is sent.
 		await content.publish({ collection: "products", locale: "en", id: "e1", rev: "rev-4" });
 		expect(runtime.calls.at(-1)).toEqual(["publish", "products", "e1", { _rev: "rev-4", actor }]);
+	});
+
+	it("dates the entry with an update when EmDash's create drops publishedAt (review M1)", async () => {
+		const { runtime, content } = setup();
+		runtime.dropCreatePublishedAt = true;
+		const created = await content.create({
+			collection: "products",
+			locale: "en",
+			data: { title: "A" },
+			publishedAt: "2024-03-01T09:30:00.000Z",
+		});
+		expect(created).toEqual({ id: "e1", rev: "rev-2" });
+		expect(runtime.calls.at(-1)).toEqual([
+			"update",
+			"products",
+			"e1",
+			{ locale: "en", _rev: "rev-1", actor, publishedAt: "2024-03-01T09:30:00.000Z" },
+		]);
+		expect(await content.get("products", "en", "e1")).toMatchObject({
+			publishedAt: "2024-03-01T09:30:00.000Z",
+		});
+		// A create EmDash dates itself is one call.
+		runtime.dropCreatePublishedAt = false;
+		runtime.calls.length = 0;
+		await content.create({
+			collection: "products",
+			locale: "en",
+			data: { title: "B" },
+			publishedAt: "2024-03-01T09:30:00.000Z",
+		});
+		expect(runtime.calls.map((c) => (c as unknown[])[0])).toEqual(["create"]);
 	});
 
 	it("runs each revert step with the revision and reports the entry's state", async () => {

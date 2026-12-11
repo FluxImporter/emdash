@@ -417,13 +417,7 @@ function plannedSchedule(
 		job.revisions !== false &&
 		plan.changes.some((c) => {
 			const name = mappingOf(c, record);
-			// The published date is the entry's live metadata (section 11.3), never staged.
-			return (
-				name !== null &&
-				name !== "bylines" &&
-				name !== "publishedAt" &&
-				!name.startsWith("taxonomies.")
-			);
+			return name !== null && name !== "bylines" && !name.startsWith("taxonomies.");
 		});
 	if (entry.status === "published" && !entry.hasDraft && !stages) {
 		return { warning: { code: "not_scheduled", message: NOT_SCHEDULED_MESSAGE } };

@@ -998,8 +998,9 @@ Each is a template problem with the code the platform uses for a malformed templ
   the record.
 - **Scheduled entries.** An existing entry that is scheduled and has never been published (EmDash's status
   `scheduled`, WordPress's `future`) keeps its date when the record leaves it scheduled, because on WordPress that date
-  is its schedule. The record writes the rest and gets the warning `published_date_scheduled` ("The entry is
-  scheduled, so its date was left as it is"). A record that publishes the entry, or schedules it again through
+  is its schedule. The record writes the rest and, when its date differs from the entry's (compared as in section
+  11.4), gets the warning `published_date_scheduled` ("The entry is scheduled, so its date was left as it is"); the
+  same date, or an empty one, warns of nothing. A record that publishes the entry, or schedules it again through
   `publishAt`, follows the rules above. An EmDash entry that is published and has scheduled changes isn't scheduled in
   this sense: its date is written.
 - **After the import.** When an editor schedules a draft the import dated, the platforms differ: EmDash publishes it

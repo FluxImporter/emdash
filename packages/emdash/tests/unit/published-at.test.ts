@@ -507,6 +507,127 @@ describe("rolling back the date (section 11.5)", () => {
 	});
 });
 
+describe("counting and modes (review M4)", () => {
+	it("warns of zoneless dates read on scheduled, future-failed and otherwise failing records (section 11.1)", async () => {
+		const zoneless = { publishedAt: { from: "date" } };
+		for (const [name, rows, extra] of [
+			[
+				"scheduled by publishAt",
+				[{ id: "1", title: "A", date: "2026-12-24T10:00:00", at: "2026-12-24T10:00:00Z" }],
+				{ publishAt: { from: "at" } },
+			],
+			["in the future", [{ id: "1", title: "A", date: "2026-12-24T10:00:00" }], {}],
+			["failing its slug", [{ id: "1", title: "", date: "2024-03-01T09:30:00" }], {}],
+		] as const) {
+			const { deps } = makeDeps();
+			const job = await run(deps, [...rows], { ...zoneless, extra: { ...extra } });
+			expect(job.warnings, name).toEqual([NO_TIMEZONE]);
+		}
+	});
+
+	it("dates only new entries in mode create, and only existing ones in mode update", async () => {
+		const { deps } = makeDeps();
+		await run(deps, [{ id: "1", title: "A", date: "2024-03-01T09:30:00Z" }]);
+		const create = await run(
+			deps,
+			[
+				{ id: "1", title: "A", date: "2023-01-01T00:00:00Z" },
+				{ id: "2", title: "B", date: "2023-01-01T00:00:00Z" },
+			],
+			{ extra: { rules: { mode: "create" } } },
+		);
+		expect(create.counters).toMatchObject({ created: 1, unchanged: 1 });
+		expect(entryOf(deps, "1").publishedAt).toBe("2024-03-01T09:30:00.000Z");
+		expect(entryOf(deps, "2").publishedAt).toBe("2023-01-01T00:00:00.000Z");
+		const update = await run(
+			deps,
+			[
+				{ id: "1", title: "A", date: "2022-01-01T00:00:00Z" },
+				{ id: "3", title: "C", date: "2022-01-01T00:00:00Z" },
+			],
+			{ extra: { rules: { mode: "update" } } },
+		);
+		expect(update.counters).toMatchObject({ updated: 1, unchanged: 1, created: 0 });
+		expect(entryOf(deps, "1").publishedAt).toBe("2022-01-01T00:00:00.000Z");
+		expect(() => entryOf(deps, "3")).toThrow("No entry for 3");
+	});
+});
+
+describe("rolling back a date EmDash stamped (section 11.5, review I1)", () => {
+	/** An undated draft, made by a run whose template doesn't map publishedAt. */
+	async function undatedDraft(deps: Deps) {
+		await run(deps, [{ id: "1", title: "A" }], { publish: false, publishedAt: null });
+		expect(entryOf(deps, "1")).toMatchObject({ status: "draft", publishedAt: null });
+	}
+
+	async function expectUndatedDraftAfterRollback(deps: Deps, job: Job) {
+		const done = await rollBack(deps, job.id);
+		expect(done.counters).toMatchObject({ failed: 0, conflict: 0 });
+		expect(entryOf(deps, "1")).toMatchObject({ status: "draft", publishedAt: null });
+	}
+
+	it("restores no date after a publish with an empty value stamped the publish time", async () => {
+		const { deps } = makeDeps();
+		await undatedDraft(deps);
+		const job = await run(deps, [{ id: "1", title: "A2" }]);
+		expect(entryOf(deps, "1")).toMatchObject({
+			status: "published",
+			publishedAt: new Date(T0).toISOString(),
+		});
+		const dry = await rollBack(deps, job.id, true);
+		expect((await rowsOf(deps, dry.id))[0]?.changes).toContainEqual({
+			field: "publishedAt",
+			before: new Date(T0).toISOString(),
+			after: null,
+		});
+		await expectUndatedDraftAfterRollback(deps, job);
+	});
+
+	it("restores no date after a publish whose updateFields left the date out", async () => {
+		const { deps } = makeDeps();
+		await undatedDraft(deps);
+		const job = await run(deps, [{ id: "1", title: "A2", date: "2024-03-01T09:30:00Z" }], {
+			extra: { rules: { updateFields: ["title"] } },
+		});
+		expect(entryOf(deps, "1").publishedAt).toBe(new Date(T0).toISOString());
+		await expectUndatedDraftAfterRollback(deps, job);
+	});
+
+	it("restores no date after the scheduler stamped the scheduled time (D15)", async () => {
+		const { deps, clock } = makeDeps();
+		await undatedDraft(deps);
+		const at = "2026-10-07T12:00:00.000Z";
+		const job = await run(deps, [{ id: "1", title: "A2", date: at, at }], {
+			extra: { publishAt: { from: "at", tz: "UTC" } },
+		});
+		expect(entryOf(deps, "1")).toMatchObject({ status: "scheduled", scheduledAt: at });
+		clock.t = Date.parse(at) + 1000;
+		deps.content.runScheduled();
+		expect(entryOf(deps, "1")).toMatchObject({ status: "published", publishedAt: at });
+		await expectUndatedDraftAfterRollback(deps, job);
+	});
+
+	it("restores no date after publishing its own unchanged draft", async () => {
+		const { deps } = makeDeps();
+		await run(deps, [{ id: "1", title: "A" }], { publish: false });
+		expect(entryOf(deps, "1")).toMatchObject({ status: "draft", publishedAt: null });
+		const job = await run(deps, [{ id: "1", title: "A" }]);
+		expect((await rowsOf(deps, job.id))[0]).toMatchObject({ status: "updated" });
+		expect(entryOf(deps, "1").publishedAt).toBe(new Date(T0).toISOString());
+		await expectUndatedDraftAfterRollback(deps, job);
+	});
+
+	it("leaves the date alone when the template doesn't map publishedAt", async () => {
+		const { deps } = makeDeps();
+		await undatedDraft(deps);
+		const job = await run(deps, [{ id: "1", title: "A2" }], { publishedAt: null });
+		const page = await deps.journal.query({ where: { jobId: job.id }, limit: 10 });
+		const before = (page.items[0]?.data as JournalEntry | undefined)?.before;
+		expect(before).toBeDefined();
+		expect(before).not.toHaveProperty("publishedAt");
+	});
+});
+
 describe("crash repair with the date (section 11.6)", () => {
 	it("adopts a draft create that carried the date and stopped before its row save", async () => {
 		const { deps } = makeDeps();

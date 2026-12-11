@@ -746,8 +746,12 @@ export function PublishedAtSettings(p: {
 	const t = useT();
 	const tz = str(p.mapping.tz);
 	const format = str(p.mapping.format);
-	const [other, setOther] = useState(tz !== undefined && tz !== "UTC" && tz !== "site");
-	const choice = tz === undefined ? NONE : other ? OTHER_ZONE : tz;
+	// Another zone is shown whenever the mapping names one, so a template loaded later shows it too;
+	// `picking` keeps the choice while the user has chosen it and not yet typed a zone (review M7).
+	const named = tz !== undefined && tz !== "UTC" && tz !== "site";
+	const [picking, setPicking] = useState(false);
+	const other = named || picking;
+	const choice = other ? OTHER_ZONE : (tz ?? NONE);
 	return (
 		<>
 			<TextSetting
@@ -766,15 +770,17 @@ export function PublishedAtSettings(p: {
 					{ value: OTHER_ZONE, label: t(M.tzOther) },
 				]}
 				onChange={(v) => {
-					setOther(v === OTHER_ZONE);
-					if (v === NONE) p.set("tz", undefined);
-					else if (v !== OTHER_ZONE) p.set("tz", v);
+					setPicking(v === OTHER_ZONE);
+					// Never keep UTC or the site's behind an empty zone input: unset until one is typed.
+					if (v === OTHER_ZONE) {
+						if (!named) p.set("tz", undefined);
+					} else p.set("tz", v === NONE ? undefined : v);
 				}}
 			/>
 			{other ? (
 				<TextSetting
 					label={t(M.tzZone)}
-					value={tz === "UTC" || tz === "site" ? undefined : tz}
+					value={named ? tz : undefined}
 					description={t(M.tzZoneHint)}
 					check={(v) => (v === undefined || isZone(v) ? null : t(M.tzZoneInvalid))}
 					onCommit={(v) => p.set("tz", v)}
