@@ -133,6 +133,7 @@ const runOf = (r: RunEntry): RunEntry => ({
 		locked: r.counters.locked,
 		removed: r.counters.removed,
 	},
+	...(r.missingAction === undefined ? {} : { missingAction: r.missingAction }),
 	...(r.rolledBack === undefined
 		? {}
 		: { rolledBack: { by: r.rolledBack.by, at: r.rolledBack.at } }),

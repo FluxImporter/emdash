@@ -646,6 +646,7 @@ const DRY_RUN_OWN = [
 	"minRecords",
 	"reuseStaged",
 	"onlyKey",
+	"linkSourceId",
 ] as const;
 
 const createInput = z
@@ -698,6 +699,17 @@ const createInput = z
 		 * `AGENT_DRY_RUN` (Task 35), `DRY_RUN_INCOMPLETE` and `NO_STAGED_FILE` are 409.
 		 */
 		dryRunOf: jobId.optional(),
+		/**
+		 * With `uploadId`: the URL source the file was fetched from (`sources/fetch`), as the admin's
+		 * wizard says of an import from a URL or a saved source. The job links to the source as a
+		 * job created from it does (`sourceId`, `feedSourceId`), and a real run whose file is still
+		 * the source's latest fetch is recorded as its `lastImport`, so the next run of the same
+		 * content and template is skipped as unchanged. A missing source is `NOT_FOUND` (404).
+		 */
+		linkSourceId: sourceId.optional(),
+	})
+	.refine((input) => input.linkSourceId === undefined || input.uploadId !== undefined, {
+		message: "linkSourceId needs uploadId",
 	})
 	.refine((input) => input.dryRunOf === undefined || input.dryRun === false, {
 		message: "dryRunOf creates the real run: set dryRun to false",
@@ -1160,9 +1172,13 @@ export const routes: Record<string, PluginRoute> = {
 
 	"jobs/create": withTemplateBody(
 		route(createInput, (ctx) =>
-			withServices(ctx, (services) => {
-				const { dryRunOf, batchSize, budgetMs } = ctx.input;
-				if (dryRunOf === undefined) return createJobFrom(ctx, services, ctx.input);
+			withServices(ctx, async (services) => {
+				const { dryRunOf, batchSize, budgetMs, linkSourceId } = ctx.input;
+				if (dryRunOf === undefined) {
+					// The source a fetched file is linked to must exist, as `sourceId`'s must.
+					if (linkSourceId !== undefined) await getSource(services.sources, linkSourceId);
+					return createJobFrom(ctx, services, ctx.input);
+				}
 				return importDryRun(
 					{ ...agentDeps(ctx, services), stored: (id) => services.uploads.exists(id) },
 					{ dryRunOf, batchSize, budgetMs },

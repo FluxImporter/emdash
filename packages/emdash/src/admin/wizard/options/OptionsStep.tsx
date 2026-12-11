@@ -10,6 +10,7 @@ import { useWizard } from "../context.js";
 import { SUMMARY } from "../messages.js";
 import { StepHeader } from "../StepHeader.js";
 import {
+	defaultTemplateName,
 	fromTemplate,
 	isEdited,
 	mappingNamesOf,
@@ -195,8 +196,10 @@ export function OptionsStep() {
 	const nameTaken =
 		naming && (allTemplates.data ?? []).some((x) => x.name === name.normalize("NFC"));
 	const chooseSave = (kind: SaveChoice) => {
-		if (kind === "new") set({ save: { kind: "new", name: "" } });
-		else if (kind === "update") set({ save: { kind: "update" } });
+		if (kind === "new") {
+			const taken = (allTemplates.data ?? []).map((x) => x.name);
+			set({ save: { kind: "new", name: defaultTemplateName(state, taken) } });
+		} else if (kind === "update") set({ save: { kind: "update" } });
 		// A one-off run has nothing to find missing (Coordinator's call 1).
 		else set({ save: { kind: "none" }, ...(base === null ? { missing: null } : {}) });
 	};

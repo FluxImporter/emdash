@@ -1,32 +1,21 @@
 import { Button, Empty, Loader } from "@cloudflare/kumo";
 import type { SourceRow } from "../../../plugin/sources.js";
-import type { SourceFormat } from "../../../sources/reader.js";
 import type { SourceKindInfo } from "../../api.js";
 import { api } from "../../api.js";
 import { describeError } from "../../errors.js";
 import { isUrlKind, kindLabel, providerHost } from "../../home/sources/display.js";
 import { useT } from "../../i18n.js";
-import { useAllSources, useSourceKinds } from "../../queries.js";
+import { useAllSources, useAllTemplates, useSourceKinds } from "../../queries.js";
 import { M } from "./messages.js";
-import { formatOfUrl } from "./SourceSettings.js";
+import { proposedFormat } from "./SourceSettings.js";
 import type { TabProps } from "./SourceStep.js";
 import { hostAndPath } from "./UrlTab.js";
-
-/**
- * The format a saved source's file is read in, when its address names one: a URL's path, a file
- * connector's `config.path`. SQL Server's output is always JSON Lines (connectors.md §1).
- */
-function formatOfSource(row: SourceRow): SourceFormat | null {
-	if (isUrlKind(row.kind)) return formatOfUrl(row.url ?? "");
-	if (row.kind === "sqlserver") return "jsonl";
-	const path = row.config?.path;
-	return typeof path === "string" ? formatOfUrl(path) : null;
-}
 
 /** Saved source: `sources/list`, then `sources/fetch { id }` for the one picked. */
 export function SavedSourceTab({ busy, run, pick }: TabProps) {
 	const t = useT();
 	const sources = useAllSources();
+	const templates = useAllTemplates();
 	// A provider's source is named with its kind's label, read only when there is one.
 	const kinds = useSourceKinds(sources.data?.some((row) => !isUrlKind(row.kind)) ?? false);
 	const label = (row: SourceRow, known: readonly SourceKindInfo[] | undefined) =>
@@ -77,7 +66,7 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 										bytes,
 										...(isUrlKind(row.kind) ? { sourceId: row.id } : {}),
 									},
-									formatOfSource(row),
+									proposedFormat(row, templates.data),
 								);
 							})
 						}

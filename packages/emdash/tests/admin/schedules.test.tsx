@@ -1247,6 +1247,50 @@ describe("the Schedules tab", () => {
 		expect(fresh).toHaveAccessibleDescription("Every day at 03:00 UTC");
 	});
 
+	it("the run log says unpublished for a run whose missing phase unpublished", async () => {
+		now("2026-11-24T12:00:00.000Z");
+		const counters = {
+			created: 0,
+			updated: 2,
+			unchanged: 0,
+			failed: 0,
+			conflict: 0,
+			locked: 0,
+			removed: 1,
+		};
+		routes({
+			schedules: [
+				schedule({
+					id: "SC1",
+					name: "Nightly",
+					runs: [
+						{
+							jobId: "J2",
+							at: "2026-11-23T06:05:00.000Z",
+							outcome: "completed",
+							counters,
+							missingAction: "unpublish",
+						},
+						{
+							jobId: "J1",
+							at: "2026-11-22T06:05:00.000Z",
+							outcome: "completed",
+							counters,
+							missingAction: "trash",
+						},
+					],
+				}),
+			],
+		});
+		const { user } = renderTab();
+		await rowOf("Nightly");
+		await user.click(screen.getByRole("button", { name: "Run log of Nightly" }));
+		const dialog = await screen.findByRole("dialog", { name: "Nightly: run log" });
+		const rows = within(dialog).getAllByRole("row").slice(1);
+		expect(within(rows[0]!).getAllByRole("cell")[2]).toHaveTextContent(/^2 updated1 unpublished$/);
+		expect(within(rows[1]!).getAllByRole("cell")[2]).toHaveTextContent(/^2 updated1 deleted$/);
+	});
+
 	it("the run log shows who was told", async () => {
 		now("2026-11-24T12:00:00.000Z");
 		const zero = {

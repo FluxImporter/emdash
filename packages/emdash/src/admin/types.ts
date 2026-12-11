@@ -61,6 +61,8 @@ export interface CreateJobInput {
 	missing?: false | { maxPercent: number };
 	/** The Jobs tab shows the job as the wizard's (`Job.origin`). */
 	origin: "wizard";
+	/** The URL source the file was fetched from: the job links to it (`Job.sourceId`). */
+	linkSourceId?: string;
 }
 
 /**

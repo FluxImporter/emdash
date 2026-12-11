@@ -9,6 +9,7 @@ import { createPlugin } from "../../src/plugin/definition.js";
 import { ServiceError } from "../../src/plugin/service.js";
 import {
 	assertWholeFeed,
+	clearLastImport,
 	createSource,
 	deleteSource,
 	fetchSource,
@@ -783,6 +784,28 @@ describe("jobFromSource", () => {
 		expect((await getSource(deps, "S1")).lastImport?.jobId).toBe("J2");
 	});
 
+	it("remembers the format a real run read the source in, which a dry run leaves alone", async () => {
+		const { deps, routes } = setup();
+		let body = BODY;
+		routes.set(
+			FEED,
+			etagged(() => body),
+		);
+		await createSource(deps, { name: "A", url: FEED });
+		const { create } = creator();
+		await jobFromSource(deps, "S1", { ...DRY, format: "csv" }, create);
+		expect(await getSource(deps, "S1")).not.toHaveProperty("format");
+		await jobFromSource(deps, "S1", { ...REAL, format: "json" }, create);
+		expect((await getSource(deps, "S1")).format).toBe("json");
+		// Kept when a run is skipped as unchanged, and when the import it names is cleared.
+		await jobFromSource(deps, "S1", { ...REAL, format: "json" }, create);
+		await clearLastImport(deps, "S1", "J2");
+		expect(await getSource(deps, "S1")).toMatchObject({ format: "json" });
+		body = "sku\nB\n";
+		await jobFromSource(deps, "S1", { ...REAL, format: "jsonl" }, create);
+		expect((await getSource(deps, "S1")).format).toBe("jsonl");
+	});
+
 	it("never skips a dry run, and a dry run does not count as an import", async () => {
 		const { deps, routes } = setup();
 		routes.set(
@@ -1111,6 +1134,28 @@ describe("recordPinnedImport: a dry run imported for real (Task 34 fix 1)", () =
 			recordPinnedImport(deps, "nope", first.uploadId, "J3", T),
 		).resolves.toBeUndefined();
 	});
+
+	it("remembers the format the import read the file in, whether or not it is the latest", async () => {
+		const { deps, routes } = setup();
+		let body = "a\n1\n";
+		routes.set(
+			FEED,
+			etagged(() => body),
+		);
+		await createSource(deps, { name: "A", url: FEED });
+		const first = await fetchSource(deps, "S1");
+		await recordPinnedImport(deps, "S1", first.uploadId, "J1", T, "json");
+		expect(await getSource(deps, "S1")).toMatchObject({
+			format: "json",
+			lastImport: { jobId: "J1" },
+		});
+		body = "a\n2\n";
+		await fetchSource(deps, "S1");
+		await recordPinnedImport(deps, "S1", first.uploadId, "J2", T, "xml");
+		const row = await getSource(deps, "S1");
+		expect(row.format).toBe("xml");
+		expect(row.lastImport).toBeUndefined();
+	});
 });
 
 describe("jobs/create input: reuseStaged and onlyKey (Task 34)", () => {
@@ -1123,6 +1168,16 @@ describe("jobs/create input: reuseStaged and onlyKey (Task 34)", () => {
 	it("takes reuseStaged for a dry run only: a real run imports its dry run (Ruling 38)", () => {
 		expect(parse({ sourceId: "S1", reuseStaged: true, dryRun: false }).success).toBe(false);
 		expect(parse({ sourceId: "S1", reuseStaged: false, dryRun: false }).success).toBe(true);
+	});
+
+	it("takes linkSourceId with an uploaded file only (the wizard's From a URL)", () => {
+		expect(parse({ uploadId: UP, linkSourceId: "S1" }).success).toBe(true);
+		expect(parse({ uploadId: UP, linkSourceId: "S1", dryRun: false }).success).toBe(true);
+		expect(parse({ sourceId: "S1", linkSourceId: "S1" }).success).toBe(false);
+		expect(parse({ uploadId: UP, linkSourceId: "bad id" }).success).toBe(false);
+		expect(input.safeParse({ dryRunOf: "D1", dryRun: false, linkSourceId: "S1" }).success).toBe(
+			false,
+		);
 	});
 
 	it("takes dryRunOf alone, for a real run, with the pace at most", () => {

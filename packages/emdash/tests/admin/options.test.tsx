@@ -170,6 +170,9 @@ describe("the Options step", () => {
 		const owner = await openAdvanced(user);
 		expect(owner).toHaveValue("wizard-posts-en");
 		await user.click(screen.getByRole("checkbox", { name: "Save as template" }));
+		// The name starts as the file's; the owner follows it, then what is typed instead.
+		expect(owner).toHaveValue("feed");
+		await user.clear(screen.getByRole("textbox", { name: "Template name" }));
 		await user.type(screen.getByRole("textbox", { name: "Template name" }), "Products Feed!");
 		expect(owner).toHaveValue("products-feed");
 		expect(seen.state.options.owner).toBeNull();
@@ -557,14 +560,58 @@ describe("the Options step", () => {
 		});
 	});
 
+	it("fills in the template name from the source: a URL source's name, an upload's file name", async () => {
+		const fromSource = (source: NonNullable<WizardState["source"]>) =>
+			run(oneOff(), [
+				{ type: "stepChanged", step: "source" },
+				{ type: "sourceReady", source, sourceBlock: { format: "json" }, columns: COLUMNS },
+				{ type: "stepChanged", step: "options" },
+			]);
+		const ticked = async (state: WizardState, templates: TemplateSummary[] = []) => {
+			const view = renderOptions(state, { templates });
+			await view.user.click(screen.getByRole("checkbox", { name: "Save as template" }));
+			const name = screen.getByRole("textbox", { name: "Template name" });
+			return { view, name };
+		};
+
+		const url = await ticked(
+			fromSource({ kind: "url", uploadId: UPLOAD_ID, label: "Recipes API", sourceId: "S1" }),
+		);
+		await waitFor(() => expect(url.name).toHaveValue("Recipes API"));
+		expect(url.view.seen.state.options.save).toEqual({ kind: "new", name: "Recipes API" });
+		expect(next()).toBeEnabled();
+		url.view.unmount();
+
+		// A name taken on the site gets a number.
+		const saved = await ticked(
+			fromSource({ kind: "saved", uploadId: UPLOAD_ID, label: "Recipes API", sourceId: "S1" }),
+			[summary({ name: "Recipes API" }), summary({ id: "T2", name: "Recipes API 2" })],
+		);
+		await waitFor(() => expect(saved.name).toHaveValue("Recipes API 3"));
+		expect(next()).toBeEnabled();
+		saved.view.unmount();
+
+		const upload = await ticked(oneOff());
+		await waitFor(() => expect(upload.name).toHaveValue("feed"));
+		upload.view.unmount();
+
+		// Pasted text has no name to offer.
+		const paste = await ticked(
+			fromSource({ kind: "paste", uploadId: UPLOAD_ID, label: "Pasted text" }),
+		);
+		expect(paste.name).toHaveValue("");
+		expect(next()).toBeDisabled();
+	});
+
 	it("checks the template name against the saved ones as it is typed", async () => {
 		const { user, calls } = renderOptions(oneOff(), {
 			templates: [summary({ name: "Products", collection: "pages" })],
 		});
 		await user.click(screen.getByRole("checkbox", { name: "Save as template" }));
+		const name = screen.getByRole("textbox", { name: "Template name" });
+		await user.clear(name);
 		expect(next()).toBeDisabled();
 		expect(reason()).toBe("Name the template to save it");
-		const name = screen.getByRole("textbox", { name: "Template name" });
 		await user.type(name, "Products");
 		await waitFor(() =>
 			expect(name).toHaveAccessibleDescription(described("A template with this name exists")),
@@ -641,6 +688,7 @@ describe("the Options step", () => {
 		});
 		await user.click(screen.getByRole("radio", { name: "Save as a new template" }));
 		const name = screen.getByRole("textbox", { name: "Template name" });
+		await user.clear(name);
 		await user.type(name, "Products feed");
 		await waitFor(() => expect(reason()).toBe("A template with this name exists"));
 		await user.type(name, " v2");

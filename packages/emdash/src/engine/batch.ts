@@ -1233,6 +1233,17 @@ async function decideRecord(
 			warned(await writeRecord(ctx, entry, p, unprotected(ctx, record, guarded)));
 		const misses = [...(images?.lookups ?? [])].filter(([url]) => !images?.items.has(url));
 		if (job.dryRun) {
+			// Ruling 67: an entry the real run would write but finds locked is reported locked here
+			// too, so Preview says what the run will do. A pending draft or schedule the real run
+			// refuses first stays planned, as before.
+			if (
+				entry &&
+				plan.action !== "unchanged" &&
+				!((entry.pendingPublish || entry.scheduledAt !== null) && entry.rev !== link?.writtenRev) &&
+				(await deps.content.isLocked(collection, locale, entry.id))
+			) {
+				return notImported("locked", sourceKey, entry.id, plan.action, "locked", LOCKED_MESSAGE);
+			}
 			if (plan.action === "create") cache.plannedKeys.set(sourceKey, true);
 			for (const [field, item] of Object.entries(media ?? {})) {
 				const url = mediaRequests?.[field]?.url;

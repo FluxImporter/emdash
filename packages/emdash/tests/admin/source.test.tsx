@@ -1109,6 +1109,44 @@ describe("the Source step", () => {
 		});
 	});
 
+	it("reads a saved source in the format it was last imported in, or its last template's", async () => {
+		const api = "https://example.com/wp-json/wp/v2/posts";
+		const remembered = { ...SOURCE_ROW, name: "Posts API", url: api, format: "json" };
+		const byTemplate = {
+			...SOURCE_ROW,
+			id: "01JZ00000000000000000SRC02",
+			name: "Events API",
+			url: `${api}?type=event`,
+			lastImport: {
+				sha256: "x",
+				uploadId: FETCHED_ID,
+				jobId: "J1",
+				at: "2026-11-23T12:00:00.000Z",
+				template: { id: SUMMARY.id, revision: 3 },
+			},
+		};
+		const { calls } = routes({
+			"sources/list": () => ({ items: [remembered, byTemplate], hasMore: false }),
+			"templates/list": () => ({ items: [{ ...SUMMARY, format: "jsonl" }], hasMore: false }),
+			"sources/fetch": () => ({ changed: false, uploadId: FETCHED_ID, bytes: 10, sha256: "x" }),
+			"sources/sample": () => ({ records: [{ sku: "A" }], paths: ["sku"] }),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "Saved source" }));
+		await user.click(await screen.findByRole("button", { name: "Use Posts API" }));
+		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "json" }));
+		expect(screen.getByRole("combobox", { name: "Format" })).not.toHaveAccessibleDescription(
+			/CSV was assumed/,
+		);
+		await user.click(screen.getByRole("button", { name: "Use Events API" }));
+		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "jsonl" }));
+		const samples = calls.filter((c) => c.route === "sources/sample").map((c) => c.body);
+		expect(samples).toEqual([
+			{ uploadId: FETCHED_ID, n: SAMPLE_MAX, source: { format: "json" } },
+			{ uploadId: FETCHED_ID, n: SAMPLE_MAX, source: { format: "jsonl" } },
+		]);
+	});
+
 	it("lists provider sources in the wizard's saved sources with their kind", async () => {
 		const sftp = {
 			id: "01JZ00000000000000000SRC03",

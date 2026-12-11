@@ -260,6 +260,77 @@ describe("URL sources on Node", () => {
 		expect(stored.lastImport).toBeUndefined();
 	});
 
+	it("links the wizard's import of a fetched file to its source, so the next run skips on a 304", async () => {
+		await client.createProducts("it_url_wizard");
+		feeds.feeds.set("/wizard.csv", { body: productsCsv(3), etag: true });
+		const source = await client.plugin<SourceRow>("sources/create", {
+			name: "Wizard feed",
+			url: feeds.url("/wizard.csv"),
+		});
+		// The wizard's From a URL: a fetch, a dry run and its real run of the fetched file.
+		const { uploadId } = await client.plugin<{ uploadId: string }>("sources/fetch", {
+			id: source.id,
+		});
+		const wizard = (dryRun: boolean, file: string) =>
+			client.plugin<Job>("jobs/create", {
+				uploadId: file,
+				linkSourceId: source.id,
+				template: template("it_url_wizard"),
+				dryRun,
+				origin: "wizard",
+			});
+		const dry = await wizard(true, uploadId);
+		expect(dry).toMatchObject({ sourceId: source.id, feedSourceId: source.id });
+		await client.runToEnd(dry.id);
+		const real = await wizard(false, dry.uploadId);
+		expect(real).toMatchObject({ sourceId: source.id, feedSourceId: source.id, origin: "wizard" });
+		await client.runToEnd(real.id);
+
+		// The entry's Import panel names the source, so it offers Re-import.
+		const ids = (await client.records(real.id)).flatMap((r) => (r.entryId ? [r.entryId] : []));
+		const info = await client.plugin<Record<string, { sourceId?: string }>>("entries/info", {
+			collection: "it_url_wizard",
+			locale: "en",
+			ids,
+		});
+		expect(ids.map((id) => info[id]?.sourceId)).toEqual([source.id, source.id, source.id]);
+
+		// The import is the source's last, with the format it was read in.
+		const stored = await client.plugin<SourceRow>("sources/get", { id: source.id });
+		expect(stored.lastImport).toMatchObject({ jobId: real.id, uploadId });
+		expect(stored.format).toBe("csv");
+
+		// The next run of the same template: the server answers 304, and nothing is imported.
+		expect(await createJob(source.id, { template: template("it_url_wizard") })).toEqual({
+			skipped: "unchanged",
+			sourceId: source.id,
+			uploadId,
+		});
+		expect(feeds.log("/wizard.csv").map((r) => r.status)).toEqual([200, 304]);
+
+		// A link takes an uploaded file only, and names a source that exists.
+		expect(
+			await failure(
+				client.plugin("jobs/create", {
+					sourceId: source.id,
+					linkSourceId: source.id,
+					template: template("it_url_wizard"),
+					dryRun: true,
+				}),
+			),
+		).toMatchObject({ status: 400 });
+		expect(
+			await failure(
+				client.plugin("jobs/create", {
+					uploadId,
+					linkSourceId: "01JZNOSUCHSOURCE0000000000",
+					template: template("it_url_wizard"),
+					dryRun: true,
+				}),
+			),
+		).toMatchObject({ status: 404 });
+	});
+
 	it("imports an XLSX feed through a converted copy, keeping the fetched workbook", async () => {
 		await client.createProducts("it_url_xlsx");
 		feeds.feeds.set("/products.xlsx", { body: await productsXlsx(4), etag: true });

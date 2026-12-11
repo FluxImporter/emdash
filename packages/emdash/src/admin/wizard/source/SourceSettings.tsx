@@ -1,6 +1,9 @@
 import { Input, Select } from "@cloudflare/kumo";
 import { type ChangeEvent, type KeyboardEvent, useEffect, useState } from "react";
+import type { SourceRow } from "../../../plugin/sources.js";
+import type { TemplateSummary } from "../../../plugin/templates.js";
 import type { SourceFormat } from "../../../sources/reader.js";
+import { isUrlKind } from "../../home/sources/display.js";
 import { type Msg, useT } from "../../i18n.js";
 import { SOURCE_FORMATS } from "../../limits.js";
 import type { SourceBlock } from "../../types.js";
@@ -50,6 +53,34 @@ export function formatOfUrl(url: string): SourceFormat | null {
 		// Not a URL: read the text as a path.
 	}
 	return formatOf(path);
+}
+
+/**
+ * The format a saved source's file is read in, when its address names one: a URL's path, a file
+ * connector's `config.path`. SQL Server's output is always JSON Lines (connectors.md §1).
+ */
+function formatOfSource(row: SourceRow): SourceFormat | null {
+	if (isUrlKind(row.kind)) return formatOfUrl(row.url ?? "");
+	if (row.kind === "sqlserver") return "jsonl";
+	const path = row.config?.path;
+	return typeof path === "string" ? formatOfUrl(path) : null;
+}
+
+/**
+ * The format a saved source is proposed in: the one its last import read it in (`format`), else
+ * the one its address names, else its last import's saved template's (from the templates list,
+ * for sources last imported before 0.11.0). Null when none says: CSV is then assumed.
+ */
+export function proposedFormat(
+	row: SourceRow,
+	templates: readonly TemplateSummary[] | undefined,
+): SourceFormat | null {
+	if (row.format !== undefined) return row.format;
+	const named = formatOfSource(row);
+	if (named !== null) return named;
+	const last = row.lastImport?.template;
+	if (last === undefined || !("id" in last)) return null;
+	return templates?.find((x) => x.id === last.id)?.format ?? null;
 }
 
 interface Settings {

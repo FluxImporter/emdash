@@ -42,6 +42,10 @@ const READ: readonly (keyof Counters & CountKey)[] = [
 /** Counts that are a problem, on a line of their own. */
 const PROBLEMS: readonly (keyof Counters & CountKey)[] = ["failed", "conflict", "locked"];
 
+/** The word the missing phase's `removed` count takes: its action's (`removedCounts`). */
+const removedKey = (job: Job): CountKey =>
+	job.template.rules?.missing?.action === "unpublish" ? "unpublished" : "removed";
+
 const gain = (prev: Counters, next: Counters, k: keyof Counters) =>
 	Math.max(0, (next[k] ?? 0) - (prev[k] ?? 0));
 
@@ -79,7 +83,10 @@ export function logEvents(prev: Job | null, next: Job): LogEvent[] {
 			tone: "default",
 			parts: [
 				{ plural: COUNT.logRecords, count: total },
-				...read.map((k) => ({ plural: COUNTS[k], count: gain(prev.counters, next.counters, k) })),
+				...read.map((k) => ({
+					plural: COUNTS[k === "removed" ? removedKey(next) : k],
+					count: gain(prev.counters, next.counters, k),
+				})),
 			],
 		});
 	}

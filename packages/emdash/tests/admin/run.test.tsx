@@ -126,9 +126,30 @@ describe("the Run step", () => {
 		const body = create!.body as Record<string, unknown>;
 		expect(body.uploadId).toBe(DRY_UPLOAD);
 		expect(body).not.toHaveProperty("sourceId");
+		// An uploaded file has no source to link.
+		expect(body).not.toHaveProperty("linkSourceId");
 		expect(body).toMatchObject({ dryRun: false, publish: true, journal: true });
 		expect(body.template).toMatchObject({ rules: { owner: "wizard-posts-en" } });
 		expect(named(calls, "jobs/next").map((c) => c.body)).toEqual([{ id: JOB_ID }]);
+	});
+
+	it("links an import from a URL or a saved source to that source (linkSourceId)", async () => {
+		for (const kind of ["url", "saved"] as const) {
+			const { calls } = mockRoutes({
+				"jobs/create": () => real({ status: "created" }),
+				"jobs/next": () => real({ status: "completed", counters: counters(4) }),
+			});
+			const view = renderRun(
+				draft({
+					source: { kind, uploadId: SOURCE_UPLOAD, label: "Recipes API", sourceId: "S1" },
+				}),
+			);
+			expect(await screen.findByText("Import complete.")).toBeVisible();
+			const body = named(calls, "jobs/create")[0]!.body as Record<string, unknown>;
+			expect(body).toMatchObject({ uploadId: DRY_UPLOAD, linkSourceId: "S1", dryRun: false });
+			expect(body).not.toHaveProperty("sourceId");
+			view.unmount();
+		}
 	});
 
 	it("saves a new template first and runs from its id and revision", async () => {
@@ -501,6 +522,36 @@ describe("the Run step", () => {
 		held.open(real({ status: "completed", counters: counters(4) }));
 		expect(await screen.findByText("Import complete.")).toBeVisible();
 		expect(screen.queryByRole("button", { name: "Retry failed records" })).toBeNull();
+	});
+
+	it("words the missing phase by its action: unpublished, or deleted for Trash", async () => {
+		const withMissing = (action: "trash" | "unpublish") =>
+			real({
+				status: "completed",
+				counters: counters(0, { updated: 2, removed: 1 }),
+				template: templateSchema.parse({
+					version: 1,
+					collection: "posts",
+					locale: "en",
+					key: { from: "id" },
+					fields: { title: { from: "title", type: "text" } },
+					rules: { owner: "posts-feed", missing: { action } },
+				}),
+			});
+		mockRoutes({
+			"jobs/get": () => withMissing("unpublish"),
+			"jobs/next": () => withMissing("unpublish"),
+		});
+		const first = renderRun(reopened);
+		expect(await screen.findByText("Import complete.")).toBeVisible();
+		expect(counter("Unpublished")).toBe("1");
+		expect(counter("Deleted")).toBe("0");
+		first.unmount();
+		mockRoutes({ "jobs/get": () => withMissing("trash"), "jobs/next": () => withMissing("trash") });
+		renderRun(reopened);
+		expect(await screen.findByText("Import complete.")).toBeVisible();
+		expect(counter("Deleted")).toBe("1");
+		expect(counter("Unpublished")).toBe("0");
 	});
 
 	it("shows a reopened dry run's counts, and no Retry", async () => {

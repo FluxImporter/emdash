@@ -89,6 +89,12 @@ function countersOf(job: Job): RunEntry["counters"] {
 	};
 }
 
+/** The missing phase's action, for a run that removed entries, so the log words them by it. */
+function missingActionOf(job: Job): Pick<RunEntry, "missingAction"> {
+	const action = job.template.rules?.missing?.action;
+	return (job.counters.removed ?? 0) > 0 && action !== undefined ? { missingAction: action } : {};
+}
+
 /**
  * Writes the run log entry (at the head, `RUN_LOG_SIZE` kept) and the pause `pauseOf` gives for
  * the newest row, conditional on `current?.jobId` (spec Ruling 34). A pause already on the row
@@ -273,6 +279,7 @@ async function finalize(deps: PumpDeps, job: Job): Promise<void> {
 		at: job.updatedAt,
 		outcome,
 		counters: countersOf(job),
+		...missingActionOf(job),
 		...(rolledBack === undefined ? {} : { rolledBack }),
 		...(notified.length === 0 ? {} : { notified: notified.map(({ to, ok }) => ({ to, ok })) }),
 	};
