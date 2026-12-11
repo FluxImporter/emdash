@@ -841,12 +841,25 @@ export function defaultTemplateName(state: WizardState, taken: readonly string[]
 		.normalize("NFC")
 		.trim();
 	if (base === "") return "";
-	const used = new Set(taken.map((name) => name.normalize("NFC")));
+	// Compared without case: the owner a name derives is lower case, so "feed" beside "Feed"
+	// would share its owner.
+	const key = (name: string) => name.normalize("NFC").toLowerCase();
+	const used = new Set(taken.map(key));
 	for (let n = 1; ; n++) {
 		const suffix = n === 1 ? "" : ` ${n}`;
-		const name = `${base.slice(0, TEMPLATE_NAME_MAX - suffix.length).trimEnd()}${suffix}`;
-		if (!used.has(name)) return name;
+		const name = `${cut(base, TEMPLATE_NAME_MAX - suffix.length).trimEnd()}${suffix}`;
+		if (!used.has(key(name))) return name;
 	}
+}
+
+/** `text` cut to at most `max` UTF-16 units (as `templateNameRule` counts), never mid-character. */
+function cut(text: string, max: number): string {
+	let out = "";
+	for (const char of text) {
+		if (out.length + char.length > max) break;
+		out += char;
+	}
+	return out;
 }
 
 /**

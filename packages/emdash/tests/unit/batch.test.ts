@@ -214,6 +214,54 @@ describe("runBatch", () => {
 		expect(imported.counters).toMatchObject({ locked: 1, updated: 1, unchanged: 1 });
 	});
 
+	it.each(["trash", "unpublish"] as const)(
+		"reports a locked missing entry as locked in a dry run too, as the real run will (%s)",
+		async (action) => {
+			const owned = { ...template, rules: { owner: "shop", missing: { action } } };
+			const { deps } = makeDeps();
+			deps.source.add("u1", csv(8));
+			const first = await createJob(deps, { uploadId: "u1", template: owned, schemaFields });
+			await runToEnd(deps, first.id);
+			const byKey = new Map(
+				[...deps.content.entries.values()].map((e) => [e.data.flux_source_id, e]),
+			);
+			// S7 leaves the feed while an editor holds it; S6 leaves it unlocked.
+			deps.content.locked.add(byKey.get("S7")!.id);
+			deps.source.add("u2", csv(6));
+			const missing = async (dryRun: boolean) => {
+				const job = await createJob(deps, {
+					uploadId: "u2",
+					template: owned,
+					schemaFields,
+					dryRun,
+				});
+				const done = await runToEnd(deps, job.id);
+				const rows = (
+					await deps.records.query({ where: { jobId: job.id }, orderBy: { seq: "asc" } })
+				).items
+					.map((r) => r.data)
+					.filter((r) => r.seq >= (done.missing?.fromSeq ?? 0));
+				return { done, rows: new Map(rows.map((r) => [r.sourceKey, r])) };
+			};
+			const dry = await missing(true);
+			expect(dry.done.counters).toMatchObject({ removed: 1, locked: 1 });
+			expect(dry.rows.get("S7")).toMatchObject({
+				status: "locked",
+				entryId: byKey.get("S7")!.id,
+				errors: [{ code: "locked", message: "Not changed: the entry is being edited (locked)" }],
+			});
+			expect(dry.rows.get("S6")).toMatchObject({ status: "planned" });
+			// The real run agrees, row for row.
+			const real = await missing(false);
+			expect(real.done.counters).toMatchObject({ removed: 1, locked: 1 });
+			expect(real.rows.get("S7")).toMatchObject({
+				status: "locked",
+				errors: dry.rows.get("S7")?.errors,
+			});
+			expect(real.rows.get("S6")).toMatchObject({ status: "removed" });
+		},
+	);
+
 	it("fails the job when the upload disappears or the CSV breaks mid-file", async () => {
 		const { deps, job } = await setup(csv(2));
 		deps.source.uploads.delete("u1");
@@ -422,6 +470,30 @@ describe("runBatch", () => {
 		expect(deps.content.entries.get("e1")).toMatchObject({
 			pendingPublish: true,
 			data: { title: "Editor title", price: 0 },
+		});
+	});
+
+	it("keeps a locked entry with an editor's pending draft planned in a dry run: the real run refuses it as pending_draft first", async () => {
+		const { deps, job } = await setup(csv(1));
+		await runToEnd(deps, job.id);
+		const e1 = deps.content.entries.get("e1")!;
+		e1.rev++;
+		e1.pendingPublish = true;
+		deps.content.locked.add("e1");
+		deps.source.add(
+			"u2",
+			csv(1, () => "7"),
+		);
+		const rowOf = async (dryRun: boolean) => {
+			const run = await createJob(deps, { uploadId: "u2", template, schemaFields, dryRun });
+			await runToEnd(deps, run.id);
+			return (await deps.records.query({ where: { jobId: run.id, seq: 0 } })).items[0]!.data;
+		};
+		// Unchanged from before 0.11.0: the dry run doesn't report pending drafts (a known gap).
+		expect(await rowOf(true)).toMatchObject({ status: "planned", action: "update" });
+		expect(await rowOf(false)).toMatchObject({
+			status: "conflict",
+			errors: [{ code: "pending_draft" }],
 		});
 	});
 
