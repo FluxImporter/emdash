@@ -42,6 +42,7 @@ behaviour change the new outputs ask for.
 | `csv-cell-cases.json` | One cell of a job's log CSV as EmDash writes it (`csvCell`, `engine/log.ts`): the formula guard and the quoting. |
 | `ai-suggest-cases.json` | What a mapping suggestion sends an AI provider and how its answer is read (`plugin/ai/*`): the prompt, the reply schema, the payload with its cuts and size cap, the reply validation, and each provider's request and envelope. |
 | `agent-tools.json` | The MCP tools an AI agent calls (`plugin/mcp.ts`): each tool's name, route, whether it is destructive, and its input schema. |
+| `published-at-cases.json` | The top-level `publishedAt` (`template-format.md` §11) read from one value: the UTC instant written, empty, or the record's error code. |
 
 ### `jsonata-cases.json`
 
@@ -341,3 +342,25 @@ parity slice 14) offers a counterpart for each with the same inputs. Each item i
   "draft-7", io: "input" })`), as `tests/unit/mcp.test.ts` reads it, without `description` or `$schema`. A strict input
   has `"additionalProperties": false`. Rules JSON Schema can't hold are not here: `dry_run` takes exactly one of `text`
   and `sourceId`, and `text` is at most 1 MiB.
+
+### `published-at-cases.json`
+
+An array of `{ publishedAt, siteTimezone?, now, input?, output | error }`, one value each:
+
+- `publishedAt`: the key as a template writes it (`from` is always `"v"`), with `format` and `tz` when set;
+- `siteTimezone` (optional): the site's timezone for `tz: "site"`; `UTC` when absent;
+- `now`: the moment the record is processed, always `2026-11-30T12:00:00.000Z`, which the future rule compares with;
+- `input`: the value read at `v`; a case without `input` reads a missing path;
+- `output`: the date written, a UTC instant with milliseconds, or `null` for an empty value, which writes no date; or
+  `error.code`: the record's error for the field `publishedAt` (`invalid_date`, `not_scalar`,
+  `published_in_future`).
+
+The conversion is `publishAt`'s, a `date` mapping into a `datetime` field (`fieldConverter`, `engine/template.ts`).
+Until the engine implements `publishedAt`, the script applies §11's two other rules itself: a date before
+`1000-01-01T00:00:00.000Z` is `invalid_date`, and one 60 seconds or more after `now` is `published_in_future`. Once
+the engine implements the key, the script calls it instead and the file must not change.
+
+The readings worth knowing: an ISO 8601 date-time without an offset (`2024-03-01T09:30:00`, WordPress's `date_gmt`)
+is read in `tz`, UTC by default; a space for `T` (`2024-03-01 09:30:00`) isn't ISO 8601 and needs a `format`;
+WordPress's zero date `0000-00-00 00:00:00` is `invalid_date`; a date 59.999 seconds ahead is written and one 60
+seconds ahead is refused; and a local time ahead of UTC (`Pacific/Kiritimati`) is judged by the instant it names.

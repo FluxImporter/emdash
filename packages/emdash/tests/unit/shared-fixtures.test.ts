@@ -198,3 +198,43 @@ describe("allowed-tags-cases.json", () => {
 		expect(top).toEqual(c.expected.top);
 	});
 });
+
+type PublishedAtCase = {
+	publishedAt: { from: string; format?: string; tz?: string };
+	siteTimezone?: string;
+	now: string;
+	input?: unknown;
+	output?: string | null;
+	error?: { code: string };
+};
+
+describe("published-at-cases.json", () => {
+	const cases: PublishedAtCase[] = JSON.parse(
+		readFileSync(new URL("published-at-cases.json", fixtures), "utf8"),
+	);
+
+	it("holds every outcome of template-format.md section 11.1", () => {
+		const outcomes = new Set(
+			cases.map((c) => c.error?.code ?? (c.output === null ? "empty" : "date")),
+		);
+		expect([...outcomes].sort()).toEqual([
+			"date",
+			"empty",
+			"invalid_date",
+			"not_scalar",
+			"published_in_future",
+		]);
+	});
+
+	it.each(cases.map((c, i) => [i, c] as const))(
+		"case %i follows the year floor and the future rule",
+		(_, c) => {
+			expect(c.output === undefined).toBe(c.error !== undefined);
+			if (typeof c.output !== "string") return;
+			expect(c.output).toBe(new Date(c.output).toISOString());
+			const at = Date.parse(c.output);
+			expect(at).toBeGreaterThanOrEqual(Date.UTC(1000, 0, 1));
+			expect(at - Date.parse(c.now)).toBeLessThan(60_000);
+		},
+	);
+});

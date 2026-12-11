@@ -3324,6 +3324,121 @@ const allowedTagsCases = ALLOWED_TAG_CASES.map((c) => {
 files.set("allowed-tags-cases.json", json(allowedTagsCases));
 
 // ---------------------------------------------------------------------------------------------
+// published-at-cases.json: the top-level `publishedAt` (template-format.md §11) read from one
+// value. The conversion is `publishAt`'s, a `date` mapping into a `datetime` field
+// (`fieldConverter`, engine/template.ts); the year floor and the future rule are §11's, applied
+// here until the engine implements `publishedAt` (publish-date-emdash-brief.md), when this
+// section calls the engine instead and the file stays the same. `now` is the moment the record
+// is processed.
+// ---------------------------------------------------------------------------------------------
+
+/** The earliest date `publishedAt` accepts (§11): MySQL's DATETIME range starts at year 1000. */
+const PUBLISHED_AT_FLOOR = Date.UTC(1000, 0, 1);
+/** How far ahead of `now` a date may be (§11), for clocks that differ a little. */
+const PUBLISHED_AT_LEEWAY_MS = 60_000;
+
+/** [publishedAt options (merged into `{ from: "v" }`), inputs, siteTimezone?] */
+const publishedAtGroups = [
+	[
+		{},
+		[
+			"2024-03-01T09:30:00Z",
+			"2024-03-01T10:30:00+01:00",
+			"2024-03-01T09:30:00",
+			"2024-03-01T09:30:00.250Z",
+			"2024-03-01",
+			"2024-03-01 09:30:00",
+			"",
+			"   ",
+			null,
+			MISSING,
+			"not a date",
+			"2024-02-30",
+			20240301,
+			true,
+			["2024-03-01"],
+			{ date: "2024-03-01" },
+		],
+	],
+	// The year floor and the range the date mapping reads.
+	[
+		{},
+		[
+			"1969-07-20T20:17:00Z",
+			"1000-01-01T00:00:00Z",
+			"0999-12-31T23:59:59.999Z",
+			"0001-01-01T00:00:00Z",
+			"+010000-01-01T00:00:00Z",
+		],
+	],
+	// The future rule, against now = 2026-11-30T12:00:00.000Z.
+	[
+		{},
+		[
+			"2026-11-30T12:00:00Z",
+			"2026-11-30T12:00:59.999Z",
+			"2026-11-30T12:01:00Z",
+			"2026-11-30T13:30:00+01:00",
+			"2026-12-01",
+			"2030-01-01T00:00:00Z",
+		],
+	],
+	// A local time ahead of UTC is still judged as the instant it names.
+	[{ tz: "Pacific/Kiritimati" }, ["2026-11-30T12:00", "2026-12-01T01:59"]],
+	[{ tz: "Europe/Bucharest" }, ["2024-03-01T10:00", "2024-03-31T03:30", "2024-10-27T03:30"]],
+	[{ tz: "Europe/Bucharest" }, ["2024-03-01T10:00:00Z"]],
+	[{ tz: "site" }, ["2024-07-01T12:00"], "America/New_York"],
+	// WordPress's own columns: post_date_gmt (UTC) and post_date (the site's time).
+	[{ format: "yyyy-MM-dd HH:mm:ss" }, ["2024-03-01 09:30:00", "0000-00-00 00:00:00"]],
+	[{ format: "yyyy-MM-dd HH:mm:ss", tz: "site" }, ["2024-03-01 11:30:00"], "Europe/Bucharest"],
+	// An RSS pubDate.
+	[
+		{ format: "EEE, dd MMM yyyy HH:mm:ss ZZZ" },
+		["Fri, 01 Mar 2024 09:30:00 +0000", "Fri, 01 Mar 2024 10:30:00 +0100"],
+	],
+	[{ format: "dd/MM/yyyy" }, ["01/03/2024", "31/02/2024"]],
+	[{ format: "unix" }, [1709285400, "1709285400", "abc"]],
+	[{ format: "unixMs" }, [1709285400250]],
+];
+
+const publishedAtCases = [];
+for (const [options, inputs, siteTimezone = "UTC"] of publishedAtGroups) {
+	const publishedAt = { from: "v", ...options };
+	const { from: _from, ...dateOptions } = engine.templateSchema.parse({
+		version: 1,
+		collection: "posts",
+		locale: "en",
+		key: { from: "k" },
+		fields: { f: { type: "date", ...publishedAt } },
+		publishAt: publishedAt,
+	}).publishAt;
+	const convert = engine.fieldConverter(
+		{ type: "date", from: "v", ...dateOptions },
+		{ type: "datetime", required: false },
+		siteTimezone,
+	);
+	for (const input of inputs) {
+		const r = convert(input === MISSING ? undefined : input);
+		let outcome = r.ok ? { output: r.value } : { error: { code: r.code } };
+		if (r.ok && r.value !== null) {
+			const at = Date.parse(r.value);
+			if (at < PUBLISHED_AT_FLOOR) outcome = { error: { code: "invalid_date" } };
+			else if (at - FIXED_NOW >= PUBLISHED_AT_LEEWAY_MS) {
+				outcome = { error: { code: "published_in_future" } };
+			}
+		}
+		publishedAtCases.push({
+			publishedAt,
+			...(siteTimezone === "UTC" ? {} : { siteTimezone }),
+			now: new Date(FIXED_NOW).toISOString(),
+			...(input === MISSING ? {} : { input }),
+			...outcome,
+		});
+	}
+}
+files.set("published-at-cases.json", json(publishedAtCases));
+
+// ---------------------------------------------------------------------------------------------
 // csv-cell-cases.json: one cell of a job's log CSV as engine/log.ts csvCell() writes it: a cell
 // that starts with = + - @ tab or CR gets a ' first (so a spreadsheet doesn't run it as a
 // formula), and one with a quote, comma, CR or LF, or whitespace at either end that JavaScript's
