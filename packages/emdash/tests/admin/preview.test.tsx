@@ -578,6 +578,49 @@ describe("PreviewStep", () => {
 		},
 	);
 
+	it("names the published date's change and says when dates had no timezone (section 11)", async () => {
+		mockRoutes({
+			"jobs/create": () => job(),
+			"jobs/next": () =>
+				completed(
+					{ created: 1 },
+					{
+						warnings: [
+							"Some publishedAt values had no timezone and were read as UTC. Set publishedAt.tz to the source's timezone, or to UTC if that is right.",
+						],
+					},
+				),
+			"jobs/records": () => ({
+				items: [
+					row({
+						action: "create",
+						changes: [{ field: "publishedAt", before: null, after: "2024-03-01T09:30:00.000Z" }],
+						warnings: [
+							{
+								field: "publishedAt",
+								code: "published_date_scheduled",
+								message: "The entry is scheduled, so its date was left as it is",
+							},
+						],
+					}),
+				],
+				hasMore: false,
+			}),
+		});
+		renderPreview();
+		expect(
+			await screen.findByText(
+				"Some published dates had no timezone and were read as UTC. Set the Published date row's timezone to the source's, or to UTC if that is right.",
+			),
+		).toBeVisible();
+		expect(await screen.findByText("Published date")).toBeVisible();
+		expect(
+			screen.getByText(
+				"Published date: The entry is scheduled, so its published date was left as it is.",
+			),
+		).toBeVisible();
+	});
+
 	it("says nothing more when the missing phase applies", async () => {
 		const template = templateSchema.parse({
 			...DRAFT_TEMPLATE,

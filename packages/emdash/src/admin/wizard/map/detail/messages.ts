@@ -210,4 +210,24 @@ export const M = {
 	reviewValues: { id: "fluximporter.detail.review-values", message: "Values look like {values}." },
 	keepIt: { id: "fluximporter.detail.keep-it", message: "Keep it" },
 	removeTheKey: { id: "fluximporter.detail.remove-the-key", message: "Remove the key" },
+	publishedAtHelp: {
+		id: "fluximporter.detail.published-at-help",
+		message:
+			"The date each entry was first published. Leave it empty for drafts, and to date entries when they are published. For WordPress, use date_gmt.",
+	},
+	tzUnset: { id: "fluximporter.detail.tz-unset", message: "Not set (read as UTC)" },
+	tzOther: { id: "fluximporter.detail.tz-other", message: "Another timezone" },
+	tzZone: { id: "fluximporter.detail.tz-zone", message: "IANA timezone" },
+	tzZoneHint: {
+		id: "fluximporter.detail.tz-zone-hint",
+		message: "The source's own timezone, such as Europe/Paris.",
+	},
+	tzZoneInvalid: {
+		id: "fluximporter.detail.tz-zone-invalid",
+		message: "Use an IANA timezone such as Europe/Paris",
+	},
+	noTimezoneHint: {
+		id: "fluximporter.detail.no-timezone-hint",
+		message: "These dates have no timezone; they are read as UTC. Choose the source's timezone.",
+	},
 } satisfies Record<string, Msg | Record<string, Msg>>;

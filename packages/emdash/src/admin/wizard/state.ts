@@ -17,6 +17,8 @@ export const STEPS: readonly StepId[] = ["source", "target", "map", "options", "
 export type RowId =
 	| "key"
 	| "slug"
+	/** The entry's original published date (template-format.md section 11). */
+	| "publishedAt"
 	| "translationOf"
 	| "bylines"
 	| `field:${string}`
@@ -226,8 +228,9 @@ export function clearsDryRun(state: WizardState, action: WizardAction): boolean 
 	return true;
 }
 
-/** The rows `flagMissingKeys` checks: the key, the slug and each field. */
-const isKeyedRow = (row: string) => row === "key" || row === "slug" || row.startsWith("field:");
+/** The rows `flagMissingKeys` checks: the key, the slug, the published date and each field. */
+const isKeyedRow = (row: string) =>
+	row === "key" || row === "slug" || row === "publishedAt" || row.startsWith("field:");
 
 /**
  * Marks "check" on each key, slug and field row whose source key the new sample lacks (review
@@ -290,6 +293,11 @@ function applySuggestion(state: WizardState, reply: SuggestReply, overwrite: boo
 	fill("key", rowOf(draft?.key, reply.key.from), metaOf(reply.key, false));
 	if (reply.slug !== undefined) {
 		fill("slug", rowOf(draft?.slug, reply.slug.from), metaOf(reply.slug, false));
+	}
+	// Section 11: a published date, by name only (D17), with how the draft reads it.
+	if (reply.publishedAt !== undefined) {
+		const { publishedAt } = reply;
+		fill("publishedAt", rowOf(draft?.publishedAt, publishedAt.from), metaOf(publishedAt, false));
 	}
 	for (const f of reply.fields) {
 		const fromDraft = draft !== null && Object.hasOwn(draft.fields, f.field);
@@ -505,6 +513,7 @@ export function mappingNamesOf(rows: WizardState["rows"]): string[] {
 	return [
 		...Object.keys(rowsWith(rows, "field:")),
 		...(rows.slug === undefined ? [] : ["slug"]),
+		...(rows.publishedAt === undefined ? [] : ["publishedAt"]),
 		...Object.keys(rowsWith(rows, "taxonomy:")).map((name) => `taxonomies.${name}`),
 		...(rows.bylines === undefined ? [] : ["bylines"]),
 	];
@@ -522,6 +531,19 @@ function publishAtOf(options: Options): Record<string, unknown> | undefined {
 		case "kept":
 			return s.mapping;
 	}
+}
+
+/**
+ * The Published date row as `publishedAt` (section 11): its source, `format` and `tz` only. An
+ * explicit `tz`, `"UTC"` included, is kept: it silences the no-timezone warning (D17).
+ */
+function publishedAtOf(m: RowMapping): Record<string, unknown> {
+	const { format, tz } = m;
+	return {
+		...valueSource(m),
+		...(typeof format === "string" ? { format } : {}),
+		...(typeof tz === "string" ? { tz } : {}),
+	};
 }
 
 function rulesOf(state: WizardState, owner: string): Record<string, unknown> {
@@ -542,8 +564,8 @@ function rulesOf(state: WizardState, owner: string): Record<string, unknown> {
 
 /**
  * The draft as a template (preflight F4, F8): `version`, `source`, `collection`, `locale`, `key`,
- * then `slug`, `translationOf`, `fields`, `taxonomies`, `bylines` and `publishAt` when set, and
- * `rules`, which always names the owner.
+ * then `slug`, `translationOf`, `fields`, `taxonomies`, `bylines`, `publishAt` and `publishedAt`
+ * when set, and `rules`, which always names the owner.
  */
 export function toTemplate(state: WizardState, owner: string): unknown {
 	const { target, rows } = state;
@@ -568,6 +590,7 @@ export function toTemplate(state: WizardState, owner: string): unknown {
 		...(Object.keys(taxonomies).length === 0 ? {} : { taxonomies }),
 		...(rows.bylines === undefined ? {} : { bylines: rows.bylines }),
 		...(publishAt === undefined ? {} : { publishAt }),
+		...(rows.publishedAt === undefined ? {} : { publishedAt: publishedAtOf(rows.publishedAt) }),
 		rules: rulesOf(state, owner),
 	};
 }
@@ -623,6 +646,7 @@ export function fromTemplate(t: Template): Pick<WizardState, "rows" | "meta"> & 
 		rows[`taxonomy:${name}`] = { ...m } as RowMapping;
 	}
 	if (t.bylines !== undefined) rows.bylines = { ...t.bylines } as RowMapping;
+	if (t.publishedAt !== undefined) rows.publishedAt = { ...t.publishedAt } as RowMapping;
 	const meta: WizardState["meta"] = {};
 	for (const row of Object.keys(rows) as RowId[]) meta[row] = { origin: "template", check: false };
 
@@ -670,7 +694,7 @@ function withoutUtc(m: unknown): unknown {
 
 /**
  * A template in the form two equivalent templates share (preflight F9): no `undefined` values,
- * no `tz: "UTC"` on dates and `publishAt`, no default rules (`mode: "upsert"`,
+ * no `tz: "UTC"` on dates and `publishAt` (never on `publishedAt`, where it is a choice, D17), no default rules (`mode: "upsert"`,
  * `protectEdited: false`, an empty `updateFields`, `maxPercent` 25) and no empty `rules`.
  */
 function canonical(input: unknown, dropOwner: boolean): unknown {

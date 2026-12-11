@@ -10,6 +10,7 @@ import {
 	BylineSettings,
 	ChoiceSetting,
 	FieldSettings,
+	PublishedAtSettings,
 	type Setter,
 	SourceInput,
 	TaxonomySettings,
@@ -17,12 +18,13 @@ import {
 
 /**
  * A row of the Map step as the detail panel shows it. There is no `publishAt` row: the schedule
- * is set in Options only (preflight F4).
+ * is set in Options only (preflight F4). `publishedAt` is the entry's original published date
+ * (template-format.md section 11), a top-level key with a date's format and timezone.
  */
 export interface DetailRow {
 	id: RowId;
 	label: string;
-	kind: "key" | "slug" | "field" | "taxonomy" | "bylines" | "translationOf";
+	kind: "key" | "slug" | "publishedAt" | "field" | "taxonomy" | "bylines" | "translationOf";
 	field?: SchemaField;
 	taxonomy?: TaxonomyInfo;
 }
@@ -131,6 +133,9 @@ function Panel({
 				>
 					{row.label}
 				</h3>
+				{row.kind === "publishedAt" ? (
+					<p className="mt-1 text-sm text-kumo-subtle">{t(M.publishedAtHelp)}</p>
+				) : null}
 			</div>
 			{/* A field no mapping can write takes no source; the Map row says why (Review Focus 5). */}
 			{field !== undefined && type === undefined ? null : (
@@ -179,6 +184,9 @@ function Panel({
 						<TaxonomySettings taxonomy={row.taxonomy} mapping={mapping} set={set} />
 					) : null}
 					{row.kind === "bylines" ? <BylineSettings mapping={mapping} set={set} /> : null}
+					{row.kind === "publishedAt" ? (
+						<PublishedAtSettings mapping={mapping} column={column} set={set} />
+					) : null}
 				</div>
 			) : null}
 			{source !== null ? <Samples column={column} /> : null}

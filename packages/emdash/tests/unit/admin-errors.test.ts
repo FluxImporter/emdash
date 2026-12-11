@@ -376,6 +376,7 @@ describe("describeRecordWarning (a dry run's per-record warnings)", () => {
 				"field_edited",
 				"not_scheduled",
 				"scheduling_disabled",
+				"published_date_scheduled",
 				"translation_source_not_found",
 				"translation_not_linked",
 				"unknown_markup",
@@ -386,7 +387,7 @@ describe("describeRecordWarning (a dry run's per-record warnings)", () => {
 				"warnings_truncated",
 			]),
 		);
-		expect(RECORD_WARNING_CODES).toHaveLength(19);
+		expect(RECORD_WARNING_CODES).toHaveLength(20);
 	});
 
 	it("says what to do about an entry that is not linked as a translation", () => {

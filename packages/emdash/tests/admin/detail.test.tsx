@@ -80,6 +80,51 @@ async function choose(user: ReturnType<typeof setup>["user"], label: string, opt
 	await user.click(await screen.findByRole("option", { name: option }));
 }
 
+describe("DetailPanel: the Published date row (template-format.md section 11)", () => {
+	const row: DetailRow = { id: "publishedAt", label: "Published date", kind: "publishedAt" };
+	const dates: SampleColumn[] = [
+		{ key: "date_gmt", values: ["2024-03-01T09:30:00", "0000-00-00 00:00:00"] },
+		{ key: "pubDate", values: ["Fri, 01 Mar 2024 09:30:00 +0000"] },
+		{ key: "iso", values: ["2024-03-01T09:30:00Z"] },
+	];
+	const HINT = "These dates have no timezone; they are read as UTC. Choose the source's timezone.";
+
+	it("says what the row is, and writes only from for a picked key", async () => {
+		const { user, onChange } = setup(row, undefined, { columns: dates });
+		expect(
+			screen.getByText(
+				"The date each entry was first published. Leave it empty for drafts, and to date entries when they are published. For WordPress, use date_gmt.",
+			),
+		).toBeVisible();
+		await user.click(screen.getByRole("combobox", { name: "Source key" }));
+		await user.click(screen.getByRole("option", { name: "iso" }));
+		expect(last(onChange)).toStrictEqual({ from: "iso" });
+		expect(screen.queryByRole("combobox", { name: "Mapping type" })).toBeNull();
+		expect(screen.queryByText(HINT)).toBeNull();
+	});
+
+	it("hints at zoneless dates until a timezone is chosen, and writes tz UTC explicitly (D17)", async () => {
+		const { user, onChange } = setup(row, { from: "date_gmt" }, { columns: dates });
+		expect(screen.getByText(HINT)).toBeVisible();
+		await choose(user, "Timezone", "UTC");
+		expect(last(onChange)).toStrictEqual({ from: "date_gmt", tz: "UTC" });
+		expect(screen.queryByText(HINT)).toBeNull();
+		await choose(user, "Timezone", "Not set (read as UTC)");
+		expect(last(onChange)).toStrictEqual({ from: "date_gmt" });
+		expect(screen.getByText(HINT)).toBeVisible();
+		await choose(user, "Timezone", "Another timezone");
+		const zone = screen.getByRole("textbox", { name: "IANA timezone" });
+		await user.type(zone, "Europe/Bucharest");
+		await user.tab();
+		expect(last(onChange)).toStrictEqual({ from: "date_gmt", tz: "Europe/Bucharest" });
+	});
+
+	it("gives no hint for dates with an offset", () => {
+		setup(row, { from: "pubDate", format: "EEE, dd MMM yyyy HH:mm:ss ZZZ" }, { columns: dates });
+		expect(screen.queryByText(HINT)).toBeNull();
+	});
+});
+
 describe("DetailPanel", () => {
 	it("maps a key without dragging: pick with the keyboard, Enter sets from", async () => {
 		const { user, onChange } = setup(fieldRow("string"));

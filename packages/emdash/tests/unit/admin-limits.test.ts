@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as limits from "../../src/admin/limits.js";
 import { UPLOAD_ID_PATTERN } from "../../src/emdash/uploads.js";
 import { DEFAULT_HIERARCHY, DEFAULT_SEPARATOR } from "../../src/engine/links.js";
+import { namesNoTimezone, PUBLISHED_NO_TIMEZONE_WARNING } from "../../src/engine/published-at.js";
 import {
 	COMPATIBLE,
 	MAX_UPDATE_FIELDS,
@@ -59,6 +60,27 @@ describe("src/admin/limits.ts", () => {
 		expect(limits.APPLY_FIELD_TYPES).toEqual(APPLY_FIELD_TYPES);
 		expect(limits.COMPATIBLE).toEqual(COMPATIBLE);
 		expect(limits.RESERVED_FIELD_SLUGS).toEqual(EMDASH_RESERVED_FIELD_SLUGS);
+	});
+
+	it("copies the published date's no-timezone rule and job warning (section 11.1)", () => {
+		expect(limits.PUBLISHED_NO_TIMEZONE_WARNING).toBe(PUBLISHED_NO_TIMEZONE_WARNING);
+		const formats = [undefined, "yyyy-MM-dd HH:mm:ss", "EEE, dd MMM yyyy HH:mm:ss ZZZ", "unix"];
+		const inputs = [
+			"2024-03-01T09:30:00Z",
+			"2024-03-01T09:30:00+02:00",
+			"2024-03-01T09:30:00",
+			"2024-03-01",
+			"2024-03-01 09:30:00",
+			"2024-03-01T09:30:00.250-0500",
+			1709285400,
+		];
+		for (const format of formats) {
+			for (const input of inputs) {
+				expect(limits.namesNoTimezone(format, input), `${format} ${input}`).toBe(
+					namesNoTimezone(format, input),
+				);
+			}
+		}
 	});
 
 	it("copies the template grammar's defaults", () => {

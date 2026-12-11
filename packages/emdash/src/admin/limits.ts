@@ -148,3 +148,20 @@ export const MAP_KEY_MAX = 200;
 
 /** The most source keys the Keys pane renders at once (Review Focus 4). */
 export const KEYS_SHOWN = 200;
+
+/**
+ * `src/engine/published-at.ts`: whether a published date read with `format` names no timezone
+ * of its own (template-format.md section 11.1), for the Map step's timezone hint (D17).
+ */
+export function namesNoTimezone(format: string | undefined, input: unknown): boolean {
+	if (format === "unix" || format === "unixMs") return false;
+	if (format !== undefined) return !/[Zz]/.test(format.replace(/'(?:[^']|'')*'/g, ""));
+	if (typeof input !== "string") return false;
+	return !/[T ]\d{2}(?::?\d{2}){0,2}(?:[.,]\d+)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(
+		input.trim(),
+	);
+}
+
+/** `src/engine/published-at.ts`: the job warning `published_date_no_timezone`, as the engine writes it. */
+export const PUBLISHED_NO_TIMEZONE_WARNING =
+	"Some publishedAt values had no timezone and were read as UTC. Set publishedAt.tz to the source's timezone, or to UTC if that is right.";

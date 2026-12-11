@@ -131,11 +131,18 @@ function variantOf(row: Pick<RecordRow, "status" | "action">): BadgeVariant {
 	}
 }
 
+/** A change's or issue's field as the wizard names it: the published date by its row's name. */
+function fieldName(t: (msg: Msg, values?: Values) => string, field: string): string {
+	return field === "publishedAt" ? t(M.publishedAtField) : field;
+}
+
 /** A row warning as text: its field, its sentence, and the engine's specifics when it has them. */
 function warningText(t: (msg: Msg, values?: Values) => string, w: RecordError): string {
 	const { msg, detail } = describeRecordWarning(w);
 	const sentence = detail === undefined ? t(msg) : `${t(msg)} ${detail}`;
-	return w.field === undefined ? sentence : t(M.fieldError, { field: w.field, message: sentence });
+	return w.field === undefined
+		? sentence
+		: t(M.fieldError, { field: fieldName(t, w.field), message: sentence });
 }
 
 /** A value as text, cut to `VALUE_MAX` characters; null when it is empty. */
@@ -239,7 +246,7 @@ export function RecordsTable(p: { jobId: string; job: Counted | null }) {
 										{(row.changes ?? []).map((c) => (
 											<div key={c.field} className="flex min-w-0 gap-2 text-sm">
 												<span className="w-24 shrink-0 truncate text-kumo-subtle" title={c.field}>
-													{c.field}
+													{fieldName(t, c.field)}
 												</span>
 												<code className="min-w-0 font-mono text-xs break-words">
 													{t(M.change, { before: empty(c.before), after: empty(c.after) })}
@@ -253,7 +260,7 @@ export function RecordsTable(p: { jobId: string; job: Counted | null }) {
 												<div key={`e${i}`} className="text-sm text-kumo-danger break-words">
 													{e.field === undefined
 														? message
-														: t(M.fieldError, { field: e.field, message })}
+														: t(M.fieldError, { field: fieldName(t, e.field), message })}
 												</div>
 											);
 										})}

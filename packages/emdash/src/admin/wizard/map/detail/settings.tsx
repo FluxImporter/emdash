@@ -1,4 +1,4 @@
-import { Button, Checkbox, Input, Radio, Select } from "@cloudflare/kumo";
+import { Banner, Button, Checkbox, Input, Radio, Select } from "@cloudflare/kumo";
 import { type ChangeEvent, useEffect, useState } from "react";
 import { useT } from "../../../i18n.js";
 import {
@@ -7,6 +7,7 @@ import {
 	FALSE_TOKENS,
 	MAP_KEY_MAX,
 	type MappingType,
+	namesNoTimezone,
 	TOKEN_LENGTH_MAX,
 	TOKENS_MAX,
 	TRUE_TOKENS,
@@ -703,6 +704,91 @@ export function TaxonomySettings(p: { taxonomy: TaxonomyInfo; mapping: RowMappin
 		</>
 	);
 }
+
+/** Whether the browser knows the IANA timezone (the engine reads it with Luxon). */
+function isZone(tz: string): boolean {
+	try {
+		new Intl.DateTimeFormat("en-US", { timeZone: tz });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** WordPress's zero dates, which the engine reads as empty (section 11.1). */
+const ZERO_DATES = new Set(["0000-00-00 00:00:00", "0000-00-00T00:00:00", "0000-00-00"]);
+/** How many of the key's first sample values the timezone hint reads. */
+const HINT_VALUES = 5;
+
+/**
+ * Whether the key's first non-empty sample values name no timezone of their own (D17): the
+ * engine would read them as UTC and warn the job (`published_date_no_timezone`).
+ */
+export function zonelessSample(column: SampleColumn | undefined, format: string | undefined) {
+	const values = (column?.values ?? [])
+		.filter((v) => v !== null && v !== undefined && String(v).trim() !== "")
+		.filter((v) => !(typeof v === "string" && ZERO_DATES.has(v.trim())))
+		.slice(0, HINT_VALUES);
+	return values.some((v) => namesNoTimezone(format, v));
+}
+
+/**
+ * The Published date row's settings (template-format.md section 11): the date format and the
+ * timezone. Unlike a date field's, an unset timezone stays unset (read as UTC, with the job
+ * warning when the values name none), and choosing UTC writes `"tz": "UTC"`. With no timezone
+ * set and zoneless sample values, a hint asks for the source's timezone.
+ */
+export function PublishedAtSettings(p: {
+	mapping: RowMapping;
+	column: SampleColumn | undefined;
+	set: Setter;
+}) {
+	const t = useT();
+	const tz = str(p.mapping.tz);
+	const format = str(p.mapping.format);
+	const [other, setOther] = useState(tz !== undefined && tz !== "UTC" && tz !== "site");
+	const choice = tz === undefined ? NONE : other ? OTHER_ZONE : tz;
+	return (
+		<>
+			<TextSetting
+				label={t(M.dateFormat)}
+				value={format}
+				description={t(M.dateFormatHint)}
+				onCommit={(v) => p.set("format", v)}
+			/>
+			<ChoiceSetting
+				label={t(M.timezone)}
+				value={choice}
+				options={[
+					{ value: NONE, label: t(M.tzUnset) },
+					{ value: "UTC", label: t(M.tzUtc) },
+					{ value: "site", label: t(M.tzSite) },
+					{ value: OTHER_ZONE, label: t(M.tzOther) },
+				]}
+				onChange={(v) => {
+					setOther(v === OTHER_ZONE);
+					if (v === NONE) p.set("tz", undefined);
+					else if (v !== OTHER_ZONE) p.set("tz", v);
+				}}
+			/>
+			{other ? (
+				<TextSetting
+					label={t(M.tzZone)}
+					value={tz === "UTC" || tz === "site" ? undefined : tz}
+					description={t(M.tzZoneHint)}
+					check={(v) => (v === undefined || isZone(v) ? null : t(M.tzZoneInvalid))}
+					onCommit={(v) => p.set("tz", v)}
+				/>
+			) : null}
+			{tz === undefined && zonelessSample(p.column, format) ? (
+				<Banner variant="alert" size="sm" description={t(M.noTimezoneHint)} />
+			) : null}
+		</>
+	);
+}
+
+/** The timezone choice that shows the IANA timezone input. */
+const OTHER_ZONE = "\u0000other";
 
 export function BylineSettings(p: { mapping: RowMapping; set: Setter }) {
 	const t = useT();

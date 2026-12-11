@@ -523,7 +523,8 @@ export const WARNING_MESSAGES: Readonly<Record<string, Msg>> = {
 /**
  * The warnings an import job writes on a record row (`RecordRow.warnings`), from the engine:
  * the record rules (`rules.ts`: `exists`, `not_found`, `field_edited`, `not_scheduled`,
- * `scheduling_disabled`), a translation (`batch.ts`), Portable Text and its images
+ * `scheduling_disabled`), the published date (`batch.ts`: `published_date_scheduled`), a
+ * translation (`batch.ts`), Portable Text and its images
  * (`portable-text.ts`, `portable-text-images.ts`, `template.ts`), the missing phase
  * (`missing.ts`'s `MISSING_MESSAGES`) and the cap (`types.ts`'s `warnings_truncated`).
  */
@@ -533,6 +534,7 @@ export const RECORD_WARNING_CODES: readonly string[] = [
 	"field_edited",
 	"not_scheduled",
 	"scheduling_disabled",
+	"published_date_scheduled",
 	"translation_source_not_found",
 	"translation_not_linked",
 	"unknown_markup",
@@ -572,6 +574,10 @@ export const RECORD_WARNING_MESSAGES: Readonly<Record<string, Msg>> = {
 		id: "fluximporter.record-warning.scheduling-disabled",
 		message:
 			"Saved as a draft: the collection does not allow scheduling, so the publish date was not used.",
+	},
+	published_date_scheduled: {
+		id: "fluximporter.record-warning.published-date-scheduled",
+		message: "The entry is scheduled, so its published date was left as it is.",
 	},
 	translation_source_not_found: {
 		id: "fluximporter.record-warning.translation-source-not-found",

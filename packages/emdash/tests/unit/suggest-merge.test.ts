@@ -711,3 +711,29 @@ describe("the draft invariant (spec Ruling 27)", () => {
 		}
 	});
 });
+
+describe("the published date in the draft (template-format.md section 11)", () => {
+	it("drafts name matching's publishedAt, and keeps a base template's", () => {
+		const s = sample(
+			[{ sku: "A1", title: "Desk", date_gmt: "2024-03-01T09:30:00" }],
+			["sku", "title", "date_gmt"],
+		);
+		const fields = [field("title")];
+		const out = mergeAndDraft(setup(fields, s), DRAFT);
+		expect(out.merged.publishedAt).toMatchObject({ from: "date_gmt", origin: "fallback" });
+		expect(out.template?.publishedAt).toEqual({ from: "date_gmt", tz: "UTC" });
+		const base = shapeChecked({
+			version: 1,
+			collection: "products",
+			locale: "en",
+			key: { from: "sku" },
+			fields: { title: { from: "title", type: "text" } },
+			publishedAt: { expr: "date_gmt" },
+		});
+		if (base === null) throw new Error("base");
+		const names = suggestByName([], s, { base: { hasSlug: false, hasPublishedAt: true } });
+		const kept = mergeAndDraft({ fields, base, names, reply: null }, DRAFT);
+		expect(kept.merged.publishedAt).toMatchObject({ from: null, origin: "template" });
+		expect(kept.template?.publishedAt).toEqual({ expr: "date_gmt" });
+	});
+});

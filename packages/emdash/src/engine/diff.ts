@@ -1,10 +1,16 @@
 import type { ResolvedItem, ResolvedLinks } from "./links.js";
+import { sameSecond } from "./published-at.js";
 import type { FieldValue, JsonValue, MappedRecord, Template } from "./template.js";
 
 export type Change = { field: string; before: unknown; after: FieldValue };
 export type PlanAction = "create" | "update" | "unchanged";
 export type RecordPlan = { action: PlanAction; changes: Change[] };
-export type CurrentEntry = { slug: string | null; data: Record<string, unknown> };
+export type CurrentEntry = {
+	slug: string | null;
+	data: Record<string, unknown>;
+	/** EmDash's `publishedAt` (section 11); null or absent when the entry has none. */
+	publishedAt?: string | null | undefined;
+};
 
 /**
  * How a field's stored value is compared with the mapped one: `instant` for datetimes, `boolean`
@@ -321,8 +327,8 @@ function portableTextChanges(
 }
 
 /**
- * The record's plan: `create` without a current entry, else `update` when the slug, a data
- * field, a media field, a Portable Text field or a link differs, else `unchanged`. `links` is
+ * The record's plan: `create` without a current entry, else `update` when the slug, the
+ * published date (section 11.4), a data field, a media field, a Portable Text field or a link differs, else `unchanged`. `links` is
  * given when the template maps links, `media` when it maps image or file fields, `portableText`
  * when it maps `portableText` fields.
  */
@@ -337,6 +343,9 @@ export function planRecord(
 	const changes: Change[] = [];
 	if (current === null) {
 		if (next.slug !== undefined) changes.push({ field: "slug", before: null, after: next.slug });
+		if (typeof next.publishedAt === "string") {
+			changes.push({ field: "publishedAt", before: null, after: next.publishedAt });
+		}
 		for (const [field, after] of Object.entries(next.data)) {
 			if (after !== null) changes.push({ field, before: null, after });
 		}
@@ -347,6 +356,11 @@ export function planRecord(
 	}
 	if (next.slug !== undefined && current.slug !== next.slug) {
 		changes.push({ field: "slug", before: current.slug, after: next.slug });
+	}
+	// Section 11.4: compared as whole seconds; an empty value leaves the stored date alone.
+	if (typeof next.publishedAt === "string" && !sameSecond(current.publishedAt, next.publishedAt)) {
+		const before = current.publishedAt ?? null;
+		changes.push({ field: "publishedAt", before, after: next.publishedAt });
 	}
 	for (const [field, after] of Object.entries(next.data)) {
 		const before = Object.hasOwn(current.data, field) ? current.data[field] : null;

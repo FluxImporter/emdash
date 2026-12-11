@@ -457,7 +457,7 @@ before 0.9.0:
 | `post_thumbnail` | Never accepted: it is a WordPress target (section 3). | 1.0.0, or the release that ships the task. The task writes the number here when it is settled. |
 | `source.paging` | 0.10.0 | As above. |
 | `allowedTags` | 0.10.0 | As above. |
-| `publishedAt` | The release that ships it (section 11). | As above. |
+| `publishedAt` | 0.11.0 | As above. |
 
 ## 6. Moving a template between platforms
 
@@ -712,7 +712,8 @@ Settled:
   the expression language can express it, and warns on each rule a remaining difference can affect (section 7).
 - **D12 The published date (2026-12-11).** A template keeps an entry's original published date with one top-level
   key, `publishedAt`, the same on both platforms (section 11). A date in the future is refused
-  (`published_in_future`) rather than scheduled, so the key means one thing on both platforms; `publishAt` schedules.
+  (`published_in_future`) rather than scheduled, so the key means one thing on both platforms; `publishAt` schedules
+  (see D15 for a template that sets both).
   The rejected options were a WordPress-style core field target (`fields.post_date`), which section 6 re-maps between
   platforms instead of carrying over, and scheduling a future date, which on WordPress replaces a post's date with its
   schedule and on EmDash doesn't change the date of an entry already published.
@@ -735,7 +736,8 @@ Settled:
   stores and compares whole seconds, so millisecond dates would differ on every run and the 60-second edge would
   differ by up to a second.
 - **D17 Dates without a timezone are never read silently (review I5, 2026-12-11).** When `publishedAt` sets no `tz`
-  and a value written names no timezone, the job gets the warning `published_date_no_timezone` once (section 11.1);
+  and a date read names no timezone, the job gets the warning `published_date_no_timezone` once (section 11.1), a
+  plain string with section 11.1's text, byte for byte, on both platforms (the name is the contract's constant);
   an explicit `tz` (`"UTC"` included) silences it. Section 11 adds guidance for WordPress sources, and the wizards
   show a hint and suggest only `date_gmt`-style keys. Reason: the UTC default suits `date_gmt` but silently shifts
   WordPress's local `date`, `post_date` and date-only values by the source's offset.
@@ -942,12 +944,16 @@ Each failure is the record's error for the field `publishedAt`, as for any value
 written, and the next record goes on. The future rule compares instants, so a local time ahead of UTC is judged by
 the instant it names.
 
-**No timezone, said once.** When the template's `publishedAt` sets no `tz` and a date it writes was read from a value
+**No timezone, said once.** When the template's `publishedAt` sets no `tz` and a date was read from a value
 that names no timezone (ISO 8601 text with no `Z` or offset after its time, a date-only value, or text read with a
 `format` that has no unquoted `Z` or `z` token; Unix times name an instant), the job gets the warning
-`published_date_no_timezone` once: "Some publishedAt values had no timezone and were read as UTC. Set publishedAt.tz
-to the source's timezone, or to UTC if that is right." The dates are written as read. An explicit `tz`, `"UTC"`
-included, means the template chose, and there is no warning. A dry run shows the same warning.
+`published_date_no_timezone` once. Job warnings are plain strings on both platforms: `published_date_no_timezone` is
+the warning's name in this contract, kept as a constant in each plugin, and the job carries exactly this text, byte
+for byte: "Some publishedAt values had no timezone and were read as UTC. Set publishedAt.tz to the source's timezone,
+or to UTC if that is right." It counts when the date is read, whether or not the record
+writes it (an unchanged record, one `publishAt` schedules, one that fails the future rule or another value). The
+dates are written as read. An explicit `tz`, `"UTC"` included, means the template chose, and there is no warning. A
+dry run shows the same warning.
 
 `docs/shared/fixtures/published-at-cases.json` pins the whole reading for both platforms, the `noTimezone` mark
 included. Its cases have no `publishAt`.
@@ -959,7 +965,8 @@ Each is a template problem with the code the platform uses for a malformed templ
 - On WordPress, `publishedAt` with `post_date` mapped in `fields`, at the path `publishedAt` ("A template with
   publishedAt can't also map post_date"), and `publishedAt` with a `target.entity` other than `"post"`, at the path
   `publishedAt` ("publishedAt applies only to a post target").
-- Both `from` and `expr`, or neither, at `publishedAt`; another key, at `publishedAt.<key>`; a `format` or `tz` that
+- Both `from` and `expr`, or neither, at `publishedAt`; another key, at `publishedAt` with `Unrecognized key:
+  "<key>"` (as a strict object reports it, and as for `publishAt`); a `format` or `tz` that
   isn't valid, at `publishedAt.format` or `publishedAt.tz`; a `format` token WordPress doesn't implement, on WordPress,
   with `unsupported_date_format` at `publishedAt.format`.
 - `"tz": "site"` when the site's timezone isn't a valid IANA timezone refuses the job, as for `publishAt`.
@@ -981,9 +988,11 @@ Each is a template problem with the code the platform uses for a malformed templ
   `"expr": "status in ['publish', 'private'] ? date_gmt : null"`, or leave the key out of a drafts-only template.
 - **With `publishAt`.** A template may set both. A record that `publishAt` schedules (a future time, by each
   platform's own `publishAt` rule) is scheduled as without `publishedAt`, and its `publishedAt` is neither checked
-  against the future rule nor written: on WordPress the schedule is the post's date, and EmDash dates the entry with
-  its scheduled time when it publishes it. Any other record (an empty or past `publishAt` time) is published now and
-  dated by `publishedAt`; an empty `publishedAt` leaves the date to `publishAt`'s own rule. So one template migrates
+  against the future rule nor written: on WordPress the schedule is the post's date, and EmDash dates an entry that
+  has no date yet with its scheduled time when it publishes it (one that already has a date keeps it). Any other
+  record (an empty or past `publishAt` time) is published now and dated by `publishedAt`; an empty `publishedAt`
+  leaves the date to `publishAt`'s own rule, which differs by platform: WordPress dates the post with the past
+  `publishAt` time, EmDash with the time it publishes an entry that has no date (D15). So one template migrates
   scheduled and published posts alike: `"publishAt": { "from": "date_gmt" }` with
   `"publishedAt": { "from": "date_gmt" }`. `publishedAt`'s other failures (`invalid_date`, `not_scalar`) still fail
   the record.

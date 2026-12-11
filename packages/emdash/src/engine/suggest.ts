@@ -21,6 +21,7 @@ const KEY_NAMED = "A usual name for a record identifier";
 const KEY_UNIQUE = "Its sample values are all present and distinct";
 const KEY_FIRST = "The first column or path; none looks like a record identifier";
 const SLUG_RATIONALE = "A usual name for a URL slug";
+const PUBLISHED_RATIONALE = "A usual name for the date an entry was first published";
 
 /** An eligible collection field, as the suggester and the provider payload see it. */
 export interface SuggestField {
@@ -601,13 +602,23 @@ export interface SuggestOptions {
 	mapper?: Mapper;
 	/** Keys the base template's kept mappings use: never offered (spec Ruling 59). */
 	excludedKeys?: ReadonlySet<string>;
-	/** With a base template its key is kept, and its slug when it has one (plan Ruling 9). */
-	base?: { hasSlug: boolean };
+	/**
+	 * With a base template its key is kept, and its slug when it has one (plan Ruling 9), and its
+	 * `publishedAt` when it has one.
+	 */
+	base?: { hasSlug: boolean; hasPublishedAt?: boolean };
 }
+
+/** The suggested `publishedAt` (template-format.md section 11): a key, and how it is read. */
+export type PublishedPick = KeyPick & {
+	mapping: { from: string; format?: string; tz?: string };
+};
 
 export interface NameSuggestion {
 	key: KeyPick | null;
 	slug: KeyPick | null;
+	/** The published date's key, by name only (D17); null when none is named so. */
+	publishedAt: PublishedPick | null;
 	fields: Map<string, FieldPick>;
 	candidates: readonly Candidate[];
 	warnings: SuggestWarning[];
@@ -628,6 +639,32 @@ const KEY_NAMES = [
 	"reference",
 ];
 const SLUG_GROUP = canon(joined(norm("slug").tokens));
+/**
+ * The names a published date is suggested for (D17): UTC columns and names that say so. A bare
+ * `date` or `post_date` is never one: WordPress writes them in the source site's own time.
+ */
+const PUBLISHED_NAMES: ReadonlySet<string> = new Set(
+	["date_gmt", "post_date_gmt", "pubDate", "published_at", "publishedAt"].map((name) =>
+		joined(norm(name).tokens),
+	),
+);
+/** WordPress's database and WXR form of a date, which ISO 8601 does not read. */
+const SPACED_DATE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+/**
+ * How the suggested key is read: a `..._gmt` column is UTC, so `tz: "UTC"` (which also silences
+ * the no-timezone warning), and `yyyy-MM-dd HH:mm:ss` when its first value has that form.
+ */
+function publishedMapping(sample: Sample, key: SampleKey): PublishedPick["mapping"] {
+	const first = sample.rows.map((row) => row.get(key.name)).find((v) => !isEmpty(v));
+	const spaced = typeof first === "string" && SPACED_DATE.test(first.trim());
+	const gmt = key.tokens.tokens.at(-1) === "gmt";
+	return {
+		from: key.name,
+		...(spaced ? { format: "yyyy-MM-dd HH:mm:ss" } : {}),
+		...(gmt ? { tz: "UTC" } : {}),
+	};
+}
 
 /**
  * Whether a key's values are all present and distinct (trimmed, case-sensitive), or null with no
@@ -724,6 +761,24 @@ export function suggestByName(
 		if (found !== undefined) slug = { from: found.name, hundredths: 80, rationale: SLUG_RATIONALE };
 	}
 
+	let publishedAt: PublishedPick | null = null;
+	if (options.base?.hasPublishedAt !== true) {
+		const found = keys.find(
+			(k) =>
+				k.name !== key?.from &&
+				!excluded.has(k.name) &&
+				PUBLISHED_NAMES.has(joined(k.tokens.tokens)),
+		);
+		if (found !== undefined) {
+			publishedAt = {
+				from: found.name,
+				hundredths: 80,
+				rationale: PUBLISHED_RATIONALE,
+				mapping: publishedMapping(sample, found),
+			};
+		}
+	}
+
 	// Each name is normalised once per call, not once per (field, key) pair.
 	const offered = keys.filter((k) => !excluded.has(k.name) && k.name !== slug?.from);
 	const candidates: Candidate[] = [];
@@ -790,5 +845,5 @@ export function suggestByName(
 	if (ambiguousDates.length > 0)
 		warnings.push(fieldWarning("date_format_ambiguous", ambiguousDates));
 
-	return { key, slug, fields: picks, candidates, warnings };
+	return { key, slug, publishedAt, fields: picks, candidates, warnings };
 }

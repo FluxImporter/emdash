@@ -430,6 +430,11 @@ export interface JournalBefore {
 	scheduledAt: string | null;
 	/** The live slug, when the job changed the slug. */
 	slug?: string | null;
+	/**
+	 * EmDash's `publishedAt` before the job (section 11.5), when the job wrote the published date;
+	 * null for an entry that had none. Absent in journals from before 0.11.0.
+	 */
+	publishedAt?: string | null;
 	/** Live values of the fields the job changed or published. */
 	live: Record<string, unknown>;
 	/** The pending draft's values of the same fields, when the entry had a draft. */
@@ -491,8 +496,8 @@ export interface JournalEntry {
 		 * schedule or keeps one, also when its publish then fails): what that publish makes live.
 		 * `fields` holds the fingerprint of every field of the data published (`dataFingerprints`):
 		 * the entry's data, its own pending draft's included, with the values the write sends.
-		 * `slug` is the slug the write sends, when it sends one. `publishedAt` is the entry's when
-		 * the record read it (null: never published), which the scheduler keeps, or, when null,
+		 * `slug` is the slug the write sends, when it sends one. `publishedAt` is the date the
+		 * record writes (section 11), else the entry's when the record read it (null: never published), which the scheduler keeps, or, when null,
 		 * sets to the scheduled time. A rollback owns an entry the scheduler published only when it
 		 * shows all three: an editor's unschedule and discard after the time leaves the same `_rev`
 		 * shape with the values from before the job, and an editor's reschedule or publish of a
