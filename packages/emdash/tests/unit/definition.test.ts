@@ -164,8 +164,8 @@ describe("createPlugin", () => {
 		});
 	});
 
-	it("sets FLUX_IMPORTER_VERSION to 0.10.0", () => {
-		expect(FLUX_IMPORTER_VERSION).toBe("0.10.0");
+	it("sets FLUX_IMPORTER_VERSION to 0.11.0", () => {
+		expect(FLUX_IMPORTER_VERSION).toBe("0.11.0");
 	});
 
 	it("declares the React admin entry, then Imports and New import in one Imports folder (M7b)", () => {
