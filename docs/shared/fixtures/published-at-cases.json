@@ -21,7 +21,8 @@
 		},
 		"now": "2026-11-30T12:00:00.000Z",
 		"input": "2024-03-01T09:30:00",
-		"output": "2024-03-01T09:30:00.000Z"
+		"output": "2024-03-01T09:30:00.000Z",
+		"noTimezone": true
 	},
 	{
 		"publishedAt": {
@@ -29,7 +30,7 @@
 		},
 		"now": "2026-11-30T12:00:00.000Z",
 		"input": "2024-03-01T09:30:00.250Z",
-		"output": "2024-03-01T09:30:00.250Z"
+		"output": "2024-03-01T09:30:00.000Z"
 	},
 	{
 		"publishedAt": {
@@ -37,7 +38,8 @@
 		},
 		"now": "2026-11-30T12:00:00.000Z",
 		"input": "2024-03-01",
-		"output": "2024-03-01T00:00:00.000Z"
+		"output": "2024-03-01T00:00:00.000Z",
+		"noTimezone": true
 	},
 	{
 		"publishedAt": {
@@ -149,6 +151,30 @@
 			"from": "v"
 		},
 		"now": "2026-11-30T12:00:00.000Z",
+		"input": "0000-00-00T00:00:00",
+		"output": null
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "0000-00-00",
+		"output": null
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": " 0000-00-00 00:00:00 ",
+		"output": null
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
 		"input": "1969-07-20T20:17:00Z",
 		"output": "1969-07-20T20:17:00.000Z"
 	},
@@ -192,6 +218,26 @@
 	},
 	{
 		"publishedAt": {
+			"from": "v",
+			"tz": "Etc/GMT-14"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "1000-01-01T10:00",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"tz": "Etc/GMT+5"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "1000-01-01T00:00",
+		"output": "1000-01-01T05:00:00.000Z"
+	},
+	{
+		"publishedAt": {
 			"from": "v"
 		},
 		"now": "2026-11-30T12:00:00.000Z",
@@ -204,7 +250,7 @@
 		},
 		"now": "2026-11-30T12:00:00.000Z",
 		"input": "2026-11-30T12:00:59.999Z",
-		"output": "2026-11-30T12:00:59.999Z"
+		"output": "2026-11-30T12:00:59.000Z"
 	},
 	{
 		"publishedAt": {
@@ -242,6 +288,24 @@
 		},
 		"now": "2026-11-30T12:00:00.000Z",
 		"input": "2030-01-01T00:00:00Z",
+		"error": {
+			"code": "published_in_future"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.500Z",
+		"input": "2026-11-30T12:00:59.900Z",
+		"output": "2026-11-30T12:00:59.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.500Z",
+		"input": "2026-11-30T12:01:00.100Z",
 		"error": {
 			"code": "published_in_future"
 		}
@@ -305,6 +369,24 @@
 	{
 		"publishedAt": {
 			"from": "v",
+			"tz": "UTC"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01T09:30:00",
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"tz": "UTC"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01",
+		"output": "2024-03-01T00:00:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
 			"tz": "site"
 		},
 		"siteTimezone": "America/New_York",
@@ -319,7 +401,8 @@
 		},
 		"now": "2026-11-30T12:00:00.000Z",
 		"input": "2024-03-01 09:30:00",
-		"output": "2024-03-01T09:30:00.000Z"
+		"output": "2024-03-01T09:30:00.000Z",
+		"noTimezone": true
 	},
 	{
 		"publishedAt": {
@@ -328,17 +411,24 @@
 		},
 		"now": "2026-11-30T12:00:00.000Z",
 		"input": "0000-00-00 00:00:00",
-		"error": {
-			"code": "invalid_date"
-		}
+		"output": null
 	},
 	{
 		"publishedAt": {
 			"from": "v",
 			"format": "yyyy-MM-dd HH:mm:ss",
-			"tz": "site"
+			"tz": "UTC"
 		},
-		"siteTimezone": "Europe/Bucharest",
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01 09:30:00",
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "yyyy-MM-dd HH:mm:ss",
+			"tz": "Europe/Bucharest"
+		},
 		"now": "2026-11-30T12:00:00.000Z",
 		"input": "2024-03-01 11:30:00",
 		"output": "2024-03-01T09:30:00.000Z"
@@ -368,7 +458,8 @@
 		},
 		"now": "2026-11-30T12:00:00.000Z",
 		"input": "01/03/2024",
-		"output": "2024-03-01T00:00:00.000Z"
+		"output": "2024-03-01T00:00:00.000Z",
+		"noTimezone": true
 	},
 	{
 		"publishedAt": {
@@ -413,10 +504,28 @@
 	{
 		"publishedAt": {
 			"from": "v",
+			"format": "unix"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": -86400,
+		"output": "1969-12-31T00:00:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "unix"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "-1.5",
+		"output": "1969-12-31T23:59:58.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
 			"format": "unixMs"
 		},
 		"now": "2026-11-30T12:00:00.000Z",
 		"input": 1709285400250,
-		"output": "2024-03-01T09:30:00.250Z"
+		"output": "2024-03-01T09:30:00.000Z"
 	}
 ]

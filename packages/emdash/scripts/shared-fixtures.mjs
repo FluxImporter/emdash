@@ -3326,18 +3326,38 @@ files.set("allowed-tags-cases.json", json(allowedTagsCases));
 // ---------------------------------------------------------------------------------------------
 // published-at-cases.json: the top-level `publishedAt` (template-format.md §11) read from one
 // value. The conversion is `publishAt`'s, a `date` mapping into a `datetime` field
-// (`fieldConverter`, engine/template.ts); the year floor and the future rule are §11's, applied
-// here until the engine implements `publishedAt` (publish-date-emdash-brief.md), when this
-// section calls the engine instead and the file stays the same. `now` is the moment the record
-// is processed.
+// (`fieldConverter`, engine/template.ts); §11.1's other rules (WordPress's zero dates read as
+// empty, the whole second, the year floor, the future rule and whether the value named no
+// timezone) are applied here until the engine implements `publishedAt`
+// (publish-date-emdash-brief.md), when this section calls the engine instead and the file stays
+// the same. `now` is the moment the record is processed.
 // ---------------------------------------------------------------------------------------------
 
-/** The earliest date `publishedAt` accepts (§11): MySQL's DATETIME range starts at year 1000. */
+/** The earliest date `publishedAt` accepts (§11.1): MySQL's DATETIME range starts at year 1000. */
 const PUBLISHED_AT_FLOOR = Date.UTC(1000, 0, 1);
-/** How far ahead of `now` a date may be (§11), for clocks that differ a little. */
+/** How far ahead of `now` a date may be (§11.1), in whole seconds, for clocks that differ a little. */
 const PUBLISHED_AT_LEEWAY_MS = 60_000;
+/** WordPress's zero dates (§11.1), read as empty: a draft whose date floats. */
+const ZERO_DATES = new Set(["0000-00-00 00:00:00", "0000-00-00T00:00:00", "0000-00-00"]);
 
-/** [publishedAt options (merged into `{ from: "v" }`), inputs, siteTimezone?] */
+/** The instant truncated to its whole second, toward the past (§11.1). */
+const wholeSecond = (ms) => Math.floor(ms / 1000) * 1000;
+
+/**
+ * Whether a value read with these options names no timezone of its own (§11.1): ISO 8601 text
+ * without `Z` or an offset after its time, or text read with a `format` that has no unquoted
+ * `Z` or `z` token. Unix times name an instant.
+ */
+function namesNoTimezone(format, input) {
+	if (format === "unix" || format === "unixMs") return false;
+	if (format !== undefined) return !/[Zz]/.test(format.replace(/'(?:[^']|'')*'/g, ""));
+	if (typeof input !== "string") return false;
+	return !/[T ]\d{2}(?::?\d{2}){0,2}(?:[.,]\d+)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(
+		input.trim(),
+	);
+}
+
+/** [publishedAt options (merged into `{ from: "v" }`), inputs, siteTimezone?, now?] */
 const publishedAtGroups = [
 	[
 		{},
@@ -3360,6 +3380,9 @@ const publishedAtGroups = [
 			{ date: "2024-03-01" },
 		],
 	],
+	// WordPress's zero dates are empty, whatever the format. Go's and .NET's zero time,
+	// 0001-01-01T00:00:00Z, is not: it is below the floor (the next group).
+	[{}, ["0000-00-00T00:00:00", "0000-00-00", " 0000-00-00 00:00:00 "]],
 	// The year floor and the range the date mapping reads.
 	[
 		{},
@@ -3371,6 +3394,9 @@ const publishedAtGroups = [
 			"+010000-01-01T00:00:00Z",
 		],
 	],
+	// The floor meets a timezone: the instant decides.
+	[{ tz: "Etc/GMT-14" }, ["1000-01-01T10:00"]],
+	[{ tz: "Etc/GMT+5" }, ["1000-01-01T00:00"]],
 	// The future rule, against now = 2026-11-30T12:00:00.000Z.
 	[
 		{},
@@ -3383,26 +3409,31 @@ const publishedAtGroups = [
 			"2030-01-01T00:00:00Z",
 		],
 	],
+	// The future rule in whole seconds, with milliseconds in now.
+	[{}, ["2026-11-30T12:00:59.900Z", "2026-11-30T12:01:00.100Z"], "UTC", "2026-11-30T12:00:00.500Z"],
 	// A local time ahead of UTC is still judged as the instant it names.
 	[{ tz: "Pacific/Kiritimati" }, ["2026-11-30T12:00", "2026-12-01T01:59"]],
 	[{ tz: "Europe/Bucharest" }, ["2024-03-01T10:00", "2024-03-31T03:30", "2024-10-27T03:30"]],
 	[{ tz: "Europe/Bucharest" }, ["2024-03-01T10:00:00Z"]],
+	[{ tz: "UTC" }, ["2024-03-01T09:30:00", "2024-03-01"]],
 	[{ tz: "site" }, ["2024-07-01T12:00"], "America/New_York"],
-	// WordPress's own columns: post_date_gmt (UTC) and post_date (the site's time).
+	// WordPress's own columns: post_date_gmt (UTC) and post_date (the source site's time).
 	[{ format: "yyyy-MM-dd HH:mm:ss" }, ["2024-03-01 09:30:00", "0000-00-00 00:00:00"]],
-	[{ format: "yyyy-MM-dd HH:mm:ss", tz: "site" }, ["2024-03-01 11:30:00"], "Europe/Bucharest"],
+	[{ format: "yyyy-MM-dd HH:mm:ss", tz: "UTC" }, ["2024-03-01 09:30:00"]],
+	[{ format: "yyyy-MM-dd HH:mm:ss", tz: "Europe/Bucharest" }, ["2024-03-01 11:30:00"]],
 	// An RSS pubDate.
 	[
 		{ format: "EEE, dd MMM yyyy HH:mm:ss ZZZ" },
 		["Fri, 01 Mar 2024 09:30:00 +0000", "Fri, 01 Mar 2024 10:30:00 +0100"],
 	],
 	[{ format: "dd/MM/yyyy" }, ["01/03/2024", "31/02/2024"]],
-	[{ format: "unix" }, [1709285400, "1709285400", "abc"]],
+	[{ format: "unix" }, [1709285400, "1709285400", "abc", -86400, "-1.5"]],
 	[{ format: "unixMs" }, [1709285400250]],
 ];
 
 const publishedAtCases = [];
-for (const [options, inputs, siteTimezone = "UTC"] of publishedAtGroups) {
+for (const [options, inputs, siteTimezone = "UTC", now = FIXED_NOW] of publishedAtGroups) {
+	const nowMs = typeof now === "string" ? Date.parse(now) : now;
 	const publishedAt = { from: "v", ...options };
 	const { from: _from, ...dateOptions } = engine.templateSchema.parse({
 		version: 1,
@@ -3418,19 +3449,27 @@ for (const [options, inputs, siteTimezone = "UTC"] of publishedAtGroups) {
 		siteTimezone,
 	);
 	for (const input of inputs) {
-		const r = convert(input === MISSING ? undefined : input);
+		const zero = typeof input === "string" && ZERO_DATES.has(input.trim());
+		const r = zero ? { ok: true, value: null } : convert(input === MISSING ? undefined : input);
 		let outcome = r.ok ? { output: r.value } : { error: { code: r.code } };
 		if (r.ok && r.value !== null) {
-			const at = Date.parse(r.value);
+			const at = wholeSecond(Date.parse(r.value));
 			if (at < PUBLISHED_AT_FLOOR) outcome = { error: { code: "invalid_date" } };
-			else if (at - FIXED_NOW >= PUBLISHED_AT_LEEWAY_MS) {
+			else if (at - wholeSecond(nowMs) >= PUBLISHED_AT_LEEWAY_MS) {
 				outcome = { error: { code: "published_in_future" } };
+			} else {
+				outcome = {
+					output: new Date(at).toISOString(),
+					...(options.tz === undefined && namesNoTimezone(options.format, input)
+						? { noTimezone: true }
+						: {}),
+				};
 			}
 		}
 		publishedAtCases.push({
 			publishedAt,
 			...(siteTimezone === "UTC" ? {} : { siteTimezone }),
-			now: new Date(FIXED_NOW).toISOString(),
+			now: new Date(nowMs).toISOString(),
 			...(input === MISSING ? {} : { input }),
 			...outcome,
 		});

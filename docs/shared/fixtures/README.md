@@ -42,7 +42,7 @@ behaviour change the new outputs ask for.
 | `csv-cell-cases.json` | One cell of a job's log CSV as EmDash writes it (`csvCell`, `engine/log.ts`): the formula guard and the quoting. |
 | `ai-suggest-cases.json` | What a mapping suggestion sends an AI provider and how its answer is read (`plugin/ai/*`): the prompt, the reply schema, the payload with its cuts and size cap, the reply validation, and each provider's request and envelope. |
 | `agent-tools.json` | The MCP tools an AI agent calls (`plugin/mcp.ts`): each tool's name, route, whether it is destructive, and its input schema. |
-| `published-at-cases.json` | The top-level `publishedAt` (`template-format.md` §11) read from one value: the UTC instant written, empty, or the record's error code. |
+| `published-at-cases.json` | The top-level `publishedAt` (`template-format.md` §11) read from one value: the UTC instant written (to the whole second), empty, or the record's error code, and whether the value named no timezone. |
 
 ### `jsonata-cases.json`
 
@@ -345,22 +345,33 @@ parity slice 14) offers a counterpart for each with the same inputs. Each item i
 
 ### `published-at-cases.json`
 
-An array of `{ publishedAt, siteTimezone?, now, input?, output | error }`, one value each:
+An array of `{ publishedAt, siteTimezone?, now, input?, output | error, noTimezone? }`, one value each, with no
+`publishAt` in the template:
 
 - `publishedAt`: the key as a template writes it (`from` is always `"v"`), with `format` and `tz` when set;
 - `siteTimezone` (optional): the site's timezone for `tz: "site"`; `UTC` when absent;
-- `now`: the moment the record is processed, always `2026-11-30T12:00:00.000Z`, which the future rule compares with;
+- `now`: the moment the record is processed, which the future rule compares with: `2026-11-30T12:00:00.000Z`, or
+  `2026-11-30T12:00:00.500Z` for the cases that pin whole seconds against a `now` with milliseconds;
 - `input`: the value read at `v`; a case without `input` reads a missing path;
-- `output`: the date written, a UTC instant with milliseconds, or `null` for an empty value, which writes no date; or
-  `error.code`: the record's error for the field `publishedAt` (`invalid_date`, `not_scalar`,
-  `published_in_future`).
+- `output`: the date written, a UTC instant truncated to its whole second (always `.000Z`), or `null` for an empty
+  value, which writes no date; or `error.code`: the record's error for the field `publishedAt` (`invalid_date`,
+  `not_scalar`, `published_in_future`);
+- `noTimezone` (only with a date in `output`): `true` when the template sets no `tz` and the value named no timezone,
+  so the job gets the warning `published_date_no_timezone` (`template-format.md` §11.1).
 
 The conversion is `publishAt`'s, a `date` mapping into a `datetime` field (`fieldConverter`, `engine/template.ts`).
-Until the engine implements `publishedAt`, the script applies §11's two other rules itself: a date before
-`1000-01-01T00:00:00.000Z` is `invalid_date`, and one 60 seconds or more after `now` is `published_in_future`. Once
-the engine implements the key, the script calls it instead and the file must not change.
+Until the engine implements `publishedAt`, the script applies §11.1's other rules itself: WordPress's zero dates
+(`0000-00-00 00:00:00`, `0000-00-00T00:00:00`, `0000-00-00`, trimmed, whatever the format) are empty; the instant is
+truncated to its whole second toward the past; one before `1000-01-01T00:00:00.000Z` is `invalid_date`; one 60
+seconds or more after `now` (both whole seconds) is `published_in_future`; and `noTimezone` marks ISO 8601 text with
+no `Z` or offset after its time, a date-only value, or text read with a `format` that has no unquoted `Z` or `z`
+token, when `tz` isn't set. Once the engine implements the key, the script calls it instead and the file must not
+change.
 
 The readings worth knowing: an ISO 8601 date-time without an offset (`2024-03-01T09:30:00`, WordPress's `date_gmt`)
-is read in `tz`, UTC by default; a space for `T` (`2024-03-01 09:30:00`) isn't ISO 8601 and needs a `format`;
-WordPress's zero date `0000-00-00 00:00:00` is `invalid_date`; a date 59.999 seconds ahead is written and one 60
-seconds ahead is refused; and a local time ahead of UTC (`Pacific/Kiritimati`) is judged by the instant it names.
+is read in `tz`, UTC by default, and marked `noTimezone`; an explicit `"tz": "UTC"` reads it the same with no mark; a
+space for `T` (`2024-03-01 09:30:00`) isn't ISO 8601 and needs a `format`; WordPress's zero dates are empty, and Go's
+zero time `0001-01-01T00:00:00Z` is below the floor; milliseconds are dropped (`09:30:00.250Z`, `unixMs`), and Unix
+`-1.5` truncates toward the past; a date 59.999 seconds ahead is written as `…59.000Z` and one 60 seconds ahead is
+refused, also when `now` has milliseconds; the floor is judged on the instant, so `1000-01-01T10:00` in a zone 14
+hours ahead of UTC is refused; and a local time ahead of UTC (`Pacific/Kiritimati`) is judged by the instant it names.
