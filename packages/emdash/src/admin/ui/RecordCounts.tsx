@@ -8,6 +8,7 @@ const ORDER: readonly CountKey[] = [
 	"updated",
 	"reverted",
 	"removed",
+	"unpublished",
 	"kept",
 	"unchanged",
 	"filtered",

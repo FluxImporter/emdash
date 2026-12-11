@@ -13,6 +13,7 @@ import { M as SHARED } from "../../messages.js";
 import { queryKeys } from "../../queries.js";
 import { RETRY_DELAYS_MS, useJobDriver } from "../../run-driver.js";
 import { PauseIcon, PlayIcon } from "../../ui/icons.js";
+import { removedCounts } from "../../ui/messages.js";
 import { RecordCounts } from "../../ui/RecordCounts.js";
 import { useWizard } from "../context.js";
 import { PublishingLine } from "../Publishing.js";
@@ -425,7 +426,7 @@ export function RunStep() {
 							locked: c.locked,
 							conflict: c.conflict,
 							filtered: c.filtered,
-							...(c.removed === undefined ? {} : { removed: c.removed }),
+							...removedCounts(c.removed, job.template.rules?.missing?.action),
 						}}
 					/>
 				</section>

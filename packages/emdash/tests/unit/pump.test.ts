@@ -18,7 +18,7 @@ import {
 import { nextBatch, tickLimits } from "../../src/plugin/service.js";
 import type { Services } from "../../src/plugin/services.js";
 import { setup as engineSetup, importRows, records } from "./rollback-fixture.js";
-import { jobRow, NOW, scheduleDeps, scheduleRow, sourceRow } from "./schedule-fakes.js";
+import { jobRow, NOW, PLAIN, scheduleDeps, scheduleRow, sourceRow } from "./schedule-fakes.js";
 
 // nextBatch as it is, with its calls recorded: pumpDeps is where the tick caps are applied.
 vi.mock("../../src/plugin/service.js", async (importOriginal) => {
@@ -207,6 +207,35 @@ describe('pumpTick (spec "The pump")', () => {
 		expect(t.cleared).toEqual(failed ? ["S1/J1"] : []);
 		expect(await t.base.jobs.get("J1")).toMatchObject({ scheduled: "closed" });
 	});
+
+	it.each(["unpublish", "trash"] as const)(
+		"records the missing phase's action (%s) with a run that removed entries",
+		async (action) => {
+			const t = await setup();
+			const template = { ...PLAIN, rules: { owner: "shop", missing: { action, maxPercent: 25 } } };
+			const counters = { ...jobRow("x").counters, updated: 2, removed: 1 };
+			await t.base.jobs.put(
+				"J1",
+				finished("J1", { counters, template: template as unknown as Job["template"] }),
+			);
+			await t.base.jobs.put(
+				"J2",
+				finished("J2", {
+					counters: jobRow("x").counters,
+					template: template as unknown as Job["template"],
+				}),
+			);
+			await pumpTick(t.deps);
+			const row = await t.row();
+			const byJob = Object.fromEntries(row.runs.map((r) => [r.jobId, r]));
+			expect(byJob.J1).toMatchObject({
+				counters: { ...zero, updated: 2, removed: 1 },
+				missingAction: action,
+			});
+			// Nothing removed: nothing to word.
+			expect(byJob.J2).not.toHaveProperty("missingAction");
+		},
+	);
 
 	it("repeats a rollback's pause and marks the run rolled back (plan Ruling 12)", async () => {
 		const t = await setup();

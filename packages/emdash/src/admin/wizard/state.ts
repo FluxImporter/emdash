@@ -804,6 +804,28 @@ export function templateNameRule(name: string): Blocker | null {
 }
 
 /**
+ * The name Save as template starts from: a URL or saved source's name, an uploaded file's name
+ * without its extension; "" for pasted text, which has none. A name in `taken` (the site's
+ * templates; names are unique) gets the first free number: "Recipes API 2".
+ */
+export function defaultTemplateName(state: WizardState, taken: readonly string[]): string {
+	const source = state.source;
+	if (source === null || source.kind === "paste") return "";
+	const label = source.kind === "upload" ? source.label.replace(/\.[^./]+$/, "") : source.label;
+	const base = label
+		.replace(/[\p{Cc}\p{Cf}]/gu, "")
+		.normalize("NFC")
+		.trim();
+	if (base === "") return "";
+	const used = new Set(taken.map((name) => name.normalize("NFC")));
+	for (let n = 1; ; n++) {
+		const suffix = n === 1 ? "" : ` ${n}`;
+		const name = `${base.slice(0, TEMPLATE_NAME_MAX - suffix.length).trimEnd()}${suffix}`;
+		if (!used.has(name)) return name;
+	}
+}
+
+/**
  * Whether Options offers a save choice: always for a new draft, and for a saved template only
  * once it is edited. An unedited one runs as it is saved, so an earlier choice is moot.
  */
@@ -953,7 +975,9 @@ export function pagedFetchFor(state: WizardState): { id: string; source: SourceB
  * The `jobs/create` body. A dry run reads the chosen file; the real run reads the dry run's
  * upload, so it imports exactly what Preview showed (Coordinator's call 2), and the server takes
  * its record total from that dry run. An unedited saved template runs by ID and revision
- * (preflight F1); otherwise the draft runs inline. Both say they are the wizard's.
+ * (preflight F1); otherwise the draft runs inline. Both say they are the wizard's. A file fetched
+ * from a URL source is linked to it (`linkSourceId`): the entries' Import panel names the source,
+ * and the real run is the source's last import, so its next run of the same content is skipped.
  */
 export function jobInput(state: WizardState, dryRun: boolean): CreateJobInput {
 	const uploadId = dryRun ? state.source?.uploadId : state.dryRun?.uploadId;
@@ -961,6 +985,7 @@ export function jobInput(state: WizardState, dryRun: boolean): CreateJobInput {
 		throw new Error(dryRun ? "No file is chosen yet" : "The dry run has not started yet");
 	}
 	const { base, options } = state;
+	const sourceId = state.source?.sourceId;
 	const template =
 		base !== null && !isEdited(state)
 			? { templateId: base.id, templateRevision: base.revision }
@@ -973,5 +998,6 @@ export function jobInput(state: WizardState, dryRun: boolean): CreateJobInput {
 		...(options.batchSize === null ? {} : { batchSize: options.batchSize }),
 		journal: true,
 		origin: "wizard",
+		...(sourceId === undefined ? {} : { linkSourceId: sourceId }),
 	};
 }

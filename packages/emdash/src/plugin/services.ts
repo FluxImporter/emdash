@@ -27,6 +27,7 @@ import { type EmDashRuntime, withRuntime } from "./runtime.js";
 import { mediaMaxBytes, type StartJobInput, type UploadKeeper } from "./service.js";
 import {
 	assertWholeFeed,
+	formatOfTemplate,
 	hasMissingRule,
 	jobFromSource,
 	latestSourceUploads,
@@ -241,6 +242,7 @@ export async function createJobFrom(
 			reuseStaged: request.reuseStaged,
 			onlyKey: request.onlyKey !== undefined,
 			missingPhase: missing !== false && hasMissingRule(template),
+			format: formatOfTemplate(template),
 		};
 		// A workbook is fetched only up to the XLSX file limit.
 		const limits = fetchLimitsFor(template, sources.limits, xlsx.maxXlsxBytes);
@@ -263,6 +265,7 @@ export async function createJobFrom(
 			request.uploadId,
 			job.id,
 			await jobTemplateRef(resolved),
+			formatOfTemplate(template),
 		).catch(() => {});
 	}
 	return job;

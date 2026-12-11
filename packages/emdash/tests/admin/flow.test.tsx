@@ -791,6 +791,7 @@ describe("the import wizard, end to end", () => {
 		await user.click(next());
 		await heading("Options");
 		await user.click(screen.getByRole("checkbox", { name: "Save as template" }));
+		await user.clear(screen.getByRole("textbox", { name: "Template name" }));
 		await user.type(screen.getByRole("textbox", { name: "Template name" }), "Posts from CSV");
 		await waitFor(() => expect(screen.queryByRole("link", { name: /^5 Preview/ })).toBeNull());
 		// The name is the draft's own, so the check holds away from Options too.

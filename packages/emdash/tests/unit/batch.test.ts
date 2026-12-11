@@ -180,6 +180,40 @@ describe("runBatch", () => {
 		expect(done.counters).toMatchObject({ locked: 1, conflict: 1, updated: 0 });
 	});
 
+	it("reports a locked entry as locked in a dry run too, as the real run will (Ruling 67)", async () => {
+		const { deps, job } = await setup(csv(3));
+		await runToEnd(deps, job.id);
+		const [e0, e1] = [...deps.content.entries.values()];
+		deps.content.locked.add(e0!.id);
+		deps.content.locked.add(e1!.id);
+		// S0 changes, so the real run would write it and finds it locked; S1 is unchanged, which
+		// the real run never checks the lock for; S2 changes and is not locked.
+		deps.source.add(
+			"u2",
+			csv(3, (i) => (i === 1 ? "1" : "7")),
+		);
+		const dry = await createJob(deps, { uploadId: "u2", template, schemaFields, dryRun: true });
+		const done = await runToEnd(deps, dry.id);
+		expect(done.counters).toMatchObject({ locked: 1, updated: 1, unchanged: 1, conflict: 0 });
+		const rows = (
+			await deps.records.query({ where: { jobId: dry.id }, orderBy: { seq: "asc" } })
+		).items.map((r) => r.data);
+		expect(rows).toMatchObject([
+			{
+				status: "locked",
+				entryId: e0!.id,
+				action: "update",
+				errors: [{ code: "locked", message: "Not imported: the entry is being edited (locked)" }],
+			},
+			{ status: "planned", action: "unchanged" },
+			{ status: "planned", action: "update" },
+		]);
+		// The real run of the same file agrees with the dry run.
+		const real = await createJob(deps, { uploadId: "u2", template, schemaFields });
+		const imported = await runToEnd(deps, real.id);
+		expect(imported.counters).toMatchObject({ locked: 1, updated: 1, unchanged: 1 });
+	});
+
 	it("fails the job when the upload disappears or the CSV breaks mid-file", async () => {
 		const { deps, job } = await setup(csv(2));
 		deps.source.uploads.delete("u1");

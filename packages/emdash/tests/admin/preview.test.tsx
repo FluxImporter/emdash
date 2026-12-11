@@ -178,6 +178,8 @@ describe("PreviewStep", () => {
 		expect(calls[0]?.body).toEqual({ id: "SRC1", source: { format: "json", paging } });
 		expect(created(calls)[0]?.body).toMatchObject({
 			uploadId: MERGED,
+			// The dry run is linked to its source, as the real run after it is.
+			linkSourceId: "SRC1",
 			template: { source: { format: "json", paging } },
 		});
 		// The wizard's source is now that file; the draft is unchanged.

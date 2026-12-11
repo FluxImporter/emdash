@@ -47,6 +47,29 @@ describe("logEvents", () => {
 		]);
 	});
 
+	it("words the missing phase's count by the job's action", () => {
+		const withAction = (action: "trash" | "unpublish") =>
+			({
+				...job().template,
+				rules: { owner: "feed", missing: { action, maxPercent: 25 } },
+			}) as Job["template"];
+		const line = (action: "trash" | "unpublish") =>
+			logEvents(
+				at({ updated: 2 }, { template: withAction(action) }),
+				at({ updated: 2, removed: 3 }, { template: withAction(action) }),
+			);
+		expect(line("unpublish")).toEqual([
+			{
+				tone: "default",
+				parts: [
+					{ plural: COUNT.logRecords, count: 3 },
+					{ plural: COUNTS.unpublished, count: 3 },
+				],
+			},
+		]);
+		expect(line("trash")[0]?.parts[1]).toEqual({ plural: COUNTS.removed, count: 3 });
+	});
+
 	it("says nothing for a reply that changed nothing", () => {
 		const same = at({ created: 5 });
 		expect(logEvents(same, { ...same, updatedAt: "2026-11-27T10:00:00.000Z" })).toEqual([]);

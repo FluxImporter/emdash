@@ -4,6 +4,7 @@ import { useId } from "react";
 import type { NotificationRecord } from "../../../engine/types.js";
 import type { RunEntry, ScheduleView } from "../../../plugin/schedules.js";
 import { type Msg, useT, useTn } from "../../i18n.js";
+import { removedCounts } from "../../ui/messages.js";
 import { RecordCounts } from "../../ui/RecordCounts.js";
 import { runUrl } from "../links.js";
 import { When, whenLabel } from "../shared/When.js";
@@ -108,8 +109,10 @@ function LaunchAlerts(props: { notifications: readonly NotificationRecord[] }) {
 }
 
 /** A run's counters as the Jobs rows show them: zero counts hidden, unchanged only when alone. */
-function Counts(props: { counters: RunEntry["counters"] }) {
-	return <RecordCounts counts={props.counters} quiet={["unchanged"]} small />;
+function Counts(props: { run: RunEntry }) {
+	const { removed, ...counters } = props.run.counters;
+	const counts = { ...counters, ...removedCounts(removed, props.run.missingAction) };
+	return <RecordCounts counts={counts} quiet={["unchanged"]} small />;
 }
 
 /**
@@ -178,7 +181,7 @@ export function RunLog(props: { schedule: ScheduleView | null; onClose(): void }
 												{run.notified === undefined ? null : <Told told={run.notified} />}
 											</Table.Cell>
 											<Table.Cell>
-												<Counts counters={run.counters} />
+												<Counts run={run} />
 											</Table.Cell>
 											<Table.Cell className="text-right">
 												<LinkButton

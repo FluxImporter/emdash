@@ -64,7 +64,26 @@ export const COUNTS = {
 		one: "{count} deleted",
 		other: "{count} deleted",
 	},
+	/** The missing phase's `removed` count when its action was to unpublish (`removedCounts`). */
+	unpublished: {
+		id: "fluximporter.ui.count-unpublished",
+		one: "{count} unpublished",
+		other: "{count} unpublished",
+	},
 	kept: { id: "fluximporter.ui.count-kept", one: "{count} kept", other: "{count} kept" },
 } satisfies Record<string, PluralMsg>;
 
 export type CountKey = keyof typeof COUNTS;
+
+/**
+ * The missing phase's `removed` counter under the word its action takes: "unpublished" for an
+ * import whose missing entries were unpublished, "deleted" for Trash and for a run whose action
+ * is not known (a run log entry saved before 0.11.0).
+ */
+export function removedCounts(
+	removed: number | undefined,
+	action: "trash" | "unpublish" | undefined,
+): Partial<Record<"removed" | "unpublished", number>> {
+	if (removed === undefined) return {};
+	return action === "unpublish" ? { unpublished: removed } : { removed };
+}

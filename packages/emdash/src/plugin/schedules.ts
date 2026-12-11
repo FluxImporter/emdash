@@ -8,6 +8,7 @@ import {
 	type Job,
 	type JobStatus,
 	MISSING_MAX_PERCENT_DEFAULT,
+	type MissingAction,
 	type NotificationRecord,
 	TOO_FEW_RECORDS,
 } from "../engine/types.js";
@@ -96,6 +97,12 @@ export interface RunEntry {
 		locked: number;
 		removed: number;
 	};
+	/**
+	 * What the missing phase did to the `removed` entries: moved them to Trash or unpublished
+	 * them (the template's `rules.missing.action`). Set when `removed` is not 0; absent on entries
+	 * saved before 0.11.0.
+	 */
+	missingAction?: MissingAction;
 	/** The rollback job and when it was made (spec Ruling 42). */
 	rolledBack?: { by: string; at: string };
 	/** Task 31: who was emailed about the run, and whether it was sent; absent when no one. */
