@@ -19,6 +19,8 @@ export const M = {
 	keyRow: { id: "fluximporter.map.key-row", message: "Key" },
 	keyHint: { id: "fluximporter.map.key-hint", message: "unique import key" },
 	slugRow: { id: "fluximporter.map.slug-row", message: "Slug" },
+	publishedAtRow: { id: "fluximporter.map.published-at-row", message: "Published date" },
+	publishedAtType: { id: "fluximporter.map.published-at-type", message: "date" },
 	bylinesRow: { id: "fluximporter.map.bylines-row", message: "Bylines" },
 	translationOfRow: {
 		id: "fluximporter.map.translation-of-row",

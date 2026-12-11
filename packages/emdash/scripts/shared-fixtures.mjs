@@ -45,6 +45,7 @@ export { UrlSourceError } from "./src/sources/net.ts";
 export { sourceSchema } from "./src/engine/template.ts";
 export { editedMappings, modeSkip, narrowRecord, protectPlan, sameFields } from "./src/engine/rules.ts";
 export { recordMappings } from "./src/engine/fingerprints.ts";
+export { readPublishedAt } from "./src/engine/published-at.ts";
 export { enterMissing, missingPass } from "./src/engine/missing.ts";
 export { missingLimitOf } from "./src/engine/jobs.ts";
 export { LookupCache } from "./src/engine/resolve.ts";
@@ -1576,6 +1577,8 @@ const POSTS_TEMPLATE = {
 		tag: { from: "tags", match: "label", create: true },
 	},
 	publishAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "site" },
+	// §11, D15: the past row is published with this date, the future one scheduled without it.
+	publishedAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "UTC" },
 	rules: {
 		mode: "upsert",
 		updateFields: ["title", "excerpt", "reading_minutes", "taxonomies.category"],
@@ -1695,6 +1698,7 @@ const WORDPRESS_POSTS_FILE = {
 			post_tag: { from: "tags", match: "label", create: true },
 		},
 		publishAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "site" },
+		publishedAt: { from: "published", format: "yyyy-MM-dd HH:mm", tz: "UTC" },
 		rules: {
 			mode: "upsert",
 			updateFields: ["post_title", "post_excerpt", "meta:reading_minutes", "taxonomies.category"],
@@ -2619,6 +2623,8 @@ const RULES_RECORD = {
 	key: "K1",
 	slug: "lamp",
 	publishAt: "2026-12-24T10:00:00.000Z",
+	// A mapping name like `slug` (template-format.md §11.4): kept only when listed.
+	publishedAt: "2024-03-01T09:30:00.000Z",
 	data: { post_title: "Lamp", "meta:price": 4, post_excerpt: "A lamp" },
 	links: { taxonomies: { category: [["Home", "Lights"]], post_tag: [["sale"]] } },
 };
@@ -2656,11 +2662,14 @@ const NARROW_KEEPS = [
 		"meta:price",
 		"post_excerpt",
 		"slug",
+		"publishedAt",
 		"taxonomies.category",
 		"taxonomies.post_tag",
 	],
 	["slug"],
 	["bylines"],
+	["publishedAt"],
+	["post_title", "publishedAt"],
 ];
 const narrowCases = [RULES_RECORD, NO_SLUG_RECORD].flatMap((record) =>
 	NARROW_KEEPS.map((keep) => {
@@ -2737,6 +2746,7 @@ const PLAN_CHANGES = [
 	{ field: "slug", before: "old-lamp", after: "lamp" },
 	{ field: "taxonomies.category", before: ["Home"], after: ["Home > Lights"] },
 	{ field: "publishAt", before: null, after: "2026-12-24T10:00:00.000Z" },
+	{ field: "publishedAt", before: "2020-01-01T00:00:00.000Z", after: "2024-03-01T09:30:00.000Z" },
 ];
 const GUARDS = [
 	[],
@@ -2745,6 +2755,8 @@ const GUARDS = [
 	["post_title", "meta:price", "slug", "taxonomies.category"],
 	["post_excerpt"],
 	["taxonomies.category", "post_title"],
+	["publishedAt"],
+	["publishedAt", "slug"],
 ];
 const protectCases = GUARDS.flatMap((guarded) =>
 	[
@@ -3325,37 +3337,12 @@ files.set("allowed-tags-cases.json", json(allowedTagsCases));
 
 // ---------------------------------------------------------------------------------------------
 // published-at-cases.json: the top-level `publishedAt` (template-format.md §11) read from one
-// value. The conversion is `publishAt`'s, a `date` mapping into a `datetime` field
-// (`fieldConverter`, engine/template.ts); §11.1's other rules (WordPress's zero dates read as
-// empty, the whole second, the year floor, the future rule and whether the value named no
-// timezone) are applied here until the engine implements `publishedAt`
-// (publish-date-emdash-brief.md), when this section calls the engine instead and the file stays
-// the same. `now` is the moment the record is processed.
+// value by the engine's own `readPublishedAt` (engine/published-at.ts): WordPress's zero dates
+// read as empty, `publishAt`'s conversion (a `date` mapping into a `datetime` field), the whole
+// second, the year floor, the future rule and whether the value named no timezone. Each case's
+// `publishedAt` is parsed with `templateSchema` as a real top-level key. `now` is the moment the
+// record is processed.
 // ---------------------------------------------------------------------------------------------
-
-/** The earliest date `publishedAt` accepts (§11.1): MySQL's DATETIME range starts at year 1000. */
-const PUBLISHED_AT_FLOOR = Date.UTC(1000, 0, 1);
-/** How far ahead of `now` a date may be (§11.1), in whole seconds, for clocks that differ a little. */
-const PUBLISHED_AT_LEEWAY_MS = 60_000;
-/** WordPress's zero dates (§11.1), read as empty: a draft whose date floats. */
-const ZERO_DATES = new Set(["0000-00-00 00:00:00", "0000-00-00T00:00:00", "0000-00-00"]);
-
-/** The instant truncated to its whole second, toward the past (§11.1). */
-const wholeSecond = (ms) => Math.floor(ms / 1000) * 1000;
-
-/**
- * Whether a value read with these options names no timezone of its own (§11.1): ISO 8601 text
- * without `Z` or an offset after its time, or text read with a `format` that has no unquoted
- * `Z` or `z` token. Unix times name an instant.
- */
-function namesNoTimezone(format, input) {
-	if (format === "unix" || format === "unixMs") return false;
-	if (format !== undefined) return !/[Zz]/.test(format.replace(/'(?:[^']|'')*'/g, ""));
-	if (typeof input !== "string") return false;
-	return !/[T ]\d{2}(?::?\d{2}){0,2}(?:[.,]\d+)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(
-		input.trim(),
-	);
-}
 
 /** [publishedAt options (merged into `{ from: "v" }`), inputs, siteTimezone?, now?] */
 const publishedAtGroups = [
@@ -3435,37 +3422,24 @@ const publishedAtCases = [];
 for (const [options, inputs, siteTimezone = "UTC", now = FIXED_NOW] of publishedAtGroups) {
 	const nowMs = typeof now === "string" ? Date.parse(now) : now;
 	const publishedAt = { from: "v", ...options };
-	const { from: _from, ...dateOptions } = engine.templateSchema.parse({
+	const parsed = engine.templateSchema.parse({
 		version: 1,
 		collection: "posts",
 		locale: "en",
 		key: { from: "k" },
-		fields: { f: { type: "date", ...publishedAt } },
-		publishAt: publishedAt,
-	}).publishAt;
-	const convert = engine.fieldConverter(
-		{ type: "date", from: "v", ...dateOptions },
-		{ type: "datetime", required: false },
-		siteTimezone,
-	);
+		fields: { f: { type: "text", from: "f" } },
+		publishedAt,
+	}).publishedAt;
 	for (const input of inputs) {
-		const zero = typeof input === "string" && ZERO_DATES.has(input.trim());
-		const r = zero ? { ok: true, value: null } : convert(input === MISSING ? undefined : input);
-		let outcome = r.ok ? { output: r.value } : { error: { code: r.code } };
-		if (r.ok && r.value !== null) {
-			const at = wholeSecond(Date.parse(r.value));
-			if (at < PUBLISHED_AT_FLOOR) outcome = { error: { code: "invalid_date" } };
-			else if (at - wholeSecond(nowMs) >= PUBLISHED_AT_LEEWAY_MS) {
-				outcome = { error: { code: "published_in_future" } };
-			} else {
-				outcome = {
-					output: new Date(at).toISOString(),
-					...(options.tz === undefined && namesNoTimezone(options.format, input)
-						? { noTimezone: true }
-						: {}),
-				};
-			}
-		}
+		const r = engine.readPublishedAt(
+			input === MISSING ? undefined : input,
+			parsed,
+			siteTimezone,
+			nowMs,
+		);
+		const outcome = !r.ok
+			? { error: { code: r.code } }
+			: { output: r.value, ...(r.noTimezone ? { noTimezone: true } : {}) };
 		publishedAtCases.push({
 			publishedAt,
 			...(siteTimezone === "UTC" ? {} : { siteTimezone }),

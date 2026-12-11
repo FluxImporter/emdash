@@ -48,6 +48,8 @@ export interface ContentRuntime {
 			locale?: string;
 			authorId?: string;
 			translationOf?: string;
+			/** The runtime passes the whole body to the handler, which writes it (section 11.6). */
+			publishedAt?: string;
 			actor?: ActorInfo;
 		} & LinkWrites,
 	): Promise<HandlerResult>;
@@ -59,13 +61,16 @@ export interface ContentRuntime {
 			slug?: string | null;
 			locale?: string;
 			_rev?: string;
+			/** Live metadata, also on revisioned collections; null clears it. */
+			publishedAt?: string | null;
 			actor?: ActorInfo;
 		} & LinkWrites,
 	): Promise<HandlerResult>;
 	handleContentPublish(
 		collection: string,
 		id: string,
-		options?: { _rev?: string; actor?: ActorInfo },
+		/** `publishedAt`: `PublishOptions.publishedAt`, the date the publish gives the entry. */
+		options?: { _rev?: string; actor?: ActorInfo; publishedAt?: string },
 	): Promise<HandlerResult>;
 	handleContentTranslations(collection: string, id: string): Promise<HandlerResult>;
 	handleContentGetIncludingTrashed(
@@ -367,6 +372,7 @@ export class EmDashContent implements ContentPort {
 			slug?: string | null;
 			data?: Record<string, unknown>;
 			scheduledAt?: string;
+			publishedAt?: string | null;
 		} & LinkWrites,
 	): Promise<StepResult> {
 		const { collection, id, rev } = input;
@@ -384,6 +390,7 @@ export class EmDashContent implements ContentPort {
 					_rev: rev,
 					...this.as,
 					...(input.slug === undefined ? {} : { slug: input.slug }),
+					...(input.publishedAt === undefined ? {} : { publishedAt: input.publishedAt }),
 					...linksOf(input),
 				});
 				break;
@@ -466,6 +473,7 @@ export class EmDashContent implements ContentPort {
 			slug?: string;
 			data: Record<string, FieldValue>;
 			translationOf?: string;
+			publishedAt?: string;
 		} & LinkWrites,
 	): Promise<{ id: string; rev: string }> {
 		const result = await this.runtime.handleContentCreate(input.collection, {
@@ -474,6 +482,7 @@ export class EmDashContent implements ContentPort {
 			...(this.actor === null ? {} : { authorId: this.actor.id, actor: this.actor }),
 			...(input.slug === undefined ? {} : { slug: input.slug }),
 			...(input.translationOf === undefined ? {} : { translationOf: input.translationOf }),
+			...(input.publishedAt === undefined ? {} : { publishedAt: input.publishedAt }),
 			...linksOf(input),
 		});
 		if (!result.success) throw writeError("Creating the entry", result.error);
@@ -505,6 +514,7 @@ export class EmDashContent implements ContentPort {
 			rev: string;
 			slug?: string;
 			data?: Record<string, FieldValue>;
+			publishedAt?: string | null;
 		} & LinkWrites,
 	): Promise<WriteResult> {
 		const result = await this.runtime.handleContentUpdate(input.collection, input.id, {
@@ -513,6 +523,7 @@ export class EmDashContent implements ContentPort {
 			_rev: input.rev,
 			...this.as,
 			...(input.slug === undefined ? {} : { slug: input.slug }),
+			...(input.publishedAt === undefined ? {} : { publishedAt: input.publishedAt }),
 			...linksOf(input),
 		});
 		if (!result.success) {
@@ -527,6 +538,7 @@ export class EmDashContent implements ContentPort {
 		locale: string;
 		id: string;
 		rev: string;
+		publishedAt?: string;
 	}): Promise<WriteResult> {
 		if (await this.lockReader(input.collection, input.id, this.lockUser)) {
 			return { ok: false, reason: "locked" };
@@ -534,6 +546,7 @@ export class EmDashContent implements ContentPort {
 		const result = await this.runtime.handleContentPublish(input.collection, input.id, {
 			_rev: input.rev,
 			...this.as,
+			...(input.publishedAt === undefined ? {} : { publishedAt: input.publishedAt }),
 		});
 		if (!result.success) {
 			if (result.error?.code === "CONFLICT") return { ok: false, reason: "conflict" };

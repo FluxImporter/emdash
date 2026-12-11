@@ -104,6 +104,8 @@ export interface SuggestReply {
 	template: Template | null;
 	key: Suggestion;
 	slug?: Suggestion;
+	/** The published date's key (template-format.md section 11); absent when none is suggested. */
+	publishedAt?: Suggestion;
 	fields: FieldSuggestion[];
 	unmapped: { fields: string[]; keys: string[] };
 	check: TemplateCheck;
@@ -357,11 +359,16 @@ async function consult(
 function unmappedKeys(
 	sample: Sample,
 	template: Template | null,
-	merged: { key: Suggestion; slug?: Suggestion; fields: FieldSuggestion[] },
+	merged: {
+		key: Suggestion;
+		slug?: Suggestion;
+		publishedAt?: Suggestion;
+		fields: FieldSuggestion[];
+	},
 ): string[] {
 	const used = new Set<string>(template === null ? [] : fieldAndSlugPaths(template));
 	if (template?.key.from !== undefined) used.add(template.key.from);
-	for (const s of [merged.key, merged.slug, ...merged.fields]) {
+	for (const s of [merged.key, merged.slug, merged.publishedAt, ...merged.fields]) {
 		if (s?.from != null) used.add(s.from);
 	}
 	return sample.keys.filter((k) => !used.has(k)).slice(0, UNMAPPED_MAX);
@@ -425,7 +432,13 @@ export async function suggestMapping(
 		mapper,
 		...(base === null
 			? {}
-			: { excludedKeys: baseKeys, base: { hasSlug: base.slug !== undefined } }),
+			: {
+					excludedKeys: baseKeys,
+					base: {
+						hasSlug: base.slug !== undefined,
+						hasPublishedAt: base.publishedAt !== undefined,
+					},
+				}),
 	});
 	const keyColumn = base === null ? (names.key?.from ?? null) : (base.key.from ?? null);
 	warnings.push(...names.warnings);
@@ -512,6 +525,7 @@ export async function suggestMapping(
 		template,
 		key: merged.key,
 		...(merged.slug === undefined ? {} : { slug: merged.slug }),
+		...(merged.publishedAt === undefined ? {} : { publishedAt: merged.publishedAt }),
 		fields: merged.fields,
 		unmapped,
 		check,

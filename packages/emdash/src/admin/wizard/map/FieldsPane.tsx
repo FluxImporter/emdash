@@ -22,9 +22,10 @@ export type Selection = DetailRow["id"] | typeof NEW_FIELD;
 type T = (msg: Msg, values?: Values) => string;
 
 /**
- * The middle pane's rows, in order (spec "3. Map"; preflight F4, F17): Key and Slug, the
- * collection's fields, its taxonomies, Bylines, and `translationOf` with a translation locale.
- * There is no `publishAt` row: the schedule is set in Options.
+ * The middle pane's rows, in order (spec "3. Map"; preflight F4, F17): Key, Slug and Published
+ * date (`publishedAt`, template-format.md section 11), the collection's fields, its taxonomies,
+ * Bylines, and `translationOf` with a translation locale. There is no `publishAt` row: the
+ * schedule is set in Options.
  */
 export function mapRows(
 	t: T,
@@ -35,6 +36,7 @@ export function mapRows(
 	return [
 		{ id: "key", label: t(M.keyRow), kind: "key" },
 		{ id: "slug", label: t(M.slugRow), kind: "slug" },
+		{ id: "publishedAt", label: t(M.publishedAtRow), kind: "publishedAt" },
 		...fields.map(
 			(field): DetailRow => ({
 				id: `field:${field.slug}`,
@@ -136,6 +138,7 @@ function typeOf(t: T, row: DetailRow): string | null {
 	if (row.kind === "field") return row.field?.type ?? null;
 	if (row.kind === "taxonomy") return t(M.taxonomyType);
 	if (row.kind === "key") return t(M.keyHint);
+	if (row.kind === "publishedAt") return t(M.publishedAtType);
 	return null;
 }
 

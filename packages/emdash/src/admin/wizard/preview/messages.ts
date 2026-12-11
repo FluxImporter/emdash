@@ -70,6 +70,12 @@ export const M = {
 	otherAction: { id: "fluximporter.preview.other-action", message: "Other" },
 	change: { id: "fluximporter.preview.change", message: "{before} → {after}" },
 	fieldError: { id: "fluximporter.preview.field-error", message: "{field}: {message}" },
+	publishedAtField: { id: "fluximporter.preview.published-at-field", message: "Published date" },
+	publishedNoTimezone: {
+		id: "fluximporter.preview.published-no-timezone",
+		message:
+			"Some published dates had no timezone and were read as UTC. Set the Published date row's timezone to the source's, or to UTC if that is right.",
+	},
 	empty: { id: "fluximporter.preview.empty", message: "—" },
 	emptyValue: { id: "fluximporter.preview.empty-value", message: "empty" },
 	noKey: { id: "fluximporter.preview.no-key", message: "(no key)" },

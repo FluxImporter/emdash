@@ -115,7 +115,8 @@ other names in column order (`xlsx-header-row-3`).
 `emdash-posts-csv.json` is a template saved as EmDash saves it (`templateForSave`, which fills defaults) and exported
 with `exportTemplate`. The script fixes the export's clock (`exportedAt` is `2026-11-30T12:00:00.000Z`) and its
 `generator.version` (`0.0.0-fixture`), so the file doesn't change with the date or a release. Every column the template
-reads is in `posts.csv`.
+reads is in `posts.csv`. Its `publishedAt` reads the same column as `publishAt` (§11.3, D15), so
+`wordpress-posts-csv.json` and its re-map pin that `publishedAt` carries over between the platforms as written.
 
 `wordpress-books-csv.json` is a template file made on WordPress (`generator.plugin` `"flux-importer"`), as
 `template-format.md` §2 and §3 define it: a `target`, WordPress field targets (`post_title`, `meta:price`,
@@ -216,14 +217,16 @@ their field names, which the functions take as written.
   writing or names, is never skipped.
 - `narrowRecord`: `{ record, keep, narrowed, names }`. `keep` lists the `rules.updateFields` names; `narrowed` is the
   record an update of an existing entry writes, and `names` its mapping names (`recordMappings`). The key and
-  `publishAt` always stay.
+  `publishAt` always stay; `publishedAt` is a mapping name like `slug` (`template-format.md` §11.4), kept only when
+  listed.
 - `editedMappings`: `{ names, stored, current, edited }`. `stored` is the fingerprint of each mapping as the import
   last wrote it (`null`: none kept), `current` the fingerprint of what the entry holds now, `edited` the mappings
   `protectEdited` keeps. Every case is an entry that moved since the import wrote it (WordPress has no revision to
   vouch for an unmoved one), so a mapping is edited when its fingerprint is missing or differs.
 - `sameFields`: `{ a, b, same }`, whether two fingerprint maps hold the same names and values (`a` `null`: none).
 - `protectPlan`: `{ plan, guarded, result }` over one record (`slug`, `post_title`, `meta:price`, `post_excerpt`,
-  `taxonomies.category`, `taxonomies.post_tag`, `publishAt`). `result` is the plan without the guarded mappings'
+  `taxonomies.category`, `taxonomies.post_tag`, `publishAt`, `publishedAt`). A guarded `publishedAt` drops its
+  change and gets `field_edited`, as any mapping; `publishAt` is never guarded. `result` is the plan without the guarded mappings'
   changes (an update left without changes is `unchanged`), the protected names in the record's order with `slug`
   first, and a `field_edited` warning for each.
 - `missingLimit`: `{ missing, option, limit }`: the job's threshold from `rules.missing` and the job option `missing`
@@ -359,14 +362,14 @@ An array of `{ publishedAt, siteTimezone?, now, input?, output | error, noTimezo
 - `noTimezone` (only with a date in `output`): `true` when the template sets no `tz` and the value named no timezone,
   so the job gets the warning `published_date_no_timezone` (`template-format.md` §11.1).
 
-The conversion is `publishAt`'s, a `date` mapping into a `datetime` field (`fieldConverter`, `engine/template.ts`).
-Until the engine implements `publishedAt`, the script applies §11.1's other rules itself: WordPress's zero dates
-(`0000-00-00 00:00:00`, `0000-00-00T00:00:00`, `0000-00-00`, trimmed, whatever the format) are empty; the instant is
-truncated to its whole second toward the past; one before `1000-01-01T00:00:00.000Z` is `invalid_date`; one 60
-seconds or more after `now` (both whole seconds) is `published_in_future`; and `noTimezone` marks ISO 8601 text with
-no `Z` or offset after its time, a date-only value, or text read with a `format` that has no unquoted `Z` or `z`
-token, when `tz` isn't set. Once the engine implements the key, the script calls it instead and the file must not
-change.
+The script parses each case's `publishedAt` with `templateSchema` as a real top-level key and calls the engine's
+`readPublishedAt` (`engine/published-at.ts`, EmDash 0.11.0) with the case's `now`. Its conversion is `publishAt`'s, a
+`date` mapping into a `datetime` field; then WordPress's zero dates (`0000-00-00 00:00:00`, `0000-00-00T00:00:00`,
+`0000-00-00`, trimmed, whatever the format) are empty; the instant is truncated to its whole second toward the past;
+one before `1000-01-01T00:00:00.000Z` is `invalid_date`; one 60 seconds or more after `now` (both whole seconds) is
+`published_in_future`; and `noTimezone` marks ISO 8601 text with no `Z` or offset after its time, a date-only value,
+or text read with a `format` that has no unquoted `Z` or `z` token, when `tz` isn't set. A record that `publishAt`
+schedules skips the future rule (§11.3, D15); the file has no such case, so each platform tests that pair itself.
 
 The readings worth knowing: an ISO 8601 date-time without an offset (`2024-03-01T09:30:00`, WordPress's `date_gmt`)
 is read in `tz`, UTC by default, and marked `noTimezone`; an explicit `"tz": "UTC"` reads it the same with no mark; a

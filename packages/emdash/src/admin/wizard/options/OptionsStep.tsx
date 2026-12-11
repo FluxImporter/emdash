@@ -108,6 +108,7 @@ export function OptionsStep() {
 	const taxonomyLabels = new Map((site.data?.taxonomies ?? []).map((x) => [x.name, x.label]));
 	const nameLabel = (name: string) => {
 		if (name === "slug") return t(M.slugName);
+		if (name === "publishedAt") return t(M.publishedAtName);
 		if (name === "bylines") return t(M.bylinesName);
 		if (name.startsWith("taxonomies.")) {
 			const taxonomy = name.slice("taxonomies.".length);

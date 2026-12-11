@@ -81,6 +81,8 @@ export type Touched = {
 	taxonomies: readonly string[];
 	references: readonly string[];
 	bylines: boolean;
+	/** The write sets the entry's published date (section 11); absent: it does not. */
+	publishedAt?: boolean;
 	/** The write publishes a pending draft and the template maps references: see `referencesUnknown`. */
 	referencesUnknown: boolean;
 };
@@ -129,6 +131,7 @@ export function preImage(
 		status: entry.status,
 		scheduledAt: entry.scheduledAt,
 		...(touched.slug ? { slug: entry.slug } : {}),
+		...(touched.publishedAt ? { publishedAt: entry.publishedAt ?? null } : {}),
 		live,
 		...(entry.live ? { draft } : {}),
 		...(Object.keys(links).length > 0 ? { links } : {}),
@@ -152,7 +155,8 @@ export function linkBefore(link: LinkRow): NonNullable<JournalBefore["link"]> {
 
 /**
  * The first touch's pre-image with what a later write of the same job adds: fields and links the
- * earlier writes did not touch, read before this write (so still the pre-run value). Status,
+ * earlier writes did not touch, read before this write (so still the pre-run value), and the
+ * published date the first write that set it read. Status,
  * schedule and the link row stay the first touch's. Null when nothing is new.
  */
 export function mergeBefore(first: JournalBefore, next: JournalBefore): JournalBefore | null {
@@ -167,6 +171,10 @@ export function mergeBefore(first: JournalBefore, next: JournalBefore): JournalB
 	}
 	if (next.slug !== undefined && merged.slug === undefined) {
 		merged.slug = next.slug;
+		changed = true;
+	}
+	if (next.publishedAt !== undefined && merged.publishedAt === undefined) {
+		merged.publishedAt = next.publishedAt;
 		changed = true;
 	}
 	for (const kind of ["taxonomies", "references"] as const) {

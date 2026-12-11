@@ -56,7 +56,15 @@ import {
 	type LinkWrites,
 	type MediaInfo,
 	SourceMissingError,
+	type WriteResult,
 } from "./ports.js";
+import {
+	PUBLISHED_IN_FUTURE_MESSAGE,
+	PUBLISHED_NO_TIMEZONE_WARNING,
+	PUBLISHED_SCHEDULED_MESSAGE,
+	publishedInFuture,
+	sameSecond,
+} from "./published-at.js";
 import {
 	COST_CALL,
 	COST_READ,
@@ -471,21 +479,24 @@ async function setFields(
  * with the entry (`holdsWrote`, `holdsScheduled`): the scheduler's publish in crash repair and
  * rollback, and a publish whose link save a stop lost in crash repair (final review A-I2). It
  * holds the fingerprints of the data the publish makes live (`data`: the entry's, its pending
- * draft included, with what the write sends), the slug the write sends, and `publishedAt` as
- * read. Undefined when the write stays a draft.
+ * draft included, with what the write sends), the slug the write sends, and `publishedAt`: the
+ * date the record writes (`dated`, section 11), else the entry's as read. Undefined when the
+ * write stays a draft.
  */
 async function liveWrote(
 	ctx: RecordCtx,
 	entry: EntrySnapshot | null,
 	data: Readonly<Record<string, unknown>>,
 	slug: string | undefined,
+	dated?: string,
 ): Promise<NonNullable<JournalEntry["wrote"]> | undefined> {
 	const live =
 		ctx.target.kind === "now" ||
 		ctx.schedule !== undefined ||
 		(entry?.scheduledAt ?? null) !== null;
 	if (!live) return undefined;
-	const publishedAt = entry === null ? null : entry.publishedAt;
+	// Section 11: the date the record writes is the one the entry is left with.
+	const publishedAt = dated ?? (entry === null ? null : entry.publishedAt);
 	return {
 		fields: await dataFingerprints(ctx.job, data, journalledNames(ctx.job, data)),
 		...(slug === undefined ? {} : { slug }),
@@ -611,9 +622,16 @@ async function journalledWrote(ctx: RecordCtx): Promise<JournalEntry["wrote"]> {
 	return (await ctx.deps.journal.get(journalKey(ctx.job.id, ctx.linkId)))?.wrote;
 }
 
-async function publishRev(ctx: RecordCtx, id: string, rev: string) {
+/** Publishes the revision; with `publishedAt`, the entry gets that date (section 11.6). */
+async function publishRev(ctx: RecordCtx, id: string, rev: string, publishedAt?: string) {
 	const { collection, locale } = ctx.job.template;
-	const published = await ctx.deps.content.publish({ collection, locale, id, rev });
+	const published = await ctx.deps.content.publish({
+		collection,
+		locale,
+		id,
+		rev,
+		...(publishedAt === undefined ? {} : { publishedAt }),
+	});
 	if (published.ok) await putLink(ctx, id, published.rev);
 	return published;
 }
@@ -925,6 +943,10 @@ async function decideRecord(
 	if (!filter.keep) return { status: "filtered", sourceKey: null, entryId: null };
 	const mapped = await applyTemplate(template, rec.value);
 	found.warnings.push(...(mapped.warnings ?? []));
+	// Section 11.1 (D17): said once per job, for a dry run too, whatever happens to the record.
+	if (mapped.noTimezone && !job.warnings?.includes(PUBLISHED_NO_TIMEZONE_WARNING)) {
+		job.warnings = [...(job.warnings ?? []), PUBLISHED_NO_TIMEZONE_WARNING];
+	}
 	if (!mapped.ok) {
 		// M5c (Ruling 24): the key, when it was read, marks the record as in the feed.
 		return {
@@ -937,6 +959,29 @@ async function decideRecord(
 
 	const { key: sourceKey } = mapped.value;
 	const { collection, locale } = job.template;
+	const target = targetOf(job, mapped.value, deps.now());
+	let readRecord = mapped.value;
+	if (target.kind === "at") {
+		// D15: a record that `publishAt` schedules neither checks nor writes its published date;
+		// EmDash's scheduler dates an entry that has none with the scheduled time.
+		readRecord = narrowRecord(mapped.value, (name) => name !== "publishedAt");
+	} else if (
+		typeof mapped.value.publishedAt === "string" &&
+		publishedInFuture(mapped.value.publishedAt, deps.now())
+	) {
+		return {
+			status: "failed",
+			sourceKey,
+			entryId: null,
+			errors: [
+				{
+					field: "publishedAt",
+					code: "published_in_future",
+					message: PUBLISHED_IN_FUTURE_MESSAGE,
+				},
+			],
+		};
+	}
 	const ctx: RecordCtx = {
 		deps,
 		job,
@@ -950,7 +995,7 @@ async function decideRecord(
 		stamp: false,
 		stored: null,
 		linkSaved: false,
-		target: targetOf(job, mapped.value, deps.now()),
+		target,
 		publishAt: mapped.value.publishAt ?? null,
 		mayHaveWritten: false,
 		resuming: false,
@@ -969,7 +1014,7 @@ async function decideRecord(
 		// M5b: with record rules the entry is looked up first, and the mode and the update scope
 		// decided before any link, translation source or media is looked up.
 		let early: { link: LinkRow | null; entry: EntrySnapshot | null } | null = null;
-		let record = mapped.value;
+		let record = readRecord;
 		// The mappings an update of a found entry is limited to (`updateFields`); null for all.
 		let scope: ReadonlySet<string> | null = null;
 		if (ruled(job.template)) {
@@ -1156,6 +1201,21 @@ async function decideRecord(
 			// the whole group (M4e).
 			return { status: "failed", sourceKey, entryId, errors: [sharedOnTranslation()] };
 		}
+		// Section 11.3: a never-published scheduled entry the record leaves scheduled keeps its date,
+		// which is what its schedule will publish it with.
+		if (
+			entry?.status === "scheduled" &&
+			target.kind === "draft" &&
+			typeof record.publishedAt === "string" &&
+			!sameSecond(entry.publishedAt, record.publishedAt)
+		) {
+			found.warnings.push({
+				field: "publishedAt",
+				code: "published_date_scheduled",
+				message: PUBLISHED_SCHEDULED_MESSAGE,
+			});
+			record = narrowRecord(record, (name) => name !== "publishedAt");
+		}
 		// M5c (Ruling 29 M7): crash repair stamps only an entry this job is shown to have created,
 		// decided before the repaired link's put and its journal row, so the stamp lands whatever
 		// the rest of the record decides. Only a repair: a record that found its link (a retry pass
@@ -1217,7 +1277,6 @@ async function decideRecord(
 		const plan = withChange(first.plan, translationChange);
 		action = plan.action;
 		// M5b: the schedule this plan makes, or why an update cannot be scheduled.
-		const target = ctx.target;
 		const scheduled =
 			target.kind === "at" ? schedulePlan(job, entry, link, plan, record, target.at) : null;
 		if (scheduled !== null && "warning" in scheduled) ctx.notScheduled = scheduled.warning;
@@ -1778,9 +1837,10 @@ async function journalWrite(
 	data: Readonly<Record<string, FieldValue>>,
 	media: Readonly<Record<string, FieldValue>>,
 	slug: string | undefined,
+	dated: string | undefined,
 ): Promise<RecordError | null> {
 	if (!entry) {
-		const wrote = await liveWrote(ctx, null, data, slug);
+		const wrote = await liveWrote(ctx, null, data, slug, dated);
 		await journalCreate(ctx, ctx.translationOf?.value ?? ctx.sourceKey, wrote);
 		return null;
 	}
@@ -1805,6 +1865,7 @@ async function journalWrite(
 		),
 		references: Object.keys(resolved?.references ?? {}).filter((f) => changed.has(f)),
 		bylines: resolved?.bylines !== undefined && changed.has("bylines"),
+		...(dated === undefined ? {} : { publishedAt: true }),
 		// The read gives the draft's selection only, and the publish makes it live.
 		referencesUnknown:
 			ctx.job.publish &&
@@ -1827,6 +1888,7 @@ async function journalWrite(
 		entry,
 		sent ? { ...entry.data, ...data } : entry.data,
 		sent ? slug : undefined,
+		dated,
 	);
 	return journalUpdate(ctx, entry.id, before, {
 		...(touched.taxonomies.length > 0 ? { taxonomies: terms } : {}),
@@ -1851,9 +1913,17 @@ async function writeRecord(
 		media[field] = item?.blocks ?? null;
 	}
 	const data = { ...mapped.data, ...media };
+	// Section 11.6: the date goes with the publish when the record publishes now, else with the
+	// create or the update. A record `publishAt` schedules has none (`decideRecord`).
+	const dated =
+		typeof mapped.publishedAt === "string" && plan.changes.some((c) => c.field === "publishedAt")
+			? mapped.publishedAt
+			: undefined;
+	const onPublish = ctx.target.kind === "now" ? dated : undefined;
+	const datePart = dated === undefined || onPublish !== undefined ? {} : { publishedAt: dated };
 	// The journal row comes before the first write, so a crash leaves nothing it does not know of.
 	if (journaling(job)) {
-		const failure = await journalWrite(ctx, entry, plan, data, media, mapped.slug);
+		const failure = await journalWrite(ctx, entry, plan, data, media, mapped.slug, dated);
 		if (failure) {
 			return {
 				status: "failed",
@@ -1875,6 +1945,7 @@ async function writeRecord(
 			// EmDash copies the source's source ID; sent so it is the same where the field is
 			// translatable (spec M4e "Writes").
 			data: { ...data, [SOURCE_ID_FIELD]: value },
+			...datePart,
 			...translationLinks(ctx.links),
 		});
 		if ("status" in created) return created;
@@ -1885,19 +1956,26 @@ async function writeRecord(
 			locale,
 			...slugPart,
 			data: { ...data, [SOURCE_ID_FIELD]: sourceKey },
+			...datePart,
 			...createLinks(ctx.links),
 		});
 	} else {
 		// When only links changed, data and slug stay out (`sendsData`).
 		const dataChanged = sendsData(plan, data, media);
-		const result = await deps.content.update({
-			collection,
-			locale,
-			id: entry.id,
-			rev: entry.rev,
-			...(dataChanged ? { ...slugPart, data } : {}),
-			...updateLinks(ctx.links, plan, entry),
-		});
+		const links = updateLinks(ctx.links, plan, entry);
+		// Only the date changed and the publish sends it: there is nothing to update first.
+		const nothing = !dataChanged && Object.keys(links).length === 0 && onPublish !== undefined;
+		const result: WriteResult = nothing
+			? { ok: true, rev: entry.rev }
+			: await deps.content.update({
+					collection,
+					locale,
+					id: entry.id,
+					rev: entry.rev,
+					...(dataChanged ? { ...slugPart, data } : {}),
+					...datePart,
+					...links,
+				});
 		if (!result.ok) {
 			return result.reason === "conflict"
 				? notImported(
@@ -1927,7 +2005,7 @@ async function writeRecord(
 	// An update keeps the entry's schedule (spec M5b F7), which the link records with the revision.
 	await putLink(ctx, written.id, written.rev, entry?.scheduledAt ?? null);
 	if (ctx.target.kind === "now") {
-		const published = await publishRev(ctx, written.id, written.rev);
+		const published = await publishRev(ctx, written.id, written.rev, onPublish);
 		if (!published.ok)
 			return publishFailed(published.reason, sourceKey, written.id, plan.action, written.rev);
 	} else if (ctx.target.kind === "at" && ctx.schedule !== undefined) {

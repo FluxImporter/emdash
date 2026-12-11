@@ -637,6 +637,14 @@ async function plannedChanges(
 			changes.push({ field, before: now ?? null, after: (back ?? null) as never });
 	};
 	if (before.slug !== undefined) add("slug", entry.slug, before.slug);
+	// Section 11.5: named `publishedAt`, as the import's dry run names it.
+	if (before.publishedAt !== undefined && !sameInstant(entry.publishedAt, before.publishedAt)) {
+		changes.push({
+			field: "publishedAt",
+			before: entry.publishedAt ?? null,
+			after: before.publishedAt,
+		});
+	}
 	for (const [field, value] of Object.entries(before.live)) {
 		add(field, (entry.live ?? entry.data)[field], value);
 	}
@@ -673,7 +681,7 @@ async function plannedChanges(
  * step needs step 1's result (the restored live values, the slug the read shows, the references,
  * bylines and terms), steps 5 to 7 also the restored draft values, and each step its own
  * result: 2 published without a draft, 3 not published, 4 no draft, 6 the schedule, 7 (M5b) no
- * schedule.
+ * schedule, 10 (section 11.5) the published date of the pre-image.
  */
 async function reached(
 	ctx: RowCtx,
@@ -742,6 +750,8 @@ async function reached(
 			);
 		case 7:
 			return entry.scheduledAt === null;
+		case 10:
+			return sameInstant(entry.publishedAt, before.publishedAt);
 		default:
 			return false;
 	}
@@ -780,7 +790,9 @@ function stepFailure(ctx: RowCtx, failed: StepFailure, name: string, changed: st
 /**
  * "Revert sequence": 1 restore the live values, slug and links; 2 publish; 3 unpublish; 4 discard
  * the draft the entry did not have; 5 restore the draft; 6 schedule; 7 unschedule (M5b: a
- * schedule the entry did not have, or one that has passed). Each step is chosen from the entry's
+ * schedule the entry did not have, or one that has passed); 10 restore the published date
+ * (section 11.5), after the status is back: a publish keeps the entry's date, and an unpublish
+ * keeps it too, so an entry the job first published gets its null only then. Each step is chosen from the entry's
  * state after the previous one and saved with the revision it returned, so a resumed row skips
  * the steps done and re-derives the rest.
  */
@@ -954,8 +966,23 @@ async function restoreChanged(
 			if (!ours) return { ok: false, reason: "conflict", message: "not the import's schedule" };
 			return run(7, { step: "unschedule" });
 		},
+		// Section 11.5: the date the entry had before the job (null: none). Numbered 10, after the
+		// trash steps 8 and 9, so the steps stay in order.
+		async () =>
+			before.publishedAt !== undefined && !sameInstant(entry.publishedAt, before.publishedAt)
+				? run(10, { step: "update", publishedAt: before.publishedAt })
+				: null,
 	];
-	const names = ["update", "publish", "unpublish", "discard", "update", "schedule", "unschedule"];
+	const names = [
+		"update",
+		"publish",
+		"unpublish",
+		"discard",
+		"update",
+		"schedule",
+		"unschedule",
+		"update",
+	];
 	for (const [i, next] of steps.entries()) {
 		const failed = await next();
 		if (failed === null) continue;

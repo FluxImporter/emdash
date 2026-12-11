@@ -1076,6 +1076,7 @@ describe("MapStep", () => {
 		expect(ids).toEqual([
 			"key",
 			"slug",
+			"publishedAt",
 			"field:title",
 			"field:price",
 			"field:released",

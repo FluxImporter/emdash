@@ -49,6 +49,7 @@ import {
 	utf8Length,
 } from "./portable-text.js";
 import type { TaxonomyDef } from "./ports.js";
+import { type PublishedAtRead, publishedAtReader } from "./published-at.js";
 import { MAX_KEY_LENGTH } from "./types.js";
 import {
 	booleanConverter,
@@ -282,6 +283,16 @@ const publishAtMapping = z
 	.strict()
 	.refine(hasOneSource, ONE_SOURCE);
 
+/**
+ * The date an entry was first published (template-format.md section 11): `publishAt`'s keys,
+ * read the same way. `tz` stays absent when the template sets none (it reads as `"UTC"`), since
+ * the `published_date_no_timezone` warning depends on it.
+ */
+const publishedAtMapping = z
+	.object({ ...valueSource, format: z.string().min(1).optional(), tz: timezone.optional() })
+	.strict()
+	.refine(hasOneSource, ONE_SOURCE);
+
 /** The most names `rules.updateFields` lists (M5b). */
 export const MAX_UPDATE_FIELDS = 200;
 
@@ -492,6 +503,8 @@ export const templateSchema = z
 		bylines: bylinesMapping.optional(),
 		/** The record's publication time (M5b); only with the job option `publish: true`. */
 		publishAt: publishAtMapping.optional(),
+		/** The entry's original published date (section 11); valid with `publish: false` too. */
+		publishedAt: publishedAtMapping.optional(),
 		/** Write mode, update scope and edit protection (M5b). */
 		rules: rulesSchema.optional(),
 	})
@@ -528,6 +541,11 @@ export type MappedRecord = {
 	slug?: string;
 	/** The publication time as UTC ISO (M5b); null when empty, absent when not mapped. */
 	publishAt?: string | null;
+	/**
+	 * The published date as UTC ISO in whole seconds (section 11); null when empty, absent when
+	 * not mapped. Not yet checked against the future rule, which needs the record's target.
+	 */
+	publishedAt?: string | null;
 	data: Record<string, FieldValue>;
 	links?: LinkRequests;
 	media?: Record<string, MediaRequest | null>;
@@ -541,6 +559,7 @@ export type ValueErrorCode =
 	| "missing_key"
 	| "key_too_long"
 	| "invalid_date"
+	| "published_in_future"
 	| "empty_slug"
 	| ConversionCode
 	| RuleCode
@@ -673,6 +692,11 @@ export interface CompiledTemplate {
 	readonly translationOf: CompiledExpression | null;
 	/** The `publishAt` `expr` and conversion (M5b), or null when the template maps none. */
 	readonly publishAt: { expr: CompiledExpression | null; convert: FieldConverter } | null;
+	/** The `publishedAt` `expr` and reader (section 11), or null when the template maps none. */
+	readonly publishedAt: {
+		expr: CompiledExpression | null;
+		read: (raw: unknown) => PublishedAtRead;
+	} | null;
 	/**
 	 * The fields a record with a `translationOf` value does not read (`isSharedMapping`): EmDash
 	 * shares their values across the translation group. Empty without `translationOf`.
@@ -728,6 +752,7 @@ export function compileTemplate(
 	const slug = compile("slug.expr", t.slug?.expr);
 	const translationOf = compile("translationOf.expr", t.translationOf?.expr);
 	const publishAtExpr = compile("publishAt.expr", t.publishAt?.expr);
+	const publishedAtExpr = compile("publishedAt.expr", t.publishedAt?.expr);
 	const fields = new Map<string, CompiledExpression>();
 	const converters = new Map<string, FieldConverter>();
 	const targets = context.targets ?? null;
@@ -791,6 +816,13 @@ export function compileTemplate(
 					: {
 							expr: publishAtExpr,
 							convert: publishAtConverter(t.publishAt, context.siteTimezone ?? "UTC"),
+						},
+			publishedAt:
+				t.publishedAt === undefined
+					? null
+					: {
+							expr: publishedAtExpr,
+							read: publishedAtReader(t.publishedAt, context.siteTimezone ?? "UTC"),
 						},
 			shared,
 			sharedRequired: context.sharedRequired ?? [],
@@ -893,14 +925,22 @@ export type ValueWarning = { field: string; code: PortableTextCode; message: str
  * After the key it reads `translationOf` (M4e): a record with a value does not read the shared
  * mappings (`CompiledTemplate.shared`, every taxonomy), so they can neither fail it nor be
  * written; a record without one fails `required` for each of `sharedRequired`. Run
- * `filterRecord` first.
+ * `filterRecord` first. `publishedAt` (section 11) is read after `publishAt`; `noTimezone` is
+ * present when its date was read from a value that names no timezone and the template sets no
+ * `tz`, whatever else happens to the record (`published_date_no_timezone`).
  */
 export async function applyTemplate(
 	c: CompiledTemplate,
 	value: unknown,
 ): Promise<
-	| { ok: true; value: MappedRecord; warnings?: ValueWarning[] }
-	| { ok: false; errors: ValueError[]; warnings?: ValueWarning[]; key?: string }
+	| { ok: true; value: MappedRecord; warnings?: ValueWarning[]; noTimezone?: true }
+	| {
+			ok: false;
+			errors: ValueError[];
+			warnings?: ValueWarning[];
+			noTimezone?: true;
+			key?: string;
+	  }
 > {
 	const t = c.template;
 	const errors: ValueError[] = [];
@@ -995,6 +1035,19 @@ export async function applyTemplate(
 		}
 	}
 
+	let publishedAt: string | null | undefined;
+	let noTimezone = false;
+	if (c.publishedAt !== null && t.publishedAt !== undefined) {
+		const raw = await read("publishedAt", t.publishedAt.from, c.publishedAt.expr);
+		if (raw !== FAILED) {
+			const result = c.publishedAt.read(raw);
+			if (result.ok) {
+				publishedAt = result.value;
+				noTimezone = result.noTimezone;
+			} else errors.push({ field: "publishedAt", code: result.code, message: result.message });
+		}
+	}
+
 	const data: Record<string, FieldValue> = {};
 	const links: LinkRequests = {};
 	const media: Record<string, MediaRequest | null> = {};
@@ -1072,11 +1125,15 @@ export async function applyTemplate(
 		}
 	}
 
-	const reported = warnings.length > 0 ? { warnings } : {};
+	const reported = {
+		...(warnings.length > 0 ? { warnings } : {}),
+		...(noTimezone ? { noTimezone: true as const } : {}),
+	};
 	if (errors.length > 0) return { ok: false, errors, ...reported, ...(keyRead ? { key } : {}) };
 	const mapped: MappedRecord = slug === undefined ? { key, data } : { key, slug, data };
 	if (translationOf !== undefined) mapped.translationOf = translationOf;
 	if (publishAt !== undefined) mapped.publishAt = publishAt;
+	if (publishedAt !== undefined) mapped.publishedAt = publishedAt;
 	if (Object.keys(links).length > 0) mapped.links = links;
 	if (c.media.size > 0) mapped.media = media;
 	if (c.portableText.size > 0) mapped.portableText = portableText;
@@ -1242,6 +1299,7 @@ export function templatePaths(t: Template): string[] {
 		t.translationOf?.from,
 		t.slug?.from,
 		t.publishAt?.from,
+		t.publishedAt?.from,
 		...Object.values(t.fields).flatMap((m) =>
 			m.type === "image" ? [m.from, m.alt?.from] : [m.from],
 		),
@@ -1490,6 +1548,11 @@ export function checkTemplate(
 			`publishAt reads times in the site timezone, but "${siteTimezone}" is not a valid IANA timezone`,
 		);
 	}
+	if (t.publishedAt?.tz === SITE_TIMEZONE && !IANAZone.isValidZone(siteTimezone)) {
+		errors.push(
+			`publishedAt reads dates in the site timezone, but "${siteTimezone}" is not a valid IANA timezone`,
+		);
+	}
 	const byslug = new Map(fields.map((f) => [f.slug, f]));
 	for (const [field, mapping] of Object.entries(t.fields)) {
 		const target = byslug.get(field);
@@ -1535,13 +1598,14 @@ export function checkTemplate(
 
 /**
  * The template's mapping names (M5b), as a record's `changes` name them: each field, `slug`,
- * `taxonomies.<name>` for each taxonomy and `bylines`. `rules.updateFields` lists these, and the
+ * `publishedAt` (section 11), `taxonomies.<name>` for each taxonomy and `bylines`. `rules.updateFields` lists these, and the
  * link row keeps one fingerprint per name.
  */
 export function mappingNames(t: Template): string[] {
 	return [
 		...Object.keys(t.fields),
 		...(t.slug === undefined ? [] : ["slug"]),
+		...(t.publishedAt === undefined ? [] : ["publishedAt"]),
 		...Object.keys(t.taxonomies ?? {}).map((name) => `taxonomies.${name}`),
 		...(t.bylines === undefined ? [] : ["bylines"]),
 	];
@@ -1734,6 +1798,7 @@ export function usesMedia(t: Template): boolean {
 export function usesSiteTimezone(t: Template): boolean {
 	return (
 		t.publishAt?.tz === SITE_TIMEZONE ||
+		t.publishedAt?.tz === SITE_TIMEZONE ||
 		Object.values(t.fields).some((m) => m.type === "date" && m.tz === SITE_TIMEZONE)
 	);
 }

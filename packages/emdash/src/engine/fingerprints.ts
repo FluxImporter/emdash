@@ -15,6 +15,7 @@ import {
 	type PortableTextPlanItem,
 } from "./diff.js";
 import type { ResolvedItem, ResolvedLinks } from "./links.js";
+import { wholeSecondOf } from "./published-at.js";
 import type { MappedRecord } from "./template.js";
 
 /** The characters a stored fingerprint has. */
@@ -73,6 +74,15 @@ export function canonicalData(value: unknown, how: Comparison): unknown {
 	}
 }
 
+/**
+ * A published date's canonical form (section 11.4): the instant truncated to its whole second,
+ * as epoch milliseconds; null for none.
+ */
+export function canonicalPublished(value: string | null | undefined): unknown {
+	const at = wholeSecondOf(value);
+	return at === null ? (value ?? null) : { publishedAt: at };
+}
+
 /** A stored image or file value's media ID: its `id`, or the value itself when it is a string. */
 function mediaIdOf(value: unknown): string | null {
 	if (typeof value === "string") return value;
@@ -123,6 +133,7 @@ export function recordMappings(record: MappedRecord): string[] {
 		...Object.keys(record.media ?? {}),
 		...Object.keys(record.portableText ?? {}),
 		...(record.slug === undefined ? [] : ["slug"]),
+		...(typeof record.publishedAt === "string" ? ["publishedAt"] : []),
 		...Object.keys(links?.references ?? {}),
 		...Object.keys(links?.taxonomies ?? {}).map((name) => `taxonomies.${name}`),
 		...(links?.bylines === undefined ? [] : ["bylines"]),
@@ -153,6 +164,9 @@ export function currentForms(
 		forms[field] = canonicalRichText(stored(field));
 	}
 	if (record.slug !== undefined) forms.slug = entry.slug;
+	if (typeof record.publishedAt === "string") {
+		forms.publishedAt = canonicalPublished(entry.publishedAt);
+	}
 	for (const field of Object.keys(record.links?.references ?? {})) {
 		const groups = groupsOf(current.references?.[field] ?? []);
 		forms[field] = current.referencesTruncated?.includes(field)
@@ -202,6 +216,9 @@ export function sentForms(
 				: canonicalRichText(item?.blocks ?? null);
 	}
 	if (record.slug !== undefined) forms.slug = record.slug;
+	if (typeof record.publishedAt === "string") {
+		forms.publishedAt = canonicalPublished(record.publishedAt);
+	}
 	for (const [field, items] of Object.entries(links?.references ?? {})) {
 		forms[field] = canonicalGroups(resolvedGroups(items), !childSide.has(field));
 	}

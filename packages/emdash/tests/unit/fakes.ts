@@ -327,6 +327,12 @@ export class FakeContent implements ContentPort {
 	bylineSlug: (id: string) => string = (id) => id;
 	/** Every write's links, as given. */
 	readonly linkWrites: LinkWrites[] = [];
+	/** Section 11: each create, update and publish call that carried `publishedAt`, in order. */
+	readonly datedCalls: {
+		call: "create" | "update" | "publish";
+		id: string;
+		publishedAt: string | null;
+	}[] = [];
 	/** Return a reason to make publishing this entry fail. */
 	failPublish: (id: string) => "conflict" | "locked" | null = () => null;
 	/** Called at the start of publish; throw from it to simulate a crash before publishing. */
@@ -522,6 +528,7 @@ export class FakeContent implements ContentPort {
 			slug?: string | null;
 			data?: Record<string, unknown>;
 			scheduledAt?: string;
+			publishedAt?: string | null;
 		} & LinkWrites,
 	): Promise<StepResult> {
 		this.beforeStep(input.step, input.id);
@@ -715,6 +722,7 @@ export class FakeContent implements ContentPort {
 			slug?: string;
 			data: Record<string, unknown>;
 			translationOf?: string;
+			publishedAt?: string;
 		} & LinkWrites,
 	) {
 		const failure = this.failWrite(input.data);
@@ -764,7 +772,8 @@ export class FakeContent implements ContentPort {
 			bylines: input.bylines === undefined ? structuredClone(source?.bylines ?? []) : [],
 			status: "draft",
 			scheduledAt: null,
-			publishedAt: null,
+			// As EmDash's create handler, which writes the body's `publishedAt` (section 11.6).
+			publishedAt: input.publishedAt ?? null,
 			live: null,
 			published: null,
 			stale: null,
@@ -775,6 +784,9 @@ export class FakeContent implements ContentPort {
 		this.writeLinks(entry, input);
 		this.entries.set(id, entry);
 		this.calls.push(`create:${id}`);
+		if (input.publishedAt !== undefined) {
+			this.datedCalls.push({ call: "create", id, publishedAt: input.publishedAt });
+		}
 		this.afterWrite(id);
 		return { id, rev: this.encoded(entry) };
 	}
@@ -784,6 +796,7 @@ export class FakeContent implements ContentPort {
 			rev: string;
 			slug?: string | null;
 			data?: Record<string, unknown>;
+			publishedAt?: string | null;
 		} & LinkWrites,
 	): Promise<WriteResult> {
 		const e = this.entries.get(input.id);
@@ -801,30 +814,38 @@ export class FakeContent implements ContentPort {
 		if (staged && !plain) e.live ??= { data: structuredClone(e.data), slug: e.slug };
 		e.data = { ...e.data, ...structuredClone(input.data ?? {}) };
 		if (input.slug !== undefined) e.slug = input.slug;
+		// As EmDash: `publishedAt` is live metadata, written to the row at once (null clears it).
+		if (input.publishedAt !== undefined) e.publishedAt = input.publishedAt;
 		this.writeLinks(e, input);
 		// As EmDash: `updated_at` moves only when a column of the row changes
 		// (repositories/content.ts:1072-1075). With revisions data, slug and references go to the
 		// draft revision, which leaves it alone unless the slug is cleared (:1405-1432, and :2831-2846
 		// for the runtime's draft staging); terms and bylines live in other tables. Publish,
 		// unpublish and schedule set it (:2514, :2633, :2767, :2127); a discard keeps it (:2883).
-		const columns = plain
-			? input.data !== undefined || input.slug !== undefined
-			: input.slug === null;
+		const columns =
+			input.publishedAt !== undefined ||
+			(plain ? input.data !== undefined || input.slug !== undefined : input.slug === null);
 		// As EmDash on a revisioned collection (spec M5b V3): staging the draft is one version
 		// (`replaceDraftRevision`, repositories/content.ts:2840-2841); terms or bylines with it make
 		// the runtime also run the row update (emdash-runtime.ts:299-308, 4026-4037), another
 		// version that writes no column (repositories/content.ts:1071-1075; bylines set
 		// `primary_byline_id` by their own statement, byline.ts:1404-1409).
-		const liveMeta = input.taxonomies !== undefined || input.bylines !== undefined;
+		const liveMeta =
+			input.taxonomies !== undefined ||
+			input.bylines !== undefined ||
+			input.publishedAt !== undefined;
 		e.rev += staged && !plain && liveMeta ? 2 : 1;
 		if (columns) e.updatedAt = this.stamp();
 		// As EmDash on revisioned collections: terms and bylines are live metadata (no draft).
 		if (staged && !plain) e.pendingPublish = true;
 		this.calls.push(`update:${e.id}`);
+		if (input.publishedAt !== undefined) {
+			this.datedCalls.push({ call: "update", id: e.id, publishedAt: input.publishedAt });
+		}
 		this.afterWrite(e.id);
 		return { ok: true, rev: this.encoded(e) };
 	}
-	async publish(input: { id: string; rev: string }): Promise<WriteResult> {
+	async publish(input: { id: string; rev: string; publishedAt?: string }): Promise<WriteResult> {
 		this.beforePublish(input.id);
 		const e = this.entries.get(input.id);
 		if (!e) throw new ContentWriteError("not_found", "Entry not found");
@@ -835,8 +856,11 @@ export class FakeContent implements ContentPort {
 		if (this.locked.has(e.id)) return { ok: false, reason: "locked" };
 		if (this.encoded(e) !== input.rev) return { ok: false, reason: "conflict" };
 		this.requireSlug(e, e.slug, "Publishing the entry");
-		this.makeLive(e);
+		this.makeLive(e, input.publishedAt);
 		this.calls.push(`publish:${e.id}`);
+		if (input.publishedAt !== undefined) {
+			this.datedCalls.push({ call: "publish", id: e.id, publishedAt: input.publishedAt });
+		}
 		return { ok: true, rev: this.encoded(e) };
 	}
 

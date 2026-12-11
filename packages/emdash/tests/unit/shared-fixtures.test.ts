@@ -11,7 +11,9 @@ import {
 	renderMarkdown,
 	unwrapTags,
 } from "../../src/engine/portable-text.js";
+import { readPublishedAt } from "../../src/engine/published-at.js";
 import { createMapper } from "../../src/engine/suggest.js";
+import { templateSchema } from "../../src/engine/template.js";
 import { buildPayload, userMessage } from "../../src/plugin/ai/payload.js";
 import { REPLY_SCHEMA, SYSTEM_PROMPT, validateReply } from "../../src/plugin/ai/reply.js";
 import type { SourceFormat } from "../../src/sources/reader.js";
@@ -251,6 +253,32 @@ describe("published-at-cases.json", () => {
 			const now = Math.floor(Date.parse(c.now) / 1000) * 1000;
 			expect(at - now).toBeLessThan(60_000);
 			if (c.noTimezone) expect(c.publishedAt.tz).toBeUndefined();
+		},
+	);
+
+	it.each(cases.map((c, i) => [i, c] as const))(
+		"case %i is what the engine's readPublishedAt gives",
+		(_, c) => {
+			const parsed = templateSchema.parse({
+				version: 1,
+				collection: "posts",
+				locale: "en",
+				key: { from: "k" },
+				fields: { f: { type: "text", from: "f" } },
+				publishedAt: c.publishedAt,
+			}).publishedAt;
+			if (parsed === undefined) throw new Error("publishedAt did not parse");
+			const r = readPublishedAt(
+				Object.hasOwn(c, "input") ? c.input : undefined,
+				parsed,
+				c.siteTimezone ?? "UTC",
+				Date.parse(c.now),
+			);
+			if (c.error !== undefined) {
+				expect(r).toMatchObject({ ok: false, code: c.error.code });
+				return;
+			}
+			expect(r).toEqual({ ok: true, value: c.output, noTimezone: c.noTimezone === true });
 		},
 	);
 });

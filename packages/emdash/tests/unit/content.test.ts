@@ -707,6 +707,70 @@ describe("EmDashContent for rollbacks (M5a)", () => {
 		});
 	});
 
+	it("passes publishedAt to create, update, publish and a revert update (section 11.6)", async () => {
+		const { runtime, content } = setup();
+		await content.create({
+			collection: "products",
+			locale: "en",
+			data: { title: "A" },
+			publishedAt: "2024-03-01T09:30:00.000Z",
+		});
+		expect(runtime.calls.at(-1)).toEqual([
+			"create",
+			"products",
+			{
+				data: { title: "A" },
+				locale: "en",
+				authorId: "u1",
+				actor,
+				publishedAt: "2024-03-01T09:30:00.000Z",
+			},
+		]);
+		await content.update({
+			collection: "products",
+			locale: "en",
+			id: "e1",
+			rev: "rev-1",
+			publishedAt: "2023-01-01T00:00:00.000Z",
+		});
+		expect(runtime.calls.at(-1)).toEqual([
+			"update",
+			"products",
+			"e1",
+			{ locale: "en", _rev: "rev-1", actor, publishedAt: "2023-01-01T00:00:00.000Z" },
+		]);
+		await content.publish({
+			collection: "products",
+			locale: "en",
+			id: "e1",
+			rev: "rev-2",
+			publishedAt: "2022-01-01T00:00:00.000Z",
+		});
+		expect(runtime.calls.at(-1)).toEqual([
+			"publish",
+			"products",
+			"e1",
+			{ _rev: "rev-2", actor, publishedAt: "2022-01-01T00:00:00.000Z" },
+		]);
+		await content.revertStep({
+			collection: "products",
+			locale: "en",
+			id: "e1",
+			rev: "rev-3",
+			step: "update",
+			publishedAt: null,
+		});
+		expect(runtime.calls.at(-1)).toEqual([
+			"update",
+			"products",
+			"e1",
+			{ locale: "en", _rev: "rev-3", actor, publishedAt: null },
+		]);
+		// Without a date, none is sent.
+		await content.publish({ collection: "products", locale: "en", id: "e1", rev: "rev-4" });
+		expect(runtime.calls.at(-1)).toEqual(["publish", "products", "e1", { _rev: "rev-4", actor }]);
+	});
+
 	it("runs each revert step with the revision and reports the entry's state", async () => {
 		const { runtime, content } = setup();
 		await content.create({ collection: "products", locale: "en", data: { title: "A" } });

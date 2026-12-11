@@ -546,3 +546,48 @@ describe("determinism", () => {
 		expect(reversed.fields.get("price")).toEqual(suggestByName(fields, s).fields.get("price"));
 	});
 });
+
+describe("the published date (template-format.md section 11, D17)", () => {
+	const title = field("title");
+	it("suggests a UTC column by name, with tz UTC and its format", () => {
+		const gmt = suggestByName([title], sample([{ id: "1", date_gmt: "2024-03-01T09:30:00" }]));
+		expect(gmt.publishedAt).toMatchObject({
+			from: "date_gmt",
+			hundredths: 80,
+			mapping: { from: "date_gmt", tz: "UTC" },
+		});
+		const wxr = suggestByName([title], sample([{ id: "1", post_date_gmt: "2024-03-01 09:30:00" }]));
+		expect(wxr.publishedAt?.mapping).toEqual({
+			from: "post_date_gmt",
+			format: "yyyy-MM-dd HH:mm:ss",
+			tz: "UTC",
+		});
+		for (const name of ["pubDate", "published_at", "publishedAt"]) {
+			const out = suggestByName([title], sample([{ id: "1", [name]: "2024-03-01T09:30:00Z" }]));
+			expect(out.publishedAt?.mapping, name).toEqual({ from: name });
+		}
+		const path = suggestByName(
+			[title],
+			sample(
+				[{ "item.id": "1", "item.pubDate": "Fri, 01 Mar 2024 09:30:00 +0000" }],
+				undefined,
+				"json",
+			),
+		);
+		expect(path.publishedAt?.from).toBe("item.pubDate");
+	});
+
+	it("never suggests a bare date or post_date, which are local times", () => {
+		for (const name of ["date", "post_date", "Date", "modified_gmt"]) {
+			const out = suggestByName([title], sample([{ id: "1", [name]: "2024-03-01 09:30:00" }]));
+			expect(out.publishedAt, name).toBeNull();
+		}
+	});
+
+	it("leaves a base template's publishedAt alone", () => {
+		const out = suggestByName([title], sample([{ id: "1", date_gmt: "x" }]), {
+			base: { hasSlug: false, hasPublishedAt: true },
+		});
+		expect(out.publishedAt).toBeNull();
+	});
+});

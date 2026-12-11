@@ -256,6 +256,7 @@
 				"key": "K1",
 				"slug": "lamp",
 				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z",
 				"data": {
 					"post_title": "Lamp",
 					"meta:price": 4,
@@ -296,6 +297,7 @@
 				"key": "K1",
 				"slug": "lamp",
 				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z",
 				"data": {
 					"post_title": "Lamp",
 					"meta:price": 4,
@@ -339,6 +341,7 @@
 				"key": "K1",
 				"slug": "lamp",
 				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z",
 				"data": {
 					"post_title": "Lamp",
 					"meta:price": 4,
@@ -387,6 +390,7 @@
 				"key": "K1",
 				"slug": "lamp",
 				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z",
 				"data": {
 					"post_title": "Lamp",
 					"meta:price": 4,
@@ -413,6 +417,7 @@
 				"meta:price",
 				"post_excerpt",
 				"slug",
+				"publishedAt",
 				"taxonomies.category",
 				"taxonomies.post_tag"
 			],
@@ -425,6 +430,7 @@
 				},
 				"slug": "lamp",
 				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z",
 				"links": {
 					"taxonomies": {
 						"category": [
@@ -446,6 +452,7 @@
 				"meta:price",
 				"post_excerpt",
 				"slug",
+				"publishedAt",
 				"taxonomies.category",
 				"taxonomies.post_tag"
 			]
@@ -455,6 +462,7 @@
 				"key": "K1",
 				"slug": "lamp",
 				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z",
 				"data": {
 					"post_title": "Lamp",
 					"meta:price": 4,
@@ -494,6 +502,7 @@
 				"key": "K1",
 				"slug": "lamp",
 				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z",
 				"data": {
 					"post_title": "Lamp",
 					"meta:price": 4,
@@ -524,6 +533,90 @@
 				"publishAt": "2026-12-24T10:00:00.000Z"
 			},
 			"names": []
+		},
+		{
+			"record": {
+				"key": "K1",
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z",
+				"data": {
+					"post_title": "Lamp",
+					"meta:price": 4,
+					"post_excerpt": "A lamp"
+				},
+				"links": {
+					"taxonomies": {
+						"category": [
+							[
+								"Home",
+								"Lights"
+							]
+						],
+						"post_tag": [
+							[
+								"sale"
+							]
+						]
+					}
+				}
+			},
+			"keep": [
+				"publishedAt"
+			],
+			"narrowed": {
+				"key": "K1",
+				"data": {},
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z"
+			},
+			"names": [
+				"publishedAt"
+			]
+		},
+		{
+			"record": {
+				"key": "K1",
+				"slug": "lamp",
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z",
+				"data": {
+					"post_title": "Lamp",
+					"meta:price": 4,
+					"post_excerpt": "A lamp"
+				},
+				"links": {
+					"taxonomies": {
+						"category": [
+							[
+								"Home",
+								"Lights"
+							]
+						],
+						"post_tag": [
+							[
+								"sale"
+							]
+						]
+					}
+				}
+			},
+			"keep": [
+				"post_title",
+				"publishedAt"
+			],
+			"narrowed": {
+				"key": "K1",
+				"data": {
+					"post_title": "Lamp"
+				},
+				"publishAt": "2026-12-24T10:00:00.000Z",
+				"publishedAt": "2024-03-01T09:30:00.000Z"
+			},
+			"names": [
+				"post_title",
+				"publishedAt"
+			]
 		},
 		{
 			"record": {
@@ -598,6 +691,7 @@
 				"meta:price",
 				"post_excerpt",
 				"slug",
+				"publishedAt",
 				"taxonomies.category",
 				"taxonomies.post_tag"
 			],
@@ -646,6 +740,45 @@
 				"data": {}
 			},
 			"names": []
+		},
+		{
+			"record": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair",
+					"meta:price": 9
+				}
+			},
+			"keep": [
+				"publishedAt"
+			],
+			"narrowed": {
+				"key": "K2",
+				"data": {}
+			},
+			"names": []
+		},
+		{
+			"record": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair",
+					"meta:price": 9
+				}
+			},
+			"keep": [
+				"post_title",
+				"publishedAt"
+			],
+			"narrowed": {
+				"key": "K2",
+				"data": {
+					"post_title": "Chair"
+				}
+			},
+			"names": [
+				"post_title"
+			]
 		}
 	],
 	"editedMappings": [
@@ -927,6 +1060,11 @@
 						"field": "publishAt",
 						"before": null,
 						"after": "2026-12-24T10:00:00.000Z"
+					},
+					{
+						"field": "publishedAt",
+						"before": "2020-01-01T00:00:00.000Z",
+						"after": "2024-03-01T09:30:00.000Z"
 					}
 				]
 			},
@@ -963,6 +1101,11 @@
 							"field": "publishAt",
 							"before": null,
 							"after": "2026-12-24T10:00:00.000Z"
+						},
+						{
+							"field": "publishedAt",
+							"before": "2020-01-01T00:00:00.000Z",
+							"after": "2024-03-01T09:30:00.000Z"
 						}
 					]
 				},
@@ -1087,6 +1230,11 @@
 						"field": "publishAt",
 						"before": null,
 						"after": "2026-12-24T10:00:00.000Z"
+					},
+					{
+						"field": "publishedAt",
+						"before": "2020-01-01T00:00:00.000Z",
+						"after": "2024-03-01T09:30:00.000Z"
 					}
 				]
 			},
@@ -1120,6 +1268,11 @@
 							"field": "publishAt",
 							"before": null,
 							"after": "2026-12-24T10:00:00.000Z"
+						},
+						{
+							"field": "publishedAt",
+							"before": "2020-01-01T00:00:00.000Z",
+							"after": "2024-03-01T09:30:00.000Z"
 						}
 					]
 				},
@@ -1264,6 +1417,11 @@
 						"field": "publishAt",
 						"before": null,
 						"after": "2026-12-24T10:00:00.000Z"
+					},
+					{
+						"field": "publishedAt",
+						"before": "2020-01-01T00:00:00.000Z",
+						"after": "2024-03-01T09:30:00.000Z"
 					}
 				]
 			},
@@ -1293,6 +1451,11 @@
 							"field": "publishAt",
 							"before": null,
 							"after": "2026-12-24T10:00:00.000Z"
+						},
+						{
+							"field": "publishedAt",
+							"before": "2020-01-01T00:00:00.000Z",
+							"after": "2024-03-01T09:30:00.000Z"
 						}
 					]
 				},
@@ -1449,6 +1612,11 @@
 						"field": "publishAt",
 						"before": null,
 						"after": "2026-12-24T10:00:00.000Z"
+					},
+					{
+						"field": "publishedAt",
+						"before": "2020-01-01T00:00:00.000Z",
+						"after": "2024-03-01T09:30:00.000Z"
 					}
 				]
 			},
@@ -1466,6 +1634,11 @@
 							"field": "publishAt",
 							"before": null,
 							"after": "2026-12-24T10:00:00.000Z"
+						},
+						{
+							"field": "publishedAt",
+							"before": "2020-01-01T00:00:00.000Z",
+							"after": "2024-03-01T09:30:00.000Z"
 						}
 					]
 				},
@@ -1652,6 +1825,11 @@
 						"field": "publishAt",
 						"before": null,
 						"after": "2026-12-24T10:00:00.000Z"
+					},
+					{
+						"field": "publishedAt",
+						"before": "2020-01-01T00:00:00.000Z",
+						"after": "2024-03-01T09:30:00.000Z"
 					}
 				]
 			},
@@ -1690,6 +1868,11 @@
 							"field": "publishAt",
 							"before": null,
 							"after": "2026-12-24T10:00:00.000Z"
+						},
+						{
+							"field": "publishedAt",
+							"before": "2020-01-01T00:00:00.000Z",
+							"after": "2024-03-01T09:30:00.000Z"
 						}
 					]
 				},
@@ -1830,6 +2013,11 @@
 						"field": "publishAt",
 						"before": null,
 						"after": "2026-12-24T10:00:00.000Z"
+					},
+					{
+						"field": "publishedAt",
+						"before": "2020-01-01T00:00:00.000Z",
+						"after": "2024-03-01T09:30:00.000Z"
 					}
 				]
 			},
@@ -1855,6 +2043,11 @@
 							"field": "publishAt",
 							"before": null,
 							"after": "2026-12-24T10:00:00.000Z"
+						},
+						{
+							"field": "publishedAt",
+							"before": "2020-01-01T00:00:00.000Z",
+							"after": "2024-03-01T09:30:00.000Z"
 						}
 					]
 				},
@@ -1902,6 +2095,397 @@
 					},
 					{
 						"field": "taxonomies.category",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					}
+				]
+			},
+			"guarded": [
+				"publishedAt"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "post_title",
+							"before": "Old lamp",
+							"after": "Lamp"
+						},
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "slug",
+							"before": "old-lamp",
+							"after": "lamp"
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						}
+					]
+				},
+				"protected": [
+					"publishedAt"
+				],
+				"warnings": [
+					{
+						"field": "publishedAt",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					},
+					{
+						"field": "publishAt",
+						"before": null,
+						"after": "2026-12-24T10:00:00.000Z"
+					},
+					{
+						"field": "publishedAt",
+						"before": "2020-01-01T00:00:00.000Z",
+						"after": "2024-03-01T09:30:00.000Z"
+					}
+				]
+			},
+			"guarded": [
+				"publishedAt"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "post_title",
+							"before": "Old lamp",
+							"after": "Lamp"
+						},
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "slug",
+							"before": "old-lamp",
+							"after": "lamp"
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						},
+						{
+							"field": "publishAt",
+							"before": null,
+							"after": "2026-12-24T10:00:00.000Z"
+						}
+					]
+				},
+				"protected": [
+					"publishedAt"
+				],
+				"warnings": [
+					{
+						"field": "publishedAt",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "unchanged",
+				"changes": []
+			},
+			"guarded": [
+				"publishedAt"
+			],
+			"result": {
+				"plan": {
+					"action": "unchanged",
+					"changes": []
+				},
+				"protected": [
+					"publishedAt"
+				],
+				"warnings": [
+					{
+						"field": "publishedAt",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					}
+				]
+			},
+			"guarded": [
+				"publishedAt",
+				"slug"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "post_title",
+							"before": "Old lamp",
+							"after": "Lamp"
+						},
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						}
+					]
+				},
+				"protected": [
+					"slug",
+					"publishedAt"
+				],
+				"warnings": [
+					{
+						"field": "slug",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "publishedAt",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "update",
+				"changes": [
+					{
+						"field": "post_title",
+						"before": "Old lamp",
+						"after": "Lamp"
+					},
+					{
+						"field": "meta:price",
+						"before": 3,
+						"after": 4
+					},
+					{
+						"field": "slug",
+						"before": "old-lamp",
+						"after": "lamp"
+					},
+					{
+						"field": "taxonomies.category",
+						"before": [
+							"Home"
+						],
+						"after": [
+							"Home > Lights"
+						]
+					},
+					{
+						"field": "publishAt",
+						"before": null,
+						"after": "2026-12-24T10:00:00.000Z"
+					},
+					{
+						"field": "publishedAt",
+						"before": "2020-01-01T00:00:00.000Z",
+						"after": "2024-03-01T09:30:00.000Z"
+					}
+				]
+			},
+			"guarded": [
+				"publishedAt",
+				"slug"
+			],
+			"result": {
+				"plan": {
+					"action": "update",
+					"changes": [
+						{
+							"field": "post_title",
+							"before": "Old lamp",
+							"after": "Lamp"
+						},
+						{
+							"field": "meta:price",
+							"before": 3,
+							"after": 4
+						},
+						{
+							"field": "taxonomies.category",
+							"before": [
+								"Home"
+							],
+							"after": [
+								"Home > Lights"
+							]
+						},
+						{
+							"field": "publishAt",
+							"before": null,
+							"after": "2026-12-24T10:00:00.000Z"
+						}
+					]
+				},
+				"protected": [
+					"slug",
+					"publishedAt"
+				],
+				"warnings": [
+					{
+						"field": "slug",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "publishedAt",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					}
+				]
+			}
+		},
+		{
+			"plan": {
+				"action": "unchanged",
+				"changes": []
+			},
+			"guarded": [
+				"publishedAt",
+				"slug"
+			],
+			"result": {
+				"plan": {
+					"action": "unchanged",
+					"changes": []
+				},
+				"protected": [
+					"slug",
+					"publishedAt"
+				],
+				"warnings": [
+					{
+						"field": "slug",
+						"code": "field_edited",
+						"message": "Not updated: the value was changed outside the import since the import last wrote it"
+					},
+					{
+						"field": "publishedAt",
 						"code": "field_edited",
 						"message": "Not updated: the value was changed outside the import since the import last wrote it"
 					}

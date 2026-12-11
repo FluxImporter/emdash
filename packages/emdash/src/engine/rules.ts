@@ -60,13 +60,17 @@ function pick<T>(
 /**
  * The record with only the mappings `keep` names (spec M5b "Only these fields"): an unlisted
  * mapping is then neither resolved, compared, written nor fingerprinted. The key, `translationOf`
- * and `publishAt` stay; a kind left without mappings is dropped.
+ * and `publishAt` stay; `publishedAt` is a mapping (section 11.4) and stays only when kept; a
+ * kind left without mappings is dropped.
  */
 export function narrowRecord(record: MappedRecord, keep: (name: string) => boolean): MappedRecord {
 	const out: MappedRecord = { key: record.key, data: pick(record.data, keep) };
 	if (record.translationOf !== undefined) out.translationOf = record.translationOf;
 	if (record.slug !== undefined && keep("slug")) out.slug = record.slug;
 	if (record.publishAt !== undefined) out.publishAt = record.publishAt;
+	if (record.publishedAt !== undefined && keep("publishedAt")) {
+		out.publishedAt = record.publishedAt;
+	}
 	const media = pick(record.media ?? {}, keep);
 	if (Object.keys(media).length > 0) out.media = media;
 	const portableText = pick(record.portableText ?? {}, keep);
@@ -413,7 +417,13 @@ function plannedSchedule(
 		job.revisions !== false &&
 		plan.changes.some((c) => {
 			const name = mappingOf(c, record);
-			return name !== null && name !== "bylines" && !name.startsWith("taxonomies.");
+			// The published date is the entry's live metadata (section 11.3), never staged.
+			return (
+				name !== null &&
+				name !== "bylines" &&
+				name !== "publishedAt" &&
+				!name.startsWith("taxonomies.")
+			);
 		});
 	if (entry.status === "published" && !entry.hasDraft && !stages) {
 		return { warning: { code: "not_scheduled", message: NOT_SCHEDULED_MESSAGE } };

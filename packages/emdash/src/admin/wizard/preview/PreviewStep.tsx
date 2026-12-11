@@ -6,6 +6,7 @@ import { api } from "../../api.js";
 import { ApiError, isForbidden, redact } from "../../api-error.js";
 import { describeError, describeJobError, ERROR_MESSAGES, FINAL_JOB_ERRORS } from "../../errors.js";
 import { type Msg, type PluralMsg, useT, useTn, type Values } from "../../i18n.js";
+import { PUBLISHED_NO_TIMEZONE_WARNING } from "../../limits.js";
 import { M as SHARED } from "../../messages.js";
 import { useJobDriver } from "../../run-driver.js";
 import { InfoIcon } from "../../ui/icons.js";
@@ -339,6 +340,10 @@ export function PreviewStep() {
 			)}
 			{resumeError === null || stopped === null ? null : <ErrorNotice error={resumeError} />}
 			{job === null ? null : <Counts job={job} />}
+			{/* Section 11.1 (D17): the dry run read published dates without a timezone as UTC. */}
+			{job?.warnings?.includes(PUBLISHED_NO_TIMEZONE_WARNING) ? (
+				<Banner variant="alert" description={t(M.publishedNoTimezone)} />
+			) : null}
 			{/* A loaded template skips Options, so the status it runs with is said here (final review 1). */}
 			<Banner
 				variant="default"

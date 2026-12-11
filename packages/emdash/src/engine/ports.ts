@@ -155,6 +155,8 @@ export interface ContentPort {
 			slug?: string;
 			data: Record<string, FieldValue>;
 			translationOf?: string;
+			/** The entry's published date (section 11), for a new entry that stays a draft. */
+			publishedAt?: string;
 		} & LinkWrites,
 	): Promise<{ id: string; rev: string }>;
 	/**
@@ -165,7 +167,8 @@ export interface ContentPort {
 	/**
 	 * On revisioned collections `data`, `slug` and `references` are staged as a draft, which
 	 * `publish` makes live; `taxonomies` and `bylines` are written live at once (EmDash).
-	 * Without `data` no data field is written.
+	 * Without `data` no data field is written. `publishedAt` (section 11) is live metadata,
+	 * written at once also on revisioned collections; null (a rollback only) clears it.
 	 */
 	update(
 		input: {
@@ -175,17 +178,20 @@ export interface ContentPort {
 			rev: string;
 			slug?: string;
 			data?: Record<string, FieldValue>;
+			publishedAt?: string | null;
 		} & LinkWrites,
 	): Promise<WriteResult>;
 	/**
 	 * Makes the given revision live. On collections without revisions this succeeds as a no-op
-	 * returning the current revision.
+	 * returning the current revision. With `publishedAt` (section 11) the entry gets that date;
+	 * without it EmDash keeps the entry's date, or sets now for an entry that has none.
 	 */
 	publish(input: {
 		collection: string;
 		locale: string;
 		id: string;
 		rev: string;
+		publishedAt?: string;
 	}): Promise<WriteResult>;
 	/**
 	 * Schedules the entry's content for `scheduledAt` (UTC ISO) at the given revision (M5b, spec
@@ -240,6 +246,8 @@ export interface ContentPort {
 			slug?: string | null;
 			data?: Record<string, unknown>;
 			scheduledAt?: string;
+			/** `update` only (section 11.5): the published date to restore; null clears it. */
+			publishedAt?: string | null;
 		} & LinkWrites,
 	): Promise<StepResult>;
 }

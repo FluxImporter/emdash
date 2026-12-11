@@ -896,6 +896,89 @@ describe("toTemplate", () => {
 	});
 });
 
+describe("the Published date row (template-format.md section 11)", () => {
+	const dated = run(
+		[
+			{
+				type: "rowSet",
+				row: "publishedAt",
+				mapping: { from: "date", format: "dd/MM/yyyy", tz: "UTC" },
+			},
+		],
+		filled,
+	);
+
+	it("writes publishedAt with its format and an explicit tz UTC, and lists it for updateFields", () => {
+		const t = toTemplate(dated, "o") as Template;
+		expect(t.publishedAt).toEqual({ from: "date", format: "dd/MM/yyyy", tz: "UTC" });
+		expectServerShape(t);
+		const unset = run(
+			[{ type: "rowSet", row: "publishedAt", mapping: { expr: "status = 'publish' ? d : null" } }],
+			filled,
+		);
+		expect((toTemplate(unset, "o") as Template).publishedAt).toEqual({
+			expr: "status = 'publish' ? d : null",
+		});
+		const listed = reducer(dated, {
+			type: "optionsChanged",
+			patch: { updateFields: ["title", "publishedAt"] },
+		});
+		expect((toTemplate(listed, "o") as Template).rules?.updateFields).toEqual([
+			"title",
+			"publishedAt",
+		]);
+	});
+
+	it("fills the row from a saved template, keeps tz UTC, and is not edited (D17)", () => {
+		const saved = templateSchema.parse(toTemplate(dated, "products-feed"));
+		expect(saved.publishedAt).toEqual({ from: "date", format: "dd/MM/yyyy", tz: "UTC" });
+		expect(templateForSave(saved).publishedAt).toEqual(saved.publishedAt);
+		expect(fromTemplate(saved).rows.publishedAt).toEqual({
+			from: "date",
+			format: "dd/MM/yyyy",
+			tz: "UTC",
+		});
+		const s = loaded(saved);
+		expect(isEdited(s)).toBe(false);
+		const changed = reducer(s, { type: "rowSet", row: "publishedAt", mapping: { from: "date" } });
+		expect(isEdited(changed)).toBe(true);
+	});
+
+	it("never blocks Schedule together with a Published date (D15)", () => {
+		const both = reducer(dated, {
+			type: "optionsChanged",
+			patch: { status: "schedule", schedule: { kind: "feed", from: "date" } },
+		});
+		expect(optionsBlockers(both)).toEqual([]);
+		expect(mapBlockers(both, FIELDS)).toEqual([]);
+	});
+
+	it("fills the row from a suggestion's publishedAt, with the draft's mapping", () => {
+		const reply: SuggestReply = {
+			method: "fallback",
+			ai: { available: false },
+			template: templateSchema.parse({
+				...BASE_TEMPLATE,
+				publishedAt: { from: "date_gmt", tz: "UTC" },
+			}),
+			key: { from: "sku", confidence: 0.9, rationale: "id", origin: "fallback" },
+			publishedAt: { from: "date_gmt", confidence: 0.8, rationale: "named", origin: "fallback" },
+			fields: [],
+			unmapped: { fields: [], keys: [] },
+			check: { problems: [], warnings: [] },
+			warnings: [],
+			sent: null,
+		};
+		const s = reducer(run([SOURCE_READY]), {
+			type: "suggestionReceived",
+			reply,
+			overwriteUserRows: false,
+		});
+		expect(s.rows.publishedAt).toEqual({ from: "date_gmt", tz: "UTC" });
+		expect(s.meta.publishedAt).toMatchObject({ origin: "name", check: false });
+	});
+});
+
 describe("fromTemplate and isEdited", () => {
 	it("round-trips fromTemplate(toTemplate(s)) and isEdited is false until a row changes", () => {
 		const scheduled = run(

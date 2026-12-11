@@ -22,6 +22,7 @@ export const M = {
 		message: "Choose at most {max} fields",
 	},
 	slugName: { id: "fluximporter.options.slug-name", message: "Slug" },
+	publishedAtName: { id: "fluximporter.options.published-at-name", message: "Published date" },
 	bylinesName: { id: "fluximporter.options.bylines-name", message: "Bylines" },
 	protectEdited: {
 		id: "fluximporter.options.protect-edited",
@@ -43,7 +44,8 @@ export const M = {
 	schedule: { id: "fluximporter.options.schedule", message: "Publish date" },
 	scheduleHelp: {
 		id: "fluximporter.options.schedule-help",
-		message: "Each entry is published at this date; one already past is published at once.",
+		message:
+			"Each entry is published at this date; one already past is published at once. A scheduled entry takes its published date from the schedule, not from the Published date row.",
 	},
 	scheduleFixed: {
 		id: "fluximporter.options.schedule-fixed",

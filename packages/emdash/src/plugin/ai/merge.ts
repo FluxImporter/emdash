@@ -57,6 +57,11 @@ export interface MergeInput {
 export interface Merged {
 	key: Suggestion;
 	slug?: Suggestion;
+	/**
+	 * The published date (template-format.md section 11): the base template's, else name
+	 * matching's (D17); the provider is not asked. Its key may also map a field.
+	 */
+	publishedAt?: Suggestion;
 	fields: FieldSuggestion[];
 	/** The mappings the suggestion adds, by field slug, in schema order; never a base template's. */
 	mappings: Map<string, SuggestedMapping>;
@@ -150,6 +155,10 @@ export function mergeSuggestions({ fields, base, names, reply }: MergeInput): Me
 	// The slug's key maps no field (plan Ruling 21), whatever its origin.
 	if (slug !== undefined && slug.from !== null) reserved.add(slug.from);
 
+	let publishedAt: Suggestion | undefined;
+	if (base?.publishedAt !== undefined) publishedAt = template(base.publishedAt.from);
+	else if (names.publishedAt !== null) publishedAt = fallback(names.publishedAt);
+
 	let ignored = 0;
 	const items = new Map<string, ReplyItem>();
 	for (const i of reply?.items ?? []) {
@@ -211,6 +220,7 @@ export function mergeSuggestions({ fields, base, names, reply }: MergeInput): Me
 	return {
 		key,
 		...(slug === undefined ? {} : { slug }),
+		...(publishedAt === undefined ? {} : { publishedAt }),
 		fields: out,
 		mappings,
 		method: usedReply ? "ai" : "fallback",
@@ -227,10 +237,16 @@ export function buildDraft(
 	const fields = Object.fromEntries(merged.mappings);
 	const slugFrom = merged.slug?.from ?? null;
 	const { base } = input;
+	// Name matching's published date, with how it reads (`publishedMapping`).
+	const published =
+		merged.publishedAt?.origin === "fallback" && input.names.publishedAt !== null
+			? { publishedAt: input.names.publishedAt.mapping }
+			: {};
 	if (base !== null) {
 		return {
 			...base,
 			...(base.slug === undefined && slugFrom !== null ? { slug: { from: slugFrom } } : {}),
+			...(base.publishedAt === undefined ? published : {}),
 			fields: { ...base.fields, ...fields },
 		};
 	}
@@ -242,6 +258,7 @@ export function buildDraft(
 		locale: draft.locale,
 		key: { from: merged.key.from },
 		...(slugFrom === null ? {} : { slug: { from: slugFrom } }),
+		...published,
 		fields,
 	};
 }
