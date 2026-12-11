@@ -8,10 +8,13 @@
 // QueryClient set". pnpm shares one copy, so only an npm install shows the problem. Two copies of
 // React Query in the bundle mean two copies of that message.
 //
-// Usage: node scripts/npm-install-smoke.mjs [--tarball <file>] [--keep]
+// Usage: node scripts/npm-install-smoke.mjs [--emdash <version>] [--tarball <file>] [--keep]
+//   --emdash   make the site with create-emdash@<version> and pin `emdash` to exactly <version>;
+//              default: the newest of both, which an EmDash release can change under us
 //   --tarball  install this file instead of packing packages/emdash (for example a release)
 //   --keep     leave the scratch site in place and print its folder
-// The site uses the newest create-emdash and EmDash, and whatever `npm` is on the PATH.
+// It uses whatever `npm` is on the PATH. It fails if npm installs only one React Query, since
+// the run then tests nothing.
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -21,7 +24,11 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const { values } = parseArgs({
-	options: { tarball: { type: "string" }, keep: { type: "boolean", default: false } },
+	options: {
+		emdash: { type: "string" },
+		tarball: { type: "string" },
+		keep: { type: "boolean", default: false },
+	},
 });
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const work = mkdtempSync(join(tmpdir(), "fluximporter-npm-smoke-"));
@@ -65,7 +72,7 @@ try {
 		"npx",
 		[
 			"--yes",
-			"create-emdash@latest",
+			`create-emdash@${values.emdash ?? "latest"}`,
 			"site",
 			"--template",
 			"starter",
@@ -93,6 +100,12 @@ try {
 		throw new Error(`The template's astro.config.mjs changed; can't add the plugin:\n${config}`);
 	}
 	writeFileSync(configPath, config);
+	if (values.emdash) {
+		const manifestPath = join(site, "package.json");
+		const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+		manifest.dependencies.emdash = values.emdash;
+		writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+	}
 
 	run("npm", ["install", "--no-audit", "--no-fund", tarball], site);
 	const copies = output("npm", ["ls", "@tanstack/react-query", "--all", "--parseable"], site)
@@ -100,7 +113,9 @@ try {
 		.filter(Boolean);
 	console.log(`React Query installs:\n  ${copies.join("\n  ")}`);
 	if (copies.length < 2) {
-		console.log("Note: npm installed one React Query, so this run doesn't exercise the alias.");
+		throw new Error(
+			"npm installed one React Query, so this run tests nothing. If EmDash's admin now shares it with plugins, the alias in fluxImporterRoutes() may no longer be needed.",
+		);
 	}
 
 	run("npm", ["run", "build"], site);
@@ -109,6 +124,11 @@ try {
 	for (const f of found) console.log(`  ${f.count} in ${f.path.slice(site.length + 1)}`);
 	if (total === 1) {
 		console.log("OK: the admin bundle has one React Query.");
+	} else if (total === 0) {
+		failed = true;
+		console.error(
+			'FAIL: "No QueryClient set" is not in the admin bundle; React Query may have reworded its error, so update this check.',
+		);
 	} else {
 		failed = true;
 		console.error(`FAIL: the admin bundle has ${total} copies of React Query; expected 1.`);

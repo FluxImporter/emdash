@@ -75,8 +75,30 @@ Then start the site, sign in to the admin at `/_emdash/admin` and open **Imports
 | --------------------- | --------------- | ------------------------------------------------------------------------------------------------ |
 | `maxSourceBytes`      | 52428800 (50 MiB) | The largest file the upload route accepts, and the largest URL source it fetches.             |
 | `allowPrivateNetwork` | `false`         | Lets URL sources reach private and loopback addresses. Only for local development: production builds ignore it. |
+| `shareReactQuery`     | automatic       | Points every `@tanstack/react-query` import in the site at the copy EmDash's admin uses. See below. `true` always does, `false` never does. |
 
 `fluxImporter()` takes no options.
+
+### React Query and npm
+
+The importer's admin pages must use the same `@tanstack/react-query` as EmDash's admin. pnpm
+installs one copy. npm installs a second, newer one, and without help the pages stay blank with
+"No QueryClient set" in the browser console. So `fluxImporterRoutes()` points React Query
+imports at the admin's copy, the way EmDash already does for Lingui. This applies to the whole
+site, so React Query code of your own also gets the admin's version.
+
+If your site's `package.json` asks for another major version of `@tanstack/react-query` than the
+admin's, the plugin leaves React Query alone, so your pages keep their version, and the build
+prints a warning. The importer's pages then get your version too, and may fail to build or stay
+blank. Pass `shareReactQuery: true` to share the admin's copy anyway, or `false` to never share
+it.
+
+If the pages stay blank with "No QueryClient set":
+
+- check that `fluxImporterRoutes()` is in Astro's `integrations`;
+- read the build output for a Flux Importer warning about React Query;
+- or install the admin's exact version in the site: `npm view @emdash-cms/admin@<your emdash
+  version> dependencies.@tanstack/react-query` prints it.
 
 ### Settings
 

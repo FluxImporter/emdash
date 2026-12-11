@@ -32,10 +32,11 @@ jobs:
       - run: pnpm test
 
   # A fresh EmDash site that installs the packed plugin with npm must get one React Query in its
-  # admin bundle (scripts/npm-install-smoke.mjs). It installs the newest EmDash from npm, so an
-  # EmDash release can fail it without a change here; branch protection doesn't require it.
+  # admin bundle (scripts/npm-install-smoke.mjs). This run pins EmDash, so only a change here can
+  # fail it; branch protection requires it by name. Move the pin to a newer EmDash once the canary
+  # below passes on it.
   npm-install:
-    name: npm install smoke test
+    name: npm install smoke test (pinned EmDash)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -46,6 +47,24 @@ jobs:
           node-version: 22
           cache: pnpm
       # Node 22 ships npm 10; sites are made with npm 11.
+      - run: npm install --global npm@11
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/npm-install-smoke.mjs --emdash 1.7.1
+
+  # The same check on the newest create-emdash and EmDash. An EmDash release can fail it without
+  # a change here, so it isn't required: it warns that the pin above is due for a move, or that
+  # EmDash changed how plugins share React Query.
+  npm-install-canary:
+    name: npm install canary (newest EmDash, not required)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
       - run: npm install --global npm@11
       - run: pnpm install --frozen-lockfile
       - run: node scripts/npm-install-smoke.mjs

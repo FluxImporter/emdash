@@ -1,15 +1,36 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { pathToFileURL } from "node:url";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_SOURCE_BYTES_DEFAULT, maxSourceBytes } from "../../src/astro/config.js";
-import {
-	adminReactQueryDir,
-	fluxImporterRoutes,
-	UPLOAD_ROUTE,
-} from "../../src/astro/integration.js";
+import { adminReactQuery, fluxImporterRoutes, UPLOAD_ROUTE } from "../../src/astro/integration.js";
 
 /** This package's folder: a project whose `emdash` brings `@emdash-cms/admin`, like a site. */
 const PACKAGE_ROOT = new URL("../../", import.meta.url);
+
+const sites: string[] = [];
+
+/**
+ * A scratch site whose `package.json` holds `dependencies`, with this package's `emdash` linked
+ * into its `node_modules`, so the admin is found through it as in a real site.
+ */
+function scratchSite(dependencies: Record<string, string>): URL {
+	const dir = mkdtempSync(join(tmpdir(), "fluximporter-site-"));
+	sites.push(dir);
+	writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "site", dependencies }));
+	const entry = createRequire(new URL("package.json", PACKAGE_ROOT)).resolve("emdash");
+	const marker = "/node_modules/emdash/";
+	const emdash = entry.slice(0, entry.lastIndexOf(marker) + marker.length - 1);
+	mkdirSync(join(dir, "node_modules"));
+	symlinkSync(emdash, join(dir, "node_modules", "emdash"), "dir");
+	return pathToFileURL(`${dir}/`);
+}
+
+afterAll(() => {
+	for (const dir of sites) rmSync(dir, { recursive: true, force: true });
+});
 
 interface ViteConfig {
 	resolve: { alias: { find: string; replacement: string }[] };
@@ -129,7 +150,7 @@ describe("fluxImporterRoutes", () => {
 
 	it("points React Query at the admin's copy, so an npm install has one QueryClient context", () => {
 		const { configs, warnings } = runSetup();
-		const dir = adminReactQueryDir(PACKAGE_ROOT);
+		const dir = adminReactQuery(PACKAGE_ROOT)?.dir;
 		expect(configs.map((c) => c.vite.resolve.alias)).toEqual([
 			[{ find: "@tanstack/react-query", replacement: dir }],
 		]);
@@ -147,6 +168,46 @@ describe("fluxImporterRoutes", () => {
 		};
 		expect(reactQuery.name).toBe("@tanstack/react-query");
 		expect(reactQuery.version).toBe(adminPackage.dependencies["@tanstack/react-query"]);
+		expect(adminReactQuery(PACKAGE_ROOT)?.version).toBe(reactQuery.version);
+	});
+
+	it("aliases a site that doesn't ask for React Query, or asks for the admin's major", () => {
+		const dir = adminReactQuery(PACKAGE_ROOT)?.dir;
+		for (const dependencies of [
+			{},
+			{ "@tanstack/react-query": "^5.0.0" },
+			{ "@tanstack/react-query": "*" },
+		]) {
+			const { configs, warnings } = runSetup({}, scratchSite(dependencies));
+			expect(
+				configs.map((c) => c.vite.resolve.alias),
+				JSON.stringify(dependencies),
+			).toEqual([[{ find: "@tanstack/react-query", replacement: dir }]]);
+			expect(warnings).toEqual([]);
+		}
+	});
+
+	it("leaves a site that asks for another React Query major alone, and says so", () => {
+		const root = scratchSite({ "@tanstack/react-query": "^4.36.1" });
+		const { configs, warnings } = runSetup({}, root);
+		expect(configs.map((c) => c.vite.resolve.alias)).toEqual([[]]);
+		expect(warnings).toHaveLength(1);
+		expect(warnings[0]).toContain("@tanstack/react-query ^4.36.1");
+		expect(warnings[0]).toContain(adminReactQuery(root)?.version);
+		expect(warnings[0]).toContain("shareReactQuery: true");
+
+		// shareReactQuery: true aliases it anyway, with no warning.
+		const forced = runSetup({ shareReactQuery: true }, root);
+		expect(forced.configs.map((c) => c.vite.resolve.alias)).toEqual([
+			[{ find: "@tanstack/react-query", replacement: adminReactQuery(root)?.dir }],
+		]);
+		expect(forced.warnings).toEqual([]);
+	});
+
+	it("adds no alias and no warning with shareReactQuery: false", () => {
+		const { configs, warnings } = runSetup({ shareReactQuery: false });
+		expect(configs.map((c) => c.vite.resolve.alias)).toEqual([[]]);
+		expect(warnings).toEqual([]);
 	});
 
 	it("adds no alias and warns when the admin's React Query can't be found", () => {
@@ -164,7 +225,7 @@ describe("fluxImporterRoutes", () => {
 						}),
 					}
 				: builtin(id)) as typeof process.getBuiltinModule);
-		expect(adminReactQueryDir(PACKAGE_ROOT)).toBeUndefined();
+		expect(adminReactQuery(PACKAGE_ROOT)).toBeUndefined();
 		const { configs, warnings } = runSetup();
 		expect(configs.map((c) => c.vite.resolve.alias)).toEqual([[]]);
 		expect(warnings).toHaveLength(1);
