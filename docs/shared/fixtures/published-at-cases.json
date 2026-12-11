@@ -1,0 +1,422 @@
+[
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01T09:30:00Z",
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01T10:30:00+01:00",
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01T09:30:00",
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01T09:30:00.250Z",
+		"output": "2024-03-01T09:30:00.250Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01",
+		"output": "2024-03-01T00:00:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01 09:30:00",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "",
+		"output": null
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "   ",
+		"output": null
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": null,
+		"output": null
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"output": null
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "not a date",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-02-30",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": 20240301,
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": true,
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": [
+			"2024-03-01"
+		],
+		"error": {
+			"code": "not_scalar"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": {
+			"date": "2024-03-01"
+		},
+		"error": {
+			"code": "not_scalar"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "1969-07-20T20:17:00Z",
+		"output": "1969-07-20T20:17:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "1000-01-01T00:00:00Z",
+		"output": "1000-01-01T00:00:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "0999-12-31T23:59:59.999Z",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "0001-01-01T00:00:00Z",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "+010000-01-01T00:00:00Z",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2026-11-30T12:00:00Z",
+		"output": "2026-11-30T12:00:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2026-11-30T12:00:59.999Z",
+		"output": "2026-11-30T12:00:59.999Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2026-11-30T12:01:00Z",
+		"error": {
+			"code": "published_in_future"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2026-11-30T13:30:00+01:00",
+		"error": {
+			"code": "published_in_future"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2026-12-01",
+		"error": {
+			"code": "published_in_future"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2030-01-01T00:00:00Z",
+		"error": {
+			"code": "published_in_future"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"tz": "Pacific/Kiritimati"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2026-11-30T12:00",
+		"output": "2026-11-29T22:00:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"tz": "Pacific/Kiritimati"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2026-12-01T01:59",
+		"output": "2026-11-30T11:59:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"tz": "Europe/Bucharest"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01T10:00",
+		"output": "2024-03-01T08:00:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"tz": "Europe/Bucharest"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-31T03:30",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"tz": "Europe/Bucharest"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-10-27T03:30",
+		"output": "2024-10-27T00:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"tz": "Europe/Bucharest"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01T10:00:00Z",
+		"output": "2024-03-01T10:00:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"tz": "site"
+		},
+		"siteTimezone": "America/New_York",
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-07-01T12:00",
+		"output": "2024-07-01T16:00:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "yyyy-MM-dd HH:mm:ss"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01 09:30:00",
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "yyyy-MM-dd HH:mm:ss"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "0000-00-00 00:00:00",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "yyyy-MM-dd HH:mm:ss",
+			"tz": "site"
+		},
+		"siteTimezone": "Europe/Bucharest",
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "2024-03-01 11:30:00",
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "EEE, dd MMM yyyy HH:mm:ss ZZZ"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "Fri, 01 Mar 2024 09:30:00 +0000",
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "EEE, dd MMM yyyy HH:mm:ss ZZZ"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "Fri, 01 Mar 2024 10:30:00 +0100",
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "dd/MM/yyyy"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "01/03/2024",
+		"output": "2024-03-01T00:00:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "dd/MM/yyyy"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "31/02/2024",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "unix"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": 1709285400,
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "unix"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "1709285400",
+		"output": "2024-03-01T09:30:00.000Z"
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "unix"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "abc",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "unixMs"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": 1709285400250,
+		"output": "2024-03-01T09:30:00.250Z"
+	}
+]
