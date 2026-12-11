@@ -205,6 +205,7 @@ type PublishedAtCase = {
 	now: string;
 	input?: unknown;
 	output?: string | null;
+	noTimezone?: true;
 	error?: { code: string };
 };
 
@@ -224,17 +225,32 @@ describe("published-at-cases.json", () => {
 			"not_scalar",
 			"published_in_future",
 		]);
+		expect(cases.some((c) => c.noTimezone)).toBe(true);
+		expect(cases.some((c) => !c.now.endsWith(".000Z"))).toBe(true);
+	});
+
+	it("reads WordPress's zero dates as empty", () => {
+		const zero = cases.filter(
+			(c) => typeof c.input === "string" && c.input.trim().startsWith("0000-00-00"),
+		);
+		expect(zero.length).toBeGreaterThanOrEqual(4);
+		for (const c of zero) expect(c.output).toBeNull();
 	});
 
 	it.each(cases.map((c, i) => [i, c] as const))(
-		"case %i follows the year floor and the future rule",
+		"case %i follows the whole second, the year floor and the future rule",
 		(_, c) => {
 			expect(c.output === undefined).toBe(c.error !== undefined);
-			if (typeof c.output !== "string") return;
-			expect(c.output).toBe(new Date(c.output).toISOString());
+			if (typeof c.output !== "string") {
+				expect(c.noTimezone).toBeUndefined();
+				return;
+			}
+			expect(c.output).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.000Z$/);
 			const at = Date.parse(c.output);
 			expect(at).toBeGreaterThanOrEqual(Date.UTC(1000, 0, 1));
-			expect(at - Date.parse(c.now)).toBeLessThan(60_000);
+			const now = Math.floor(Date.parse(c.now) / 1000) * 1000;
+			expect(at - now).toBeLessThan(60_000);
+			if (c.noTimezone) expect(c.publishedAt.tz).toBeUndefined();
 		},
 	);
 });
