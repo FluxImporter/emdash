@@ -10,6 +10,7 @@ import { M as OPTIONS } from "../../src/admin/wizard/options/messages.js";
 import { StepHeader, type StepNext } from "../../src/admin/wizard/StepHeader.js";
 import {
 	clearsDryRun,
+	defaultTemplateName,
 	deriveOwner,
 	fromTemplate,
 	initialState,
@@ -1720,3 +1721,32 @@ const EVERY_ACTION: WizardAction[] = [
 	{ type: "runStarted", jobId: "R1" },
 	{ type: "jobReopened", jobId: "J1" },
 ];
+
+describe("defaultTemplateName", () => {
+	const withSource = (kind: "upload" | "url", label: string): WizardState => ({
+		...initialState,
+		source: { kind, uploadId: "u", label, ...(kind === "url" ? { sourceId: "S1" } : {}) },
+	});
+
+	it("treats a name taken in another case as taken, as the owner it derives would clash", () => {
+		const state = withSource("upload", "feed.csv");
+		expect(defaultTemplateName(state, [])).toBe("feed");
+		expect(defaultTemplateName(state, ["Feed"])).toBe("feed 2");
+		const owner = (templateName: string) =>
+			deriveOwner({ templateName, collection: "posts", locale: "en" });
+		expect(owner("feed")).toBe(owner("Feed"));
+		expect(owner("feed 2")).not.toBe(owner("Feed"));
+	});
+
+	it("never splits a character outside the BMP when it shortens a long name", () => {
+		const long = `${"a".repeat(99)}\u{1F600}tail`;
+		const name = defaultTemplateName(withSource("url", long), []);
+		expect(name).toBe("a".repeat(99));
+		const numbered = defaultTemplateName(withSource("url", `${"a".repeat(96)}\u{1F600}x`), [
+			`${"a".repeat(96)}\u{1F600}x`.slice(0, 100),
+		]);
+		expect(numbered.endsWith(" 2")).toBe(true);
+		expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(numbered)).toBe(false);
+		expect(numbered.length).toBeLessThanOrEqual(100);
+	});
+});

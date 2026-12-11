@@ -43,8 +43,11 @@ const READ: readonly (keyof Counters & CountKey)[] = [
 const PROBLEMS: readonly (keyof Counters & CountKey)[] = ["failed", "conflict", "locked"];
 
 /** The word the missing phase's `removed` count takes: its action's (`removedCounts`). */
-const removedKey = (job: Job): CountKey =>
-	job.template.rules?.missing?.action === "unpublish" ? "unpublished" : "removed";
+const removedKey = (job: Job): CountKey => {
+	const action = job.template.rules?.missing?.action;
+	if (action === "unpublish") return "unpublished";
+	return action === "trash" ? "removed" : "removedAny";
+};
 
 const gain = (prev: Counters, next: Counters, k: keyof Counters) =>
 	Math.max(0, (next[k] ?? 0) - (prev[k] ?? 0));

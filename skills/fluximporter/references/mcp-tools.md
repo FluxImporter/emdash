@@ -41,8 +41,9 @@ Input: `cursor` (optional). Returns the scheduled URL imports: id, name, templat
 source id, cron expression (UTC), enabled or paused and why, `minRecords` when set (a run below it
 fails with `TOO_FEW_RECORDS` and writes nothing; the run's outcome and the pause reason are then
 `too_few_records`, or `empty_feed` when the source had no record at all), the next run, the last
-launch and the last 5 runs with their counts, and `trigger` (whether a webhook can start it; its
-token is never shown). Who a schedule emails is never shown. Schedules can only be changed by an
+launch and the last 5 runs with their counts (a run that removed entries says how in
+`missingAction`: `trash` or `unpublish`; runs logged before 0.11.0 don't), and `trigger` (whether
+a webhook can start it; its token is never shown). Who a schedule emails is never shown. Schedules can only be changed by an
 Administrator in the admin.
 
 ### `import_status` (`jobs/status`)

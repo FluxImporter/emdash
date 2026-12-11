@@ -697,15 +697,20 @@ async function decideNew(ctx: ActCtx, seq: number): Promise<void> {
 		} else if (entry === null) {
 			throw new Error("unreachable: an act verdict without an entry");
 		} else if (job.dryRun) {
-			row = rowOf(ctx, "planned", entry.id, {
-				changes: [
-					{
-						field: "status",
-						before: entry.status,
-						after: action === "trash" ? "trashed" : "draft",
-					},
-				],
-			});
+			// Ruling 67: an entry the real run's `act` finds locked is reported locked here too, so
+			// the dry run plans only the removals the real run makes.
+			cache.spend(COST_CALL);
+			row = (await deps.content.isLocked(collection, locale, entry.id))
+				? rowOf(ctx, "locked", entry.id, { errors: [issue("locked", LOCKED_MESSAGE)] })
+				: rowOf(ctx, "planned", entry.id, {
+						changes: [
+							{
+								field: "status",
+								before: entry.status,
+								after: action === "trash" ? "trashed" : "draft",
+							},
+						],
+					});
 		} else row = await act(ctx, entry, seq, save);
 	} catch (e) {
 		// A read or lock check failed (a failed call is `send`'s): EmDash's code, as an import row.

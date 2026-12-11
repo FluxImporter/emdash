@@ -705,6 +705,9 @@ const createInput = z
 		 * job created from it does (`sourceId`, `feedSourceId`), and a real run whose file is still
 		 * the source's latest fetch is recorded as its `lastImport`, so the next run of the same
 		 * content and template is skipped as unchanged. A missing source is `NOT_FOUND` (404).
+		 * The upload is not checked against the source's fetches: a schedule may fetch between the
+		 * wizard's dry run and its real run, and the real run still imports the dry run's file.
+		 * `lastImport` is recorded only while the file is the source's latest fetch.
 		 */
 		linkSourceId: sourceId.optional(),
 	})

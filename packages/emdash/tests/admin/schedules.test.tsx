@@ -1228,7 +1228,8 @@ describe("the Schedules tab", () => {
 		expect(within(rows[2]!).getAllByRole("cell")[1]).toHaveTextContent(/^Unknown outcome$/);
 		// Counts read as on Jobs: zero counts hidden, unchanged only when nothing else changed.
 		const counts = within(rows[0]!).getAllByRole("cell")[2]!;
-		expect(counts).toHaveTextContent(/^3 created2 updated4 deleted$/);
+		// A run logged before 0.11.0 has no missingAction: a word true of Trash and unpublish both.
+		expect(counts).toHaveTextContent(/^3 created2 updated4 removed$/);
 		expect(within(rows[1]!).getAllByRole("cell")[2]).toHaveTextContent(/^No changes$/);
 		expect(
 			within(rows[0]!).getByRole("link", {
