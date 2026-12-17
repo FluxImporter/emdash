@@ -191,7 +191,7 @@ export const MEDIA_MIN_LEFT_MS = 5000;
 
 export type MediaDeps = Pick<
 	EngineDeps,
-	"media" | "mediaFetcher" | "mediaMap" | "journalMedia" | "now"
+	"media" | "mediaFetcher" | "mediaMap" | "journalMedia" | "now" | "monotonic"
 >;
 
 /** What the resolver needs from the job. */
@@ -355,7 +355,8 @@ export async function obtainMedia(
 	if (hit && (!request.refresh || row?.jobId === ctx.jobId)) {
 		return { ok: true, item: hit, downloaded: false };
 	}
-	const now = deps.now();
+	// The media deadline is on the steady clock, like the batch budget it extends.
+	const now = deps.monotonic();
 	const first = cache.mediaDownloads === 0;
 	const late = cache.mediaDeadline - now < MEDIA_MIN_LEFT_MS;
 	if (!first && (late || cache.spent + COST_MEDIA > cache.budget)) throw new MediaDeferred();

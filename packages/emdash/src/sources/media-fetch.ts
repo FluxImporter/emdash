@@ -53,7 +53,7 @@ export type MediaFetchOptions = {
 	kind: "image" | "file";
 	/** The job's `mediaMaxBytes`. */
 	maxBytes: number;
-	/** Epoch milliseconds the download must finish by. */
+	/** When the download must finish by, on the fetcher's clock (`EngineDeps.monotonic`). */
 	deadline: number;
 	/** Validators of the earlier download, for a conditional GET (`refresh`). */
 	etag?: string;
@@ -141,7 +141,8 @@ async function readBody(
  */
 export function createMediaFetcher(
 	net: NetOptions,
-	now: () => number = Date.now,
+	/** The clock of `deadline`: the steady one the engine's media deadline is on. */
+	now: () => number,
 	limits: MediaLimits = MEDIA_LIMITS,
 ): MediaFetcher {
 	return {

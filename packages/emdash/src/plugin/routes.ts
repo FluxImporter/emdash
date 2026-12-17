@@ -31,6 +31,7 @@ import {
 	stepAgentJob,
 } from "./agent.js";
 import { callProvider } from "./ai/provider.js";
+import { newId } from "./clock.js";
 import {
 	CREDENTIAL_NAME,
 	deleteCredential,
@@ -299,7 +300,7 @@ function templateDeps(ctx: RouteContext<unknown>, { deps, runtime }: RouteServic
 		resolveTranslation: (sourceLocale, locale) => resolveTranslationLocale(sourceLocale, locale),
 		siteTimezone: () => readSiteTimezone(),
 		now: Date.now,
-		newId: () => ulid(),
+		newId,
 	};
 }
 
@@ -334,7 +335,7 @@ function scheduleDeps(ctx: RouteContext<unknown>, services: RouteServices): Sche
 		cron: cronOf(ctx),
 		templateProblems: async (template) => (await siteCheck(templates, template)).check.problems,
 		now: Date.now,
-		newId: () => ulid(),
+		newId,
 		warn: (message) => ctx.log.warn(message),
 		siteUrl: siteUrlOf(ctx),
 	};
@@ -1003,7 +1004,7 @@ function agentDeps(ctx: RouteContext<unknown>, services: Services): AgentDeps {
 		// stagePaste refuses empty text and text over PASTE_MAX_BYTES; planJob checks no size.
 		stage: async (text) => (await stagePaste(storage, text)).uploadId,
 		unstage: (uploadId) => uploads.delete(uploadId),
-		newId: () => ulid(),
+		newId,
 	};
 }
 

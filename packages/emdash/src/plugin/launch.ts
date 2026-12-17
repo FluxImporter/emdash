@@ -1,10 +1,10 @@
 /** Due marks and the launch of a scheduled job (M6b spec "Due marks", "Launch"). */
 import { Permissions } from "@emdash-cms/auth";
 import type { PluginContext } from "emdash";
-import { ulid } from "emdash";
 import { JobError, JobExistsError, updateJob } from "../engine/jobs.js";
 import type { KvCollection } from "../engine/ports.js";
 import type { EngineDeps, Job } from "../engine/types.js";
+import { newId } from "./clock.js";
 import { type JobRequest, type ResolvedTemplate, resolveJobTemplate } from "./job-templates.js";
 import {
 	type EmailMessage,
@@ -487,7 +487,7 @@ export function launchDeps(ctx: PluginContext, services: Services): LaunchDeps {
 		cancel: (jobId) => cancelLaunched(services, jobId),
 		warn,
 		now: Date.now,
-		newId: () => ulid(),
+		newId,
 		mail: mailerOf(ctx),
 	};
 }

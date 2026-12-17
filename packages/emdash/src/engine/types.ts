@@ -552,7 +552,13 @@ export interface EngineDeps {
 	media: MediaPort;
 	mediaFetcher: MediaFetcher;
 	source: SourcePort;
+	/** Wall-clock milliseconds since the epoch, for stored times; NTP or a resumed VM can step it. */
 	now: () => number;
+	/**
+	 * Milliseconds from a clock that doesn't step, for batch budgets and media deadlines; only
+	 * differences between readings mean anything.
+	 */
+	monotonic: () => number;
 	newId: () => string;
 }
 
