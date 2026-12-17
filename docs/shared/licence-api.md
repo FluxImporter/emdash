@@ -40,7 +40,7 @@ deployed yet)" are the target behaviour that task builds; the tag is removed whe
 | Code | Status | When |
 | --- | --- | --- |
 | `BAD_REQUEST` | 400 | Missing or invalid `key`, `domain`, `platform` or `version`; a `domain` with non-ASCII characters; a body that isn't a JSON object; an `Authorization` header that isn't `Bearer <key>`. |
-| `UNAUTHORIZED` | 401 | Downloads and updates (section 4.6) only: the request has no `Authorization` header, or `Bearer` with no key. The answer carries `WWW-Authenticate: Bearer`. (planned: EmDash/Pro track Task 12; not deployed yet) |
+| `UNAUTHORIZED` | 401 | Downloads and updates (section 4.6) only: the request has no `Authorization` header, `Bearer` with no key, or a token that isn't shaped like a licence key. The answer carries `WWW-Authenticate: Bearer`. (planned: EmDash/Pro track Task 12; not deployed yet) |
 | `LICENCE_NOT_FOUND` | 404 | No licence has this key. The answer says nothing more. |
 | `LICENCE_REVOKED` | 403 | The licence was refunded or charged back (except on `GET /v1/status`, which answers `200` with `status: "revoked"`). |
 | `LICENCE_LAPSED` | 403 on activate, 409 on deactivate | Activate: the licence has lapsed and this site isn't already activated on this platform. Deactivate: the licence has lapsed and the site is activated (section 4.2). |
@@ -215,7 +215,10 @@ paths with a catch-all `200`.
 
 Both routes read the key only from `Authorization: Bearer <key>`. A `?key=` in the URL is never read: without the
 header the answer is `401 UNAUTHORIZED`, whatever the query holds. A `Bearer` header with no key (pnpm sends one when
-the token's variable is empty) is also `401`; any other malformed `Authorization` header is `BAD_REQUEST`. Neither
+the token's variable is empty) is also `401`, and so is a token that isn't shaped like a licence key (`FLUX-` and four
+groups of five characters from `0-9` and `A-Z` without `I`, `L`, `O` and `U`, in either case): npm sends the literal
+`${FLUX_PRO_KEY}` when the variable is unset. A key-shaped token no licence has is `LICENCE_NOT_FOUND`. Any other
+malformed `Authorization` header is `BAD_REQUEST`. Neither
 route needs an activated site: both gate on the licence alone.
 
 Both routes check the request itself first: a bad path or query is `BAD_REQUEST`, with or without a key. Then they
@@ -250,8 +253,8 @@ the whole file comes back with `200`. Other methods get `405` with `Allow: GET, 
 | Status | Code | When |
 | --- | --- | --- |
 | 400 | `BAD_REQUEST` | An unknown platform, a version that isn't one, or an `Authorization` header that isn't `Bearer <key>`. |
-| 401 | `UNAUTHORIZED` | No `Authorization` header, or `Bearer` with no key. The answer carries `WWW-Authenticate: Bearer`. |
-| 404 | `LICENCE_NOT_FOUND` | No licence has this key. |
+| 401 | `UNAUTHORIZED` | No `Authorization` header, `Bearer` with no key, or a token that isn't shaped like a licence key. The answer carries `WWW-Authenticate: Bearer`. |
+| 404 | `LICENCE_NOT_FOUND` | No licence has this key (a key-shaped token). |
 | 403 | `LICENCE_REVOKED` | The licence is revoked. |
 | 404 | `VERSION_NOT_FOUND` | No release of this platform has this version. |
 | 403 | `UPDATES_ENDED` | The version was released after `updatesUntil` (or `updatesUntil` is `null`). |
@@ -274,7 +277,8 @@ URL. In `.npmrc`:
 then `pnpm add https://licences.fluximporter.com/v1/download/emdash/<version>` (or `npm install` with the same URL).
 The key lives in the `FLUX_PRO_KEY` environment variable, locally and in CI. npm and pnpm send it as
 `Authorization: Bearer` for that host; the lockfile stores only the URL, and a frozen reinstall sends the header
-again. Without the variable, or with it empty, the service answers `401` and the install fails. For a package manager
+again. Without the variable, or with it empty, the service answers `401` and the install fails (npm reports `E401`,
+pnpm `ERR_PNPM_FETCH_401`). For a package manager
 that doesn't send the token: download the tarball once with `curl -H "Authorization: Bearer $FLUX_PRO_KEY" -o …`,
 commit it, and install `file:vendor/emdash-pro-<version>.tgz`.
 
