@@ -1672,3 +1672,4 @@ final class OAuthClient { public const SKEW_SECONDS = 60; /** @throws ProviderEr
 - The EmDash changes of `template-format.md` §8 and the handoff's "EmDash/Pro plan" items.
 - The Flux Courses add-on (`docs/superpowers/specs/2026-12-01-flux-courses-addon-design.md`): a stub with no tasks until the owner settles its price and platform order. It builds on Tasks 9-12's amendments and Tasks 26-32.
 - The generic gaps' non-goals: a SOAP adapter, pushing one template to many sites, push ingestion, and multisite network admin.
+- Airtable and Passle Pro sources, and articles for Pro features (added 2026-12-17). They are designed once for both platforms in the EmDash/Pro track's Stream G (Tasks 43-44). Their WordPress tasks are added here when the spec is approved.
