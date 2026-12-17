@@ -492,7 +492,7 @@ export async function readPages(
 		if (withRecords === maxPages) {
 			throw new UrlSourceError(
 				"TOO_MANY_PAGES",
-				`The feed has more than ${maxPages} pages with records, the most source.paging.maxPages allows`,
+				`The feed has more than ${maxPages} ${maxPages === 1 ? "page" : "pages"} with records, the most source.paging.maxPages allows`,
 			);
 		}
 		withRecords++;

@@ -710,9 +710,27 @@ describe("downloadSource with paging", () => {
 				paged: { paging: { kind: "link", maxPages: 2 }, format: "json", records: "items" },
 			}),
 		);
-		expect(error).toMatchObject({ code: "TOO_MANY_PAGES" });
+		expect(error).toMatchObject({
+			code: "TOO_MANY_PAGES",
+			message:
+				"The feed has more than 2 pages with records, the most source.paging.maxPages allows",
+		});
 		expect(requested).toHaveLength(3);
 		expect(staged()).toEqual([]);
+	});
+
+	it("says page, not pages, when maxPages is 1", async () => {
+		const { deps, requested } = paged(linked(2));
+		const error = await failure(
+			download(deps, {
+				paged: { paging: { kind: "link", maxPages: 1 }, format: "json", records: "items" },
+			}),
+		);
+		expect(error).toMatchObject({
+			code: "TOO_MANY_PAGES",
+			message: "The feed has more than 1 page with records, the most source.paging.maxPages allows",
+		});
+		expect(requested).toHaveLength(2);
 	});
 
 	it("succeeds with exactly maxPages pages and an empty extra page", async () => {
