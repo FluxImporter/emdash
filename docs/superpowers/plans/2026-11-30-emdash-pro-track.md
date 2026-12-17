@@ -1326,6 +1326,68 @@ it("shows child counts in the run summary", …expect(summary).toHaveTextContent
 
 ---
 
+## Stream G: more Pro sources, and articles for Pro features (after launch; added 2026-12-17)
+
+The owner asked on 2026-12-17 for two new Pro sources, **Airtable** and **Passle**, on both platforms. They also
+asked for how-to articles for these sources and for the Pro features that already exist. Like the generic gaps,
+each source needs a short design before any tasks are written: brainstorm with the owner, then a spec under
+`docs/superpowers/specs/`, then tasks here and in the WordPress track. Nothing in this stream starts before Tasks
+39-42 unless the owner moves it up.
+
+What is known now. Check each point against the services' current API docs when the design starts; don't rely on
+these notes alone.
+
+- **Airtable** (airtable.com, a spreadsheet-style database). It has a REST API over bases, tables and records,
+  with personal access tokens or OAuth, offset paging, a per-base rate limit, field types (attachments, linked
+  records, multiple selects, rich text) and a last-modified time. The free URL source can already page through
+  its API with a saved credential. The Pro connector adds:
+  - a base and table picker;
+  - mapping that knows the field types;
+  - attachments imported as media;
+  - linked records as references;
+  - incremental runs on the last-modified time;
+  - rate-limit handling.
+- **Passle** (passle.net, a content platform for professional-services firms, posts with authors and tags). It
+  has an API with an API key. The Pro connector maps Passle posts, their authors, tags and images to entries or
+  posts.
+  - First confirm with the owner that Passle (passle.net) is the service meant.
+  - Then confirm which API version and plan give access to it.
+
+### Task 43: Design the Airtable and Passle sources (owner brainstorm)
+
+- [ ] **Step 1:** Brainstorm with the owner: what each source must import, and whether it runs one-off or on a
+  schedule. Also settle:
+  - attachment handling;
+  - linked records (references, or child records from Tasks 39-42);
+  - the auth they support (token, or OAuth from Task 40);
+  - free or Pro (expected: Pro);
+  - the order (Airtable first?).
+- [ ] **Step 2:** Write the spec, a shared-contract change if the source kinds need one, and tasks in this plan and
+  in `2026-11-30-wordpress-track.md`. Add the sources to the site's pricing and integrations pages as "Planned"
+  only after the owner approves the spec.
+
+### Task 44: Articles for Pro features
+
+These follow the guides design (`.superpowers/sdd/articles/2026-12-09-site-articles-design.md`): keyword check
+first, one guide per search need, plain language, and real screenshots from a working import. Write an article only
+once its feature has shipped; until then it stays a planned title.
+
+Can be written now (the features have shipped):
+- Import files from SFTP or FTP into EmDash (Pro). The WordPress version exists.
+- Import a SQL Server database into EmDash (Pro). The WordPress version exists.
+- Import from a private database or file server when EmDash runs on Cloudflare Workers (Flux Relay).
+
+After the sources ship:
+- Import Airtable into EmDash.
+- Import Airtable into WordPress.
+- Import Passle posts into WordPress.
+- Import Passle posts into EmDash.
+- Import MySQL or PostgreSQL into EmDash or WordPress, once those connectors exist.
+
+Each article links the Pro pricing page and the platform's docs page for the source.
+
+---
+
 ## Owner actions this plan waits on
 
 1. Workers Paid and Email Sending onboarding for `fluximporter.com`, including the strict `_dmarc` record (Task 14; checkout waits on it).
