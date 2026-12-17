@@ -25,7 +25,7 @@ roll back any run.
 
 ## Development
 
-You need Node 22.16 or later and pnpm 10.
+You need Node 22.23.4 or later (`.nvmrc` pins the version CI uses) and pnpm 10.
 
 ```sh
 pnpm install
