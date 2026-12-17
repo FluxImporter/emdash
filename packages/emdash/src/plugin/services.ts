@@ -1,5 +1,5 @@
 import type { ActorInfo, PluginContext } from "emdash";
-import { PluginRouteError, ulid } from "emdash";
+import { PluginRouteError } from "emdash";
 import { allowPrivateNetwork, maxSourceBytes, maxXlsxBytes } from "../astro/config.js";
 import { EmDashContent } from "../emdash/content.js";
 import { resolveSiteLocale, resolveTranslationLocale } from "../emdash/locale.js";
@@ -16,6 +16,7 @@ import { FETCH_LIMITS } from "../sources/fetcher.js";
 import { createMediaFetcher } from "../sources/media-fetch.js";
 import { defaultResolver, type NetOptions } from "../sources/net.js";
 import type { SourceProviders } from "../sources/provider.js";
+import { monotonicNow, newId } from "./clock.js";
 import {
 	type JobRequest,
 	jobTemplateRef,
@@ -113,7 +114,7 @@ export function buildServices(
 		limits: { ...FETCH_LIMITS, maxBytes: maxSourceBytes() },
 		workers: onWorkers(),
 		now: Date.now,
-		newId: () => ulid(),
+		newId,
 		providers: bound.get(ctx)?.providers ?? new Map(),
 		context: {
 			kv: ctx.kv,
@@ -135,10 +136,11 @@ export function buildServices(
 		lookups: new EmDashLookups(ctx.taxonomies, ctx.bylines, runtime),
 		// Media is fetched without credentials, behind the same SSRF guard as URL sources.
 		media: new EmDashMedia(runtime, actor?.id ?? null, runtime.config.maxUploadSize),
-		mediaFetcher: createMediaFetcher(net),
+		mediaFetcher: createMediaFetcher(net, monotonicNow),
 		source: uploads,
 		now: Date.now,
-		newId: () => ulid(),
+		monotonic: monotonicNow,
+		newId,
 	};
 	const xlsx: XlsxStaging = {
 		storage: runtime.storage,

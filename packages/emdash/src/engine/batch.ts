@@ -2105,7 +2105,7 @@ async function importPass(
 		if (await otherKey(job, template, rec)) {
 			job.cursor = { offset: rec.end, seq: rec.seq + 1 };
 			passed++;
-			if (passed >= passMax || deps.now() - started >= job.budgetMs) return { done: false };
+			if (passed >= passMax || deps.monotonic() - started >= job.budgetMs) return { done: false };
 			continue;
 		}
 		try {
@@ -2117,7 +2117,7 @@ async function importPass(
 		}
 		job.cursor = { offset: rec.end, seq: rec.seq + 1 };
 		processed++;
-		if (processed >= limit || cache.exhausted || deps.now() - started >= job.budgetMs) {
+		if (processed >= limit || cache.exhausted || deps.monotonic() - started >= job.budgetMs) {
 			return { done: false };
 		}
 	}
@@ -2207,7 +2207,7 @@ async function retryPass(
 			}
 			job.retryFromSeq = row.seq + 1;
 			processed++;
-			if (processed >= limit || cache.exhausted || deps.now() - started >= job.budgetMs) {
+			if (processed >= limit || cache.exhausted || deps.monotonic() - started >= job.budgetMs) {
 				return { done: false };
 			}
 		}
@@ -2277,7 +2277,7 @@ async function countPass(
 		if (at.records >= min) return "enough";
 		read++;
 		// The budget ends a step on Node only; on Workers `stepMax` does (see `COUNT_STEP_MAX`).
-		if (read >= stepMax || deps.now() - started >= job.budgetMs) return { done: false };
+		if (read >= stepMax || deps.monotonic() - started >= job.budgetMs) return { done: false };
 	}
 	return { done: false, error: { code: TOO_FEW_RECORDS, message: tooFewMessage(at.records, min) } };
 }
@@ -2353,7 +2353,9 @@ export async function runBatch(
 	const claimed = await claim(deps, jobId, holder);
 	if (!claimed.ok) return claimed.job;
 	const job = claimed.job;
-	const started = deps.now();
+	// The budget and the media deadline read the steady clock: a wall-clock step would cut the
+	// batch short or stretch it past its lease.
+	const started = deps.monotonic();
 	const cap = typeof maxRecords === "number" ? maxRecords : maxRecords(job);
 	const limit = Math.min(job.batchSize, cap);
 	const cache = new LookupCache(job.dryRun ? (job.plannedTerms ?? []) : [], lookupBudget);

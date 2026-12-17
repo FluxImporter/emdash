@@ -189,7 +189,7 @@ export async function rollbackPass(
 			await revertRow(deps, job, data, { retry: false, cache });
 			job.cursor = { offset: 0, seq: data.seq };
 			processed++;
-			if (processed >= limit || deps.now() - started >= job.budgetMs) return { done: false };
+			if (processed >= limit || deps.monotonic() - started >= job.budgetMs) return { done: false };
 		}
 	}
 }
@@ -226,7 +226,7 @@ export async function rollbackRetryPass(
 			if (entry) await revertRow(deps, job, entry, { retry: true, cache });
 			job.retryFromSeq = row.seq;
 			processed++;
-			if (processed >= limit || deps.now() - started >= job.budgetMs) return { done: false };
+			if (processed >= limit || deps.monotonic() - started >= job.budgetMs) return { done: false };
 		}
 	}
 }

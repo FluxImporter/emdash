@@ -281,7 +281,7 @@ async function countStage(
 		m.found += found;
 		if (!page.hasMore || page.cursor === undefined) return { done: finishCount(job, m) };
 		m.cursor = page.cursor;
-		if (deps.now() - started >= job.budgetMs) return { done: false };
+		if (deps.monotonic() - started >= job.budgetMs) return { done: false };
 	}
 }
 
@@ -381,7 +381,7 @@ async function actStage(
 			return { done: true };
 		}
 		m.cursor = page.cursor;
-		if (deps.now() - started >= job.budgetMs) return { done: false };
+		if (deps.monotonic() - started >= job.budgetMs) return { done: false };
 	}
 }
 

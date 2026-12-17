@@ -1264,8 +1264,10 @@ export class FakeMediaFetcher implements MediaFetcher {
 	}
 }
 
-export function makeDeps(opts: { clock?: { t: number } } = {}) {
+export function makeDeps(opts: { clock?: { t: number }; steady?: { t: number } } = {}) {
 	const clock = opts.clock ?? { t: Date.parse("2026-10-07T10:00:00Z") };
+	/** The steady clock for batch budgets; the wall clock unless a test steps one but not the other. */
+	const steady = opts.steady ?? clock;
 	let id = 0;
 	const content = new FakeContent();
 	content.now = () => clock.t;
@@ -1284,6 +1286,7 @@ export function makeDeps(opts: { clock?: { t: number } } = {}) {
 		mediaFetcher: new FakeMediaFetcher(clock),
 		source: new FakeSource(),
 		now: () => clock.t,
+		monotonic: () => steady.t,
 		// Sortable like EmDash's ULIDs, so a later job's ID sorts after an earlier one's (M5c).
 		newId: () => `id${String(++id).padStart(8, "0")}`,
 	} satisfies EngineDeps;
