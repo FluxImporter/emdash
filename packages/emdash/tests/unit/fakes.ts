@@ -1226,7 +1226,14 @@ export class FakeMediaFetcher implements MediaFetcher {
 	readonly blocked = new Set<string>();
 	readonly calls: { url: string; options: MediaFetchOptions }[] = [];
 
-	constructor(private readonly clock: { t: number }) {}
+	/**
+	 * `clock` is the wall clock and `steady` the engine's steady one, which deadlines are on; a
+	 * download's time passes on both.
+	 */
+	constructor(
+		private readonly clock: { t: number },
+		private readonly steady: { t: number } = clock,
+	) {}
 
 	checkHost(url: string) {
 		const host = new URL(url).hostname;
@@ -1240,6 +1247,7 @@ export class FakeMediaFetcher implements MediaFetcher {
 		const file = this.files.get(url);
 		if (!file) throw new MediaError("media_http_error", "The server answered HTTP 404");
 		this.clock.t += file.ms ?? 0;
+		if (this.steady !== this.clock) this.steady.t += file.ms ?? 0;
 		if (file.error) throw file.error;
 		if (options.etag !== undefined && options.etag === file.etag) return { status: 304 };
 		const bytes = typeof file.body === "string" ? new TextEncoder().encode(file.body) : file.body;
@@ -1283,7 +1291,7 @@ export function makeDeps(opts: { clock?: { t: number }; steady?: { t: number } }
 		content,
 		lookups,
 		media: new FakeMedia(),
-		mediaFetcher: new FakeMediaFetcher(clock),
+		mediaFetcher: new FakeMediaFetcher(clock, steady),
 		source: new FakeSource(),
 		now: () => clock.t,
 		monotonic: () => steady.t,

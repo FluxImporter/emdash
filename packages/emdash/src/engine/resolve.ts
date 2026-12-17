@@ -159,6 +159,11 @@ export class LookupCache {
 	mediaDownloads = 0;
 	/** When this batch's downloads must be done by, on `EngineDeps.monotonic`; `runBatch` sets it. */
 	mediaDeadline = Number.POSITIVE_INFINITY;
+	/**
+	 * When the downloads must be done by on the wall clock (`EngineDeps.now`): the lease's end less
+	 * `LEASE_MARGIN_MS`; `runBatch` sets it.
+	 */
+	leaseDeadline = Number.POSITIVE_INFINITY;
 
 	/** `budget`: the batch should end after the record that brings `spent` to this. */
 	constructor(

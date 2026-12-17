@@ -33,9 +33,10 @@ jobs:
       - run: pnpm test
 
   # A fresh EmDash site that installs the packed plugin with npm must get one React Query in its
-  # admin bundle (scripts/npm-install-smoke.mjs). This run pins EmDash, so only a change here can
-  # fail it; branch protection requires it by name. Move the pin to a newer EmDash once the canary
-  # below passes on it.
+  # admin bundle (scripts/npm-install-smoke.mjs). These runs pin EmDash, so only a change here can
+  # fail them; branch protection requires the job by name. The first pin is the peer range's floor
+  # (emdash ^1.6.0), which the test suites no longer run on; move the second to a newer EmDash
+  # once the canary below passes on it.
   npm-install:
     name: npm install smoke test (pinned EmDash)
     runs-on: ubuntu-latest
@@ -51,6 +52,7 @@ jobs:
       # Astro 7.5, which needs the Node 22.23.4 or later that .nvmrc pins.
       - run: npm install --global npm@11
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/npm-install-smoke.mjs --emdash 1.6.0
       - run: node scripts/npm-install-smoke.mjs --emdash 1.7.1
 
   # The same check on the newest create-emdash and EmDash. An EmDash release can fail it without
