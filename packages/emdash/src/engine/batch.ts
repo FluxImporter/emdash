@@ -1,4 +1,5 @@
 import { SourceError, type SourceRecord } from "../sources/reader.js";
+import { LEASE_MARGIN_MS, outOfTime } from "./budget.js";
 import { counterFor, storedRow, warnedRow } from "./counters.js";
 import {
 	type Change,
@@ -2105,7 +2106,7 @@ async function importPass(
 		if (await otherKey(job, template, rec)) {
 			job.cursor = { offset: rec.end, seq: rec.seq + 1 };
 			passed++;
-			if (passed >= passMax || deps.monotonic() - started >= job.budgetMs) return { done: false };
+			if (passed >= passMax || outOfTime(deps, job, started)) return { done: false };
 			continue;
 		}
 		try {
@@ -2117,7 +2118,7 @@ async function importPass(
 		}
 		job.cursor = { offset: rec.end, seq: rec.seq + 1 };
 		processed++;
-		if (processed >= limit || cache.exhausted || deps.monotonic() - started >= job.budgetMs) {
+		if (processed >= limit || cache.exhausted || outOfTime(deps, job, started)) {
 			return { done: false };
 		}
 	}
@@ -2207,7 +2208,7 @@ async function retryPass(
 			}
 			job.retryFromSeq = row.seq + 1;
 			processed++;
-			if (processed >= limit || cache.exhausted || deps.monotonic() - started >= job.budgetMs) {
+			if (processed >= limit || cache.exhausted || outOfTime(deps, job, started)) {
 				return { done: false };
 			}
 		}
@@ -2277,7 +2278,7 @@ async function countPass(
 		if (at.records >= min) return "enough";
 		read++;
 		// The budget ends a step on Node only; on Workers `stepMax` does (see `COUNT_STEP_MAX`).
-		if (read >= stepMax || deps.monotonic() - started >= job.budgetMs) return { done: false };
+		if (read >= stepMax || outOfTime(deps, job, started)) return { done: false };
 	}
 	return { done: false, error: { code: TOO_FEW_RECORDS, message: tooFewMessage(at.records, min) } };
 }
@@ -2360,6 +2361,9 @@ export async function runBatch(
 	const limit = Math.min(job.batchSize, cap);
 	const cache = new LookupCache(job.dryRun ? (job.plannedTerms ?? []) : [], lookupBudget);
 	cache.mediaDeadline = started + job.budgetMs + MEDIA_GRACE_MS;
+	// A forward wall-clock step brings the lease's end nearer than the budget's: downloads end
+	// before it too (fix round 1, I1).
+	if (job.lease) cache.leaseDeadline = job.lease.expiresAt - LEASE_MARGIN_MS;
 	let outcome: Outcome;
 	try {
 		// A rollback reads its original's journal, not a source file (M5a).

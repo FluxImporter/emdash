@@ -64,4 +64,12 @@ describe("the EmDash version the suites run on", () => {
 			"@emdash-cms/auth": "^1.6.0",
 		});
 	});
+
+	it("is checked, with the peer range's floor, by the required npm install job", async () => {
+		const ci = await readFile(new URL(".github/workflows/ci.yml", ROOT), "utf8");
+		const job = ci.split("\n  npm-install:\n")[1]?.split(/\n {2}[a-z-]+:\n/)[0] ?? "";
+		expect(job).toContain("name: npm install smoke test (pinned EmDash)");
+		expect(job).toContain("node scripts/npm-install-smoke.mjs --emdash 1.6.0");
+		expect(job).toContain(`node scripts/npm-install-smoke.mjs --emdash ${EMDASH}`);
+	});
 });

@@ -355,10 +355,12 @@ export async function obtainMedia(
 	if (hit && (!request.refresh || row?.jobId === ctx.jobId)) {
 		return { ok: true, item: hit, downloaded: false };
 	}
-	// The media deadline is on the steady clock, like the batch budget it extends.
+	// The media deadline is on the steady clock, like the batch budget it extends; the lease's,
+	// on the wall clock, can come first after a forward step (fix round 1, I1).
 	const now = deps.monotonic();
+	const deadline = Math.min(cache.mediaDeadline, now + (cache.leaseDeadline - deps.now()));
 	const first = cache.mediaDownloads === 0;
-	const late = cache.mediaDeadline - now < MEDIA_MIN_LEFT_MS;
+	const late = deadline - now < MEDIA_MIN_LEFT_MS;
 	if (!first && (late || cache.spent + COST_MEDIA > cache.budget)) throw new MediaDeferred();
 	cache.mediaDownloads++;
 	cache.spend(COST_MEDIA);
@@ -367,9 +369,7 @@ export async function obtainMedia(
 			kind: request.kind,
 			maxBytes: ctx.maxBytes,
 			// The batch's first download always gets its chance, so every batch makes progress.
-			deadline: first
-				? Math.max(cache.mediaDeadline, now + MEDIA_MIN_LEFT_MS)
-				: cache.mediaDeadline,
+			deadline: first ? Math.max(deadline, now + MEDIA_MIN_LEFT_MS) : deadline,
 			...(hit && row?.etag !== undefined ? { etag: row.etag } : {}),
 			...(hit && row?.lastModified !== undefined ? { lastModified: row.lastModified } : {}),
 		});

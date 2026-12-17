@@ -18,8 +18,10 @@ export function steadyClock(source: () => number): () => number {
 
 /**
  * Milliseconds for batch budgets (`EngineDeps.monotonic`): `performance.now()`, which Node keeps
- * monotonic. On Workers it equals `Date.now()` (Cloudflare: it returns the time of the last I/O,
- * from the epoch), so there it only never goes back; Cloudflare's clocks don't step by seconds.
+ * monotonic (it doesn't count time a suspended host spends asleep, which is why a batch also
+ * watches its wall-clock lease: `engine/budget.ts`). On Workers it equals `Date.now()` and only
+ * advances after I/O (Cloudflare's Performance API docs), so there this is the wall clock as
+ * before, kept from going back.
  */
 export const monotonicNow = steadyClock(
 	typeof globalThis.performance?.now === "function" ? () => performance.now() : Date.now,
@@ -43,4 +45,7 @@ export function monotonicIds(now: () => number, make: (time: number) => string):
  * The plugin's IDs: EmDash's ULIDs, kept in order in this process or isolate when the wall clock
  * steps back (the missing phase orders jobs by ID: spec Ruling 11, `laterJob`).
  */
-export const newId: () => string = monotonicIds(Date.now, (time) => ulid(time));
+export const newId: () => string = monotonicIds(
+	() => Date.now(),
+	(time) => ulid(time),
+);

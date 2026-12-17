@@ -51,6 +51,7 @@ import {
 	type SettingsReader,
 	warningFor,
 } from "./ai/settings.js";
+import { monotonicNow } from "./clock.js";
 import { resolveJobTemplate } from "./job-templates.js";
 import {
 	pasteBytes,
@@ -379,7 +380,8 @@ export async function suggestMapping(
 	deps: SuggestDeps,
 	input: SuggestInput,
 ): Promise<SuggestReply> {
-	const started = deps.now();
+	// The log's duration is on the steady clock; `deps.now` is the rate limit's wall clock.
+	const started = monotonicNow();
 
 	// 1. Settings: with ai: false only the provider is read (Ruling 64).
 	let settings: AiSettings | null = null;
@@ -513,7 +515,7 @@ export async function suggestMapping(
 			`status=${consulted?.status ?? "none"}`,
 			`code=${consulted?.code ?? "none"}`,
 			...(consulted?.kvError === true ? ["rate=kv_error"] : []),
-			`ms=${deps.now() - started}`,
+			`ms=${Math.round(monotonicNow() - started)}`,
 			`sent=${sent === null ? "none" : `${sent.records}/${sent.keys}/${sent.fields}/${sent.bytes}`}`,
 			`usage=${usage === undefined ? "none" : `${usage.input}/${usage.output}`}`,
 		].join(" "),

@@ -4,6 +4,7 @@
  * then deletes a created entry or restores a changed one, step by step so that a resumed batch
  * continues where it stopped. A dry run decides every row the same way and writes nothing.
  */
+import { outOfTime } from "./budget.js";
 import type { Change } from "./diff.js";
 import {
 	ContentWriteError,
@@ -189,7 +190,7 @@ export async function rollbackPass(
 			await revertRow(deps, job, data, { retry: false, cache });
 			job.cursor = { offset: 0, seq: data.seq };
 			processed++;
-			if (processed >= limit || deps.monotonic() - started >= job.budgetMs) return { done: false };
+			if (processed >= limit || outOfTime(deps, job, started)) return { done: false };
 		}
 	}
 }
@@ -226,7 +227,7 @@ export async function rollbackRetryPass(
 			if (entry) await revertRow(deps, job, entry, { retry: true, cache });
 			job.retryFromSeq = row.seq;
 			processed++;
-			if (processed >= limit || deps.monotonic() - started >= job.budgetMs) return { done: false };
+			if (processed >= limit || outOfTime(deps, job, started)) return { done: false };
 		}
 	}
 }

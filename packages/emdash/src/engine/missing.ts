@@ -4,6 +4,7 @@
  * Trash or unpublished. Each change is journalled before it is made, so `jobs/rollback` undoes
  * it. A dry run plans the same rows and changes nothing.
  */
+import { outOfTime } from "./budget.js";
 import { counterFor, storedRow, warnedRow } from "./counters.js";
 import { linkBefore } from "./journal.js";
 import { ownerOf } from "./owner.js";
@@ -281,7 +282,7 @@ async function countStage(
 		m.found += found;
 		if (!page.hasMore || page.cursor === undefined) return { done: finishCount(job, m) };
 		m.cursor = page.cursor;
-		if (deps.monotonic() - started >= job.budgetMs) return { done: false };
+		if (outOfTime(deps, job, started)) return { done: false };
 	}
 }
 
@@ -381,7 +382,7 @@ async function actStage(
 			return { done: true };
 		}
 		m.cursor = page.cursor;
-		if (deps.monotonic() - started >= job.budgetMs) return { done: false };
+		if (outOfTime(deps, job, started)) return { done: false };
 	}
 }
 
