@@ -1,0 +1,288 @@
+{
+	"keys": {
+		"aws-docs": {
+			"reversed": ["ELPMAXE7NNDOFSOIAIKA", "YEKELPMAXEYCifRxPb/GNEDM7K/IMEFntUXrlaJw"]
+		},
+		"fixture": {
+			"accessKeyId": "AKIDEXAMPLE",
+			"secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+		}
+	},
+	"cases": [
+		{
+			"name": "aws-get-object-range",
+			"source": "https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html (Example: GET Object)",
+			"keys": "aws-docs",
+			"region": "us-east-1",
+			"amzDate": "20130524T000000Z",
+			"method": "GET",
+			"host": "examplebucket.s3.amazonaws.com",
+			"path": "/test.txt",
+			"query": [],
+			"headers": {
+				"range": "bytes=0-9",
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20130524T000000Z"
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/test.txt\n\nhost:examplebucket.s3.amazonaws.com\nrange:bytes=0-9\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20130524T000000Z\n\nhost;range;x-amz-content-sha256;x-amz-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20130524T000000Z\n20130524/us-east-1/s3/aws4_request\n7344ae5b7ee6c3e7e6b0fe0640412a37625d1fbfff95c48bbb2dc43964946972",
+				"signature": "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20130524/us-east-1/s3/aws4_request, SignedHeaders=host;range;x-amz-content-sha256;x-amz-date, Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"
+			}
+		},
+		{
+			"name": "aws-put-object",
+			"source": "https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html (Example: PUT Object)",
+			"keys": "aws-docs",
+			"region": "us-east-1",
+			"amzDate": "20130524T000000Z",
+			"method": "PUT",
+			"host": "examplebucket.s3.amazonaws.com",
+			"path": "/test$file.text",
+			"query": [],
+			"headers": {
+				"date": "Fri, 24 May 2013 00:00:00 GMT",
+				"x-amz-content-sha256": "44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072",
+				"x-amz-date": "20130524T000000Z",
+				"x-amz-storage-class": "REDUCED_REDUNDANCY"
+			},
+			"payloadHash": "44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072",
+			"expected": {
+				"canonicalRequest": "PUT\n/test%24file.text\n\ndate:Fri, 24 May 2013 00:00:00 GMT\nhost:examplebucket.s3.amazonaws.com\nx-amz-content-sha256:44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072\nx-amz-date:20130524T000000Z\nx-amz-storage-class:REDUCED_REDUNDANCY\n\ndate;host;x-amz-content-sha256;x-amz-date;x-amz-storage-class\n44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072",
+				"stringToSign": "AWS4-HMAC-SHA256\n20130524T000000Z\n20130524/us-east-1/s3/aws4_request\n9e0e90d9c76de8fa5b200d8c849cd5b8dc7a3be3951ddb7f6a76b4158342019d",
+				"signature": "98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20130524/us-east-1/s3/aws4_request, SignedHeaders=date;host;x-amz-content-sha256;x-amz-date;x-amz-storage-class, Signature=98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd"
+			}
+		},
+		{
+			"name": "aws-get-bucket-lifecycle",
+			"source": "https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html (Example: GET Bucket Lifecycle)",
+			"keys": "aws-docs",
+			"region": "us-east-1",
+			"amzDate": "20130524T000000Z",
+			"method": "GET",
+			"host": "examplebucket.s3.amazonaws.com",
+			"path": "/",
+			"query": [["lifecycle", ""]],
+			"headers": {
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20130524T000000Z"
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/\nlifecycle=\nhost:examplebucket.s3.amazonaws.com\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20130524T000000Z\n\nhost;x-amz-content-sha256;x-amz-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20130524T000000Z\n20130524/us-east-1/s3/aws4_request\n9766c798316ff2757b517bc739a67f6213b4ab36dd5da2f94eaebf79c77395ca",
+				"signature": "fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20130524/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543"
+			}
+		},
+		{
+			"name": "aws-list-objects",
+			"source": "https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html (Example: Get Bucket (List Objects))",
+			"keys": "aws-docs",
+			"region": "us-east-1",
+			"amzDate": "20130524T000000Z",
+			"method": "GET",
+			"host": "examplebucket.s3.amazonaws.com",
+			"path": "/",
+			"query": [["max-keys", "2"], ["prefix", "J"]],
+			"headers": {
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20130524T000000Z"
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/\nmax-keys=2&prefix=J\nhost:examplebucket.s3.amazonaws.com\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20130524T000000Z\n\nhost;x-amz-content-sha256;x-amz-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20130524T000000Z\n20130524/us-east-1/s3/aws4_request\ndf57d21db20da04d7fa30298dd4488ba3a2b47ca3a489c74750e0f1e7df1b9b7",
+				"signature": "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20130524/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7"
+			}
+		},
+		{
+			"name": "path-style-list",
+			"keys": "fixture",
+			"region": "us-east-1",
+			"amzDate": "20261201T120000Z",
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures",
+			"query": [
+				["list-type", "2"],
+				["prefix", "exports/products-"],
+				["delimiter", "/"],
+				["max-keys", "1000"],
+				["encoding-type", "url"],
+				["continuation-token", "token/for+page-2="]
+			],
+			"headers": {
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/flux-fixtures\ncontinuation-token=token%2Ffor%2Bpage-2%3D&delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2Fproducts-\nhost:storage.example.com\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20261201T120000Z\n\nhost;x-amz-content-sha256;x-amz-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20261201T120000Z\n20261201/us-east-1/s3/aws4_request\n7791888c086b555912c5b078ca18d40fb91e5d885207464f55b9a5cef3fbf06e",
+				"signature": "184b33c7039b87623105957c0d5206ca3fcfc1b8ccba2d5cd03f85ed55966683",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=184b33c7039b87623105957c0d5206ca3fcfc1b8ccba2d5cd03f85ed55966683"
+			}
+		},
+		{
+			"name": "virtual-host-get",
+			"keys": "fixture",
+			"region": "eu-central-1",
+			"amzDate": "20261201T120000Z",
+			"method": "GET",
+			"host": "flux-fixtures.s3.eu-central-1.amazonaws.com",
+			"path": "/exports/products.csv",
+			"query": [],
+			"headers": {
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/exports/products.csv\n\nhost:flux-fixtures.s3.eu-central-1.amazonaws.com\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20261201T120000Z\n\nhost;x-amz-content-sha256;x-amz-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20261201T120000Z\n20261201/eu-central-1/s3/aws4_request\n26b4299869eb015e646e964c9cb488f298c327a9413fb00cd2b321007e31721e",
+				"signature": "e7824bc7a0a902262c513a09e3dda77370da3b60e293b8456783e3c9a9a68ded",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20261201/eu-central-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=e7824bc7a0a902262c513a09e3dda77370da3b60e293b8456783e3c9a9a68ded"
+			}
+		},
+		{
+			"name": "session-token",
+			"keys": "fixture",
+			"region": "us-east-1",
+			"amzDate": "20261201T120000Z",
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures/exports/products.csv",
+			"query": [],
+			"headers": {
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z",
+				"x-amz-security-token": "test-session-token-not-real"
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/flux-fixtures/exports/products.csv\n\nhost:storage.example.com\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20261201T120000Z\nx-amz-security-token:test-session-token-not-real\n\nhost;x-amz-content-sha256;x-amz-date;x-amz-security-token\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20261201T120000Z\n20261201/us-east-1/s3/aws4_request\n032640c9077ece2462c9599f1f7b8bc20db463947e000dab21f0f4e144b172ee",
+				"signature": "1e11033128f363269134adf31a035ba9002826efe190ebe902cfe24642d9b067",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=1e11033128f363269134adf31a035ba9002826efe190ebe902cfe24642d9b067"
+			}
+		},
+		{
+			"name": "key-with-spaces-and-non-ascii",
+			"keys": "fixture",
+			"region": "us-east-1",
+			"amzDate": "20261201T120000Z",
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures/exports/Ünïcode price list+v2 100%.csv",
+			"query": [],
+			"headers": {
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/flux-fixtures/exports/%C3%9Cn%C3%AFcode%20price%20list%2Bv2%20100%25.csv\n\nhost:storage.example.com\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20261201T120000Z\n\nhost;x-amz-content-sha256;x-amz-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20261201T120000Z\n20261201/us-east-1/s3/aws4_request\n34bd97e6c1077cc39cb9b7896c70d18c1b1298a8beb329eac627a805feae3920",
+				"signature": "a934c0b3bcb305f78eb519117cbab724b835ad8cf41890eaed838f23d74d902f",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=a934c0b3bcb305f78eb519117cbab724b835ad8cf41890eaed838f23d74d902f"
+			}
+		},
+		{
+			"name": "key-with-reserved-characters",
+			"keys": "fixture",
+			"region": "us-east-1",
+			"amzDate": "20261201T120000Z",
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures/exports/a=b&c;d,e(f)!*'~.csv",
+			"query": [],
+			"headers": {
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/flux-fixtures/exports/a%3Db%26c%3Bd%2Ce%28f%29%21%2A%27~.csv\n\nhost:storage.example.com\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20261201T120000Z\n\nhost;x-amz-content-sha256;x-amz-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20261201T120000Z\n20261201/us-east-1/s3/aws4_request\n118b929c86e6ecc0d03c24d985ab65f1a574e8aa1df2ee34956cbc3bb267efd0",
+				"signature": "060fc02b8206e29103531313304fb20dddf4b2e59ff25b58b746bbe4abee76dc",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=060fc02b8206e29103531313304fb20dddf4b2e59ff25b58b746bbe4abee76dc"
+			}
+		},
+		{
+			"name": "r2-auto-region",
+			"keys": "fixture",
+			"region": "auto",
+			"amzDate": "20261201T120000Z",
+			"method": "GET",
+			"host": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.r2.cloudflarestorage.com",
+			"path": "/shop-exports",
+			"query": [
+				["list-type", "2"],
+				["prefix", "exports/products-"],
+				["delimiter", "/"],
+				["max-keys", "1000"],
+				["encoding-type", "url"]
+			],
+			"headers": {
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/shop-exports\ndelimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2Fproducts-\nhost:0f1e2d3c4b5a69788796a5b4c3d2e1f0.r2.cloudflarestorage.com\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20261201T120000Z\n\nhost;x-amz-content-sha256;x-amz-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20261201T120000Z\n20261201/auto/s3/aws4_request\nb0f2ca2a2baa50d0df9e75b0806bafb91f2df20fdd3b7729e5df5d1dcd4f0853",
+				"signature": "0ed5ff156639ac565dea559c16038966b18906265c2fc6c9d6a3a13b62c702a5",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20261201/auto/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0ed5ff156639ac565dea559c16038966b18906265c2fc6c9d6a3a13b62c702a5"
+			}
+		},
+		{
+			"name": "resume-range-if-match",
+			"keys": "fixture",
+			"region": "us-east-1",
+			"amzDate": "20261201T120000Z",
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures/exports/products.csv",
+			"query": [],
+			"headers": {
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z",
+				"range": "bytes=1048576-",
+				"if-match": "\"9b2cf535f27731c974343645a3985328\""
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/flux-fixtures/exports/products.csv\n\nhost:storage.example.com\nif-match:\"9b2cf535f27731c974343645a3985328\"\nrange:bytes=1048576-\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20261201T120000Z\n\nhost;if-match;range;x-amz-content-sha256;x-amz-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20261201T120000Z\n20261201/us-east-1/s3/aws4_request\n353aa9dcc8b594892b4e457ee772980f3eacf6c52dfe81b2980f2011e2f2bc9f",
+				"signature": "9e73986d7ac666dbbbec3934c3e956550e764a676e64a25c265c4f0fb0889f46",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;if-match;range;x-amz-content-sha256;x-amz-date, Signature=9e73986d7ac666dbbbec3934c3e956550e764a676e64a25c265c4f0fb0889f46"
+			}
+		},
+		{
+			"name": "list-buckets",
+			"keys": "fixture",
+			"region": "us-east-1",
+			"amzDate": "20261201T120000Z",
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/",
+			"query": [],
+			"headers": {
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"payloadHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+			"expected": {
+				"canonicalRequest": "GET\n/\n\nhost:storage.example.com\nx-amz-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-amz-date:20261201T120000Z\n\nhost;x-amz-content-sha256;x-amz-date\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"stringToSign": "AWS4-HMAC-SHA256\n20261201T120000Z\n20261201/us-east-1/s3/aws4_request\n8b0995aaf0d6b13409b4801f8d93949eddfaa285c64ef274ff601fec89ca39a1",
+				"signature": "f1649e18a7f29671400dca376e647661f02f71109183547cee5e8af16ba6ed06",
+				"authorization": "AWS4-HMAC-SHA256 Credential=<accessKeyId>/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=f1649e18a7f29671400dca376e647661f02f71109183547cee5e8af16ba6ed06"
+			}
+		}
+	]
+}

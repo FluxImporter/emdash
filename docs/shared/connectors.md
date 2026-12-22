@@ -13,12 +13,16 @@ A connector produces one staged file that the existing readers parse. The import
 - **SQL Server** runs a query and writes its rows as JSON Lines.
 - **Google Sheets, Airtable** (HTTPS API connectors) read every record of a sheet or table through the service's API
   and write them as JSON Lines: the API records output (section 3.3).
+- **S3 and R2** download the newest object matching a key or glob from a bucket, byte for byte, as FTP and SFTP do
+  (section 3.1).
+- **GraphQL, Notion** (HTTPS API connectors too) read every record of a query or a data source and write API records
+  (section 3.3).
 
 The file is read in the format the template's `source.format` names, which defaults to `"csv"` as in template v1
 (`docs/shared/template-format.md` §1). Neither platform reads the format from a file name or extension. So a template
 used with a connector always sets `source.format` explicitly: the wizard writes `"jsonl"` for SQL Server, whose
-output is always JSON Lines (named `query.jsonl`), and for Google Sheets and Airtable, whose provider forms name it
-(section 2.8), and for a file connector the format the admin confirms when setting up the source (the wizard proposes
+output is always JSON Lines (named `query.jsonl`), and for Google Sheets, Airtable, GraphQL and Notion, whose provider
+forms name it (section 2.8), and for a file connector (S3 included) the format the admin confirms when setting up the source (the wizard proposes
 it from the file's extension).
 
 Both wizards propose a new URL source's format the same way: from its path's extension when it has one (`.csv`,
@@ -62,11 +66,15 @@ Where each connector runs:
 | SQL Server | `sqlserver` | direct | Relay | Relay |
 | Google Sheets | `google-sheets` | direct | direct | direct |
 | Airtable | `airtable` | direct | direct | direct |
+| S3 and R2 | `s3` | direct | direct | direct |
+| GraphQL | `graphql` | direct | direct | direct |
+| Notion | `notion` | direct | direct | direct |
 
 "Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
 with a credential, on WordPress as the staged-file URL source of parity slice 3 with a credential header (section 8.7).
 The HTTPS API connectors never go through Relay: they need only `fetch()` and WebCrypto on EmDash, so they run on
-Node, on Workers and on sandboxed sites alike, from the Node-free entry `@fluximporter/connectors/api`.
+Node, on Workers and on sandboxed sites alike, from the Node-free entry `@fluximporter/connectors/api`. S3 is HTTPS as
+well and runs the same way, though it produces a file (section 3.1) rather than API records.
 
 ## 2. Configuration
 
@@ -260,7 +268,7 @@ connector's kind. A source row (`packages/emdash/src/plugin/sources.ts`) stores:
 - `config`, the provider's `parseConfig` result: the non-secret fields of the tables above, with their defaults, plus
   `credentials`;
 - `config.credentials`, an object mapping each secret's name (`password`, `privateKey`, `passphrase`,
-  `serviceAccountKey`, `apiKey`, `token`) to the name of a stored credential. The core checks that the map is well
+  `serviceAccountKey`, `apiKey`, `token`, `secretAccessKey`, `sessionToken`) to the name of a stored credential. The core checks that the map is well
   formed and that each credential exists (`BAD_CONFIG` otherwise). A secret value is never in `config`;
   `parseConfig` refuses one (`BAD_CONFIG`).
 
@@ -541,9 +549,416 @@ additions apply on both platforms:
   suggester proposes `key` as the import key when the sample has it, and writes `referenceMatch` into each
   `reference` mapping it suggests.
 
+Wave 3 adds (design appendix `docs/superpowers/specs/2026-12-22-pro-integrations-wave-3-design.md` §3.5 and §3.6):
+
+- **Static choice options.** `choices` takes exactly one of `route` (above) and `options`: `[{ "value": "<text or
+  number>", "label": "<text>" }]`, 1 to 50 items. GraphQL's `paging` and `auth` and S3's `addressing` are fixed
+  lists. `choices` also takes `allowOther: boolean` (default `false`). With `allowOther`, the select offers "Other…",
+  which opens a text box, and a stored value that isn't in the list shows as typed, not as "(not found)". The S3
+  bucket picker uses it, because many keys can't list buckets (section 2.9), and so does the Notion picker, so an ID
+  can be pasted.
+- **`suggest.html`**: `html?: string[]`, keys whose values are HTML. When the deterministic suggester maps one of them
+  to a `portableText` field (EmDash) or to `post_content` or a `portableText` mapping (WordPress), it writes
+  `"format": "html", "images": "import", "imageErrors": "drop"`. Notion sets `html: ["_content"]`.
+
+### 2.9 S3 and R2
+
+Downloads the newest object matching a key or a glob from a bucket, byte for byte, with the rules of the file
+connectors (section 3.1). AWS S3, Cloudflare R2, MinIO and other S3-compatible stores use the same connector. It
+signs its requests with AWS Signature Version 4 itself, with WebCrypto on EmDash and `hash_hmac` on WordPress, and
+uses no SDK.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"s3"` | yes | |
+| `endpoint` | string | no | An `http` or `https` URL with no path, query or user info. Absent means AWS: `https://s3.<region>.amazonaws.com`. R2 is `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, or `https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com` for an EU-jurisdiction bucket (<https://developers.cloudflare.com/r2/api/tokens/>). |
+| `region` | string | no, default `us-east-1` | `^[a-z0-9-]{1,32}$`. R2 uses `auto`, and treats an empty value or `us-east-1` as `auto` (<https://developers.cloudflare.com/r2/api/s3/api/>). |
+| `bucket` | string | yes | `^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$` (the general-purpose bucket naming rules). A static choice with `allowOther`, fed by the bucket picker. |
+| `path` | string | yes | 1 to 1,024 characters: an object key, or a glob in its last segment (section 3.1), with no leading `/`. |
+| `addressing` | `"auto"` \| `"path"` \| `"virtual"` | no, default `"auto"` | A static choice. `auto` means virtual-host style for AWS (no `endpoint`) when the bucket name has no `.`, and path style otherwise. |
+| `accessKeyId` | string | yes | 1 to 128 printable ASCII characters. Not a secret: AWS and R2 show it as an identifier. |
+| `secretAccessKey` | string, secret | yes | 1 to 1,024 characters. |
+| `sessionToken` | string, secret | no | Up to 8,192 characters, for temporary credentials. |
+
+```json
+{
+  "kind": "s3",
+  "config": {
+    "endpoint": "https://0f1e2d3c4b5a69788796a5b4c3d2e1f0.r2.cloudflarestorage.com",
+    "region": "auto",
+    "bucket": "shop-exports",
+    "path": "exports/products-*.csv",
+    "accessKeyId": "AKIDEXAMPLE",
+    "credentials": { "secretAccessKey": "r2-exports-secret" }
+  }
+}
+```
+
+**Hosts.** The endpoint the user enters, and the AWS host made from `region` and `bucket`, go through the core's
+guarded fetch (section 4.2): the checks the free URL source makes, public addresses only, private ones in development,
+and no redirect followed (D15). A guard refusal is `CONNECT_FAILED`, with the guard's message.
+
+**Addressing** (<https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html>). Virtual-host style is
+`https://<bucket>.s3.<region>.amazonaws.com/<key>`. Path style is `<endpoint>/<bucket>/<key>`. AWS still supports path
+style and has postponed its deprecation. Virtual-host style over HTTPS fails for bucket names that contain dots,
+because the wildcard certificate doesn't match them, so `auto` uses path style for those. R2's documentation gives only
+the account endpoint and doesn't state an addressing style. Flux uses path style there (`auto` with an `endpoint`),
+which is what R2 clients are told to configure; if R2 refuses it, `addressing: "virtual"` is the fallback. MinIO
+serves path style by default. A bucket-level request (the listing) is `GET /` in virtual-host style and
+`GET /<bucket>` in path style, with no trailing `/`.
+
+**Listing** (<https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectsV2.html>):
+
+1. Split `path` as section 3.1 does. The directory part becomes the prefix, with a trailing `/` unless it is empty. A
+   plain key (no glob) is listed too, with the key as `prefix`, so its size and time come from the listing.
+2. `GET` the bucket with `list-type=2`, `prefix=<prefix + the glob's literal start>`, `delimiter=/`, `max-keys=1000`
+   and `encoding-type=url`, then again with `continuation-token=<NextContinuationToken>` while `IsTruncated` is
+   `true`. At most 100 pages (100,000 keys), past which it is `TOO_LARGE`: "More than 100,000 objects under
+   <prefix>; narrow the path". "The glob's literal start" is the last segment's text up to its first `*`, `?`, `[` or
+   `\`. It narrows the listing without changing the match.
+3. Keys are decoded as `encoding-type=url` writes them: form encoding, so a `+` is a space and each `%XX` a byte of
+   UTF-8. They are matched by the glob against the part after the prefix. Keys ending in `/` (console "folders") and
+   `CommonPrefixes` are never files.
+4. The connector takes the newest `LastModified`. A tie goes to the greatest key in code-point order. No match is
+   `NOT_FOUND`, naming the bucket, the prefix and the pattern.
+5. `Size` over the site's limit is `TOO_LARGE` before downloading.
+
+The listing XML is parsed without DTDs or external entities.
+
+**Downloading.** `GET /<key>` (virtual host) or `GET /<bucket>/<key>` (path style), streamed to the staged file with
+`Content-Length` as the byte count, under the file's own name (the key's last segment). A body that ends at another
+length than the listed `Size` is `CONNECT_FAILED`, as for FTP. WordPress resumes across steps with
+`Range: bytes=<offset>-` and `If-Match: <ETag>`, which R2 supports (<https://developers.cloudflare.com/r2/api/s3/api/>).
+A `412` restarts the download from 0, once.
+
+**Signing** (<https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-create-signed-request.html>,
+<https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-authenticating-requests.html>):
+
+1. **Canonical request.** The method, the canonical URI, the canonical query string, the canonical headers, the signed
+   headers and the hashed payload, joined with LF.
+   - The URI encodes every byte except `A-Z a-z 0-9 - . _ ~`, as uppercase `%XX`, with a space as `%20`, and keeps
+     `/` inside the object key. S3 paths are encoded once and not normalised. The request is sent with this same path.
+   - Query names and values are encoded the same way (a `/` is encoded there too), then sorted by name.
+   - The headers are `host`, `x-amz-content-sha256`, `x-amz-date`, and `x-amz-security-token` with a session token,
+     plus `range` and `if-match` when WordPress resumes. Names are lower-case, sorted, with trimmed values.
+   - The payload hash is the SHA-256 of the empty body,
+     `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`, for every request Flux makes (all are
+     `GET`s). The same value goes in `x-amz-content-sha256`, which S3 requires.
+2. **String to sign.** `AWS4-HMAC-SHA256`, the `x-amz-date` (`YYYYMMDDTHHMMSSZ`, the request's time in UTC), the
+   scope `YYYYMMDD/<region>/s3/aws4_request`, and the hex SHA-256 of the canonical request, joined with LF.
+3. **Key.** `HMAC("AWS4" + secret, date)`, then the region, `s3` and `aws4_request`.
+4. **Header.** `Authorization: AWS4-HMAC-SHA256 Credential=<id>/<scope>, SignedHeaders=<list>, Signature=<hex>`.
+
+`docs/shared/fixtures/connectors/s3-sigv4/` pins the signer on both platforms, starting with AWS's own examples.
+
+**Bucket picker** (section 2.8).
+
+| Field | Route (EmDash; WordPress adds `flux-importer-pro/v1/`) | `after` | Items |
+| --- | --- | --- | --- |
+| `bucket` | `pro/s3/buckets` | `accessKeyId`, `secretAccessKey`, plus `endpoint` and `region` when set | ListBuckets (`GET /` on the endpoint, path style; <https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListBuckets.html>): each bucket's name, labelled with it. A `403 AccessDenied` answers no items, with the notice "This key can't list buckets. Type the bucket name." |
+
+R2's object-scoped tokens ("Object Read only … in specific buckets") are the least-privilege choice, and they can't
+list buckets, so typing stays the normal path for them (design appendix D4).
+
+**Incremental runs:** section 4.
+
+**Errors.**
+
+| Answer | Code and message |
+| --- | --- |
+| `403 InvalidAccessKeyId`, `403 SignatureDoesNotMatch` | `AUTH_FAILED`: "Check the access key ID, the secret access key and the region". |
+| `403 AccessDenied` | `AUTH_FAILED`: "The key can't list or read <bucket>/<prefix>: it needs `s3:ListBucket` and `s3:GetObject` (R2: Object Read)". |
+| `403 RequestTimeTooSkewed` | `AUTH_FAILED`: "The server's clock is more than 15 minutes off". |
+| `404 NoSuchBucket` | `NOT_FOUND`. |
+| `404 NoSuchKey` on download (deleted since the listing) | `NOT_FOUND`. |
+| `301 PermanentRedirect`, `400 AuthorizationHeaderMalformed` naming a region | `BAD_CONFIG`: "The bucket is in <region>; set the region". The region is the `x-amz-bucket-region` header's, else the body's `<Region>`. |
+| `500`, `503 SlowDown` | Retried after 1 s, then after 2 s, while the 120 s allow. Then `CONNECT_FAILED`. |
+| Any other `3xx` | `CONNECT_FAILED`. Redirects are never followed. |
+
+Messages quote the XML `<Code>` and `<Message>` through `quoteSafely`.
+
+**Tests.** `docs/shared/fixtures/connectors/s3/` and `s3-sigv4/` hold recorded exchanges and signing vectors both
+platforms replay. MinIO in Docker runs the real connector in the Pro test suites.
+
+### 2.10 GraphQL
+
+Reads one GraphQL query, page by page, and writes its records as API records (section 3.3).
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"graphql"` | yes | |
+| `url` | string | yes | As a URL source's URL (`parseSourceUrl`). |
+| `query` | string | yes | 1 to 65,536 characters: a GraphQL document whose operations are all `query` operations (below). |
+| `operationName` | string | no | `^[_A-Za-z][_0-9A-Za-z]*$`, naming a query operation in `query`. Required when the document has more than one operation. |
+| `variables` | string | no, default `{}` | A JSON object as text, at most 65,536 characters. It may not set the variables paging sets. |
+| `records` | string | yes | A dot path inside `data`, 1 to 256 characters, for example `products.edges`. |
+| `paging` | `"none"` \| `"cursor"` \| `"offset"` | no, default `"none"` | A static choice. |
+| `cursorVariable` | string | no, default `after` | A variable name. Cursor paging only. |
+| `pageInfo` | string | no | A dot path inside `data`. Default: `records` without a final `.edges` or `.nodes`, plus `.pageInfo`. Cursor paging only. |
+| `offsetVariable` | string | no, default `offset` | Offset paging only. |
+| `sizeVariable` | string | no | When set, sent as `pageSize` on every request. Offset paging only. |
+| `pageSize` | integer | no, default `100` | 1 to 10,000. |
+| `maxPages` | integer | no, default `100` | 1 to 1,000, with `template-format.md` §10's rule 3 (one more request; records on it is `TOO_MANY_PAGES`). |
+| `auth` | `"none"` \| `"bearer"` \| `"header"` | no, default `"none"` | A static choice. |
+| `authHeader` | string | with `header` | A header name, by the credential store's rules (`HEADER_NAME`, and not a forbidden header). |
+| `token` | string, secret | with `bearer` or `header` | 1 to 4,096 printable characters. `bearer` sends `Authorization: Bearer <token>`; `header` sends `<authHeader>: <token>`. |
+
+```json
+{
+  "kind": "graphql",
+  "config": {
+    "url": "https://shop.example.com/graphql",
+    "query": "query Products($after: String) { products(first: 100, after: $after) { edges { node { id title } } pageInfo { hasNextPage endCursor } } }",
+    "records": "products.edges",
+    "paging": "cursor",
+    "auth": "bearer",
+    "credentials": { "token": "shop-graphql-token" }
+  }
+}
+```
+
+**Hosts.** The URL goes through the core's guarded fetch (section 4.2), as for S3 (D15). A guard refusal is
+`CONNECT_FAILED`, with the guard's message.
+
+**The document.** A small lexer (strings, block strings and comments skipped) reads the top-level definitions. Each
+starts with `query`, `mutation`, `subscription`, `fragment` or `{` (a shorthand query). Any `mutation` or `subscription`
+is `BAD_CONFIG`: "Flux only reads: the document has a <kind> operation". So is a document with no operation. A GraphQL
+GET may only carry queries; POST may carry mutations (<https://graphql.org/learn/serving-over-http/>), so the connector
+checks before it sends anything. `docs/shared/fixtures/connectors/graphql-documents.json` pins the lexer.
+
+**Request** (<https://graphql.org/learn/serving-over-http/>, which follows the GraphQL over HTTP draft,
+<https://graphql.github.io/graphql-over-http/draft/>): `POST <url>` with `Content-Type: application/json`,
+`Accept: application/graphql-response+json, application/json;q=0.9`, the auth header, and the body
+`{"query": …, "variables": {…}, "operationName"?: …}`. `variables` is always sent, `{}` when empty.
+
+**Paging.**
+
+- `none`: one request.
+- `cursor` (the Relay connection spec, <https://relay.dev/graphql/connections.htm>: `pageInfo` has non-null
+  `hasNextPage` and a nullable `endCursor`): the first request leaves `cursorVariable` out. Each next request sets it to
+  the previous page's `endCursor`. The fetch stops when `hasNextPage` is `false`. A `pageInfo` without a boolean
+  `hasNextPage` is `QUERY_FAILED`: "<path>.hasNextPage not found: add pageInfo { hasNextPage endCursor } to the query".
+  `hasNextPage: true` with a null or empty `endCursor`, or an `endCursor` already used in this fetch, is
+  `QUERY_FAILED`.
+- `offset`: `offsetVariable` starts at 0 and grows by the number of records each page returned. The fetch stops on an
+  empty page.
+- Every page counts toward `maxPages`, the size limit (bytes received over all pages) and the 120 s total.
+
+**Records.** The value at `data.<records>`:
+
+- an array: each item is a record, and must be an object;
+- an object with an `edges` array: each edge's `node` (an edge without an object `node` is `QUERY_FAILED`);
+- an object with a `nodes` array: the nodes;
+- anything else, or missing: `QUERY_FAILED`, naming the path.
+
+The output has every key that appears at the top level of any record, in order of first appearance, on every record,
+with `null` where a record lacks it (section 3.3, "every record has every key"). Nested values stay as the server gave
+them.
+
+**Responses** (GraphQL spec §7.1: `errors` is "a non-empty list"; a field error gives "a partial result",
+<https://spec.graphql.org/October2021/#sec-Response-Format>):
+
+| Answer | Result |
+| --- | --- |
+| `2xx` with no `errors` and an object `data` | The page. |
+| `2xx` with `errors` (even alongside `data`) | `QUERY_FAILED` with the first error's `message` and `path`, and the count of the others. Flux never imports a partial result. Exception: an error whose `extensions.code` is `THROTTLED` is waited out (2 s, 4 s, 8 s while the total allows), then `RATE_LIMITED`. |
+| `2xx` with `data` null or missing | `QUERY_FAILED`. |
+| `401`, `403` | `AUTH_FAILED`, with the first error message when the body has one. |
+| `429` | Wait `Retry-After` (seconds or an HTTP date) when it fits in the total, at most 3 times. Then `RATE_LIMITED`. |
+| Another `4xx` with GraphQL `errors` (`application/graphql-response+json` uses `400` for validation errors) | `QUERY_FAILED` with the first message. |
+| Another `4xx` without them | `CONNECT_FAILED`: "<host> answered HTTP <status>". |
+| `5xx` | One retry after 2 s, then `CONNECT_FAILED`. |
+| `3xx` | `CONNECT_FAILED`: redirects aren't followed for a POST. |
+| A body that isn't a JSON object | `QUERY_FAILED`: "<host> didn't answer with a GraphQL response (HTTP <status>)". No body text is quoted. |
+
+Quoted messages go through `quoteSafely` and are cut to 500 characters.
+
+**Mapping defaults.** The form names `format: "jsonl"`. Nothing else: GraphQL schemas have no common key.
+
+**Incremental runs:** section 4. There is no `since` variable: a generic one would produce partial feeds, which the
+missing-entries rules refuse for paged sources (`template-format.md` §10). A schema that supports it can filter in the
+query itself.
+
+**Tests.** `docs/shared/fixtures/connectors/graphql/` holds recorded exchanges both platforms replay. A local
+reference server (`graphql` and `graphql-http`) runs the real connector in the Pro test suites.
+
+### 2.11 Notion
+
+Reads one Notion data source on API version `2026-12-01` and writes each page as an API record (section 3.3): its
+typed properties, its files as attachment objects, and optionally its content as HTML (section 3.4).
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"notion"` | yes | |
+| `dataSource` | string | yes | A UUID, with or without dashes, stored dashed and lower-case. A choice from `pro/notion/data-sources`, with `allowOther` so an ID can be pasted. |
+| `content` | boolean | no, default `true` | Fetch each page's content into `_content`. |
+| `archived` | boolean | no, default `false` | Include archived pages (`archive_status: "all"`). Pages in the trash are never included. |
+| `token` | string, secret | yes | 1 to 1,024 characters. |
+
+```json
+{
+  "kind": "notion",
+  "config": {
+    "dataSource": "11111111-1111-4111-8111-111111111111",
+    "content": true,
+    "credentials": { "token": "notion-products-token" }
+  }
+}
+```
+
+**API version.** Every request sends `Notion-Version: 2026-12-01` (<https://developers.notion.com/reference/versioning>;
+upgrade guide <https://developers.notion.com/guides/get-started/upgrade-guide-2026-12-01>). Since `2025-09-03` a
+database is "a container for one or more data sources", and rows are queried per data source
+(<https://developers.notion.com/reference/retrieve-a-database>). On `2026-12-01`, a query returns only the title unless
+`filter_properties` lists every property wanted, and a person's `name` may be `null`.
+
+**Auth and sharing** (<https://developers.notion.com/docs/authorization>). The user creates an internal connection in
+Notion's developer portal and copies its API token. Creating one needs a workspace owner. The token gives read access
+to nothing until a page or database is shared with the connection: "•••" menu → "Add connections". Each request sends
+`Authorization: Bearer <token>`. The form's help says this, and asks for a connection with only "Read content"
+(<https://developers.notion.com/reference/capabilities>).
+
+**Hosts.** `api.notion.com` only, pinned like the Wave 1 connectors' hosts; a redirect is `CONNECT_FAILED`. Notion's
+file downloads go through the core's media fetch, with its own guard.
+
+**Picker** (section 2.8).
+
+| Field | Route (EmDash; WordPress adds `flux-importer-pro/v1/`) | `after` | Items |
+| --- | --- | --- | --- |
+| `dataSource` | `pro/notion/data-sources` | `token` | `POST /v1/search` with `{"filter": {"property": "object", "value": "data_source"}, "page_size": 100}`, every page (`start_cursor`; <https://developers.notion.com/reference/post-search>). Each item is the data source ID, labelled with its title's plain text. An `incomplete` `request_status` adds the notice "Notion listed only part of your data sources; paste an ID if yours is missing". |
+
+**Reading the data source.**
+
+1. Schema: `GET /v1/data_sources/{id}` (<https://developers.notion.com/reference/retrieve-a-data-source>). Its
+   `properties` give each property's `id`, `name` and `type`, in the order Notion returns them. `404` is `NOT_FOUND`:
+   "The data source isn't shared with this connection: open its database in Notion, ••• → Add connections".
+2. Pages: `POST /v1/data_sources/{id}/query` (<https://developers.notion.com/reference/query-a-data-source>), with one
+   `filter_properties` query parameter per property ID and the body
+   `{"page_size": 100, "archive_status": "active" | "all", "sorts": [{"timestamp": "created_time", "direction": "ascending"}], "start_cursor"?: …}`,
+   until `has_more` is `false`. Property IDs are sent as the schema gives them, which may already contain `%XX`
+   sequences, and are never encoded twice. A `request_status.type` of `incomplete` (Notion's 10,000-results cap) is
+   `TOO_LARGE`: "Notion returns at most 10,000 pages per query; split the database or filter it in a view-specific
+   data source". A sort by `created_time` keeps the order stable between fetches.
+3. Long values: a `relation` with `has_more: true`, or a `people` value with 25 entries, is read in full from
+   `GET /v1/pages/{page_id}/properties/{property_id}` with `page_size=100`, every page (`start_cursor`;
+   <https://developers.notion.com/reference/page-property-values>). Rich-text mentions past 25 aren't fetched: they
+   only shorten the plain text of a very long mention list.
+4. Content (when `content` is `true`): `GET /v1/blocks/{page_id}/children?page_size=100`, every page (`start_cursor`),
+   then the same for each block with `has_children`, depth first, in order
+   (<https://developers.notion.com/reference/get-block-children>: "Returns only the first level of children").
+   `child_page` and `child_database` blocks aren't descended, and nor is a block whose row of section 3.4 writes
+   nothing. A `synced_block` whose `synced_from` names another block reads that block's children instead. A `404`
+   there (the original isn't shared) leaves it empty. More than 10,000 blocks in one page is `TOO_LARGE`, naming the
+   page.
+
+**Output keys.** In this order:
+
+1. `_id` (the page ID, dashed), `_url`, `_createdTime`, `_lastEditedTime` (ISO 8601 with `Z`, as Notion gives them);
+2. `_icon` (an emoji string, an attachment object, or `null`), `_cover` (an attachment object or `null`);
+3. every property, by name, in schema order;
+4. `_content` (HTML, `""` for an empty page), only when `content` is `true`.
+
+A property named like one of these `_` keys gets `_2` added, as repeated headers do. An icon of type `emoji` is the
+emoji; of type `file` or `external` an attachment object (below); of any other type (`custom_emoji`, `icon`) `null`.
+
+**Property values** (<https://developers.notion.com/reference/page-property-values>):
+
+| Type | Output |
+| --- | --- |
+| `title`, `rich_text` | The `plain_text` of every item, joined (`""` for none). |
+| `number` | number or `null` |
+| `select`, `status` | the option's `name`, or `null` |
+| `multi_select` | list of option names |
+| `date` | `start` only. Date only: `YYYY-MM-DD`. With a time: ISO 8601 in UTC with `Z` (`2026-12-01T07:30:00.000Z`). With no offset but a `time_zone`, it is read in that zone. With neither, it is kept without a zone. `end` isn't written; the docs say a range imports its start. |
+| `people`, `created_by`, `last_edited_by` | `{ "id", "name", "email" }`, `name` and `email` `null` when Notion gives none (2026-12-01); a list for `people`. Groups and bots give `"email": null`. |
+| `files` | list of attachment objects (below) |
+| `checkbox` | `true` or `false` |
+| `url`, `email`, `phone_number` | string or `null` |
+| `formula` | the inner value: string, number, boolean, or a `date` as above; `null` for `unsupported` |
+| `relation` | list of page IDs (dashed) |
+| `rollup` | `number` or `date` as above; `array`: each item converted by its own type; `null` for `unsupported` or `incomplete` |
+| `created_time`, `last_edited_time` | ISO 8601 with `Z` |
+| `unique_id` | `"<prefix>-<number>"`, or the number when there is no prefix |
+| `verification` | its `state` |
+| `place` | `{ "lat", "lon", "name", "address" }` or `null` |
+| `button` | `null` |
+| any other type | the value as the API gives it (the value under the key its `type` names) |
+
+`docs/shared/fixtures/connectors/notion-properties.json` pins one value of each type.
+
+**Files.** Each file object (<https://developers.notion.com/reference/file-object>) becomes an attachment object with
+the keys `id`, `url`, `filename`, then `expiresAt` and `refresh` for Notion-hosted files (section 3.3), in that order:
+
+| Source | `id` | `url` | `filename` | `expiresAt` | `refresh` |
+| --- | --- | --- | --- | --- | --- |
+| `files` property, `type: "file"` | `notion:f:` + SHA-256 hex of `page_id`, `property_id`, index and `name`, each followed by LF | `file.url` | `name` | `file.expiry_time` | `property:<page_id>:<property_id>:<index>` |
+| `files` property, `type: "external"` | `notion:x:` + SHA-256 hex of the URL | `external.url` | `name` | none | none |
+| file block (`image`, `file`, `pdf`, `video`, `audio`) | `notion:b:` + SHA-256 hex of `block_id` and the block's `last_edited_time`, each followed by LF | the file's URL | `name`, else the URL's last segment | `expiry_time` for `file` | `block:<block_id>` for `file` |
+| cover and icon, `type: "file"` | `notion:c:` + SHA-256 hex of `page_id`, `cover` or `icon`, and the URL's last path segment, each followed by LF | `file.url` | the URL's last segment | `expiry_time` | `page:<page_id>:cover` or `page:<page_id>:icon` |
+| cover and icon, `type: "external"` | `notion:x:` + SHA-256 hex of the URL | `external.url` | the URL's last segment | none | none |
+
+IDs are written as Notion gives them (dashed; a property ID with its `%XX` sequences), the index counts from 0, and
+"the URL's last segment" is the last segment of its path, percent-decoded. Identity follows what the user can change.
+A property file keeps its media item until its name or position changes. A replaced file with the same name in the
+same position isn't downloaded again: the docs say to set `refresh: true` on the mapping for that case. A block file
+gets a new identity whenever its block is edited.
+
+**Refresh** (section 3.3 and `template-format.md` §12.2). `refreshAttachment` reads the reference:
+
+- `block:<id>` → `GET /v1/blocks/{id}`;
+- `property:<page>:<prop>:<index>` → `GET /v1/pages/{page}/properties/{prop}`, item `index`;
+- `page:<id>:cover|icon` → `GET /v1/pages/{id}`.
+
+Each answers the new `url` and `expiry_time` as `{ url, expiresAt }`. A missing item, or a file that is now external,
+answers `null`. The connector checks the licence in `refreshAttachment`, as in `fetch`.
+
+**Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
+`{ "key": "_id", "referenceMatch": "key", "html": ["_content"] }`. Every Notion data source is keyed by page ID, a
+relation links to entries imported from the related data source, and a content field is mapped as HTML with images
+imported. Relations to a data source not shared with the connection don't appear in the schema at all, and the docs
+say so.
+
+**Incremental runs:** section 4.
+
+**Rate limits** (<https://developers.notion.com/reference/request-limits>): 180 requests a minute (about 3 a second) on
+most plans and 600 a minute on Business and Enterprise. A data source query has its own limit of about 3 a second per
+connection, and the workspace limit is shared by all its connections.
+
+- The connector paces itself to at least 350 ms between requests (about 2.9 a second) on every plan.
+- On `429` it waits `Retry-After` ("an integer number of seconds", at most 60 for the connection limit), or
+  `additional_data.retry_after`, when the wait fits in the total. It does this at most 5 times in a fetch, then gives
+  `RATE_LIMITED`.
+- A `429` with `public_api_request_blocked` isn't retried: `RATE_LIMITED` with Notion's message.
+- `500`, `502`, `503`, `504` and `529` are retried after 1 s, then after 2 s. Then they are `CONNECT_FAILED`.
+
+**Limits.** Notion declares a total of 240 s (section 6). In 240 s at 350 ms a request, a fetch makes at most about
+680 requests. A first fetch with content reads about 600 short pages. Later fetches read the listing and the changed
+pages only. A data source past that needs `content: false` for its first import, or a narrower data source. The docs
+give this arithmetic. A fetch that runs out of time is `TIMEOUT` and says how far it got: "Timed out after 240 s, with
+the content of 412 of 950 pages read". On Workers, a first fetch with content needs the Paid plan's subrequest limit.
+
+**Errors.**
+
+| Answer | Code and message |
+| --- | --- |
+| `401 unauthorized` | `AUTH_FAILED`: "Notion refused the token". |
+| `403 restricted_resource` | `AUTH_FAILED`: "The connection lacks the Read content capability". |
+| `404 object_not_found` | `NOT_FOUND`, with the sharing message of step 1. |
+| `400 validation_error` | `BAD_CONFIG`, with Notion's message. |
+| `409 conflict_error` | Retried once after 1 s, then `CONNECT_FAILED`. |
+
+Notion's messages go through `quoteSafely`, cut to 500 characters.
+
+**Tests.** `docs/shared/fixtures/connectors/notion/`, `notion-blocks/` and `notion-properties.json` hold recorded
+exchanges, block trees with their HTML, and property values, written from the API reference pages cited above
+(`2026-12-01` shapes). There is no Notion emulator.
+
 ## 3. Output
 
-### 3.1 Files (FTP, FTPS, SFTP)
+### 3.1 Files (FTP, FTPS, SFTP, S3)
+
+For S3 (section 2.9), the "directory" is a key prefix ending in `/`, a "regular file" is an object whose key doesn't
+end in `/`, and the modification time is the listing's `LastModified`.
 
 - A `path` without glob characters names one file. It must be a regular file; anything else is `NOT_FOUND`.
 - A glob may appear in the last segment only: `*` matches any run of characters, `?` one character, `[abc]` and
@@ -588,7 +1003,7 @@ Times finer than a millisecond are truncated. Example output:
 {"sku":"A-100","name":"Desk lamp","price":"24.90","updated_at":"2026-11-29T18:02:11.000"}
 ```
 
-### 3.3 API records (Google Sheets, Airtable)
+### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion)
 
 Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
 `source.format: "jsonl"`, which the provider form names (section 4.2), so the wizard proposes it.
@@ -622,6 +1037,90 @@ section 2.8 here, and its 4.3 is the Source formats rule for keys containing `.`
 JavaScript writes them (`1e+25`, not PHP's `1.0e+25`); WordPress writes them with `JSON_UNESCAPED_SLASHES |
 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS` (U+2028 and U+2029 unescaped) and writes floats in exponent
 form as JavaScript does. The connector fixtures compare the files byte for byte.
+
+GraphQL (section 2.10) and Notion (section 2.11) write API records too. Wave 3 adds two optional keys to attachment
+objects (design appendix §3.4), after the others:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `expiresAt` | string, ISO 8601 | When `url` stops working. |
+| `refresh` | string, 1 to 500 characters | An opaque reference that the source's provider can turn into a fresh URL. The core never reads it. |
+
+An attachment without them behaves as above. With them, the core asks the provider for a fresh URL before a download
+that would come too late, or after one that is refused (`template-format.md` §12.2). Notion's file URLs last an hour
+(<https://developers.notion.com/reference/file-object>), and a real run can start long after its fetch.
+
+### 3.4 Notion page content
+
+The text from "The connector writes" to the end of the rich-text rules is the Wave 3 design appendix's section 5.3,
+word for word; the rules under "Exact bytes" make it byte for byte.
+
+**Page content: the block mapping.** The connector writes one HTML string per page. The table is normative on both
+platforms, and `notion-blocks` fixtures pin it byte for byte. The HTML uses only tags the EmDash converter knows
+(`engine/portable-text.ts`) and that `wp_kses_post` keeps. So EmDash's Portable Text comes from the core's existing
+HTML conversion (`format: "html"`), and WordPress stores the sanitised HTML, as `template-format.md` D2 already
+defines for `portableText`.
+
+| Notion block | HTML written | EmDash Portable Text (core converter) | WordPress |
+| --- | --- | --- | --- |
+| `paragraph` | `<p>…</p>`; an empty one is skipped | `normal` block | as written |
+| `heading_1` … `heading_4` | `<h2>` … `<h5>` (the entry's title is the page's h1); a toggleable heading's children follow it | `h2` … `h5` | as written |
+| `bulleted_list_item` | consecutive items in one `<ul>`, children inside the `<li>` | `bullet` list items, nested by level | as written |
+| `numbered_list_item` | consecutive items in one `<ol>`, `start` from `list_start_index` when it isn't 1 | `number` list items | as written |
+| `to_do` | in a `<ul>`, text prefixed `☐ ` or `☑ ` | bullet items with the box character | as written |
+| `toggle` | `<p>summary</p>`, then its children | paragraphs | as written |
+| `quote` | `<blockquote>` holding its text and children | `blockquote` | as written |
+| `callout` | `<blockquote><p>` + the emoji icon and a space, when the icon is an emoji + text `</p>` + children `</blockquote>` | `blockquote` | as written |
+| `code` | `<pre><code class="language-<lang>">…</code></pre>`: `lang` lower-cased with spaces as `-`, and no class for `plain text`; a caption follows as `<p>` | `code` block with `language` | as written |
+| `equation` | `<pre><code class="language-latex">expression</code></pre>` | `code`, language `latex` | as written |
+| `divider` | `<hr>` | `break` | as written |
+| `image` | `<figure><img src="…" alt="<caption text>" data-flux-attachment-id="…" data-flux-attachment-ref="…" data-flux-attachment-expires="…"><figcaption>caption</figcaption></figure>`; no `figcaption` without a caption; the `ref` and `expires` attributes only for Notion-hosted files | an image block, imported as media (`images: "import"`) with its caption | `<img>` rewritten to the imported attachment; `data-flux-*` removed |
+| `video`, `audio`, `file`, `pdf`, external | `<p><a href="url">caption, else name, else url</a></p>` | a linked paragraph | as written |
+| `video`, `audio`, `file`, `pdf`, Notion-hosted | `<p>caption, else name</p>`, no link: the link would expire within the hour. Map the `files` property to a `file` field to import files. | a paragraph | as written |
+| `bookmark`, `embed`, `link_preview` | `<p><a href="url">caption, else url</a></p>` | a linked paragraph | as written |
+| `table`, `table_row` | `<table>` with `<thead>` for a column header row and `<th>` for a row header cell; `merged_cells` ignored | rows flattened to `a \| b` lines (the converter has no table block) | a table |
+| `column_list`, `column` | the columns' children in order, with no wrapper | their blocks | their blocks |
+| `child_page` | `<p>title</p>` | a paragraph | as written |
+| `synced_block` | its (or its original's) children | their blocks | their blocks |
+| `tab` | for each tab: `<p><strong>label</strong></p>` + its content | paragraphs | as written |
+| `child_database`, `link_to_page`, `breadcrumb`, `table_of_contents`, `template`, `meeting_notes`, `custom_block`, `unsupported`, an HTML `embed.file_upload` | nothing | | |
+
+Rich text, in every block that has it:
+
+- Text is HTML-escaped (`&`, `<`, `>`, `"`). Each LF becomes `<br>`.
+- Annotations nest in the fixed order `<a>`, `<code>`, `<strong>`, `<em>`, `<s>`, `<u>`, outermost first. Colours are
+  dropped.
+- `href` becomes `<a href>` only for `http`, `https` and `mailto`; other schemes keep the text.
+- Mentions write their `plain_text`. A `link_preview` mention is a link. An inline `equation` is `<code>`.
+- Raw HTML is never passed through.
+
+**Exact bytes.** Both platforms write exactly these bytes (`docs/shared/fixtures/connectors/notion-blocks/`):
+
+- Blocks are written one after another with nothing between them: no newline, no space. An empty page is `""`.
+- Void elements are written `<br>`, `<hr>` and `<img …>`, without a closing slash. Attribute values are in double
+  quotes and escaped as text is (`&`, `<`, `>`, `"`). An attribute is written only where the table shows it, in the
+  table's order: `<img src alt data-flux-attachment-id data-flux-attachment-ref data-flux-attachment-expires>`, then
+  `<ol start>`, `<code class>`, `<a href>`.
+- Each rich-text item is written on its own, annotations nested around its text; neighbouring items are never merged.
+  An item's link is its `href` for a `text` item, and the `link_preview` mention's `url`; any other mention is its
+  `plain_text` only, even when it has an `href`. A scheme is matched without regard to case.
+- A list run is the consecutive siblings of the same type: `bulleted_list_item`, `numbered_list_item` and `to_do` each
+  start their own `<ul>` or `<ol>`. `start` is the first item's `list_start_index`. An item is
+  `<li>` + its text + its children's HTML + `</li>`, with no `<p>` around the text.
+- Children that the table doesn't place (a `paragraph`'s, a heading's, a `toggle`'s) follow the block, even when the
+  block itself is skipped as empty. A `quote` is `<blockquote><p>text</p>children</blockquote>`, without the `<p>`
+  when its text is empty. A `tab`'s tabs are its `paragraph` children: the label is the paragraph's plain text, the
+  content its children. A block whose row writes nothing writes nothing for its children either.
+- Labels taken from captions, names, URLs and titles (`alt`, the file and link rows, `child_page`, a tab's label) are
+  plain text: the `plain_text` joined, escaped, without annotations. In `alt` a caption's LF stays as it is; elsewhere
+  it becomes `<br>`. A `figcaption` and a `code` caption are rich text. The text inside `code` and `equation` follows
+  the rich-text rules, so an LF there is `<br>` too (the EmDash converter reads it back as a line break in the code).
+- A URL that isn't `http`, `https` or `mailto` (a file, bookmark, embed or link preview) writes its label without a
+  link.
+- A table without a column header has no `<thead>`; the `<tbody>` holds the other rows, and is left out when there are
+  none. With `has_row_header`, each row's first cell is a `<th>`, in the header row too.
+- `data-flux-attachment-id` is the block file's attachment `id` (section 2.11, "Files"); `data-flux-attachment-ref` is
+  `block:<block_id>` and `data-flux-attachment-expires` the file's `expiry_time`, as Notion gives it.
 
 ## 4. Change detection
 
@@ -675,8 +1174,35 @@ fetches.
   them, and so does any run with `force`. The docs say so. With the default "Missing entries" setting (leave them
   alone) a deletion changes nothing anyway.
 
-Then, for Google Sheets and Airtable as for SQL Server, a fetch that read the data compares the SHA-256 of its output
-with the last fetch's: equal is unchanged, with the new `state`.
+- **S3.** As for files, with the ETag too. `state` is `{ path, size, mtime, etag }`: the joined key, `Size`,
+  `LastModified` in Unix seconds, and the `ETag` without its quotes. All four equal to `previous.state` means
+  unchanged, with no download. Otherwise the connector downloads and compares the SHA-256, as for files (section 4.1).
+- **GraphQL.** As for SQL Server: every fetch reads every page, with no early skip, and records no `state`.
+- **Notion.** `state` is `{ dataSource, content, archived, startedAt, fullAt, stableHash }`, with `content` and
+  `archived` as 0 or 1, and `startedAt` and `fullAt` ISO 8601 UTC instants with milliseconds.
+
+  1. Every fetch reads the schema and lists every page. That costs `ceil(pages / 100) + 1` requests, plus long
+     relations. Property changes, computed ones included, so always reach the output.
+  2. **Content reuse.** Unless a full content refresh is due, the content of a page whose `_lastEditedTime` equals the
+     previous output's is copied from the previous output (`readPrevious`, section 4.2). The condition is that its
+     `_lastEditedTime` is more than 60 s before the previous fetch's `startedAt`, because Notion's timestamps can be
+     minute-rounded. Other pages' content is fetched. The copy is the previous record's `_content`, unchanged.
+  3. **A full content refresh** is due when there is no previous output, `force` is set, `dataSource`, `content` or
+     `archived` changed, or 24 hours have passed since `fullAt`. Notion doesn't document whether editing a block moves
+     its page's `last_edited_time` (only the page's own "when this page was updated" is defined,
+     <https://developers.notion.com/reference/page>). The 24-hour refresh bounds how stale content can get if it
+     doesn't, and a run with `force` always fetches everything (D17). A full refresh records `fullAt` as the fetch's
+     start; otherwise `fullAt` stays as it was. `startedAt` is always the fetch's start.
+  4. **Unchanged.** `stableHash` is the SHA-256 (lowercase hex) of the output's JSON Lines written with, in every
+     record, each attachment object that has a `refresh` key (at the top level of a value, or as an item of a list
+     value) without its `url` and `expiresAt` keys, and `_content` without every ` src="…"` and
+     ` data-flux-attachment-expires="…"` attribute (the leading space included). Signed URLs change on every read, so
+     the plain SHA-256 would never match. Equal `stableHash` (with the same `dataSource`, `content` and `archived`)
+     means unchanged: the previous file is kept, and only `state.startedAt` and `fullAt` move. The links in the kept
+     file have expired by the next run, and refresh (section 3.3) covers any new media.
+
+Then, for Google Sheets, Airtable and GraphQL as for SQL Server, a fetch that read the data compares the SHA-256 of its
+output with the last fetch's: equal is unchanged, with the new `state`. Notion compares `stableHash` instead.
 
 ### 4.1 On EmDash
 
@@ -688,7 +1214,7 @@ the provider gets back as `previous` (absent with `force`, or once its staged fi
 | `at` | the fetch time (`now()`) |
 | `status` | `200`, always (it is the HTTP status for URL sources) |
 | `sha256`, `bytes`, `uploadId` | from `stage`'s result for a changed fetch; `previous`'s for an unchanged one |
-| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL Server: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }` (section 4). |
+| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL Server and GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). |
 | `etag`, `lastModified`, `records` | not set by connectors (`records` is the core's, kept from `previous`) |
 
 `state` is an optional object of strings and finite numbers; the core stores it, hands it back as `previous.state`,
@@ -697,6 +1223,25 @@ refuses any other shape (`PROVIDER_BAD_RESULT`), and never shows it in a tool or
 `{ changed: false, fetch: { ...previous, at } }` without downloading. Otherwise it downloads, stages, and compares the
 SHA-256 with `previous.sha256`: equal returns `changed: false` with `previous`'s file and the new `state`; different
 returns `changed: true` with the new file and `state`.
+
+### 4.2 Extension inputs
+
+Wave 3 gives providers two inputs on both platforms (design appendix §3.1 and §3.2). Both are dormant until Flux
+Importer Pro uses them; a site without Pro behaves as before.
+
+- **Guarded HTTP.** On EmDash, `ProviderContext` gains `fetch(url, { method: "GET" | "POST", headers, body?, signal? })`
+  and the core exports `createExtensionFetch()`, which builds the same function for an extension's routes (pickers).
+  It makes the free URL source's checks (`sources/net.ts`): `http`/`https` only, no user name or password, at most
+  2,048 characters, blocked names (`localhost`, `metadata.google.internal`, `*.internal` and the rest), and every
+  resolved address public unless the site allows private networks (`allowPrivateNetwork()`, in development). It
+  always sends `redirect: "manual"`, returns a `3xx` as it is, refuses an opaque redirect with `URL_BLOCKED`, and
+  doesn't buffer the body. On WordPress, `FluxImporter\Sources\Url\GuardedHttp::request()` does the same with
+  `UrlGuard::forSite()` (private networks on `local` and `development` sites), pinning the checked address with
+  `CURLOPT_RESOLVE` and streaming the body. S3 and GraphQL send every request through it (D15).
+- **The previous output.** On EmDash, `ProviderFetchInput` gains `readPrevious(): Promise<ReadableStream<Uint8Array> |
+  null>`, which opens `previous.uploadId`'s staged file, read-only; on WordPress, `FetchStepInput::previousFile()` gives
+  the absolute path of `previous->stagedId`'s staged file, which providers only read. Both answer `null` without
+  `previous` (so always with `force`) or when the file is gone. Notion reads it to reuse page content (section 4).
 
 ## 5. Limits
 
@@ -709,10 +1254,12 @@ returns `changed: true` with the new file and `state`.
   each page and not to the merged file, whose size can differ. Over it is `TOO_LARGE` for the whole fetch.
 - A failed fetch leaves no staged file and doesn't change the last successful fetch, so nothing is imported from a
   partial file.
-- **API connectors** (Google Sheets, Airtable) count the bytes they write against the site's limit and stop with
-  `TOO_LARGE` past it (section 3.3). Their other budgets: Sheets reads blocks of at most 50,000 cells
-  (section 2.6), Airtable pages of 100 records at most 4 requests a second (section 2.7). Waits for rate limits count
-  against the 120 s total of section 6.
+- **API connectors** (Google Sheets, Airtable, Notion) count the bytes they write against the site's limit and stop
+  with `TOO_LARGE` past it (section 3.3). Their other budgets: Sheets reads blocks of at most 50,000 cells
+  (section 2.6), Airtable pages of 100 records at most 4 requests a second (section 2.7), Notion pages of 100 at least
+  350 ms apart (section 2.11). Waits for rate limits count against the total of section 6.
+- **GraphQL** applies the limit to the bytes received over all pages, as a paged URL source does, and **S3** to the
+  object's listed `Size` and the bytes downloaded, as for files.
 
 ## 6. Timeouts
 
@@ -726,9 +1273,14 @@ Either one running out is `TIMEOUT`, and the connection is closed.
 A paged URL source (`source.paging`) applies the 15 s connect timeout to each page request, and the 120 s total to all
 of its requests together. Any failure on any page fails the whole fetch, and nothing is staged.
 
-The API connectors (Google Sheets, Airtable) apply both per request and per fetch: 15 s to connect to each request,
-until its response headers arrive, and 120 s for the whole fetch, every request and every wait for a rate limit
-included. On WordPress the 120 s are summed over the fetch's steps (D8).
+The API connectors (Google Sheets, Airtable, GraphQL, Notion) and S3 apply both per request and per fetch: 15 s to
+connect to each request, until its response headers arrive, and 120 s for the whole fetch, every request and every wait
+for a rate limit included. On WordPress the 120 s are summed over the fetch's steps (D8).
+
+A provider may declare a total of up to 270 s (`totalMs` on EmDash's `SourceProvider`, 120,000 to 270,000; WordPress's
+`DeclaresLimits::totalSeconds()`, 120 to 270). A larger value is refused when the provider registers. 270 s stays under
+Node's default `server.requestTimeout` of 300 s (<https://nodejs.org/api/http.html#serverrequesttimeout>), and EmDash
+fetches inside the admin's request. Notion declares 240 s (D17). Per-request limits don't change.
 
 ## 7. Errors
 
@@ -741,20 +1293,22 @@ query") and the server's own message where there is one. Messages never contain 
 | `AUTH_FAILED` | The server refuses the login: wrong user, password or key, or (SQL Server) a database the login can't open. |
 | `NOT_FOUND` | The file or directory doesn't exist, isn't readable, or nothing matches the glob. |
 | `TOO_LARGE` | The file or result is over the limit (section 5). |
-| `QUERY_FAILED` | SQL Server reports an error for the query, the query returns no result set or more than one, or a column is unnamed, duplicated or of an unsupported type. |
+| `QUERY_FAILED` | SQL Server reports an error for the query, the query returns no result set or more than one, or a column is unnamed, duplicated or of an unsupported type. For GraphQL: an `errors` entry, a `data` that is null or missing, records that aren't there or aren't objects, a broken `pageInfo`, or a body that isn't a GraphQL response (section 2.10). |
 | `TIMEOUT` | A timeout in section 6 ran out. |
-| `RATE_LIMITED` | (API connectors) The API kept refusing for its rate limit, or the account's monthly allowance is used up, past the waits section 2.6 or 2.7 allows. The message quotes the API's own. |
+| `RATE_LIMITED` | (API connectors) The API kept refusing for its rate limit, or the account's monthly allowance is used up, past the waits section 2.6, 2.7, 2.10 or 2.11 allows. The message quotes the API's own. |
+| `TOO_MANY_PAGES` | (GraphQL) `maxPages` pages with records were fetched and the next page also has records, as `template-format.md` §10 defines it for URL paging. |
 
 For the API connectors, `CONNECT_FAILED` also covers a `5xx` answer that a retry didn't cure, a redirect (refused,
 sections 2.6 and 2.7), and a second `LIST_RECORDS_ITERATOR_NOT_AVAILABLE` from Airtable; `AUTH_FAILED` a token or key
 the service refuses, or a sheet or base the credential can't read; `NOT_FOUND` a tab, table or view that isn't there.
-Sections 2.6 and 2.7 map each answer, and their messages say what to do. Upstream text in a message goes through
+Sections 2.6, 2.7, 2.9, 2.10 and 2.11 map each answer, and their messages say what to do. Upstream text in a message goes through
 `quoteSafely`, and no message holds a secret.
 
 On EmDash these are the source's `lastError` codes (`ProviderError` codes). Configuration problems are refused before
 any connection with `BAD_CONFIG`, an SFTP private key that can't be read or decrypted included (section 2.3), and so
-is a Google service-account key that isn't one (section 2.6), a Google API that isn't enabled, and an Excel file
-stored in Drive. Relay doesn't serve the API connectors, so section 8 doesn't change for them.
+is a Google service-account key that isn't one (section 2.6), a Google API that isn't enabled, an Excel file
+stored in Drive, a GraphQL document with a mutation or subscription (section 2.10), an S3 bucket in another region
+(section 2.9) and a Notion `validation_error` (section 2.11). Relay doesn't serve the API connectors, so section 8 doesn't change for them.
 
 ## 8. Flux Relay
 
@@ -908,7 +1462,7 @@ Settled:
   (section 2.3).
 - **D7 Private addresses (owner, 2026-11-30).** Connector hosts may be private or loopback addresses on both
   platforms: an admin enters them, they aren't taken from a feed. EmDash's URL-source guard is unchanged, so Relay
-  still needs a public address (section 8.7).
+  still needs a public address (section 8.7). S3 and GraphQL follow the URL source's guard instead (D15).
 - **D8 WordPress time limits (owner, 2026-11-30).** Handled per platform. WordPress runs a fetch in steps that fit the
   host's time limit and resumes downloads by offset (FTP and FTPS `REST`, an SFTP offset read, Relay's `Range` with
   `If-Range`, section 8.4), with the 120 s total summed over the steps (WordPress track plan, Decision P5). EmDash on
@@ -925,3 +1479,20 @@ Settled:
 - **D14 (Wave 1, settled).** Airtable's incremental check can't be exact: `LAST_MODIFIED_TIME()` ignores deletions and
   computed fields, and Airtable has no cheap "table changed" call. So a one-request check skips an unchanged table,
   and a full fetch runs at least every 24 hours and with every `force` (section 4).
+- **D15 Hosts the user types (Wave 3, owner, 2026-12-22).** The S3 endpoint and the GraphQL URL follow the free URL
+  source's guard, not D7: public addresses only, private ones in development (`allowPrivateNetwork()` on EmDash, a
+  `local` or `development` environment on WordPress), and no redirect followed (section 4.2). D7 was written for FTP,
+  SFTP and SQL Server over raw TCP; S3 and GraphQL are HTTP to a URL the user types, the case the guard exists for,
+  where cloud metadata endpoints are the classic target. EmDash's own meaning for `network:request:unrestricted` is
+  "any public host". A MinIO on a customer's LAN would need an operator-side allowlist, set by whoever deploys the
+  site, never in the admin; none exists yet. (Design appendix §6 and D1.)
+- **D16 Attachment refresh (Wave 3, owner, 2026-12-22).** Attachment objects may carry `expiresAt` and `refresh`
+  (section 3.3), and HTML images the same as `data-flux-attachment-*` attributes. Before a download that would come
+  too late, or after one refused with `400`, `401`, `403`, `404` or `410`, the core asks the source's provider for a
+  fresh URL once, then downloads it in the same run (`template-format.md` §12.2). A provider without
+  `refreshAttachment`, or an upload, keeps Wave 1's "fetch the source again" message. (Design appendix §3.4.)
+- **D17 Notion's total time and content reuse (Wave 3, owner, 2026-12-22).** Notion declares a 240 s total
+  (section 6), because its rate limit makes 120 s too short for a first fetch with content. Later fetches reuse the
+  content of pages whose `last_edited_time` didn't move and is more than 60 s older than the previous fetch, refresh
+  all content every 24 hours and with every `force`, and decide "unchanged" by a hash that ignores signed URLs
+  (section 4). Property changes are never stale. (Design appendix D2 and D5.)

@@ -3,8 +3,9 @@
 // docs/shared/presets/. From the repository root:
 //
 //   node packages/emdash/scripts/shared-fixtures.mjs           writes the fixtures
-//   node packages/emdash/scripts/shared-fixtures.mjs --check   exits 1 if a fixture is stale
-//                                                              or a preset file is invalid
+//   node packages/emdash/scripts/shared-fixtures.mjs --check   exits 1 if a fixture is stale,
+//                                                              a preset file is invalid, or a
+//                                                              connector fixture is malformed
 //
 // The engine's TypeScript is bundled with the workspace's esbuild (Astro's dependency); its npm
 // dependencies stay external and resolve from packages/emdash/node_modules.
@@ -262,6 +263,61 @@ for (const name of presetFiles) {
 }
 if (presetsInvalid) {
 	console.error("Fix the preset files: the presets README gives the rules");
+	process.exit(1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// docs/shared/fixtures/connectors/: hand-written and normative (its README), so neither generated
+// nor compared. Two checks only, with --check too: every exchange.json is valid JSON, and every
+// notion-blocks/<case>.json has its <case>.html (and the other way round). `--connectors <dir>`
+// checks another folder (the unit test's broken copy).
+// ---------------------------------------------------------------------------------------------
+
+const connectorsAt = process.argv.indexOf("--connectors");
+const connectorsDir =
+	connectorsAt === -1 ? join(outDir, "connectors") : process.argv[connectorsAt + 1];
+
+function filesUnder(dir) {
+	let entries;
+	try {
+		entries = readdirSync(dir, { withFileTypes: true });
+	} catch {
+		return [];
+	}
+	return entries.flatMap((e) =>
+		e.isDirectory() ? filesUnder(join(dir, e.name)) : [join(dir, e.name)],
+	);
+}
+
+function connectorProblems(dir) {
+	const shown = (p) => relative(repo, p).split(sep).join("/");
+	const all = filesUnder(dir);
+	const problems = [];
+	for (const file of all.filter((p) => p.endsWith(`${sep}exchange.json`))) {
+		try {
+			JSON.parse(readFileSync(file, "utf8"));
+		} catch (e) {
+			problems.push(`${shown(file)}: not valid JSON: ${e.message}`);
+		}
+	}
+	const blocks = join(dir, "notion-blocks");
+	const blockFiles = new Set(all.filter((p) => dirname(p) === blocks));
+	for (const file of blockFiles) {
+		const [other, ext] = file.endsWith(".json") ? [".html", ".json"] : [".json", ".html"];
+		const name = file.slice(blocks.length + 1, -ext.length);
+		if (!blockFiles.has(join(blocks, `${name}${other}`))) {
+			problems.push(`${shown(file)}: the case "${name}" has no ${name}${other}`);
+		}
+	}
+	return problems.sort();
+}
+
+const connectorIssues = connectorProblems(connectorsDir);
+if (connectorIssues.length > 0) {
+	for (const p of connectorIssues) console.error(`invalid connector fixture: ${p}`);
+	console.error(
+		"Fix the connector fixtures: docs/shared/fixtures/connectors/README.md gives the layout",
+	);
 	process.exit(1);
 }
 
@@ -4344,7 +4400,8 @@ files.set("agent-tools.json", json({ tools: agentTools }));
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md, connectors/ and the sample feeds
-// presets/*.xml are written by hand (the fixtures README), so they are neither checked nor removed.
+// presets/*.xml are written by hand (the fixtures README), so they are neither compared nor
+// removed (connectors/ has its own two checks above).
 // ---------------------------------------------------------------------------------------------
 
 const handWritten = (p) =>

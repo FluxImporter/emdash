@@ -1,0 +1,4 @@
+{
+	"error": "QUERY_FAILED",
+	"message": "Cannot query field \"price\" on type \"Product\"."
+}

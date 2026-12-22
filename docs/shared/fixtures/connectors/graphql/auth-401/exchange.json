@@ -1,0 +1,39 @@
+{
+	"config": {
+		"url": "https://shop.example.com/graphql",
+		"query": "{ products { id title price } }",
+		"records": "products"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "shop.example.com",
+			"path": "/graphql",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/graphql-response+json, application/json;q=0.9"
+			},
+			"body": {
+				"query": "{ products { id title price } }",
+				"variables": {}
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/graphql-response+json; charset=utf-8",
+					"www-authenticate": "Bearer"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Missing or invalid access token"
+						}
+					]
+				}
+			}
+		}
+	]
+}

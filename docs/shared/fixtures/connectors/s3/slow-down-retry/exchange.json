@@ -1,0 +1,116 @@
+{
+	"config": {
+		"endpoint": "https://storage.example.com",
+		"region": "us-east-1",
+		"bucket": "flux-fixtures",
+		"path": "exports/products.csv",
+		"accessKeyId": "AKIDEXAMPLE"
+	},
+	"secrets": {
+		"secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures",
+			"query": [
+				["list-type", "2"],
+				["prefix", "exports/products.csv"],
+				["delimiter", "/"],
+				["max-keys", "1000"],
+				["encoding-type", "url"]
+			],
+			"headers": {
+				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=9fadf3741d685d933c035c1f053be1c7b55ae89899a48f65567f652e74d40373",
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"response": {
+				"status": 503,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>SlowDown</Code><Message>Please reduce your request rate.</Message><RequestId>FIXTURE0000000001</RequestId><HostId>fixture-host-id</HostId></Error>"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures",
+			"query": [
+				["list-type", "2"],
+				["prefix", "exports/products.csv"],
+				["delimiter", "/"],
+				["max-keys", "1000"],
+				["encoding-type", "url"]
+			],
+			"headers": {
+				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=846912d6e84d0059ff680511ba436ae7c82dc96124fb03083881316b60cdddc0",
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120001Z"
+			},
+			"wait": {
+				"min": 1000,
+				"max": 1000
+			},
+			"response": {
+				"status": 500,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Error><Code>InternalError</Code><Message>We encountered an internal error. Please try again.</Message><RequestId>FIXTURE0000000001</RequestId><HostId>fixture-host-id</HostId></Error>"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures",
+			"query": [
+				["list-type", "2"],
+				["prefix", "exports/products.csv"],
+				["delimiter", "/"],
+				["max-keys", "1000"],
+				["encoding-type", "url"]
+			],
+			"headers": {
+				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=d342c610025860cac55c3d68b08b9aa9d6febc50a86a86f87a7dc41a87620ce9",
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120003Z"
+			},
+			"wait": {
+				"min": 2000,
+				"max": 2000
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>flux-fixtures</Name><Prefix>exports%2Fproducts.csv</Prefix><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><Delimiter>%2F</Delimiter><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><Contents><Key>exports%2Fproducts.csv</Key><LastModified>2026-12-01T06:00:00.000Z</LastModified><ETag>&quot;cd5310f57e105c3c6c477bd7605a03c1&quot;</ETag><Size>37</Size><StorageClass>STANDARD</StorageClass></Contents></ListBucketResult>"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures/exports/products.csv",
+			"query": [],
+			"headers": {
+				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=68a2080dce838c75d5e1e43926878f25f412d9d9ebec4720e6b8f8163bfa1497",
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120003Z"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/csv",
+					"content-length": "37",
+					"etag": "\"cd5310f57e105c3c6c477bd7605a03c1\"",
+					"last-modified": "Tue, 01 Dec 2026 06:00:00 GMT"
+				},
+				"bodyFile": "object.bin"
+			}
+		}
+	]
+}
