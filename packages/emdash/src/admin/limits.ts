@@ -155,6 +155,25 @@ export const KEYS_SHOWN = 200;
  */
 export function namesNoTimezone(format: string | undefined, input: unknown): boolean {
 	if (format === "unix" || format === "unixMs") return false;
+	if (format === "rfc2822") {
+		if (typeof input !== "string") return false;
+		// `cleanRfc2822` in `src/engine/dates.ts`: nested comments become a space, then whitespace is tidied.
+		let depth = 0;
+		let text = "";
+		for (const ch of input) {
+			if (ch === "(") {
+				if (depth === 0) text += " ";
+				depth++;
+			} else if (ch === ")") {
+				if (depth === 0) return false;
+				depth--;
+			} else if (depth === 0) {
+				text += ch;
+			}
+		}
+		if (depth !== 0) return false;
+		return !/ (?:[+-]\d{4}|ut|gmt|z|[ecmp][sd]t)$/i.test(text.replace(/[ \t\r\n]+/g, " ").trim());
+	}
 	if (format !== undefined) return !/[Zz]/.test(format.replace(/'(?:[^']|'')*'/g, ""));
 	if (typeof input !== "string") return false;
 	return !/[T ]\d{2}(?::?\d{2}){0,2}(?:[.,]\d+)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(

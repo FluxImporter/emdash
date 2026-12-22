@@ -1,7 +1,10 @@
 import { DateTime, type DateTimeOptions, type TokenParser, type Zone } from "luxon";
 
 export interface DateOptions {
-	/** A Luxon format, `"unix"` (seconds) or `"unixMs"` (milliseconds); ISO 8601 when absent. */
+	/**
+	 * A Luxon format, `"unix"` (seconds), `"unixMs"` (milliseconds) or `"rfc2822"` (section 12.1);
+	 * ISO 8601 when absent.
+	 */
 	format?: string | undefined;
 	/** The zone for values without an offset, already resolved from `"site"`. */
 	tz: string;
@@ -16,6 +19,8 @@ export type DateConverted =
 const DAY_MS = 86_400_000;
 const UNIX_RE = /^[+-]?(\d+\.?\d*|\.\d+)$/;
 const TIME_TOKENS_RE = /[HhmsSauZzXxtTfF]/;
+/** The named format of RSS 2.0 dates (template-format.md section 12.1). */
+export const RFC2822_FORMAT = "rfc2822";
 const NOT_SCALAR_MESSAGE = "Expected a single value, found an object or array";
 
 /**
@@ -35,6 +40,97 @@ export function localInstant(wall: number, zone: Zone): number | null {
 		if (zone.offset(instant) === offset && (best === null || instant < best)) best = instant;
 	}
 	return best;
+}
+
+/**
+ * Step 1 of section 12.1: comments in parentheses (they nest) become a space, whitespace runs
+ * one space, and the text is trimmed. Null for an unmatched `(` or `)`.
+ */
+export function cleanRfc2822(text: string): string | null {
+	let depth = 0;
+	let out = "";
+	for (const ch of text) {
+		if (ch === "(") {
+			if (depth === 0) out += " ";
+			depth++;
+		} else if (ch === ")") {
+			if (depth === 0) return null;
+			depth--;
+		} else if (depth === 0) {
+			out += ch;
+		}
+	}
+	return depth === 0 ? out.replace(/[ \t\r\n]+/g, " ").trim() : null;
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** RFC 5322 section 4.3's zone names, in minutes east of UTC. */
+const RFC2822_ZONES: Record<string, number> = {
+	ut: 0,
+	gmt: 0,
+	z: 0,
+	est: -300,
+	edt: -240,
+	cst: -360,
+	cdt: -300,
+	mst: -420,
+	mdt: -360,
+	pst: -480,
+	pdt: -420,
+};
+const RFC2822_RE =
+	/^(?:(?:mon|tue|wed|thu|fri|sat|sun), ?)?(\d{1,2}) ([a-z]{3}) (\d{4}|\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?(?: ([+-]\d{4}|[a-z]{1,3}))?$/i;
+
+export interface Rfc2822Date {
+	fields: {
+		year: number;
+		month: number;
+		day: number;
+		hour: number;
+		minute: number;
+		second: number;
+	};
+	/** Minutes east of UTC; null when the text named no zone. */
+	offsetMinutes: number | null;
+}
+
+/**
+ * Reads an RFC 2822 date as template-format.md section 12.1 defines it (not Luxon's
+ * `fromRFC2822`, which checks the weekday). Null when the text isn't one or names a date or
+ * time that doesn't exist.
+ */
+export function parseRfc2822(text: string): Rfc2822Date | null {
+	const cleaned = cleanRfc2822(text);
+	const m = cleaned === null ? null : RFC2822_RE.exec(cleaned);
+	if (m === null) return null;
+	const month = MONTHS.indexOf((m[2] as string).toLowerCase()) + 1;
+	if (month === 0) return null;
+	const yearText = m[3] as string;
+	let year = Number(yearText);
+	if (yearText.length === 2) year += year < 50 ? 2000 : 1900;
+	const day = Number(m[1]);
+	const hour = Number(m[4]);
+	const minute = Number(m[5]);
+	const second = m[6] === undefined ? 0 : Number(m[6]);
+	if (hour > 23 || minute > 59 || second > 59) return null;
+	const probe = new Date(0);
+	probe.setUTCFullYear(year, month - 1, day);
+	if (probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day || day < 1) return null;
+	let offsetMinutes: number | null = null;
+	const zone = m[7];
+	if (zone !== undefined) {
+		if (zone.startsWith("+") || zone.startsWith("-")) {
+			const hh = Number(zone.slice(1, 3));
+			const mm = Number(zone.slice(3));
+			if (hh > 23 || mm > 59) return null;
+			offsetMinutes = (zone.startsWith("-") ? -1 : 1) * (hh * 60 + mm);
+		} else {
+			const named = RFC2822_ZONES[zone.toLowerCase()];
+			if (named === undefined) return null;
+			offsetMinutes = named;
+		}
+	}
+	return { fields: { year, month, day, hour, minute, second }, offsetMinutes };
 }
 
 /** Parsers by format, the latest `PARSERS_MAX` kept. */
@@ -57,7 +153,7 @@ function formatParser(format: string): TokenParser {
 }
 
 /**
- * Dates: ISO 8601 text (or text in `format`) read in `tz` when it has no offset, or Unix seconds
+ * Dates: ISO 8601 text (or text in `format`, or RFC 2822 text for `"rfc2822"`) read in `tz` when it has no offset, or Unix seconds
  * or milliseconds (JSON numbers or text). Into a `datetime` field (or with no known target) the
  * value is EmDash's canonical form, UTC with milliseconds; into `string` and `text` fields it is
  * formatted in `tz` with `output`. A local time in a DST gap fails `invalid_date`; one in an
@@ -109,6 +205,7 @@ export function dateConverter(
 		};
 		// Numbers are dates only as Unix times; text such as "2025" is still read as ISO.
 		const isUnix = o.format === "unix" || o.format === "unixMs";
+		const isRfc2822 = o.format === RFC2822_FORMAT;
 		if (!isUnix && (typeof raw === "number" || typeof raw === "bigint")) return invalid;
 		if (o.format === undefined && !/^([+-]\d{6}|\d{4})/.test(text)) return invalid;
 		if (isUnix) {
@@ -116,6 +213,25 @@ export function dateConverter(
 			const n = Number(text);
 			const ms = Math.round(o.format === "unix" ? n * 1000 : n);
 			return Number.isFinite(ms) ? finish(ms, text) : invalid;
+		}
+		if (isRfc2822) {
+			const read = parseRfc2822(text);
+			if (read === null) return invalid;
+			const { year, month, day, hour, minute, second } = read.fields;
+			const wall = new Date(0);
+			wall.setUTCFullYear(year, month - 1, day);
+			wall.setUTCHours(hour, minute, second, 0);
+			if (read.offsetMinutes !== null)
+				return finish(wall.getTime() - read.offsetMinutes * 60_000, text);
+			const instant = localInstant(wall.getTime(), zone);
+			if (instant === null) {
+				return {
+					ok: false,
+					code: "invalid_date",
+					message: `"${text}" does not exist in ${o.tz} (the clocks skip it)`,
+				};
+			}
+			return finish(instant, text);
 		}
 		try {
 			const options = { zone, setZone: true };

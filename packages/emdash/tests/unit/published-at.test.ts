@@ -214,6 +214,45 @@ describe("readPublishedAt (section 11.1)", () => {
 			noTimezone: false,
 		});
 	});
+
+	it("reads RFC 2822 dates and marks a text without a zone as naming no timezone", () => {
+		const rfc = { format: "rfc2822" };
+		expect(readPublishedAt("Tue, 10 Jun 2003 04:00:00 GMT", rfc, "UTC", now)).toEqual({
+			ok: true,
+			value: "2003-06-10T04:00:00.000Z",
+			noTimezone: false,
+		});
+		expect(readPublishedAt("Tue, 10 Jun 2003 04:00:00 +0200", rfc, "UTC", now)).toMatchObject({
+			value: "2003-06-10T02:00:00.000Z",
+			noTimezone: false,
+		});
+		expect(readPublishedAt("10 Jun 2003 04:00 (EST)", rfc, "UTC", now)).toMatchObject({
+			value: "2003-06-10T04:00:00.000Z",
+			noTimezone: true,
+		});
+		expect(readPublishedAt("10 Jun 2003 04:00", { ...rfc, tz: "UTC" }, "UTC", now)).toMatchObject({
+			noTimezone: false,
+		});
+		// Parsed, then refused by the floor or the future rule: the mark stays.
+		expect(readPublishedAt("1 Jan 0999 00:00", rfc, "UTC", now)).toMatchObject({
+			ok: false,
+			code: "invalid_date",
+			noTimezone: true,
+		});
+		expect(readPublishedAt("1 Jan 2030 00:00", rfc, "UTC", now)).toMatchObject({
+			ok: false,
+			code: "published_in_future",
+			noTimezone: true,
+		});
+		// Unreadable text carries no mark.
+		const bad = readPublishedAt("31 Feb 2003 04:00", rfc, "UTC", now);
+		expect(bad).toMatchObject({ ok: false, code: "invalid_date" });
+		expect(bad).not.toHaveProperty("noTimezone");
+		expect(readPublishedAt("2003-06-10T04:00:00Z", rfc, "UTC", now)).toMatchObject({
+			ok: false,
+			code: "invalid_date",
+		});
+	});
 });
 
 describe("importing the published date (sections 11.3, 11.4, 11.6)", () => {

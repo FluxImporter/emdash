@@ -64,7 +64,13 @@ describe("src/admin/limits.ts", () => {
 
 	it("copies the published date's no-timezone rule and job warning (section 11.1)", () => {
 		expect(limits.PUBLISHED_NO_TIMEZONE_WARNING).toBe(PUBLISHED_NO_TIMEZONE_WARNING);
-		const formats = [undefined, "yyyy-MM-dd HH:mm:ss", "EEE, dd MMM yyyy HH:mm:ss ZZZ", "unix"];
+		const formats = [
+			undefined,
+			"yyyy-MM-dd HH:mm:ss",
+			"EEE, dd MMM yyyy HH:mm:ss ZZZ",
+			"unix",
+			"rfc2822",
+		];
 		const inputs = [
 			"2024-03-01T09:30:00Z",
 			"2024-03-01T09:30:00+02:00",
@@ -72,6 +78,11 @@ describe("src/admin/limits.ts", () => {
 			"2024-03-01",
 			"2024-03-01 09:30:00",
 			"2024-03-01T09:30:00.250-0500",
+			"Tue, 10 Jun 2003 04:00:00 GMT",
+			"10 Jun 2003 04:00 EST (US)",
+			"10 Jun 2003 04:00 (EST)",
+			"10 Jun 2003 04:00:00",
+			"10 Jun 2003 04:00:00 +0200 ",
 			1709285400,
 		];
 		for (const format of formats) {
