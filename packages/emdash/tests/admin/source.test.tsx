@@ -2,7 +2,11 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PASTE_MAX_BYTES, SAMPLE_MAX } from "../../src/admin/limits.js";
 import { useWizard, WizardProvider } from "../../src/admin/wizard/context.js";
-import { formatOf, formatOfUrl } from "../../src/admin/wizard/source/SourceSettings.js";
+import {
+	formatOf,
+	formatOfContentType,
+	formatOfUrl,
+} from "../../src/admin/wizard/source/SourceSettings.js";
 import { SourceStep } from "../../src/admin/wizard/source/SourceStep.js";
 import { nameFromUrl } from "../../src/admin/wizard/source/UrlTab.js";
 import { templateSchema } from "../../src/engine/template.js";
@@ -663,6 +667,100 @@ describe("the Source step", () => {
 		expect(screen.getByRole("combobox", { name: "Format" })).not.toHaveAccessibleDescription(
 			/CSV was assumed/,
 		);
+	});
+
+	it("reads a URL with no extension in the format its Content-Type names", async () => {
+		const relay = "https://relay.example.com/sources/stock";
+		const { calls } = routes({
+			"credentials/list": () => [],
+			"sources/create": () => ({ ...SOURCE_ROW, url: relay }),
+			"sources/fetch": () => ({
+				changed: true,
+				uploadId: FETCHED_ID,
+				bytes: 10,
+				sha256: "x",
+				contentType: "application/jsonl",
+			}),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "From a URL" }));
+		await user.type(screen.getByRole("textbox", { name: "Address" }), relay);
+		await user.click(screen.getByRole("button", { name: "Fetch" }));
+		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "jsonl" }));
+		expect(calls.find((c) => c.route === "sources/sample")?.body).toEqual({
+			uploadId: FETCHED_ID,
+			n: SAMPLE_MAX,
+			source: { format: "jsonl" },
+		});
+		expect(screen.getByRole("combobox", { name: "Format" })).not.toHaveAccessibleDescription(
+			/CSV was assumed/,
+		);
+	});
+
+	it("keeps a URL's extension over its Content-Type", async () => {
+		routes({
+			"credentials/list": () => [],
+			"sources/create": () => SOURCE_ROW,
+			"sources/fetch": () => ({
+				changed: true,
+				uploadId: FETCHED_ID,
+				bytes: 10,
+				sha256: "x",
+				contentType: "text/plain",
+			}),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "From a URL" }));
+		await user.type(
+			screen.getByRole("textbox", { name: "Address" }),
+			"https://example.com/feeds/products.json",
+		);
+		await user.click(screen.getByRole("button", { name: "Fetch" }));
+		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "json" }));
+	});
+
+	it("still assumes CSV when the Content-Type names no format it reads", async () => {
+		routes({
+			"credentials/list": () => [],
+			"sources/create": () => ({ ...SOURCE_ROW, url: "https://example.com/api/products" }),
+			"sources/fetch": () => ({
+				changed: true,
+				uploadId: FETCHED_ID,
+				bytes: 10,
+				sha256: "x",
+				contentType: "application/octet-stream",
+			}),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "From a URL" }));
+		await user.type(
+			screen.getByRole("textbox", { name: "Address" }),
+			"https://example.com/api/products",
+		);
+		await user.click(screen.getByRole("button", { name: "Fetch" }));
+		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "csv" }));
+		expect(screen.getByRole("combobox", { name: "Format" })).toHaveAccessibleDescription(
+			/CSV was assumed/,
+		);
+	});
+
+	it("reads a saved URL source with no extension in its Content-Type's format", async () => {
+		const relay = { ...SOURCE_ROW, name: "Stock", url: "https://relay.example.com/sources/stock" };
+		routes({
+			"sources/list": () => ({ items: [relay], hasMore: false }),
+			"sources/fetch": () => ({
+				changed: false,
+				uploadId: FETCHED_ID,
+				bytes: 10,
+				sha256: "x",
+				contentType: "application/x-ndjson",
+			}),
+			"sources/sample": () => ({ records: [{ sku: "A" }], paths: ["sku"] }),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "Saved source" }));
+		await user.click(await screen.findByRole("button", { name: "Use Stock" }));
+		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "jsonl" }));
 	});
 
 	it("does not say CSV was assumed for a file with an extension", async () => {
@@ -1415,6 +1513,30 @@ describe("the Source step's helpers", () => {
 		expect(formatOf("a.json/")).toBeNull();
 		expect(formatOfUrl("https://x.example/feed.xml?page=2")).toBe("xml");
 		expect(formatOfUrl("https://x.example/api/products")).toBeNull();
+	});
+
+	it("detects formats from a Content-Type", () => {
+		expect(formatOfContentType("application/jsonl")).toBe("jsonl");
+		expect(formatOfContentType("application/x-ndjson")).toBe("jsonl");
+		expect(formatOfContentType("application/json-seq")).toBe("jsonl");
+		expect(formatOfContentType("application/json")).toBe("json");
+		expect(formatOfContentType("Application/JSON; charset=utf-8")).toBe("json");
+		expect(formatOfContentType("text/csv")).toBe("csv");
+		expect(formatOfContentType("application/xml")).toBe("xml");
+		expect(formatOfContentType("text/xml")).toBe("xml");
+		expect(
+			formatOfContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+		).toBe("xlsx");
+		expect(formatOfContentType("application/jsonlines")).toBe("jsonl");
+		expect(formatOfContentType("application/x-jsonlines")).toBe("jsonl");
+		expect(formatOfContentType("application/csv")).toBe("csv");
+		expect(formatOfContentType("application/feed+json")).toBe("json");
+		expect(formatOfContentType("application/rss+xml")).toBe("xml");
+		expect(formatOfContentType("text/plain")).toBeNull();
+		expect(formatOfContentType("application/octet-stream")).toBeNull();
+		expect(formatOfContentType("constructor")).toBeNull();
+		expect(formatOfContentType("")).toBeNull();
+		expect(formatOfContentType(undefined)).toBeNull();
 	});
 
 	it("names a source after the URL's host and path", () => {
