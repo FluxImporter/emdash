@@ -104,6 +104,12 @@ export const M = {
 	},
 	choiceLoading: { id: "fluximporter.home-sources.choice-loading", message: "Loading choices…" },
 	choicePick: { id: "fluximporter.home-sources.choice-pick", message: "Choose one" },
+	/** Under a choice field whose route answered no items and no notice. */
+	choiceEmpty: { id: "fluximporter.home-sources.choice-empty", message: "Nothing to choose from." },
+	choiceRetryField: {
+		id: "fluximporter.home-sources.choice-retry-field",
+		message: "Try again for {label}",
+	},
 	/** A stored value the choice field's route no longer lists. */
 	choiceNotFound: {
 		id: "fluximporter.home-sources.choice-not-found",

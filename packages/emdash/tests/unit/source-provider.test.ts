@@ -1383,10 +1383,41 @@ describe("source providers through the plugin's routes", () => {
 				},
 			],
 		};
-		const plugin = createPlugin({}, { sourceProviders: [{ ...fake.provider, form: apiForm }] });
+		const picker = { input: z.object({}).passthrough(), handler: async () => ({ items: [] }) };
+		const plugin = createPlugin(
+			{},
+			{
+				sourceProviders: [{ ...fake.provider, form: apiForm }],
+				routes: { "pro/airtable/bases": picker, "pro/rows": picker },
+			},
+		);
 		expect(await call("sources/kinds", {}, plugin)).toEqual({
 			kinds: [{ kind: "fake", label: "Airtable", form: apiForm }],
 		});
+	});
+
+	it("refuses a choice field whose route isn't one of the extension's routes", () => {
+		const form: ProviderForm = {
+			label: "Fake",
+			fields: [
+				{ name: "token", label: "Token", type: "secret" },
+				{ name: "base", label: "Base", type: "choice", choices: { route: "credentials/list" } },
+			],
+		};
+		expect(() => createPlugin({}, { sourceProviders: [{ ...fake.provider, form }] })).toThrow(
+			'fluximporter: source provider "fake": the choice field "base" asks "credentials/list", which isn\'t one of the extension\'s routes',
+		);
+		const picker = { input: z.object({}).passthrough(), handler: async () => ({ items: [] }) };
+		const ok = {
+			...form,
+			fields: [form.fields[0]!, { ...form.fields[1]!, choices: { route: "pro/bases" } }],
+		};
+		expect(() =>
+			createPlugin(
+				{},
+				{ sourceProviders: [{ ...fake.provider, form: ok }], routes: { "pro/bases": picker } },
+			),
+		).not.toThrow();
 	});
 
 	it("creates and fetches a provider source with the providers createPlugin was given", async () => {

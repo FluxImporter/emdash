@@ -1,7 +1,12 @@
 import type { RouteContext } from "emdash";
 import { PluginRouteError } from "emdash";
 import { z } from "zod";
-import { CREDENTIAL_NAME, type CredentialSettings, getCredential } from "./credentials.js";
+import {
+	CREDENTIAL_NAME,
+	type CredentialSettings,
+	getCredential,
+	SECRET_VALUE,
+} from "./credentials.js";
 
 /**
  * The picker request a choice field's route gets (docs/shared/connectors.md §2.8): the non-secret
@@ -12,7 +17,13 @@ const PICKER_INPUT = z
 	.object({
 		config: z.record(z.string(), z.unknown()).optional(),
 		credentials: z.record(z.string(), z.string().regex(CREDENTIAL_NAME)).optional(),
-		secrets: z.record(z.string(), z.string()).optional(),
+		// What the credential store would save (`SECRET_VALUE`); empty is "not typed".
+		secrets: z
+			.record(
+				z.string(),
+				z.string().refine((value) => value === "" || SECRET_VALUE.test(value)),
+			)
+			.optional(),
 	})
 	.strict();
 
@@ -31,7 +42,7 @@ export async function readPickerInput(
 	if (!parsed.success) {
 		throw new PluginRouteError(
 			"BAD_REQUEST",
-			"A picker request is { config, credentials, secrets }: an object of settings, secret names to credential names, and secret names to typed values",
+			"A picker request is { config, credentials, secrets }: an object of settings, secret names to credential names, and secret names to typed values the credential store would accept",
 			400,
 		);
 	}

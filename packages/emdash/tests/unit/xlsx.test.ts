@@ -360,6 +360,18 @@ describe("openXlsx rows and headers", () => {
 			recordOfRow(names, ["", 7], 5),
 			recordOfRow(names, ["k", null, 1], 6),
 		]);
+		// A row whose only value is 0 or false is kept on both paths.
+		const falsy = await convert(
+			HEADER + row(2, '<c r="A2"><v>0</v></c>') + row(3, '<c r="B3" t="b"><v>0</v></c>'),
+		);
+		expect(falsy.records).toEqual([
+			{ sku: 0, Value: null, _row: 2 },
+			{ sku: null, Value: false, _row: 3 },
+		]);
+		expect(falsy.records).toEqual([
+			recordOfRow(names, [0, null], 2),
+			recordOfRow(names, [null, false], 3),
+		]);
 	});
 
 	it("keeps a merged cell's value in its top-left cell only", async () => {

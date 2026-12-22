@@ -1,6 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
+import { configure, getConfig, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	initialValues,
 	ProviderFields,
@@ -77,6 +77,12 @@ const picks = (calls: { route: string; body: unknown }[], route: string) =>
 	calls.filter((c) => c.route === route).map((c) => c.body);
 
 describe("ProviderFields: choice fields (connectors.md section 2.8)", () => {
+	// Each request waits out the 400 ms pause, and some tests make two in a row: allow for a busy
+	// machine rather than the default 1 s.
+	const { asyncUtilTimeout } = getConfig();
+	beforeAll(() => configure({ asyncUtilTimeout: 4000 }));
+	afterAll(() => configure({ asyncUtilTimeout }));
+
 	it("asks the choice route once its after fields and secret have values, and lists the items", async () => {
 		const { user, calls } = setup(AIRTABLE, {
 			"pro/airtable/bases": () => ({ ...BASES, notice: "Bases the token can read." }),
@@ -93,6 +99,10 @@ describe("ProviderFields: choice fields (connectors.md section 2.8)", () => {
 			}),
 		);
 		expect(await screen.findByText("Bases the token can read.")).toBeVisible();
+		// The notice describes the select, so a screen reader reads it with the field.
+		expect(screen.getByRole("combobox", { name: "Base" })).toHaveAccessibleDescription(
+			"Bases the token can read.",
+		);
 		await user.click(screen.getByRole("combobox", { name: "Base" }));
 		expect(await screen.findByRole("option", { name: "Shop" })).toBeVisible();
 		expect(screen.getByRole("option", { name: "Blog" })).toBeVisible();
@@ -210,5 +220,191 @@ describe("ProviderFields: choice fields (connectors.md section 2.8)", () => {
 		// A blank after field keeps it waiting too.
 		const blank = { ...values, fields: { ...values.fields, base: "" } };
 		expect(pickerRequest(AIRTABLE, blank, stored, table)).toBeNull();
+	});
+
+	const VIEWS: ProviderForm = {
+		label: "Airtable",
+		fields: [
+			...AIRTABLE.fields,
+			{
+				name: "view",
+				label: "View",
+				type: "choice",
+				choices: { route: "pro/airtable/views", after: ["token", "base", "table"] },
+			},
+		],
+	};
+	const VIEW_ITEMS = {
+		items: [
+			{ value: "", label: "All records" },
+			{ value: "viwAAAAAAAAAAAAAA", label: "Published" },
+		],
+	};
+	const STORED_TABLE = {
+		base: "appAAAAAAAAAAAAAA",
+		table: "tblAAAAAAAAAAAAAA",
+		credentials: { token: "shop-token" },
+	};
+	const TABLE_ROUTES = {
+		"pro/airtable/bases": () => BASES,
+		"pro/airtable/tables": () => ({ items: [{ value: "tblAAAAAAAAAAAAAA", label: "Products" }] }),
+	};
+
+	it("shows an item whose value is empty, such as All records, as selected", async () => {
+		// Editing a source without a view: "All records" is its view.
+		const { user, seen } = setup(
+			VIEWS,
+			{ ...TABLE_ROUTES, "pro/airtable/views": () => VIEW_ITEMS },
+			STORED_TABLE,
+		);
+		const view = screen.getByRole("combobox", { name: "View" });
+		await waitFor(() => expect(view).toHaveTextContent("All records"));
+		await user.click(view);
+		await user.click(await screen.findByRole("option", { name: "Published" }));
+		await waitFor(() => expect(view).toHaveTextContent("Published"));
+		await user.click(view);
+		await user.click(await screen.findByRole("option", { name: "All records" }));
+		await waitFor(() => expect(view).toHaveTextContent("All records"));
+		expect(seen.values.fields.view).toBe("");
+		const { config } = providerSave(VIEWS, seen.values, {
+			sourceName: "Shop",
+			source: { id: "S1", config: STORED_TABLE },
+			credentials: [{ name: "shop-token", kind: "secret" }],
+			sources: [],
+		});
+		expect(config).not.toHaveProperty("view");
+	});
+
+	it("asks again with Try again after a failure", async () => {
+		let failures = 1;
+		const { user, calls } = setup(
+			AIRTABLE,
+			{
+				"pro/airtable/bases": () =>
+					failures-- > 0
+						? fail("CONNECT_FAILED", "Airtable didn't answer: try again in a minute.", 503)
+						: BASES,
+			},
+			{ credentials: { token: "shop-token" } },
+		);
+		expect(await screen.findByText("Airtable didn't answer: try again in a minute.")).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "Try again for Base" }));
+		const base = screen.getByRole("combobox", { name: "Base" });
+		await waitFor(() => expect(base).toBeEnabled());
+		expect(picks(calls, "pro/airtable/bases")).toHaveLength(2);
+		expect(screen.queryByText("Airtable didn't answer: try again in a minute.")).toBeNull();
+		await user.click(base);
+		expect(await screen.findByRole("option", { name: "Shop" })).toBeVisible();
+	});
+
+	it("asks again when a field it waits for changes after a failure", async () => {
+		const { user, calls } = setup(AIRTABLE, {
+			"pro/airtable/bases": (body) =>
+				(body as { secrets: { token: string } }).secrets.token === "pat-good"
+					? BASES
+					: fail("AUTH_FAILED", "Airtable refused the token.", 400),
+		});
+		await user.type(screen.getByLabelText("Token"), "pat-bad");
+		expect(await screen.findByText("Airtable refused the token.")).toBeVisible();
+		await user.clear(screen.getByLabelText("Token"));
+		await user.type(screen.getByLabelText("Token"), "pat-good");
+		await waitFor(() => expect(screen.getByRole("combobox", { name: "Base" })).toBeEnabled());
+		expect(picks(calls, "pro/airtable/bases").at(-1)).toEqual({
+			config: {},
+			secrets: { token: "pat-good" },
+		});
+		expect(screen.queryByText("Airtable refused the token.")).toBeNull();
+	});
+
+	it("sends a field it waits for even when the form lists it later", () => {
+		const form: ProviderForm = {
+			label: "Later",
+			fields: [
+				{
+					name: "table",
+					label: "Table",
+					type: "choice",
+					choices: { route: "pro/t", after: ["base"] },
+				},
+				{ name: "base", label: "Base", type: "text" },
+			],
+		};
+		const values = initialValues(form, { base: "appAAAAAAAAAAAAAA" });
+		expect(pickerRequest(form, values, undefined, form.fields[0]!)).toEqual({
+			config: { base: "appAAAAAAAAAAAAAA" },
+		});
+	});
+
+	it("says when there is nothing to choose from", async () => {
+		setup(
+			AIRTABLE,
+			{ "pro/airtable/bases": () => ({ items: [] }) },
+			{ credentials: { token: "t" } },
+		);
+		const base = screen.getByRole("combobox", { name: "Base" });
+		await waitFor(() => expect(base).toHaveAccessibleDescription("Nothing to choose from."));
+	});
+
+	it("lists an item the route repeats once", async () => {
+		const { user } = setup(
+			AIRTABLE,
+			{
+				"pro/airtable/bases": () => ({
+					items: [...BASES.items, { value: "appAAAAAAAAAAAAAA", label: "Shop again" }],
+				}),
+			},
+			{ credentials: { token: "t" } },
+		);
+		const base = screen.getByRole("combobox", { name: "Base" });
+		await waitFor(() => expect(base).toBeEnabled());
+		await user.click(base);
+		expect(await screen.findAllByRole("option")).toHaveLength(2);
+		expect(screen.queryByRole("option", { name: "Shop again" })).toBeNull();
+	});
+
+	it("never shows the answer to a request a newer one replaced", async () => {
+		let releaseFirst: (value: unknown) => void = () => {};
+		const { user, calls } = setup(AIRTABLE, {
+			"pro/airtable/bases": (body) =>
+				(body as { secrets: { token: string } }).secrets.token === "pat-old"
+					? new Promise((resolve) => {
+							releaseFirst = resolve;
+						})
+					: { items: [{ value: "appNEWNEWNEWNEWNE", label: "New" }] },
+		});
+		await user.type(screen.getByLabelText("Token"), "pat-old");
+		await waitFor(() => expect(picks(calls, "pro/airtable/bases")).toHaveLength(1));
+		await user.clear(screen.getByLabelText("Token"));
+		await user.type(screen.getByLabelText("Token"), "pat-new");
+		const base = screen.getByRole("combobox", { name: "Base" });
+		await waitFor(() => expect(base).toBeEnabled());
+		releaseFirst({ items: [{ value: "appOLDOLDOLDOLDOL", label: "Old" }] });
+		await user.click(base);
+		expect(await screen.findByRole("option", { name: "New" })).toBeVisible();
+		expect(screen.queryByRole("option", { name: "Old" })).toBeNull();
+	});
+
+	it("reads a permission or network failure as the admin's other screens do", async () => {
+		setup(
+			AIRTABLE,
+			{ "pro/airtable/bases": () => fail("FORBIDDEN", "Forbidden", 403) },
+			{ credentials: { token: "t" } },
+		);
+		expect(await screen.findByText("Only administrators can import.")).toBeVisible();
+	});
+
+	it("reads a dropped connection as offline", async () => {
+		setup(
+			AIRTABLE,
+			{
+				"pro/airtable/bases": () => {
+					throw new TypeError("Failed to fetch");
+				},
+			},
+			{ credentials: { token: "t" } },
+		);
+		expect(
+			await screen.findByText("The site could not be reached. Check your connection."),
+		).toBeVisible();
 	});
 });

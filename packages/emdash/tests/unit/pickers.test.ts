@@ -87,6 +87,8 @@ describe("readPickerInput", () => {
 		["secrets as text", { secrets: "pat" }],
 		["a secret that isn't text", { secrets: { token: 42 } }],
 		["an unknown key", { config: {}, extra: true }],
+		["a typed secret with a control character", { secrets: { token: "pat\u0000x" } }],
+		["a typed secret past 16,384 characters", { secrets: { token: "x".repeat(16_385) } }],
 	])("refuses %s with 400 BAD_REQUEST", async (_what, input) => {
 		const settings = new MemorySettings();
 		expect(await refusal(readPickerInput({ input, settings }, SECRETS))).toEqual({

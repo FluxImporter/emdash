@@ -12,6 +12,7 @@ import { api, type PickerRequest } from "../../api.js";
 import { ApiError, redact } from "../../api-error.js";
 import { describeError } from "../../errors.js";
 import { type Msg, useT, type Values } from "../../i18n.js";
+import { M as PAGE } from "../../messages.js";
 import { credentialsOf } from "./display.js";
 import { M } from "./messages.js";
 
@@ -251,10 +252,10 @@ function hasValue(
 }
 
 /**
- * What a choice field's route is asked (connectors.md §2.8): the non-secret fields before it that
- * have a value, each secret typed in the form (`secrets`) and each stored one otherwise kept
- * (`credentials`, by credential name); empty maps are left out. Null until every field the choice
- * waits for (`choices.after`) has a value.
+ * What a choice field's route is asked (connectors.md §2.8): the non-secret fields before it and
+ * those it waits for, wherever the form lists them, that have a value; each secret typed in the
+ * form (`secrets`) and each stored one otherwise kept (`credentials`, by credential name); empty
+ * maps are left out. Null until every field the choice waits for (`choices.after`) has a value.
  */
 export function pickerRequest(
 	form: ProviderForm,
@@ -268,9 +269,12 @@ export function pickerRequest(
 		const after = byName.get(name);
 		if (after === undefined || !hasValue(after, values, storedNames)) return null;
 	}
+	const after = new Set(field.choices?.after ?? []);
 	const config: Record<string, unknown> = {};
+	let before = true;
 	for (const f of form.fields) {
-		if (f === field) break;
+		if (f === field) before = false;
+		if (!(before || after.has(f.name))) continue;
 		if (isSecret(f) || !hasValue(f, values, storedNames)) continue;
 		const value = values.fields[f.name] ?? "";
 		config[f.name] = typeof value === "boolean" ? value : typedValue(f, value);
@@ -296,20 +300,25 @@ const PICK_DELAY_MS = 400;
 /** The most items a choice field shows (connectors.md §2.8). */
 const PICK_MAX_ITEMS = 1000;
 
-/** The well-formed items of a route's answer, at most 1,000, and its notice. */
+/**
+ * The well-formed items of a route's answer, each value once (the first wins), at most 1,000, and
+ * its notice.
+ */
 function readAnswer(answer: PickerAnswer | null | undefined): {
 	items: PickerItem[];
 	notice?: string;
 } {
+	const seen = new Set<string>();
 	const items = Array.isArray(answer?.items)
 		? answer.items
-				.filter(
-					(i): i is PickerItem =>
-						typeof i === "object" &&
-						i !== null &&
-						(typeof i.value === "string" || Number.isFinite(i.value)) &&
-						typeof i.label === "string",
-				)
+				.filter((i): i is PickerItem => {
+					if (typeof i !== "object" || i === null || typeof i.label !== "string") return false;
+					if (typeof i.value !== "string" && !Number.isFinite(i.value)) return false;
+					const value = String(i.value);
+					if (seen.has(value)) return false;
+					seen.add(value);
+					return true;
+				})
 				.slice(0, PICK_MAX_ITEMS)
 		: [];
 	return typeof answer?.notice === "string" ? { items, notice: answer.notice } : { items };
@@ -336,7 +345,9 @@ type PickState =
  * A choice field: a select of the items its route answers. It waits, saying for which fields,
  * until `pickerRequest` has a request, and asks again once the request stops changing for
  * `PICK_DELAY_MS`. A value the answer doesn't list (a stored base since deleted) stays, shown as
- * "<value> (not found)". The route's error shows under the select.
+ * "<value> (not found)"; an item whose value is "" (Airtable's "All records") is selected for an
+ * empty value. The route's error shows under the select with "Try again"; a change to a field the
+ * request holds asks again too. The answer's notice describes the select.
  */
 function ChoiceField(props: {
 	field: ProviderFormField;
@@ -349,13 +360,16 @@ function ChoiceField(props: {
 	const { field: f, form, values, stored } = props;
 	const route = f.choices?.route ?? "";
 	const request = pickerRequest(form, values, stored, f);
-	const key = request === null ? null : JSON.stringify(request);
+	// "Try again" bumps `attempt`, which is part of the key, so the same request is asked again.
+	const [attempt, setAttempt] = useState(0);
+	const key = request === null ? null : `${attempt}\n${JSON.stringify(request)}`;
 	const [state, setState] = useState<PickState | null>(null);
 	useEffect(() => {
 		if (key === null) return;
 		const controller = new AbortController();
+		const body = JSON.parse(key.slice(key.indexOf("\n") + 1)) as PickerRequest;
 		const timer = setTimeout(() => {
-			api.pick(route, JSON.parse(key) as PickerRequest, controller.signal).then(
+			api.pick(route, body, controller.signal).then(
 				(answer) => {
 					if (!controller.signal.aborted) setState({ key, ...readAnswer(answer) });
 				},
@@ -379,6 +393,8 @@ function ChoiceField(props: {
 	if (value !== "" && !items.some((i) => i.value === value)) {
 		items.push({ value, label: loaded ? t(M.choiceNotFound, { value }) : value });
 	}
+	// An empty value shows as selected only when an item stands for it.
+	const selected = value !== "" || items.some((i) => i.value === "") ? value : null;
 	const storedNames = credentialMap(stored);
 	const waitingFor =
 		key !== null
@@ -387,8 +403,23 @@ function ChoiceField(props: {
 					const after = form.fields.find((x) => x.name === name);
 					return after === undefined || hasValue(after, values, storedNames) ? [] : [after.label];
 				});
+	const empty = loaded !== null && loaded.items.length === 0 && loaded.notice === undefined;
+	const lines =
+		waitingFor.length > 0
+			? [t(M.choiceWaiting, { fields: waitingFor.join(", ") })]
+			: [loaded?.notice ?? (empty ? t(M.choiceEmpty) : undefined), f.help].filter(
+					(line): line is string => line !== undefined,
+				);
 	const description =
-		waitingFor.length > 0 ? t(M.choiceWaiting, { fields: waitingFor.join(", ") }) : f.help;
+		lines.length === 0
+			? undefined
+			: lines.length === 1
+				? lines[0]
+				: lines.map((line) => (
+						<span key={line} className="block">
+							{line}
+						</span>
+					));
 	const error =
 		failed === null ? undefined : "text" in failed ? failed.text : t(failed.msg, failed.values);
 	const loading = key !== null && current === null;
@@ -396,8 +427,9 @@ function ChoiceField(props: {
 		<div className="flex flex-col gap-1">
 			<Select
 				label={f.label}
-				value={value === "" ? null : value}
-				placeholder={t(loading ? M.choiceLoading : M.choicePick)}
+				value={selected}
+				// Base UI counts "" as no value and would show the placeholder over its item.
+				{...(selected === "" ? {} : { placeholder: t(loading ? M.choiceLoading : M.choicePick) })}
 				loading={loading}
 				disabled={loaded === null}
 				{...(description === undefined ? {} : { description })}
@@ -413,8 +445,17 @@ function ChoiceField(props: {
 					</Select.Option>
 				))}
 			</Select>
-			{loaded?.notice === undefined ? null : (
-				<p className="text-sm text-kumo-subtle">{loaded.notice}</p>
+			{failed === null ? null : (
+				<div>
+					<Button
+						variant="secondary"
+						size="sm"
+						aria-label={t(M.choiceRetryField, { label: f.label })}
+						onClick={() => setAttempt((n) => n + 1)}
+					>
+						{t(PAGE.tryAgain)}
+					</Button>
+				</div>
 			)}
 		</div>
 	);
