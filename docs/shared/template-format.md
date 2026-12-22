@@ -59,8 +59,9 @@ What this document adds:
 | `publishedAt`, the entry's original published date | top level | [11](#11-the-published-date-publishedat) |
 | `"format": "rfc2822"`, RSS dates | `format` of a `date` mapping, `publishAt` and `publishedAt` | [12.1](#121-the-date-format-rfc2822) |
 | Attachment objects, from API sources | the values `image` and `file` mappings read | [12.2](#122-attachment-objects-in-image-and-file) |
+| `children`, child records written as entries of their own | top level | [13](#13-child-records-children) |
 
-The EmDash changes these additions need are listed in [8](#8-required-work), except `source.paging`, `allowedTags`, `post_thumbnail` and `publishedAt`, which the EmDash/Pro track and the generic gaps plan own, and `"rfc2822"` and attachment objects, which the Wave 1 integrations plan owns (section 5 gives the release).
+The EmDash changes these additions need are listed in [8](#8-required-work), except `source.paging`, `allowedTags`, `post_thumbnail`, `publishedAt` and `children`, which the EmDash/Pro track and the generic gaps plan own, and `"rfc2822"` and attachment objects, which the Wave 1 integrations plan owns (section 5 gives the release).
 
 ## 2. The `target` block
 
@@ -380,6 +381,10 @@ its description as escaped text.
 | `post_thumbnail` | Invalid, as for any WordPress target: map an `image` mapping to an `image` field instead (section 3). | Section 3. |
 | `source.paging` | Supported on 0.10.0 and later. | Section 10. |
 | `"type": "reference"` | Links entries of the reference field's target collection. | Links posts of the template's own post type only, into `post_parent`, meta, ACF and prefixed targets (section 3). |
+| `children` | Section 13, from the release in "First release". | Section 13, from the release in "First release". |
+| `children.<name>.collection`, `children.<name>.locale` | Required (`locale` defaults to the template's). | Ignored and kept, like `collection` and `locale`. |
+| `children.<name>.target` | Accepted, shape checked, ignored. | Required: a post target (section 13). |
+| `children.<name>.parent` | A reference field of the child collection (section 13.2). | `post_parent`, `meta:<key>`, `acf:<field>` or `<prefix>:<name>` (section 13.2). |
 
 "Ignored and kept" means the key is validated as the EmDash page defines it, has no effect, and is written back
 unchanged on save and export.
@@ -464,6 +469,7 @@ before 0.9.0:
 | `"format": "rfc2822"` (section 12.1) | 0.12.0 | 1.1.0 |
 | Attachment objects in `image` and `file` (section 12.2) | 0.12.0 | 1.1.0 |
 | Attachment `expiresAt` and `refresh`, and the `data-flux-attachment-*` image attributes (section 12.2, "Wave 3") | The Wave 3 release: its release prep writes the number here. | As EmDash. |
+| `children` | The release that ships EmDash Task 41. The task writes the number here. | The release that ships WordPress Task 34. The task writes the number here. |
 
 Two of these aren't keys. An older plugin doesn't refuse `"format": "rfc2822"` as a key: EmDash reads it as a Luxon
 format, which no date matches, so every value fails `invalid_date`, and WordPress refuses its letters with
@@ -520,6 +526,18 @@ The re-map step rewrites `rules.updateFields` together with the field mappings:
 
 Taxonomy names that both platforms' rules accept, and `rules.owner`, carry over as written and are checked against the
 site when a job is created.
+
+**Child maps** (section 13) are re-mapped like the template itself, one map at a time. Each map's name, `from` or
+`expr`, `key`, `slug`, `missing`, and each mapping's `type`, `from` or `expr` and options carry over. Its destination
+and field targets don't:
+
+- **EmDash to WordPress:** the wizard asks for each map's `target` (a post type), a WordPress target for each key of
+  its `fields`, and a WordPress form of its `parent` (section 13.2). `collection` and `locale` stay in the map, unused.
+- **WordPress to EmDash:** the re-map step asks for each map's `collection` and `locale`, a field of that collection
+  for each mapping, and a reference field of that collection for `parent`. `target` stays in the map, ignored. A map's
+  questions are asked under the same reasons and checks as the template's (`remap`, `invalid-name`, `blocks`), and
+  answering `null` for a map drops it. The exact `REMAP_REQUIRED` details and `remap` answer for children are written
+  here by EmDash Task 41, which implements them.
 
 ## 7. Filter operators from the WordPress rewrite
 
@@ -758,6 +776,47 @@ Settled:
   entry that stays a draft, on the publish call when the record publishes, and on the update call for an existing
   draft (section 11.6). Reason: EmDash 1.6.0's `handleContentCreate` forwards `publishedAt` (its runtime passes the
   whole body to the handler, as EmDash's own WordPress importer relies on), so no second write is needed.
+- **D19 Child records (Task 39, 2026-12-22).** A template writes items of an array inside each record as entries of
+  their own with one top-level key, `children`, the same on both platforms (section 13): at most 2 maps, at most
+  1,000 children per record across them. The points the generic gaps design left open are settled in D20 to D26.
+- **D20 Child keys are import keys of their collection (Task 39, 2026-12-22).** A child's key identifies its entry in
+  the child collection and locale (or post type), like a record's key, not within its parent. Reason: both platforms
+  already key import links that way (EmDash's link rows are keyed by collection, locale and key), a `reference`
+  mapping with `match: "key"` can find a child, and a child that moves to another parent is re-linked rather than
+  removed and created again. Feeds whose child IDs repeat across parents build the key with `$parent` (D21), and a
+  key repeated in one job fails the later child (`child_key_repeated`) instead of merging two children silently. The
+  rejected option was a key scoped to the parent, stored joined to the parent's key, which needs a separator no key
+  can contain and gives keys no other template can match.
+- **D21 `$parent` in child expressions (Task 39, 2026-12-22).** A child map's expressions have the variable `$parent`
+  bound to the parent record. Reason: it is the only way a child reads its parent's values (paths read the child
+  item), and both expression engines take variable bindings already (jsonata-js's `evaluate(input, bindings)`,
+  jsonata-php's `evaluate($expression, $context, $bindings)`).
+- **D22 A missing array leaves children alone (Task 39, 2026-12-22).** A missing path means the record says nothing
+  about its children, so they are left as they are; `null` and `[]` mean none, so they are removed. Reason: an API
+  that drops a key for a moment would otherwise empty every parent. XML can't write an empty list, so an XML template
+  that wants a parent's last child removed says so with an expression (`"expr": "session ? session : []"`).
+- **D23 Children are removed per parent, with no threshold, by default to the Trash (Task 39, 2026-12-22).** The
+  generic gaps design says a child that leaves its parent is trashed. The map's `missing` keeps that as the default and
+  adds `"unpublish"` for children that come back and `"leave"` for feeds that list only upcoming children (sessions
+  that drop off once held), which the owner's Wave 1 outline treats the same way for RSS ("feeds are windows"). It
+  needs no `rules.owner`: the map's link to the parent scopes it. The step runs at the end of the job, so moves inside
+  one feed settle first. The threshold doesn't apply, because each parent's array is that parent's whole list.
+- **D24 A child's failure is its own (Task 39, 2026-12-22).** A child has its own row and status; a failed child fails
+  only its row, and counts in the job's `failed`, so notifications and "only when something went wrong" summaries see
+  it. Retrying it runs its parent again. A parent that fails writes no children; too many children, or an array that
+  isn't one, fails the parent. Reason: the parent's write and its other children are valid on their own, and failing a
+  created parent's row would contradict its entry existing.
+- **D25 Children follow the parent's write mode (Task 39, 2026-12-22).** A child follows `rules.mode`,
+  `rules.protectEdited` and the job option `publish`; `rules.updateFields` names the parent's mappings only, and a child
+  map takes no `rules`, terms, bylines or dates in v1. Reason: one template, one write policy, and the smallest key set
+  both platforms need for sessions, variants and rooms. Each can be added later as an optional key.
+- **D26 A parent's removal cascades (Task 39, 2026-12-22).** When the missing phase trashes or unpublishes a parent, its
+  children get their map's `missing` action. Reason: a session of a course that left the site would otherwise stay
+  published, linking to an entry in the Trash. Rollback undoes both.
+- **D27 The WordPress parent link (Task 39, 2026-12-22).** On WordPress `parent` is `post_parent`, a meta key, an ACF
+  field or a registered prefix, and it holds the parent post's ID as a single `int`, not a list. Reason: WooCommerce
+  variations link to their product through `post_parent`, and a single ID is what a meta query and an ACF post object
+  field read. Children are posts only, because WordPress's missing entries apply to posts only (section 3).
 
 ## 10. API paging (`source.paging`)
 
@@ -1175,3 +1234,234 @@ from an older dry run, or a long run whose later batches start after the hour). 
 `expiresAt` and `refresh`, giving a request that carries both; one with a 501-character `refresh` (`not_scalar`); and
 an HTML `<img>` with `data-flux-attachment-id`, giving the attachment's key and HTML with no `data-flux-*` attribute
 left.
+
+## 13. Child records (`children`)
+
+An optional top-level key, the same on both platforms. It writes the items of an array inside each record as entries
+of their own, linked to the record's entry: the sessions of a course, the variants of a product, the rooms of a hotel.
+The record is the **parent**; each item is a **child**. A child map says where the array is, how each item is keyed and
+mapped, where it is written and through which field it links to its parent.
+
+`children` is an object of at most 2 **child maps**, keyed by a name: 1 to 63 characters, a lowercase letter then
+lowercase letters, digits and `_` (`^[a-z][a-z0-9_]{0,62}$`, the rule of an EmDash field slug). The name labels the
+map's children in a job's rows, counts and log, as the collection labels its records.
+
+| Key | Required | What it holds |
+| --- | --- | --- |
+| `from` or `expr` | exactly one | Where the parent record holds the children, read from the parent record as any value is: a path (`sessions`, in XML `session`) or an expression. |
+| `collection` | EmDash | The collection the children are written to. WordPress ignores and keeps it (section 5). |
+| `locale` | no | The children's locale on EmDash; the template's `locale` when absent. WordPress ignores and keeps it. |
+| `target` | WordPress | The children's target (section 2). Only `{ "entity": "post", "postType": … }`: users and terms can't be children. EmDash checks its shape and ignores it, as at the top level. |
+| `key` | yes | The child's import key, a `key` mapping read from the child item (below). |
+| `slug` | no | The child's slug, a `slug` mapping read from the child item, as the top-level `slug`. |
+| `fields` | yes | The child's field mappings, with the keys and mapping types the top-level `fields` takes on each platform (sections 3 and 5), read from the child item. |
+| `parent` | yes | The field of the child that links to its parent, in the platform's own form (below). |
+| `missing` | no | What happens to a child that leaves its parent: `"trash"` (the default), `"unpublish"` or `"leave"`. |
+
+Any other key is refused, `children` and `taxonomies` included: children have no children of their own, and their
+terms, bylines, `publishAt`, `publishedAt`, `translationOf` and `rules` aren't mapped in v1. A child is written with
+the job option `publish` like its parent.
+
+A complete EmDash template for courses with their sessions:
+
+```json
+{
+  "version": 1,
+  "source": { "format": "json", "records": "courses" },
+  "collection": "courses",
+  "locale": "en",
+  "key": { "from": "id" },
+  "slug": { "from": "title" },
+  "fields": {
+    "title": { "type": "text", "from": "title" },
+    "summary": { "type": "text", "from": "summary" }
+  },
+  "children": {
+    "sessions": {
+      "from": "sessions",
+      "collection": "sessions",
+      "key": { "expr": "$parent.id & '-' & id" },
+      "fields": {
+        "title": { "type": "text", "expr": "$parent.title & ', ' & starts" },
+        "starts_at": { "type": "date", "from": "starts" },
+        "seats": { "type": "number", "from": "seats" }
+      },
+      "parent": "course"
+    }
+  },
+  "rules": { "mode": "upsert", "owner": "course-feed", "missing": { "action": "unpublish" } }
+}
+```
+
+with a feed like:
+
+```json
+{
+  "courses": [
+    {
+      "id": "C-101",
+      "title": "First aid",
+      "summary": "A one-day course.",
+      "sessions": [
+        { "id": "1", "starts": "2027-02-01T09:00:00Z", "seats": 12 },
+        { "id": "2", "starts": "2027-03-01T09:00:00Z", "seats": 12 }
+      ]
+    }
+  ]
+}
+```
+
+The first run creates the course `C-101` and the sessions `C-101-1` and `C-101-2`, each with its `course` field linking
+to the course. When a later feed lists session `1` with 8 seats and drops session `2`, the run updates `C-101-1` only
+and moves `C-101-2` to the Trash. The `sessions` collection has a reference field `course` that links to `courses`.
+
+On WordPress the same children map takes `"target": { "entity": "post", "postType": "session" }` in place of
+`collection`, WordPress field targets in `fields` (`"post_title"`, `"meta:starts_at"`, …) and, for example, `"parent":
+"meta:_course_id"`.
+
+### 13.1 Reading the children
+
+- **The array.** `from` or `expr` is read from the parent record. A list gives one child per item, in its order. An
+  object gives one child: in XML a single repeated element reads as an object, not a list (the Source formats page),
+  and an expression that selects one item (`sessions[status = 'open']`) gives that item, not a list of one. A
+  missing path, or an expression that gives nothing, means the record says nothing about this map's children: none are
+  read, and the map's children of this parent are left as they are (section 13.4). `null` and `[]` mean the parent has
+  no children. Any other value (text, a number, a boolean), or a list with an item that isn't an object, fails the
+  parent record with `invalid_children`, and nothing of it is written.
+- **Formats.** `children` is valid for `json`, `jsonl` and `xml` sources. CSV and XLSX records are flat, so a template
+  with `children` and `source.format` `csv` or `xlsx` is a template problem at `children`.
+- **Paths.** A child's `from` paths read the child item, in the source format's path syntax: `starts` reads the
+  item's `starts`, in XML `starts/@tz` an attribute. `source.filter` selects parent records only; to leave some
+  children out, give the map an `expr` (`sessions[status = 'open']`). A child the expression leaves out is not in the
+  feed (section 13.4).
+- **Expressions.** Every expression of a child map (the map's own `expr`, and the `expr` of its `key`, `slug` and
+  `fields`) has the variable `$parent` bound to the parent record as read from the source, before any mapping. The
+  map's own `expr` reads the parent record, so there `$parent` is the same as the input; every other expression reads
+  the child item. The expression language and its limits are the template's (each evaluation has its own limits).
+- **Keys.** A child's key is read and checked as a record's key (`missing_key`, `key_too_long`, `not_scalar`). It is
+  the child's import key in its collection and locale (EmDash) or post type (WordPress), as a record's key is in the
+  template's: one key, one entry, whichever parent lists it. When a feed's child IDs repeat across parents, as session
+  numbers often do, build the key with the parent's, as the example does: `"expr": "$parent.id & '-' & id"`.
+- **A key repeated in one job.** A child whose key, in its map, an earlier child of the same job already had (under
+  this parent or another) fails with `child_key_repeated`: "Another child in this import has the key "<key>"; make
+  child keys unique, for example with $parent". Its entry keeps what the earlier child wrote. A parent run again in the
+  same job (a retry, section 13.3) doesn't count its own children from the earlier run.
+- **Limit.** A parent record lists at most 1,000 children, all its maps together. More fail the parent record with
+  `too_many_children` before anything of it is written: "The record has <n> children; the limit is 1,000".
+
+### 13.2 The parent link
+
+`parent` names the child's field that holds its parent, in the platform's own form, so the re-map step re-maps it as it
+re-maps the keys of `fields` (section 6):
+
+- **EmDash.** A reference field of the child collection, bound to a relation, that links to the template's
+  `collection`. The child's selection in that field is set to exactly its parent entry, as a `reference` mapping
+  replaces a selection. A field that isn't a reference field, isn't bound to a relation (see the reference mapping's
+  rule on the EmDash page), or links to another collection is a problem at `children.<name>.parent` when a job is
+  created. EmDash keys the link by translation group, as every reference.
+- **WordPress.** `post_parent`, `meta:<key>`, `acf:<field>` or a registered `<prefix>:<name>` of the child's target,
+  under section 3's rules for that key form. It is written the parent post's ID as `int`: one ID, not the list a
+  `reference` mapping writes to meta, so a meta query matches it. `post_parent` across post types is what WooCommerce
+  variations use; WordPress's hierarchy rules (`parent_loop`) don't apply to it, because the parent is never of the
+  child's own post type.
+
+The child's `fields` can't also map the `parent` field (a problem at `children.<name>.parent`). The link is one more
+mapping of the child for the diff, the fingerprint and `protectEdited` (section 13.3), named by its field.
+
+A child is written only when its parent record wrote or matched its entry: created, updated or unchanged (in a dry run,
+planned). When the parent record fails, is locked, is a conflict or is filtered out, its children are not read or
+written and get no rows, and the map's children of that parent are left as they are. A child of a parent a dry run
+would create links to that new entry; the dry run shows the link without an ID.
+
+### 13.3 Writing, status and counts
+
+- **Order.** A parent's children are written after the parent, map by map in the template's order, each map's children
+  in their order in the record.
+- **Each child on its own.** A child is created, updated or left unchanged as a record is: it has its own import link,
+  fingerprints and journal entry. A changed child updates only that child; an unchanged parent with a changed child
+  stays `unchanged`, and the child is `updated`. A child follows the template's `rules.mode` and
+  `rules.protectEdited` as a record does (`mode: "update"` never creates a child, and `mode: "create"` never updates
+  one). `rules.updateFields` names the parent's mappings only: a child updates every field its map maps.
+- **Rows.** Each child has its own row in the job's records, after its parent's, naming its parent and its map, with
+  its own status (`created`, `updated`, `unchanged`, `locked`, `conflict`, `failed`, or `planned` in a dry run), its
+  changes, warnings and errors. A child's errors are its own: a failed child fails only its row, and its parent and
+  siblings are written as they would be without it.
+- **Counts.** The job counts created, updated and removed children apart from records: `childrenCreated`,
+  `childrenUpdated` and `childrenRemoved` (shared names, on both platforms; a dry run counts what it would do). An
+  unchanged child counts nowhere. A failed, locked or conflicting child counts in the job's `failed`, `locked` or
+  `conflict`, so a run summary "only when something went wrong" and the problems a notification reports include it.
+  `minRecords` and the missing phase's `maxPercent` count parent records only.
+- **Retry.** "Retry failed records" retries a failed child by running its parent record again, the parent and all its
+  children: what is unchanged stays unchanged. The job option `onlyKey` names a parent's key and runs that parent with
+  its children.
+
+The record errors children add:
+
+| Code | Row | When |
+| --- | --- | --- |
+| `invalid_children` | parent | The value at the map's `from` or `expr` isn't a list, an object, `null` or nothing, or a list item isn't an object (section 13.1). |
+| `too_many_children` | parent | The record lists more than 1,000 children, all maps together. |
+| `child_key_repeated` | child | An earlier child of the job, in the same map, had the same key. |
+
+### 13.4 Children that leave the feed
+
+A child that leaves its parent's array is removed with the map's `missing` action (`"trash"` by default,
+`"unpublish"`, or `"leave"` to keep it), scoped to that parent:
+
+- **Which children.** The entries the map's children wrote and that are still linked to the parent through the map: the
+  import link of each child the map writes names the parent entry and the map. Another write of the entry by anything
+  but that map under that parent (another parent through the map, another map, a record of any template) replaces or
+  clears that, so an entry an editor created, or another import wrote since, is never the map's.
+- **Which parents.** Every parent whose record wrote or matched its entry in this job and read this map's children: not
+  for a missing path (section 13.1), and not when any of this map's children of that parent had no readable key (that
+  parent's children are then left as they are, with the job warning "Children of some records were left as they are
+  because a child had no key").
+- **When.** At the end of the job, with the missing phase, after every record has been read, so a child that moved to
+  another parent in the same feed is linked to its new parent first and isn't removed. It runs whenever a real import's
+  first pass completes, `rules.missing` or not, and on retries and `onlyKey` runs for the parents they read. It never
+  runs for agent or MCP imports, which never trash or unpublish, or for a rollback. A dry run plans it.
+- **No threshold.** The parent's array is the whole list of its children, so the missing phase's threshold doesn't
+  apply, and a paged fetch of part of a feed (section 10) removes no child of a parent it didn't read.
+- **Left alone.** A child the step would remove is left as it is, with the code the missing phase gives, when the
+  missing phase would leave a record's entry alone: `missing_edited`, `missing_pending`, `missing_not_live` (unpublish),
+  `missing_has_translations` (trash), `missing_gone`, or locked.
+- **Coming back.** A removed child whose key returns follows the missing phase's rule for a record: an unpublished
+  child is published again by the next run that publishes, and a trashed child is the conflict `missing_trashed` until
+  it is restored.
+- **With its parent.** When the missing phase trashes or unpublishes a parent (`rules.missing`), the map's children of
+  that parent get the map's `missing` action too, with the same rules (none with `"leave"`). They don't count toward the
+  threshold, which is decided on parents before anything changes.
+
+Every removed child counts in `childrenRemoved` and has its own row, action `trash` or `unpublish`, naming its parent.
+
+### 13.5 Rollback
+
+A rollback undoes each child's change as it undoes a record's, in the same job: a child the job created is removed
+as a created entry is, an updated child is restored (its parent link included), and a trashed or unpublished child is
+restored or republished. A rollback plan lists children as their own rows, naming their parent, and counts them with
+the entries it brings back or removes. Children are undone before the parent they link to when the job created it, and
+after it when the job trashed it, so no restored child links to an entry that isn't there.
+
+### 13.6 On each platform
+
+- **EmDash** writes children as entries of their collection, and the parent link through EmDash's relations
+  (<https://docs.emdashcms.com/guides/relations/>). The import link of a child is the plugin's link row of its
+  collection, locale and key, with the parent entry and the map. Job creation checks the child collection and fields as
+  it checks the template's, and the `parent` field (section 13.2).
+- **WordPress** writes children as posts of their target's post type. Children fire `record_written` and
+  `record_removed` (generic gaps item 5) like records, with `context.parent_id`, the parent post's ID. Job creation
+  checks that the post type exists.
+
+**Template problems.** Each is a template problem with the code the platform uses for a malformed template
+(`INVALID_TEMPLATE` on EmDash):
+
+- At `children`: not an object, more than 2 maps, or `source.format` `csv` or `xlsx`; on WordPress, a `target.entity`
+  other than `"post"` ("children applies only to a post target"), since the link holds a post ID.
+- At `children.<name>`: a name outside the rule; both `from` and `expr`, or neither; another key, with
+  `Unrecognized key: "<key>"` (as a strict object reports it).
+- At `children.<name>.collection`, `children.<name>.locale` or `children.<name>.target`: missing where the platform
+  requires it, an invalid value, or the same collection and locale (EmDash) or post type (WordPress) as the template's
+  or another map's, so keys never share an import link namespace with another map's or the parent's.
+- At `children.<name>.key`, `.slug` and `.fields.<key>`: as at the top level.
+- At `children.<name>.parent`: missing, not a valid target on the platform (section 13.2), or also mapped in `fields`.
+- At `children.<name>.missing`: not one of `"trash"`, `"unpublish"` and `"leave"`.
