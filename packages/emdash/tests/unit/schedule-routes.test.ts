@@ -769,6 +769,20 @@ describe("the push trigger (Task 33)", () => {
 		expect((await kv.schedules.get("A"))?.lastTriggerAt).toBe(AT);
 	});
 
+	it("says how many seconds are left, with the singular for 1", async () => {
+		const token = await tokenFor("A");
+		expect((await trigger("A", token)).status).toBe(202);
+		expect((await trigger("A", token)).body.error?.message).toBe(
+			"This schedule was triggered less than 60 seconds ago; try again in 60 seconds",
+		);
+		vi.setSystemTime(NOW + 59_500);
+		const last = await trigger("A", token);
+		expect(last.headers.get("Retry-After")).toBe("1");
+		expect(last.body.error?.message).toBe(
+			"This schedule was triggered less than 60 seconds ago; try again in 1 second",
+		);
+	});
+
 	it("answers 409 SCHEDULE_PAUSED for a paused schedule", async () => {
 		const token = await tokenFor("P");
 		expect(await errorOf(trigger("P", token))).toMatchObject({
