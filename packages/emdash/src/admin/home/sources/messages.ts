@@ -97,6 +97,28 @@ export const M = {
 	},
 	keepSecret: { id: "fluximporter.home-sources.keep-secret", message: "Keep the stored {label}" },
 	wholeNumber: { id: "fluximporter.home-sources.whole-number", message: "Enter a whole number." },
+	/** Under a choice field whose route waits for other fields: `{fields}` are their labels. */
+	choiceWaiting: {
+		id: "fluximporter.home-sources.choice-waiting",
+		message: "Fill in {fields} first.",
+	},
+	/** Joins the waiting fields' labels: `{list}` is all but the last, joined with ", ". */
+	listAnd: { id: "fluximporter.home-sources.list-and", message: "{list} and {last}" },
+	/** Joins the labels of a list of fields of which any one will do. */
+	listOr: { id: "fluximporter.home-sources.list-or", message: "{list} or {last}" },
+	choiceLoading: { id: "fluximporter.home-sources.choice-loading", message: "Loading choices…" },
+	choicePick: { id: "fluximporter.home-sources.choice-pick", message: "Choose one" },
+	/** Under a choice field whose route answered no items and no notice. */
+	choiceEmpty: { id: "fluximporter.home-sources.choice-empty", message: "Nothing to choose from." },
+	choiceRetryField: {
+		id: "fluximporter.home-sources.choice-retry-field",
+		message: "Try again for {label}",
+	},
+	/** A stored value the choice field's route no longer lists. */
+	choiceNotFound: {
+		id: "fluximporter.home-sources.choice-not-found",
+		message: "{value} (not found)",
+	},
 	/** A read-only value a fetch stores, such as SFTP's host key, before the first fetch. */
 	pinNone: { id: "fluximporter.home-sources.pin-none", message: "None yet." },
 	pinCleared: { id: "fluximporter.home-sources.pin-cleared", message: "Cleared when you save." },

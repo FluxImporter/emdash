@@ -5,6 +5,7 @@ import {
 	type FluxImporterExtensions,
 	providerRegistry,
 	type SettingField,
+	type SourceProviders,
 } from "../sources/provider.js";
 import { MCP_TOOLS } from "./mcp.js";
 import { RETENTION_DAYS_DEFAULT } from "./retention.js";
@@ -156,6 +157,23 @@ function assertFree(what: string, names: Iterable<string>, core: Iterable<string
 }
 
 /**
+ * Each choice field asks one of the extension's own routes (connectors.md §2.8), never a core
+ * route, which would get the typed secrets.
+ */
+function assertChoiceRoutes(providers: SourceProviders, extensionRoutes: readonly string[]): void {
+	for (const provider of providers.values()) {
+		for (const field of provider.form?.fields ?? []) {
+			const route = field.type === "choice" ? field.choices?.route : undefined;
+			if (route !== undefined && !extensionRoutes.includes(route)) {
+				throw new Error(
+					`fluximporter: source provider "${provider.kind}": the choice field ${JSON.stringify(field.name)} asks ${JSON.stringify(route)}, which isn't one of the extension's routes`,
+				);
+			}
+		}
+	}
+}
+
+/**
  * The plugin. `extensions` comes only from code: a package that wraps this one (Flux Importer
  * Pro) passes its source providers, routes and admin additions here, as EmDash passes only the
  * JSON-serialisable `options`.
@@ -170,6 +188,7 @@ export function createPlugin(
 	const extraSettings = extensions.admin?.settings ?? {};
 	assertFree("route", Object.keys(extraRoutes), Object.keys(routes));
 	for (const [name, route] of Object.entries(extraRoutes)) assertAdminRoute(name, route);
+	assertChoiceRoutes(providers, Object.keys(extraRoutes));
 	assertFree(
 		"admin page",
 		extraPages.map((p) => p.path),

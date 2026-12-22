@@ -4,20 +4,26 @@ import { createPlugin, type FluxImporterOptions } from "./plugin/definition.js";
 
 export { type FluxImporterRoutesOptions, fluxImporterRoutes } from "./astro/integration.js";
 export { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "./meta.js";
+export { providerRouteError, readPickerInput } from "./plugin/pickers.js";
 export type { FetchLimits, LastFetch } from "./sources/fetcher.js";
 export {
 	type AdminPage,
 	extensionKv,
 	type FluxImporterExtensions,
+	type PickerAnswer,
+	type PickerItem,
+	type ProviderChoices,
 	type ProviderContext,
 	ProviderError,
 	type ProviderFetchInput,
 	type ProviderFetchResult,
 	type ProviderForm,
 	type ProviderFormField,
+	type ProviderSuggest,
 	type SettingField,
 	type SourceProvider,
 } from "./sources/provider.js";
+export { headerNames, recordOfRow } from "./sources/xlsx.js";
 export { createPlugin, type FluxImporterOptions };
 
 export function fluxImporter(

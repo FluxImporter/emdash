@@ -226,7 +226,7 @@ describe("the route adapters", () => {
 	it("cover every route-backed api function", () => {
 		const covered = Object.values(ROUTE_INPUTS).map(([method]) => method);
 		const routeBacked = Object.keys(api).filter(
-			(k) => !["site", "collection", "uploadFile"].includes(k),
+			(k) => !["site", "collection", "uploadFile", "pick"].includes(k),
 		);
 		expect(covered.sort()).toEqual(routeBacked.sort());
 	});
@@ -293,6 +293,23 @@ describe("the route adapters", () => {
 			uploadId: UPLOAD_ID,
 			source,
 		});
+	});
+
+	it("posts a picker request to the extension's route with the CSRF header (pick)", async () => {
+		const sent = ok({ items: [{ value: "appAAAAAAAAAAAAAA", label: "Shop" }] });
+		const body = { config: {}, secrets: { token: "pat123" } };
+		await expect(api.pick("pro/airtable/bases", body)).resolves.toEqual({
+			items: [{ value: "appAAAAAAAAAAAAAA", label: "Shop" }],
+		});
+		expect(sent).toEqual([
+			{
+				url: `${PLUGIN_BASE}/pro/airtable/bases`,
+				method: "POST",
+				csrf: "1",
+				contentType: "application/json",
+				body,
+			},
+		]);
 	});
 
 	it("exposes uploadFile on api", () => {

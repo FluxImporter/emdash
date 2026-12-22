@@ -9,6 +9,10 @@
  *   alias; every provider and the extension's routes share it, as a licence cache must), and
  *   `settings.get`, which answers only the keys `extensions.admin.settings` declares and rejects
  *   any other. A provider's `form` describes its config for the admin (`sources/kinds`).
+ * - Choice fields (`type: "choice"`, docs/shared/connectors.md §2.8): the source dialog asks the
+ *   extension route `choices.route` for the items once each field in `choices.after` has a value,
+ *   posting `{ config, credentials, secrets }`. The route reads that body with `readPickerInput`
+ *   (`plugin/pickers.ts`) and answers a `PickerAnswer`.
  * - Pins: a fetch may report values to remember in the source's config, such as an SFTP host key
  *   from the first successful key exchange, as `pin` on its result or on the error it throws
  *   (any thrown object with a `pin` property; `ProviderError` takes one). A pin's keys are added
@@ -29,6 +33,7 @@
  */
 import type { definePlugin, PluginContext, PluginRoute } from "emdash";
 import type { FetchLimits, LastFetch } from "./fetcher.js";
+import { SOURCE_FORMATS, type SourceFormat } from "./reader.js";
 
 /** Where an extension's KV keys are stored in the plugin's KV. */
 export const EXTENSION_KV_PREFIX = "ext:";
@@ -99,23 +104,68 @@ export interface ProviderContext {
 	siteUrl: string;
 }
 
+/**
+ * Where a choice field's items come from (connectors.md §2.8). `route` is one of the extension's
+ * route names (`pro/airtable/bases`), asked once every `after` entry has a value: a field name
+ * when that field has one (a typed or stored secret counts), a list of names when any of them
+ * does (`["spreadsheet", ["serviceAccountKey", "apiKey"]]`). `valueType` (default "text") is how
+ * the chosen value is stored in config.
+ */
+export interface ProviderChoices {
+	route: string;
+	after?: readonly (string | readonly string[])[];
+	valueType?: "text" | "number";
+}
+
 export interface ProviderFormField {
 	/** A config key, or a secret's name when `type` is "secret" or "secret-textarea". */
 	name: string;
 	label: string;
-	/** "number" is a whole number (a port): the admin refuses "22.5" and "1e3". */
-	type: "text" | "number" | "boolean" | "textarea" | "secret" | "secret-textarea";
+	/**
+	 * "number" is a whole number (a port): the admin refuses "22.5" and "1e3". "choice" is a select
+	 * whose items the route `choices.route` answers.
+	 */
+	type: "text" | "number" | "boolean" | "textarea" | "secret" | "secret-textarea" | "choice";
 	required?: boolean;
 	default?: string | number | boolean;
 	help?: string;
 	/** Shown, not editable; the admin offers "Forget" to clear it (SFTP hostKey). */
 	readOnly?: boolean;
+	/** Required when `type` is "choice". */
+	choices?: ProviderChoices;
+}
+
+/**
+ * Hints for the deterministic suggester (connectors.md §2.8): `key` is proposed as the import key
+ * when the sample has it, and `referenceMatch` is written into each `reference` mapping it suggests.
+ */
+export interface ProviderSuggest {
+	key?: string;
+	referenceMatch?: "id" | "slug" | "key";
 }
 
 export interface ProviderForm {
 	label: string;
 	notice?: string;
 	fields: readonly ProviderFormField[];
+	/**
+	 * The format the provider's output always has (`"jsonl"` for API records and SQL Server); the
+	 * wizard proposes it before every other rule.
+	 */
+	format?: SourceFormat;
+	suggest?: ProviderSuggest;
+}
+
+/** One item a choice field's route answers. */
+export interface PickerItem {
+	value: string | number;
+	label: string;
+}
+
+/** A choice field's route's answer: at most 1,000 items, and a notice shown under the select. */
+export interface PickerAnswer {
+	items: PickerItem[];
+	notice?: string;
 }
 
 export interface ProviderFetchInput {
@@ -230,7 +280,51 @@ export function providerRegistry(providers: readonly SourceProvider[] = []): Sou
 		if (registry.has(kind)) {
 			throw new Error(`fluximporter: the source provider kind "${kind}" was given twice`);
 		}
+		if (provider.form !== undefined) assertForm(kind, provider.form);
 		registry.set(kind, provider);
 	}
 	return registry;
+}
+
+/** A plugin route's name: segments of a-z, 0-9 and -, joined by `/` (`pro/airtable/bases`). */
+const ROUTE_NAME = /^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/;
+
+/** Throws on a form the admin couldn't use: a malformed choice field or an unknown format. */
+function assertForm(kind: string, form: ProviderForm): void {
+	const fail = (problem: string) => {
+		throw new Error(`fluximporter: source provider "${kind}": ${problem}`);
+	};
+	if (form.format !== undefined && !(SOURCE_FORMATS as readonly unknown[]).includes(form.format)) {
+		fail(`its form's format ${JSON.stringify(form.format)} isn't a source format`);
+	}
+	const names = new Set((form.fields ?? []).map((f) => f.name));
+	for (const field of form.fields ?? []) {
+		if (field.type !== "choice") continue;
+		const what = `the choice field ${JSON.stringify(field.name)}`;
+		const { choices } = field;
+		if (typeof choices?.route !== "string" || choices.route === "") {
+			fail(`${what} needs choices.route`);
+			return;
+		}
+		if (!ROUTE_NAME.test(choices.route)) fail(`${what} has a route that isn't a plugin route name`);
+		const after: unknown = choices.after ?? [];
+		const isNames = (entry: unknown): entry is string[] =>
+			Array.isArray(entry) && entry.every((name) => typeof name === "string");
+		if (!Array.isArray(after) || !after.every((e) => typeof e === "string" || isNames(e))) {
+			fail(`${what} has choices.after that isn't a list of field names and lists of field names`);
+			return;
+		}
+		for (const entry of after as (string | string[])[]) {
+			if (Array.isArray(entry) && entry.length === 0)
+				fail(`${what} has an empty list in choices.after`);
+			for (const name of typeof entry === "string" ? [entry] : entry) {
+				if (name === field.name || !names.has(name)) {
+					fail(`${what} waits for ${JSON.stringify(name)}, which isn't a field of its form`);
+				}
+			}
+		}
+		if (choices.valueType !== undefined && !["text", "number"].includes(choices.valueType)) {
+			fail(`${what} has a valueType other than "text" or "number"`);
+		}
+	}
 }

@@ -221,7 +221,7 @@ function toServiceError(e: unknown): unknown {
  * A `ProviderError` from any copy of the core, matched by name and a string `code` (as
  * `toRouteError` matches `InvalidCursorError`): a provider package may bundle its own copy.
  */
-function providerErrorOf(e: unknown): { code: string; httpStatus?: number } | null {
+export function providerErrorOf(e: unknown): { code: string; httpStatus?: number } | null {
 	if (!(e instanceof Error) || e.name !== "ProviderError") return null;
 	const { code, httpStatus } = e as { code?: unknown; httpStatus?: unknown };
 	if (typeof code !== "string") return null;

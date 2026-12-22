@@ -199,20 +199,16 @@ class SheetConverter {
 }
 
 /**
- * Names the header row's columns: trimmed text, `column_<letter>` for an empty one, `_2`, `_3`, …
- * added to a repeated one. Returns the names and a warning for each rename.
+ * Names the header row's columns from each column's text: trimmed, `column_<letter>` for an empty
+ * one, `_2`, `_3`, … added to a repeated one. Returns the names and a warning for each rename.
  */
-function headerNames(
-	cells: Map<number, Cell | typeof UNREADABLE>,
-	width: number,
-): { names: string[]; renames: string[] } {
+function nameColumns(texts: readonly string[]): { names: string[]; renames: string[] } {
 	const names: string[] = [];
 	const renames: string[] = [];
 	const used = new Set<string>();
-	for (let i = 0; i < width; i++) {
+	for (let i = 0; i < texts.length; i++) {
 		const letter = columnName(i);
-		const cell = cells.get(i);
-		let name = cell === undefined || cell === UNREADABLE ? "" : cell.text.trim();
+		let name = (texts[i] ?? "").trim();
 		if (name === "") {
 			name = `column_${letter}`;
 			renames.push(`Column ${letter} has no header; it is named "${name}"`);
@@ -230,6 +226,57 @@ function headerNames(
 		names.push(name);
 	}
 	return { names, renames };
+}
+
+/** The header row's columns up to `width`, named by `nameColumns`; an unreadable cell is empty. */
+function headerColumns(
+	cells: Map<number, Cell | typeof UNREADABLE>,
+	width: number,
+): { names: string[]; renames: string[] } {
+	const texts: string[] = [];
+	for (let i = 0; i < width; i++) {
+		const cell = cells.get(i);
+		texts.push(cell === undefined || cell === UNREADABLE ? "" : cell.text);
+	}
+	return nameColumns(texts);
+}
+
+/** A cell value's text as the XLSX reader sees a header: booleans as `true`/`false`. */
+function valueText(value: unknown): string {
+	if (typeof value === "string") return value;
+	if (typeof value === "number" || typeof value === "boolean") return String(value);
+	return "";
+}
+
+/**
+ * Names a header row given as values (a connector's first row, such as Google Sheets'), as
+ * `openXlsx` names a sheet's: the header ends at its last column whose text isn't blank; names
+ * are trimmed, an empty one is `column_<letter>` and a repeated one gets `_2`, `_3`, …. Text,
+ * numbers and booleans are read as text; anything else is empty. No header gives no names.
+ */
+export function headerNames(cells: readonly unknown[]): string[] {
+	const texts = Array.from(cells, valueText);
+	let width = texts.length;
+	while (width > 0 && (texts[width - 1] ?? "").trim() === "") width--;
+	return nameColumns(texts.slice(0, width)).names;
+}
+
+/**
+ * One row below the header as a record, as `openXlsx` converts it: each header name to its
+ * column's value (`null` when there is none), then `_row` (the sheet's row number `row`) unless a
+ * header is named `_row`. Cells right of the last header are ignored. A row without a value is
+ * `null`: an empty string is written beside a value but alone keeps the row empty.
+ */
+export function recordOfRow(
+	names: readonly string[],
+	cells: readonly unknown[],
+	row: number,
+): Record<string, unknown> | null {
+	const entries: [string, unknown][] = names.map((name, i) => [name, cells[i] ?? null]);
+	if (!entries.some(([, value]) => value !== null && value !== "")) return null;
+	if (!names.includes(XLSX_ROW_FIELD)) entries.push([XLSX_ROW_FIELD, row]);
+	// fromEntries defines each key, so a header named __proto__ is a key, as in the JSON XLSX writes.
+	return Object.fromEntries(entries);
 }
 
 /**
@@ -273,7 +320,7 @@ export async function openXlsx(bytes: Uint8Array, options: XlsxOptions = {}): Pr
 	for (const [column, cell] of header.cells) {
 		if (cell === UNREADABLE && column < width) converter.unreadable++;
 	}
-	const { names, renames } = headerNames(header.cells, width);
+	const { names, renames } = headerColumns(header.cells, width);
 	const keys = names.map((name) => `${JSON.stringify(name)}:`);
 	const rowField = names.includes(XLSX_ROW_FIELD) ? "" : `,${JSON.stringify(XLSX_ROW_FIELD)}:`;
 
