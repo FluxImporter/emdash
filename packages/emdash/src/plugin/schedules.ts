@@ -987,7 +987,7 @@ const tooManyTriggers = (waitMs: number) => {
 	const retryAfter = Math.ceil(waitMs / 1000);
 	return new ServiceError(
 		"TOO_MANY_TRIGGERS",
-		`This schedule was triggered less than ${TRIGGER_INTERVAL_MS / 1000} seconds ago; try again in ${retryAfter} seconds`,
+		`This schedule was triggered less than ${TRIGGER_INTERVAL_MS / 1000} seconds ago; try again in ${retryAfter} ${retryAfter === 1 ? "second" : "seconds"}`,
 		429,
 		{ retryAfter },
 	);

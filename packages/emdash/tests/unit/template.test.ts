@@ -368,6 +368,14 @@ describe("missingPathWarnings", () => {
 		]);
 	});
 
+	it("says the first record when only one record was checked", () => {
+		const unresolved = unresolvedPaths(jsonT, templatePaths(jsonT), { sku: "A1", name: "Desk" });
+		expect(missingPathWarnings(unresolved, 1)).toEqual([
+			'Path "price.amount" was not found in the first record',
+			'Path "released" was not found in the first record',
+		]);
+	});
+
 	it("gives no warnings when no record was checked", () => {
 		expect(missingPathWarnings(templatePaths(jsonT), 0)).toEqual([]);
 	});

@@ -1321,7 +1321,8 @@ export function unresolvedPaths(t: Template, paths: readonly string[], value: un
  */
 export function missingPathWarnings(unresolved: readonly string[], checked: number): string[] {
 	if (checked === 0) return [];
-	return unresolved.map((path) => `Path "${path}" was not found in the first ${checked} records`);
+	const first = checked === 1 ? "the first record" : `the first ${checked} records`;
+	return unresolved.map((path) => `Path "${path}" was not found in ${first}`);
 }
 
 /** The warning for a source whose records array or element holds no records. */
