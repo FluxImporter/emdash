@@ -31,6 +31,8 @@ export class MediaError extends Error {
 	constructor(
 		readonly code: MediaErrorCode,
 		message: string,
+		/** The HTTP status of a refused download (`media_http_error`). */
+		readonly status?: number,
 	) {
 		super(message);
 		this.name = "MediaError";
@@ -99,7 +101,7 @@ const CODES: Record<UrlSourceError["code"], MediaErrorCode> = {
 function asMediaError(e: unknown, signal: AbortSignal): MediaError {
 	if (e instanceof MediaError) return e;
 	const failure = fetchError(e, signal, "The download failed");
-	return new MediaError(CODES[failure.code], failure.message);
+	return new MediaError(CODES[failure.code], failure.message, failure.httpStatus);
 }
 
 /** Reads the body into one array, cut as soon as it passes `maxBytes`. */
@@ -203,7 +205,11 @@ export function createMediaFetcher(
 				}
 				if (response.status < 200 || response.status > 299) {
 					await response.body?.cancel().catch(() => {});
-					throw new MediaError("media_http_error", `The server answered HTTP ${response.status}`);
+					throw new MediaError(
+						"media_http_error",
+						`The server answered HTTP ${response.status}`,
+						response.status,
+					);
 				}
 				const length = bodyLength(response.headers);
 				if (length !== undefined && length > o.maxBytes) {
@@ -452,8 +458,16 @@ export function mediaFilename(url: string, mimeType: string): string {
 	} catch {
 		// Keep a segment that is not valid percent-encoding as it is.
 	}
+	return mediaFilenameOf(last, mimeType);
+}
+
+/**
+ * The library filename for a file `name` (an attachment's `filename`, or a URL's decoded last
+ * segment), reduced as `mediaFilename` describes.
+ */
+export function mediaFilenameOf(name: string, mimeType: string): string {
 	const extension = EXTENSIONS[mimeType] ?? ".bin";
-	const stem = last
+	const stem = name
 		.replace(/[^A-Za-z0-9._-]+/g, "-")
 		.replace(/\.[A-Za-z0-9]{1,10}$/, "")
 		.replace(/^[.-]+|[.-]+$/g, "")

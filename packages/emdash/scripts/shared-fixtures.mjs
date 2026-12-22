@@ -1184,6 +1184,51 @@ for (const [type, groups] of Object.entries(valueGroups)) {
 files.set("value-cases.json", json(valueCases));
 
 // ---------------------------------------------------------------------------------------------
+// media-cases.json: an `image` or `file` mapping's value (template-format.md §12.2) as
+// fieldConverter reads it: the media request it gives (the normalized URL and the media map key,
+// `u` or `a` and a SHA-256 in hex), empty, or the error code.
+// ---------------------------------------------------------------------------------------------
+
+const ATTACHMENT = {
+	id: "attQ9xRm2",
+	url: "https://v5.airtableusercontent.com/v3/u/34/34/a.png?sig=1",
+	filename: "Desk.png",
+	type: "image/png",
+	size: 48213,
+};
+const MEDIA_INPUTS = [
+	"https://cdn.example.com/products/desk.png",
+	ATTACHMENT,
+	[ATTACHMENT, { id: "attB7", url: "https://v5.airtableusercontent.com/v3/u/34/34/b.png" }],
+	[],
+	["https://cdn.example.com/a.png", "https://cdn.example.com/b.png"],
+	{ url: "https://cdn.example.com/a.png", filename: "a.png" },
+	{ id: "a".repeat(201), url: "https://cdn.example.com/a.png" },
+	{ id: "attFtp", url: "ftp://files.example.com/a.png" },
+	null,
+	42,
+];
+
+const mediaConvert = engine.fieldConverter(
+	engine.templateSchema.parse({
+		version: 1,
+		collection: "posts",
+		locale: "en",
+		key: { from: "k" },
+		fields: { f: { type: "image", from: "v" } },
+	}).fields.f,
+	null,
+	"UTC",
+);
+const mediaCases = MEDIA_INPUTS.map((input) => {
+	const r = mediaConvert(input);
+	if (!r.ok) return { input, output: { error: { code: r.code } } };
+	if (r.value === null) return { input, output: { empty: true } };
+	return { input, output: { url: r.value.url, key: r.value.key } };
+});
+files.set("media-cases.json", json(mediaCases));
+
+// ---------------------------------------------------------------------------------------------
 // readers/: a source file and the records engine/sources/readers.ts reads from it.
 // ---------------------------------------------------------------------------------------------
 

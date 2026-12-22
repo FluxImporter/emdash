@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { mediaMapKey } from "../../src/engine/media.js";
 import {
 	MAX_PORTABLE_TEXT_IMAGES,
 	MAX_PORTABLE_TEXT_RECORD_SOURCE_BYTES,
@@ -82,7 +83,13 @@ describe("applyTemplate with translationOf", () => {
 				data: { title: "Bureau" },
 				links: { bylines: ["alex"] },
 				media: {
-					photo: { kind: "image", url: "https://example.com/fr.png", alt: null, refresh: false },
+					photo: {
+						kind: "image",
+						url: "https://example.com/fr.png",
+						key: mediaMapKey("https://example.com/fr.png"),
+						alt: null,
+						refresh: false,
+					},
 				},
 			},
 		});
@@ -109,10 +116,17 @@ describe("applyTemplate with translationOf", () => {
 						bylines: ["alex"],
 					},
 					media: {
-						photo: { kind: "image", url: "https://example.com/fr.png", alt: null, refresh: false },
+						photo: {
+							kind: "image",
+							url: "https://example.com/fr.png",
+							key: mediaMapKey("https://example.com/fr.png"),
+							alt: null,
+							refresh: false,
+						},
 						badge: {
 							kind: "image",
 							url: "https://example.com/badge.png",
+							key: mediaMapKey("https://example.com/badge.png"),
 							alt: null,
 							refresh: false,
 						},

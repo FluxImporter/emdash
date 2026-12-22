@@ -5,6 +5,7 @@ import {
 	findMedia,
 	type MediaContext,
 	MediaDeferred,
+	mediaMapKey,
 	obtainMedia,
 } from "../../src/engine/media.js";
 import {
@@ -61,6 +62,7 @@ describe("Portable Text images", () => {
 		const found = await findMedia(deps, stored, ctx, "photo", {
 			kind: "image",
 			url: url("a.png"),
+			key: mediaMapKey(url("a.png")),
 			alt: null,
 			refresh: false,
 		});

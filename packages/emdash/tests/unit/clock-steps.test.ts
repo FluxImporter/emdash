@@ -10,6 +10,7 @@ import {
 	type MediaContext,
 	MediaDeferred,
 	type MediaRequest,
+	mediaMapKey,
 	obtainRecordMedia,
 } from "../../src/engine/media.js";
 import { laterJob } from "../../src/engine/missing.js";
@@ -112,7 +113,13 @@ describe("media downloads when the wall clock steps forward", () => {
 	const A = "https://cdn.test/a.png";
 	const B = "https://cdn.test/b.png";
 	const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
-	const image = (url: string): MediaRequest => ({ kind: "image", url, alt: null, refresh: false });
+	const image = (url: string): MediaRequest => ({
+		kind: "image",
+		url,
+		key: mediaMapKey(url),
+		alt: null,
+		refresh: false,
+	});
 	const ctx: MediaContext = { jobId: "j1", dryRun: false, maxBytes: 1000, targets: {} };
 
 	function media() {

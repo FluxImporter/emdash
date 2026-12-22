@@ -30,6 +30,7 @@ import {
 	type MediaConversionCode,
 	type MediaKind,
 	type MediaRequest,
+	type MediaSource,
 	mediaUrlConverter,
 } from "./media.js";
 import {
@@ -1076,8 +1077,8 @@ export async function applyTemplate(
 			links.references ??= {};
 			links.references[field] = result.value as string[] | null;
 		} else if (reader !== undefined) {
-			const url = result.value as string | null;
-			if (url === null) {
+			const source = result.value as MediaSource | null;
+			if (source === null) {
 				media[field] = null;
 				continue;
 			}
@@ -1093,7 +1094,14 @@ export async function applyTemplate(
 				}
 				alt = converted.value;
 			}
-			media[field] = { kind: reader.kind, url, alt, refresh: reader.refresh };
+			media[field] = {
+				kind: reader.kind,
+				url: source.url,
+				key: source.key,
+				...(source.filename === undefined ? {} : { filename: source.filename }),
+				alt,
+				refresh: reader.refresh,
+			};
 		} else data[field] = result.value;
 	}
 	if (sources.length > 0) convertSources(sources, portableText, errors, warnings);

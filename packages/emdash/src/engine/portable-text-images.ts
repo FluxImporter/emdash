@@ -10,6 +10,7 @@ import {
 	MediaDeferred,
 	type MediaDeps,
 	type MediaLookup,
+	mediaMapKey,
 	obtainMedia,
 } from "./media.js";
 import type { PortableTextDraft, PortableTextOptions } from "./portable-text.js";
@@ -86,7 +87,13 @@ export async function lookupPortableTextImages(
 		for (const image of draft?.images ?? []) {
 			if (seen.has(image.url)) continue;
 			seen.add(image.url);
-			const request = { kind: "image" as const, url: image.url, alt: image.alt, refresh: false };
+			const request = {
+				kind: "image" as const,
+				url: image.url,
+				key: mediaMapKey(image.url),
+				alt: image.alt,
+				refresh: false,
+			};
 			const found = await findMedia(deps, cache, ctx, field, request);
 			const failField = failFieldOf(drafts, options, image.url);
 			if (found.ok) {
