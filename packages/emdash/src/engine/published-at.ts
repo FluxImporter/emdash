@@ -3,7 +3,7 @@
  * published, read as `publishAt` is (a `date` mapping into a `datetime` field), then held to
  * section 11.1's rules. `docs/shared/fixtures/published-at-cases.json` pins the reading.
  */
-import { type DateConverted, dateConverter } from "./dates.js";
+import { cleanRfc2822, type DateConverted, dateConverter, RFC2822_FORMAT } from "./dates.js";
 
 /** The earliest date accepted (section 11.1): MySQL's DATETIME range, where WordPress keeps it. */
 export const PUBLISHED_AT_FLOOR_MS = Date.UTC(1000, 0, 1);
@@ -62,10 +62,15 @@ export function sameSecond(a: string | null | undefined, b: string | null | unde
 /**
  * Whether a value read with `format` names no timezone of its own (section 11.1): ISO 8601 text
  * without `Z` or an offset after its time (a date-only value included), or text read with a
- * `format` that has no unquoted `Z` or `z` token. Unix times name an instant.
+ * `format` that has no unquoted `Z` or `z` token. Unix times name an instant, and `"rfc2822"`
+ * text names one when it ends in a zone (section 12.1).
  */
 export function namesNoTimezone(format: string | undefined, input: unknown): boolean {
 	if (format === "unix" || format === "unixMs") return false;
+	if (format === RFC2822_FORMAT) {
+		const text = typeof input === "string" ? cleanRfc2822(input) : null;
+		return text !== null && !/ (?:[+-]\d{4}|ut|gmt|z|[ecmp][sd]t)$/i.test(text);
+	}
 	if (format !== undefined) return !/[Zz]/.test(format.replace(/'(?:[^']|'')*'/g, ""));
 	if (typeof input !== "string") return false;
 	return !/[T ]\d{2}(?::?\d{2}){0,2}(?:[.,]\d+)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(

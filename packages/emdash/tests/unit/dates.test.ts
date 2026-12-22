@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { describe, expect, it } from "vitest";
-import { dateConverter, localInstant } from "../../src/engine/dates.js";
+import { dateConverter, localInstant, parseRfc2822 } from "../../src/engine/dates.js";
 
 const ok = (value: string | null) => ({ ok: true, value });
 const invalid = expect.objectContaining({ ok: false, code: "invalid_date" });
@@ -145,5 +145,183 @@ describe("dateConverter with formats Luxon refuses to parse", () => {
 		const result = dateConverter({ format, tz: "UTC" }, "datetime")(text);
 		expect(result).toMatchObject({ ok: false, code: "invalid_date" });
 		expect(!result.ok && result.message).toContain(`"${format}" is not a usable date format: `);
+	});
+});
+
+describe("dateConverter with format rfc2822 (section 12.1)", () => {
+	const read = dateConverter({ format: "rfc2822", tz: "UTC" }, "datetime");
+	const at = (text: unknown) => {
+		const r = read(text);
+		return r.ok ? r.value : r.code;
+	};
+
+	it("reads GMT, US zones, a one-digit day and no weekday", () => {
+		expect(read("Tue, 10 Jun 2003 04:00:00 GMT")).toEqual({
+			ok: true,
+			value: "2003-06-10T04:00:00.000Z",
+		});
+		expect(read("10 Jun 2003 04:00 EST")).toEqual({ ok: true, value: "2003-06-10T09:00:00.000Z" });
+		expect(read("Mon, 1 jun 03 04:00:00 +0200 (CEST)")).toEqual({
+			ok: true,
+			value: "2003-06-01T02:00:00.000Z",
+		});
+	});
+
+	it("reads every zone form, in any case", () => {
+		const base = "10 Jun 2003 12:00:00";
+		const cases: [string, string][] = [
+			["UT", "12:00"],
+			["gmt", "12:00"],
+			["Z", "12:00"],
+			["-0000", "12:00"],
+			["+0000", "12:00"],
+			["EDT", "16:00"],
+			["est", "17:00"],
+			["CDT", "17:00"],
+			["CST", "18:00"],
+			["MDT", "18:00"],
+			["MST", "19:00"],
+			["PDT", "19:00"],
+			["PST", "20:00"],
+			["+0530", "06:30"],
+			["-0930", "21:30"],
+		];
+		for (const [zone, utc] of cases) {
+			expect(at(`${base} ${zone}`), zone).toBe(`2003-06-10T${utc}:00.000Z`);
+		}
+	});
+
+	it("ignores a weekday that doesn't match, and takes a missing space after the comma", () => {
+		expect(at("Fri, 10 Jun 2003 04:00:00 GMT")).toBe("2003-06-10T04:00:00.000Z");
+		expect(at("mon,20 NOV 2026 09:30:00 gmt")).toBe("2026-11-20T09:30:00.000Z");
+		expect(at("Someday, 10 Jun 2003 04:00 GMT")).toBe("invalid_date");
+		expect(at("Tue 10 Jun 2003 04:00 GMT")).toBe("invalid_date");
+	});
+
+	it("reads two-digit years 49 as 2049 and 50 as 1950", () => {
+		expect(at("1 Jan 49 00:00 GMT")).toBe("2049-01-01T00:00:00.000Z");
+		expect(at("1 Jan 50 00:00 GMT")).toBe("1950-01-01T00:00:00.000Z");
+		expect(at("1 Jan 00 00:00 GMT")).toBe("2000-01-01T00:00:00.000Z");
+		expect(at("1 Jan 99 00:00 GMT")).toBe("1999-01-01T00:00:00.000Z");
+		expect(at("1 Jan 0099 00:00 GMT")).toBe("0099-01-01T00:00:00.000Z");
+		expect(at("1 Jan 099 00:00 GMT")).toBe("invalid_date");
+	});
+
+	it("drops comments, nested ones too, and collapses whitespace", () => {
+		expect(at("10 Jun 2003 04:00 (a (b) c) GMT")).toBe("2003-06-10T04:00:00.000Z");
+		expect(at("  Tue,\t10\r\n Jun   2003  04:00:00   GMT  ")).toBe("2003-06-10T04:00:00.000Z");
+		expect(at("10 Jun 2003 04:00 GMT (end)")).toBe("2003-06-10T04:00:00.000Z");
+		expect(at("10 Jun 2003 04:00 (open GMT")).toBe("invalid_date");
+		expect(at("10 Jun 2003 04:00 (a (b) GMT")).toBe("invalid_date");
+		expect(at("10 Jun 2003 04:00 GMT)")).toBe("invalid_date");
+		expect(at(")10 Jun 2003 04:00 GMT")).toBe("invalid_date");
+	});
+
+	it("needs a space before a zone", () => {
+		expect(at("10 Jun 2003 04:00:00+0200")).toBe("invalid_date");
+		expect(at("10 Jun 2003 04:00:00GMT")).toBe("invalid_date");
+		expect(at("10 Jun 2003 04:00:00 +0200")).toBe("2003-06-10T02:00:00.000Z");
+	});
+
+	it("reads a text without a zone in tz", () => {
+		const bucharest = dateConverter({ format: "rfc2822", tz: "Europe/Bucharest" }, "datetime");
+		expect(bucharest("10 Jun 2003 04:00:00")).toEqual({
+			ok: true,
+			value: "2003-06-10T01:00:00.000Z",
+		});
+		expect(bucharest("10 Jun 2003 04:00:00 GMT")).toEqual({
+			ok: true,
+			value: "2003-06-10T04:00:00.000Z",
+		});
+		// 2024-03-31 03:30 doesn't exist in Bucharest (clocks skip 03:00-04:00).
+		const gap = bucharest("31 Mar 2024 03:30");
+		expect(gap.ok).toBe(false);
+	});
+
+	it("refuses 31 Feb, 24:00, ISO text, numbers and other text with invalid_date", () => {
+		for (const text of [
+			"31 Feb 2003 04:00 GMT",
+			"29 Feb 2003 04:00 GMT",
+			"10 Jun 2003 24:00 GMT",
+			"10 Jun 2003 23:60 GMT",
+			"10 Jun 2003 23:59:60 GMT",
+			"2003-06-10T04:00:00Z",
+			"10 Jun 2003",
+			"10 Jun 2003 4:00 GMT",
+			"10 Foo 2003 04:00 GMT",
+			"0 Jun 2003 04:00 GMT",
+			"10 Jun 2003 04:00 XYZ",
+			"10 Jun 2003 04:00 +02",
+			"10 Jun 2003 04:00 +2400",
+			"10 Jun 2003 04:00 +0260",
+			"not a date",
+			1054000000,
+			true,
+		]) {
+			expect(at(text), String(text)).toBe("invalid_date");
+		}
+		expect(at("29 Feb 2004 04:00 GMT")).toBe("2004-02-29T04:00:00.000Z");
+	});
+
+	it("pins the open readings (review I1)", () => {
+		expect(at("10 Jun 2003 04:00 +2359")).toBe("2003-06-09T04:01:00.000Z");
+		expect(at("29 Feb 00 04:00 GMT")).toBe("2000-02-29T04:00:00.000Z");
+		expect(at("10 Jun 2003 04:00 (GMT)")).toBe("2003-06-10T04:00:00.000Z");
+		for (const text of [
+			"10 Jun 2003 04:00 +2400",
+			"10 Jun 2003 04:00 +0060",
+			"10 Jun 2003 04:00 -0160",
+			"10 Jun 2003 9:30 GMT",
+			"10 Jun 2003 09:5 GMT",
+			"10 Jun 2003 04:00:60 GMT",
+			"10 Jun 003 04:00 GMT",
+			"10 Jun 20003 04:00 GMT",
+			"Tue 10 Jun 2003 04:00 GMT",
+			"Tue , 10 Jun 2003 04:00 GMT",
+			"Foo, 10 Jun 2003 04:00 GMT",
+			"10 Sept 2003 04:00 GMT",
+			"10 Jun 2003 04:00 A",
+			"10 Jun 2003 04:00 J",
+			"0 Jun 2003 04:00 GMT",
+			"32 Jun 2003 04:00 GMT",
+			"29 Feb 2003 04:00 GMT",
+			"29 Feb 1900 04:00 GMT",
+			"29 Feb 99 04:00 GMT",
+			"1 Jan 0000 00:00 +0100",
+			"\u00a0Tue, 10 Jun 2003 04:00:00 GMT",
+			"Tue, 10 Jun 2003 04:00:00 GMT\f",
+		]) {
+			expect(at(text), text).toBe("invalid_date");
+		}
+	});
+
+	it("reads empty and missing as empty, and objects as not_scalar", () => {
+		expect(read(null)).toEqual({ ok: true, value: null });
+		expect(read("  ")).toEqual({ ok: true, value: null });
+		expect(at({ a: 1 })).toBe("not_scalar");
+	});
+
+	it("formats into text fields in tz and fails past year 9999", () => {
+		const text = dateConverter(
+			{ format: "rfc2822", tz: "Europe/Bucharest", output: "dd.MM.yyyy HH:mm" },
+			"text",
+		);
+		expect(text("10 Jun 2003 22:30 GMT")).toEqual({ ok: true, value: "11.06.2003 01:30" });
+		expect(at("31 Dec 9999 23:00 -0100")).toBe("invalid_date");
+	});
+});
+
+describe("parseRfc2822", () => {
+	it("gives the fields and the offset, null when no zone was written", () => {
+		expect(parseRfc2822("Mon, 1 jun 03 04:05:06 +0230 (CEST)")).toEqual({
+			fields: { year: 2003, month: 6, day: 1, hour: 4, minute: 5, second: 6 },
+			offsetMinutes: 150,
+		});
+		expect(parseRfc2822("10 Jun 2003 04:00 pst")?.offsetMinutes).toBe(-480);
+		expect(parseRfc2822("10 Jun 2003 04:00")).toEqual({
+			fields: { year: 2003, month: 6, day: 10, hour: 4, minute: 0, second: 0 },
+			offsetMinutes: null,
+		});
+		expect(parseRfc2822("31 Feb 2003 04:00")).toBeNull();
 	});
 });
