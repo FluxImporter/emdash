@@ -55,11 +55,14 @@ export function formatOfUrl(url: string): SourceFormat | null {
 	return formatOf(path);
 }
 
-/** The formats a response's media type names (docs/shared/connectors.md §1). */
+/**
+ * The formats a response's media type names (docs/shared/connectors.md §1). Not
+ * `application/json-seq`: its records start with RS (0x1E), which the JSON Lines reader doesn't
+ * strip.
+ */
 const CONTENT_TYPES: Readonly<Record<string, SourceFormat>> = {
 	"application/jsonl": "jsonl",
 	"application/x-ndjson": "jsonl",
-	"application/json-seq": "jsonl",
 	"application/jsonlines": "jsonl",
 	"application/x-jsonlines": "jsonl",
 	"application/json": "json",
@@ -101,9 +104,10 @@ function formatOfSource(row: SourceRow): SourceFormat | null {
 
 /**
  * The format a saved source is proposed in: the one its last import read it in (`format`), else
- * the one its address names, else the one its fetch's `Content-Type` names (`contentType`), else
- * its last import's saved template's (from the templates list, for sources last imported before
- * 0.11.0). Null when none says: CSV is then assumed.
+ * the one its address names, else its last import's saved template's (from the templates list,
+ * for sources last imported before 0.11.0), else the one its fetch's `Content-Type` names
+ * (`contentType`). A format an import used wins over a server's label, which is often generic
+ * (NDJSON sent as `application/json`). Null when none says: CSV is then assumed.
  */
 export function proposedFormat(
 	row: SourceRow,
@@ -111,11 +115,14 @@ export function proposedFormat(
 	contentType?: string,
 ): SourceFormat | null {
 	if (row.format !== undefined) return row.format;
-	const named = formatOfSource(row) ?? formatOfContentType(contentType);
+	const named = formatOfSource(row);
 	if (named !== null) return named;
 	const last = row.lastImport?.template;
-	if (last === undefined || !("id" in last)) return null;
-	return templates?.find((x) => x.id === last.id)?.format ?? null;
+	const imported =
+		last !== undefined && "id" in last
+			? (templates?.find((x) => x.id === last.id)?.format ?? null)
+			: null;
+	return imported ?? formatOfContentType(contentType);
 }
 
 interface Settings {
@@ -210,7 +217,7 @@ export function TextSetting(props: {
 export function SourceSettings(props: {
 	choice: SourceChoice;
 	block: SourceBlock;
-	/** Neither the address nor the server's `Content-Type` named a format, so CSV was assumed. */
+	/** Neither the address nor the server's answer (`Content-Type`) named a format: CSV is assumed. */
 	assumed: boolean;
 	/**
 	 * A request is running: nothing can change until it answers, so no sample starts that could

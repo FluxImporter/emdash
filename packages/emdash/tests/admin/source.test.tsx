@@ -601,6 +601,31 @@ describe("the Source step", () => {
 		expect(screen.queryByText(/fetches a different address/i)).toBeNull();
 	});
 
+	it("reads the taken name's saved source in its Content-Type's format", async () => {
+		const relay = { ...SOURCE_ROW, url: "https://relay.example.com/v1/sources/stock" };
+		routes({
+			"credentials/list": () => [],
+			"sources/create": () => fail("CONFLICT", "A source named … already exists", 409),
+			"sources/list": () => ({ items: [relay], hasMore: false }),
+			"sources/fetch": () => ({
+				changed: false,
+				uploadId: FETCHED_ID,
+				bytes: 10,
+				sha256: "x",
+				contentType: "application/jsonl",
+			}),
+			"sources/sample": () => ({ records: [{ sku: "A" }], paths: ["sku"] }),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "From a URL" }));
+		await user.type(screen.getByRole("textbox", { name: "Address" }), relay.url);
+		await user.clear(screen.getByRole("textbox", { name: "Name" }));
+		await user.type(screen.getByRole("textbox", { name: "Name" }), relay.name);
+		await user.click(screen.getByRole("button", { name: "Fetch" }));
+		await user.click(await screen.findByRole("button", { name: "Use the saved source" }));
+		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "jsonl" }));
+	});
+
 	it("shows a Loader, not a stale answer, while the sources list refetches on a clash", async () => {
 		const list = deferred<unknown>();
 		let reads = 0;
@@ -1207,6 +1232,38 @@ describe("the Source step", () => {
 		});
 	});
 
+	it("keeps a saved source's last template format over its Content-Type", async () => {
+		const byTemplate = {
+			...SOURCE_ROW,
+			name: "Courses",
+			url: "https://relay.example.com/v1/sources/courses",
+			lastImport: {
+				sha256: "x",
+				uploadId: FETCHED_ID,
+				jobId: "J1",
+				at: "2026-11-23T12:00:00.000Z",
+				template: { id: SUMMARY.id, revision: 3 },
+			},
+		};
+		routes({
+			"sources/list": () => ({ items: [byTemplate], hasMore: false }),
+			"templates/list": () => ({ items: [{ ...SUMMARY, format: "jsonl" }], hasMore: false }),
+			// NDJSON labelled as JSON, as many servers do.
+			"sources/fetch": () => ({
+				changed: false,
+				uploadId: FETCHED_ID,
+				bytes: 10,
+				sha256: "x",
+				contentType: "application/json",
+			}),
+			"sources/sample": () => ({ records: [{ sku: "A" }], paths: ["sku"] }),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "Saved source" }));
+		await user.click(await screen.findByRole("button", { name: "Use Courses" }));
+		await waitFor(() => expect(readState().sourceBlock).toEqual({ format: "jsonl" }));
+	});
+
 	it("reads a saved source in the format it was last imported in, or its last template's", async () => {
 		const api = "https://example.com/wp-json/wp/v2/posts";
 		const remembered = { ...SOURCE_ROW, name: "Posts API", url: api, format: "json" };
@@ -1518,7 +1575,8 @@ describe("the Source step's helpers", () => {
 	it("detects formats from a Content-Type", () => {
 		expect(formatOfContentType("application/jsonl")).toBe("jsonl");
 		expect(formatOfContentType("application/x-ndjson")).toBe("jsonl");
-		expect(formatOfContentType("application/json-seq")).toBe("jsonl");
+		// RFC 7464 records start with RS (0x1E), which the JSON Lines reader doesn't strip.
+		expect(formatOfContentType("application/json-seq")).toBeNull();
 		expect(formatOfContentType("application/json")).toBe("json");
 		expect(formatOfContentType("Application/JSON; charset=utf-8")).toBe("json");
 		expect(formatOfContentType("text/csv")).toBe("csv");

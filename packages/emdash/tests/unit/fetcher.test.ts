@@ -175,6 +175,13 @@ describe("downloadSource", () => {
 		expect((await run(sent.deps, { previous: before })).fetch.contentType).toBe("text/csv");
 	});
 
+	it("has no media type after a 304 when the previous fetch saved none (fetched before 0.11.2)", async () => {
+		const { deps } = setup(() => new Response(null, { status: 304 }));
+		const previous = await previousFetch(deps, BODY, { etag: '"v1"' });
+		expect(previous).not.toHaveProperty("contentType");
+		expect((await run(deps, { previous })).fetch).not.toHaveProperty("contentType");
+	});
+
 	it("reports the same body as unchanged and deletes the new copy", async () => {
 		const { deps, requests, staged } = setup(() => csv(BODY));
 		const previous = await previousFetch(deps, BODY);

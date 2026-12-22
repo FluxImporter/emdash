@@ -18,18 +18,32 @@ used with a connector always sets `source.format` explicitly: the wizard writes 
 output is always JSON Lines (named `query.jsonl`), and for a file connector the format the admin confirms when setting
 up the source (the wizard proposes it from the file's extension).
 
-The wizards on both platforms propose a URL source's format the same way: from its path's extension when it has one
-(`.csv`, `.json`, `.jsonl`, `.ndjson`, `.xml`, `.xlsx`), else from the media type of its fetch's response (its
-`Content-Type`, lower-cased, without parameters), else CSV, which the wizard says it assumed. The extension wins over
-the media type. The media types are:
+Both wizards propose a new URL source's format the same way: from its path's extension when it has one (`.csv`,
+`.json`, `.jsonl`, `.ndjson`, `.xml`, `.xlsx`), else from the media type of its fetch's response (its `Content-Type`,
+lower-cased, without parameters), else CSV, which the wizard says it assumed. The extension wins over the media type.
+The media types, the same on both platforms, are:
 
 | Media type | Format |
 | --- | --- |
-| `application/jsonl`, `application/x-ndjson`, `application/json-seq`, `application/jsonlines`, `application/x-jsonlines` | `jsonl` |
+| `application/jsonl`, `application/x-ndjson`, `application/jsonlines`, `application/x-jsonlines` | `jsonl` |
 | `application/json`, any `+json` type | `json` |
 | `text/csv`, `application/csv` | `csv` |
 | `application/xml`, `text/xml`, any `+xml` type | `xml` |
 | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | `xlsx` |
+
+The `+json` and `+xml` rules are broad (they also match `application/problem+json` or `image/svg+xml`). That's
+acceptable for a proposal: a non-2xx answer is refused before its type is used, and the sample shows what was read.
+`application/json-seq` (RFC 7464) isn't mapped: each of its records starts with an RS byte (0x1E), which neither JSON
+Lines reader strips.
+
+The platforms differ for a saved source and for what they record:
+
+- **EmDash** proposes a saved source's format from, in order, the format its last real import read it in (the source's
+  `format`), its address, its last import's saved template, and then the media type, because a format an import used
+  beats a server's often generic label. It records no media type for a paged fetch. A 304 keeps the previous fetch's
+  type, so a source whose last fetch predates 0.11.2 has none until its content changes.
+- **WordPress** proposes a saved URL source's format from its address, then the media type of the fetch just made (or
+  its last fetch's), and records the type on stepped fetches too.
 
 So a Relay address (`/v1/sources/<name>`, no extension) is proposed as JSON Lines for SQL Server, from Relay's
 `application/jsonl` (section 8.4). A proposal only fills the wizard's Format select; the template's `source.format`
