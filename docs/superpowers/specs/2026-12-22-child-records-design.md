@@ -1,0 +1,98 @@
+# Child records: engine and jobs (EmDash Task 41)
+
+The binding contract is `docs/shared/template-format.md` §13. This page says how the EmDash engine meets it; where the
+two disagree, §13 wins.
+
+## The child view
+
+A child is written by the same code as a record. For each map, `engine/children.ts` builds a **child view** of the job:
+the job object with `template` replaced by the map's write template (the map's `collection`, `locale`, `key`, `slug`
+and `fields`, the template's `rules.mode` and `rules.protectEdited`, no owner, no `missing`, no `updateFields`) and
+`targetFields` replaced by the child collection's snapshot, which job creation stores in `Job.children[map]`. The
+parent link is one more mapping of the write template: a `reference` mapping (`match: "id"`) under the map's `parent`
+field, whose single value is the parent entry's ID. It resolves like any reference (one `findEntry` by ID, cached for
+the batch), which also gives the parent's translation group. A dry run's planned parent has no ID: it is resolved up
+front (`ResolveContext.fixed`) to an item without one, shown by the parent's key.
+
+`decideRecord` then runs unchanged for the child: rules, protection, the diff, media, the journal, the publish. So a
+child has its own import link, fingerprints and journal row, and a changed child updates only that child. The link of
+a child also carries `parent` (`<collection>:<locale>:<map>:<parent entry ID>`, indexed) and `parentKey`; any other
+write of the entry replaces or clears them. Child expressions evaluate with `$parent` bound to the parent record
+(`CompiledExpression.evaluate(input, bindings)`).
+
+## Rows and seqs
+
+A child row's `seq` is `parentSeq + (index + 1) / 1024`, `index` counting the parent's children across its maps in
+template order (at most 1,000, so the seq stays below the next record's and is exact in binary). Rows sort after their
+parent under the existing `["jobId", "seq"]` indexes, `cursor.seq` still counts records, and the missing phase's
+`fromSeq` is unchanged. A child row carries `parentSeq`, `childMap` and `parentKey`. The parent row carries
+`children: { pass, maps }`: which maps it read (`read`, or `keyless` when a child had no readable key), and in which
+pass (0 for the first, the retry number after).
+
+Counters: a child row counts toward `childrenCreated`, `childrenUpdated` or `childrenRemoved` (a dry run's planned
+ones too), toward nothing when unchanged, and toward the job's `failed`, `locked` or `conflict` otherwise.
+
+## Batch sizing and resuming
+
+Each child is one unit of the batch's `limit`, and the batch's budget and lookup budget are checked after each child,
+so a batch ends between two children. It then saves `Job.childCursor = { seq, next }` and leaves `cursor` on the
+parent. The next batch re-reads the parent record from the staged file, skips the parent (its row and counts are
+kept, its hooks don't fire again), and goes on from child `next` with the same `$parent` and parent entry. A child
+whose media is deferred ends the batch at that child (`job.deferred.seq` is the child's seq), and the next batch starts
+with it. A crash before the batch's save is recovered as records are: rows already saved are counted from storage.
+`invalid_children` and `too_many_children` are found before the parent is written, so they fail the parent with
+nothing written.
+
+## A failed child
+
+A failed, locked or conflicting child fails its own row only. Its parent and siblings are written as without it. Retry
+re-reads the parent record for `$parent` and the parent entry, and re-writes only the rows being retried: the failed
+children, or a failed parent with all its children. The parent's row and the rows of children that succeeded keep
+their status, changes and counts. `child_key_repeated` reads the job's rows with the key (`["jobId", "sourceKey"]`)
+and fails a child when another child row of the same map, at another seq, has it. `child_moved` compares the link's
+stored parent with the new one.
+
+## Children that leave the feed
+
+`missing.ts` gains two steps, both run only for real imports and dry runs that aren't agent or rollback jobs:
+
+- **Cascade**, inside the missing phase's act stage. When a parent will be trashed or unpublished (its entry is
+  there, no verdict leaves it alone, the count allows it and it isn't locked: read once more before the parent is
+  decided), its children through each map whose `missing` isn't `leave` are decided first, each with the milder of the
+  two actions, then the parent. A parent whose own call then fails (a plugin refuses it, or it changed in between) has
+  had its children removed already; a rollback restores them. The children's rows come before their parent's, so a rollback, which undoes newest first, restores the
+  parent before its children. A batch may stop part way through a parent's children; the next one skips the
+  children it already decided and finishes the parent.
+- **The child step** (`Job.childMissing`), after the missing phase, or after the first pass when there is none, and
+  after a retry (which starts a new pass: `Job.childPass` + 1). The job stays in phase `missing` while it runs. For
+  each map with `trash` or `unpublish`, a count stage pages the parent rows read in this pass that read the map, then
+  each parent's child links (the `parent` index), and counts the candidates and the unseen ones. Unlike the missing
+  phase it doesn't read each unseen entry: the threshold is about what left the feed, and the act stage's verdicts
+  still leave a gone or edited entry alone. Past `maxPercent` it changes nothing, warns, records the map in
+  `childMissing.refused`, and a schedule pauses. Otherwise an act stage decides each unseen child as the missing phase
+  decides an entry, with the same leave-alone codes, never more than the count found. A map no parent listed
+  (`Job.childListed`) is skipped with its warning; a parent with a keyless child is skipped with its warning. The
+  rows of the step and of the cascade name the map and the parent key but no `parentSeq`, which is how "seen" tells
+  them from the rows a parent's processing wrote.
+
+"Seen" means a first-pass child row of the same map has the key, so a child that moved to another parent isn't
+removed. The missing phase's own seen query now ignores child rows, whose keys live in other collections.
+
+## Rollback
+
+Each child has its journal row (`childMap`, `parent`), at its row's seq, so a rollback deletes created children before
+their parent. The rollback job keeps the children snapshot, so restored values and references use the child
+collection's fields. A child left alone (changed since) whose parent the job created gets the warning
+`rollback_parent_removed` on its row.
+
+## Not in this task
+
+- The re-map step for child maps (§6 says Task 41 writes the `REMAP_REQUIRED` shape). Deferred to a follow-up: a
+  saved template whose child collection lost a field fails at job creation with the field problem instead.
+- The wizard and run screens (Task 42).
+- The "First release" row of §5, filled in by the release.
+
+## Shared cases
+
+`docs/shared/fixtures/children-cases.json` is generated from `tests/fixtures/children-cases.ts`, which runs §13.7's
+cases on the engine with the unit tests' fakes; the fixtures README describes its shape.

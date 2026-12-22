@@ -1,5 +1,17 @@
 import { SourceError, type SourceRecord } from "../sources/reader.js";
 import { LEASE_MARGIN_MS, outOfTime } from "./budget.js";
+import {
+	type ChildItem,
+	type ChildrenRead,
+	childIndexOf,
+	childKeyRepeated,
+	childMoved,
+	childView,
+	mapsRead,
+	parentItem,
+	parentRef,
+	readChildren,
+} from "./children.js";
 import { counterFor, storedRow, warnedRow } from "./counters.js";
 import {
 	type Change,
@@ -41,7 +53,14 @@ import {
 	obtainRecordMedia,
 	type ResolvedMedia,
 } from "./media.js";
-import { enterMissing, missingPass, settleStopped, withSettleFailed } from "./missing.js";
+import {
+	childStepPass,
+	enterChildStep,
+	enterMissing,
+	missingPass,
+	settleStopped,
+	withSettleFailed,
+} from "./missing.js";
 import { foreignStamp, ownerOf, ownership, withoutStamp } from "./owner.js";
 import {
 	lookupPortableTextImages,
@@ -120,6 +139,7 @@ import {
 	bump,
 	type Counters,
 	CREATED_LISTED,
+	childSeq,
 	type EngineDeps,
 	emptyCounters,
 	iso,
@@ -202,6 +222,10 @@ async function release(deps: EngineDeps, job: Job, holder: string, outcome: Outc
 			...(job.missing ? { missing: job.missing } : {}),
 			// M7b: a rollback job's split counts, kept as its counters are.
 			...(job.undo ? { undo: job.undo } : {}),
+			// Task 41: where a parent's children resume, the pass and its child step.
+			...(job.childPass === undefined ? {} : { childPass: job.childPass }),
+			...(job.childListed ? { childListed: job.childListed } : {}),
+			...(job.childMissing ? { childMissing: job.childMissing } : {}),
 			// A finished batch clears an earlier unexpected error; other errors stay until resume.
 			error: outcome.error ?? (stored.error?.code === "internal" ? null : stored.error),
 			failures: 0,
@@ -210,6 +234,8 @@ async function release(deps: EngineDeps, job: Job, holder: string, outcome: Outc
 		};
 		// A finished retry pass has no later batch to need the dry run's planned terms.
 		if (!job.deferred) delete next.deferred;
+		if (job.childCursor) next.childCursor = job.childCursor;
+		else delete next.childCursor;
 		const saved = finishedRetry ? withoutPlannedTerms(next) : next;
 		const result = await deps.jobs.compareAndSet(job.id, current.revision, saved);
 		if (result.applied) return saved;
@@ -222,26 +248,35 @@ export async function processRecord(
 	job: Job,
 	template: CompiledTemplate,
 	rec: SourceRecord,
-	opts: { retry: boolean; cache?: LookupCache },
-): Promise<void> {
+	opts: { retry: boolean; cache?: LookupCache; child?: ChildCall },
+): Promise<RowFields> {
 	const key = recordKey(job.id, rec.seq);
 	const existing = await deps.records.get(key);
+	const child = opts.child;
 	if (existing && existing.status !== "writing" && !opts.retry) {
 		// Only reached after a crash: the batch that wrote this row never saved its cursor and counters.
 		const counter = counterFor(existing);
 		if (counter) bump(job.counters, counter);
 		if (unkeyedRow(existing)) job.unkeyed = (job.unkeyed ?? 0) + 1;
 		if (warnedRow(existing)) job.warned = (job.warned ?? 0) + 1;
-		return;
+		return existing;
 	}
 
+	// Task 41: a child's row names its parent's row, its map and its parent's key.
+	const named =
+		child === undefined
+			? {}
+			: { parentSeq: child.parentSeq, childMap: child.map, parentKey: child.parentKey };
 	const base = { jobId: job.id, seq: rec.seq, start: rec.start, end: rec.end };
 	// Every row is saved through here, so the caps hold whatever produced its errors and warnings.
 	const save = (fields: RowFields) =>
-		deps.records.put(key, { ...base, ...storedRow(fields, deps) });
+		deps.records.put(key, { ...base, ...storedRow({ ...fields, ...named }, deps) });
 
 	const cache = opts.cache ?? new LookupCache();
-	const row = await decide(deps, job, template, rec, existing, save, cache);
+	const row: RowFields = {
+		...(await decide(deps, job, template, rec, existing, save, cache, child)),
+		...named,
+	};
 	await save(row);
 	if (existing && opts.retry) {
 		const old = counterFor(existing);
@@ -250,13 +285,171 @@ export async function processRecord(
 	}
 	const counter = counterFor(row);
 	if (counter) bump(job.counters, counter);
-	if (!opts.retry && unkeyedRow(row)) job.unkeyed = (job.unkeyed ?? 0) + 1;
+	// §13.3: a child without a readable key adds nothing to the records without one.
+	if (!opts.retry && child === undefined && unkeyedRow(row)) job.unkeyed = (job.unkeyed ?? 0) + 1;
 	if (warnedRow(row)) job.warned = (job.warned ?? 0) + 1;
+	return row;
 }
+
+/**
+ * Task 41: a child being processed, with what it needs of its parent: the parent record (bound
+ * as `$parent`), the parent entry the parent field is set to (null for a dry run's planned
+ * create, which links by key without an ID), and what its row, link and journal row name.
+ */
+export type ChildCall = {
+	map: string;
+	parentField: string;
+	parentValue: unknown;
+	parentKey: string;
+	parentSeq: number;
+	parentLinkId: string;
+	parentEntryId: string | null;
+	/** `LinkRow.parent`; null for a dry run's planned parent. */
+	parentRef: string | null;
+};
 
 /** M5c: a row whose record had no readable key (a reader, filter or key error). */
 function unkeyedRow(row: Pick<RecordRow, "status" | "sourceKey">): boolean {
 	return row.status === "failed" && row.sourceKey === null;
+}
+
+/**
+ * Task 41 (§13.2): whether a parent's row wrote or matched its entry (created, updated or
+ * unchanged; in a dry run, planned), so its children are written.
+ */
+export function parentWrote(row: Pick<RecordRow, "status" | "action">): boolean {
+	if (row.status === "created" || row.status === "updated" || row.status === "unchanged") {
+		return true;
+	}
+	return (
+		row.status === "planned" &&
+		(row.action === "create" || row.action === "update" || row.action === "unchanged")
+	);
+}
+
+/** Task 41: whether a row wrote a change, or plans one. */
+function wroteChange(row: Pick<RecordRow, "status" | "action">): boolean {
+	return (
+		row.status === "created" ||
+		row.status === "updated" ||
+		(row.status === "planned" && (row.action === "create" || row.action === "update"))
+	);
+}
+
+/**
+ * Task 41 (§13.1, `child_key_repeated`): whether another child of the job, in the same map, had
+ * the key: a row of another child (its own earlier run, at the same seq, doesn't count) that
+ * read it, unless that row was itself refused as repeated. Rows of the child step name no
+ * parent row and don't count.
+ */
+async function repeatedChild(
+	deps: EngineDeps,
+	job: Job,
+	cache: LookupCache,
+	child: ChildCall,
+	key: string,
+	seq: number,
+): Promise<boolean> {
+	let cursor: string | undefined;
+	do {
+		cache.spend(COST_CALL);
+		const page = await deps.records.query({
+			where: { jobId: job.id, sourceKey: key },
+			limit: RETRY_PAGE,
+			...(cursor === undefined ? {} : { cursor }),
+		});
+		for (const { data } of page.items) {
+			if (data.childMap !== child.map || data.parentSeq === undefined || data.seq === seq) continue;
+			if (data.errors?.some((e) => e.code === "child_key_repeated")) continue;
+			return true;
+		}
+		cursor = page.hasMore ? page.cursor : undefined;
+	} while (cursor !== undefined);
+	return false;
+}
+
+/** Task 41: what a child of the parent record `rec`, whose row is `parent`, is processed with. */
+function childCall(
+	job: Job,
+	item: ChildItem,
+	rec: SourceRecord,
+	parent: Pick<RecordRow, "sourceKey" | "entryId">,
+): ChildCall {
+	const t = job.template;
+	const parentKey = parent.sourceKey ?? "";
+	return {
+		map: item.map.name,
+		parentField: item.map.map.parent,
+		parentValue: rec.value,
+		parentKey,
+		parentSeq: rec.seq,
+		parentLinkId: linkKey(t.collection, t.locale, parentKey),
+		parentEntryId: parent.entryId,
+		parentRef:
+			parent.entryId === null ? null : parentRef(t, item.map.name, item.map.map, parent.entryId),
+	};
+}
+
+/**
+ * Task 41 (§13.3): writes the children of the parent record `rec`, whose row `parent` wrote or
+ * matched its entry, from the child at index `from`, each one unit of the batch (`room` says
+ * whether another fits, `took` counts it). Where they stop is `job.childCursor`: before the
+ * child that found no room or deferred for its media, which the next batch writes first.
+ * Returns whether every child was processed. A first run (`from` 0) notes each map that listed a
+ * child (`Job.childListed`).
+ */
+async function processChildren(
+	deps: EngineDeps,
+	job: Job,
+	template: CompiledTemplate,
+	rec: SourceRecord,
+	parent: Pick<RecordRow, "sourceKey" | "entryId">,
+	from: number,
+	opts: { retry: boolean; cache: LookupCache },
+	room: () => boolean,
+	took: () => void,
+): Promise<boolean> {
+	const read = await readChildren(template, rec.value);
+	// The parent's row read the same children (the staged file doesn't change); never reached.
+	if (!read.ok) {
+		delete job.childCursor;
+		return true;
+	}
+	noteListed(job, read);
+	for (let i = from; i < read.items.length; i++) {
+		job.childCursor = { seq: rec.seq, next: i };
+		if (!room()) return false;
+		const item = read.items[i] as ChildItem;
+		const view = childView(job, item.map);
+		const childRec: SourceRecord = {
+			seq: childSeq(rec.seq, item.index),
+			start: rec.start,
+			end: rec.end,
+			value: item.item,
+		};
+		try {
+			await processRecord(deps, view, item.map.compiled, childRec, {
+				...opts,
+				child: childCall(job, item, rec, parent),
+			});
+		} catch (e) {
+			// Not saved and not counted: the next batch writes this child first.
+			if (e instanceof MediaDeferred) return false;
+			throw e;
+		}
+		took();
+	}
+	delete job.childCursor;
+	return true;
+}
+
+/** Task 41 (§13.4 "An empty map"): the maps a parent read listed a child of. */
+function noteListed(job: Job, read: Extract<ChildrenRead, { ok: true }>): void {
+	for (const { map, items } of read.lists) {
+		if (items === null || items.length === 0) continue;
+		if (job.childListed?.includes(map.name)) continue;
+		job.childListed = [...(job.childListed ?? []), map.name];
+	}
 }
 
 /** What the write helpers need about the record being processed. */
@@ -319,6 +512,8 @@ type RecordCtx = {
 	 * absent for an entry of its own.
 	 */
 	translationOf?: { sourceId: string; value: string };
+	/** Task 41: the child being processed; absent for a record. */
+	child?: ChildCall;
 };
 
 const PENDING_DRAFT_MESSAGE =
@@ -397,6 +592,10 @@ function putLink(
 		...(ctx.unconfirmed?.length ? { unconfirmed: ctx.unconfirmed } : {}),
 		...(scheduledAt === null ? {} : { scheduledAt }),
 		...ownership(ctx.job, stored, ctx.stamp),
+		// Task 41 (§13.4): a child's write names its parent entry and map; any other write clears it.
+		...(ctx.child?.parentRef
+			? { parent: ctx.child.parentRef, parentKey: ctx.child.parentKey }
+			: {}),
 	});
 }
 
@@ -735,8 +934,10 @@ async function plannedKey(
 	cache: LookupCache,
 	key: string,
 	seq: number,
+	map: string | undefined,
 ): Promise<boolean> {
-	const known = cache.plannedKeys.get(key);
+	const id = plannedId(map, key);
+	const known = cache.plannedKeys.get(id);
 	if (known !== undefined) return known;
 	const page = await deps.records.query({
 		// In the import pass only an earlier record counts: a row left by a crashed batch may be a
@@ -749,9 +950,15 @@ async function plannedKey(
 		},
 		limit: 1,
 	});
-	const planned = page.items.some(({ data }) => data.action === "create");
-	cache.plannedKeys.set(key, planned);
+	// Task 41: a key counts only in its own collection: the records', or one child map's.
+	const planned = page.items.some(({ data }) => data.action === "create" && data.childMap === map);
+	cache.plannedKeys.set(id, planned);
 	return planned;
+}
+
+/** A planned key in the batch's cache, apart for each child map (Task 41). */
+function plannedId(map: string | undefined, key: string): string {
+	return map === undefined ? key : `${map}\u0000${key}`;
 }
 
 /**
@@ -797,6 +1004,8 @@ type Found = {
 	warnings: RecordError[];
 	/** M5c: the record's context once its key was read, for `settleOwner`. */
 	ctx?: RecordCtx;
+	/** Task 41: a parent record's children, read before anything of it is written. */
+	children?: Extract<ChildrenRead, { ok: true }>;
 };
 
 /**
@@ -813,6 +1022,7 @@ async function decide(
 	existing: RecordRow | null,
 	save: (fields: RowFields) => Promise<void>,
 	cache: LookupCache,
+	child?: ChildCall,
 ): Promise<RowFields> {
 	const found: Found = { newTerms: [], newMedia: [], warnings: [] };
 	const carried = job.deferred?.seq === rec.seq ? job.deferred : undefined;
@@ -821,7 +1031,17 @@ async function decide(
 	// may take the same file in a field that accepts it.
 	for (const { key, error } of carried?.failed ?? []) cache.mediaFailed.set(key, error);
 	try {
-		row = await decideRecord(deps, job, template, rec, existing, save, cache, found);
+		row = await decideRecord(deps, job, template, rec, existing, save, cache, found, child);
+		// Task 41: a parent that wrote or matched its entry notes the maps it read (§13.4).
+		if (found.children && parentWrote(row)) {
+			const maps = await mapsRead(found.children.lists, rec.value);
+			row = { ...row, children: { pass: job.childPass ?? 0, maps } };
+		}
+		// §13.1: a write that links the child to another parent than before.
+		const was = found.ctx?.stored?.parentKey;
+		if (child && was !== undefined && was !== child.parentKey && wroteChange(row)) {
+			found.warnings.push(childMoved(was, child.parentKey));
+		}
 		if (found.ctx?.linkRead) await settleOwner(found.ctx);
 		else if (row.status === "failed" && row.sourceKey !== null) {
 			await settleUnread(deps, job, row.sourceKey);
@@ -936,6 +1156,7 @@ async function decideRecord(
 	save: (fields: RowFields) => Promise<void>,
 	cache: LookupCache,
 	found: Found,
+	child?: ChildCall,
 ): Promise<RowFields> {
 	if (rec.error) return { status: "failed", sourceKey: null, entryId: null, errors: [rec.error] };
 	const filter = await filterRecord(template, rec.value);
@@ -944,7 +1165,13 @@ async function decideRecord(
 	}
 	// A filtered record stops here: its key is not read and EmDash is never called.
 	if (!filter.keep) return { status: "filtered", sourceKey: null, entryId: null };
-	const mapped = await applyTemplate(template, rec.value);
+	const mapped = await applyTemplate(
+		template,
+		rec.value,
+		child === undefined
+			? undefined
+			: { parent: child.parentValue, link: child.parentEntryId ?? child.parentKey },
+	);
 	found.warnings.push(...(mapped.warnings ?? []));
 	// Section 11.1 (D17): said once per job, for a dry run too, whatever happens to the record.
 	if (mapped.noTimezone && !job.warnings?.includes(PUBLISHED_NO_TIMEZONE_WARNING)) {
@@ -962,6 +1189,15 @@ async function decideRecord(
 
 	const { key: sourceKey } = mapped.value;
 	const { collection, locale } = job.template;
+	if (child === undefined && template.children.length > 0) {
+		// §13.1: the children are read, and their count checked, before anything is written.
+		const read = await readChildren(template, rec.value);
+		if (!read.ok) return { status: "failed", sourceKey, entryId: null, errors: [read.error] };
+		found.children = read;
+	}
+	if (child !== undefined && (await repeatedChild(deps, job, cache, child, sourceKey, rec.seq))) {
+		return { status: "failed", sourceKey, entryId: null, errors: [childKeyRepeated(sourceKey)] };
+	}
 	// One clock read decides both the schedule and the future rule (section 11.1, review M3).
 	const now = deps.now();
 	const target = targetOf(job, mapped.value, now);
@@ -1005,6 +1241,7 @@ async function decideRecord(
 		mayHaveWritten: false,
 		resuming: false,
 		save,
+		...(child === undefined ? {} : { child }),
 	};
 	found.ctx = ctx;
 	// Known so far, so that a ContentWriteError from any content call still reports it.
@@ -1077,8 +1314,18 @@ async function decideRecord(
 			targets: job.targetFields ?? {},
 			taxonomies: job.taxonomies ?? {},
 			dryRun: job.dryRun,
-			plannedKey: (key: string) => plannedKey(deps, job, cache, key, rec.seq),
+			plannedKey: (key: string) => plannedKey(deps, job, cache, key, rec.seq, child?.map),
 			sourceIdReady: sourceIdReady(job),
+			// Task 41: a dry run's planned parent has no ID to look up.
+			...(child !== undefined && child.parentEntryId === null
+				? {
+						fixed: {
+							[child.parentField]: [
+								parentItem({ entryId: null, group: null, key: child.parentKey }),
+							],
+						},
+					}
+				: {}),
 		};
 		if (requests) {
 			const resolution = await resolveLinks(deps, cache, resolveContext, requests);
@@ -1308,7 +1555,7 @@ async function decideRecord(
 			) {
 				return notImported("locked", sourceKey, entry.id, plan.action, "locked", LOCKED_MESSAGE);
 			}
-			if (plan.action === "create") cache.plannedKeys.set(sourceKey, true);
+			if (plan.action === "create") cache.plannedKeys.set(plannedId(child?.map, sourceKey), true);
 			for (const [field, item] of Object.entries(media ?? {})) {
 				const url = mediaRequests?.[field]?.url;
 				if (item?.mediaId === null && url) found.newMedia.push(`${field}: ${url}`);
@@ -2101,28 +2348,44 @@ async function importPass(
 	// key expression costs what a filter does).
 	let passed = 0;
 	const passMax = template.key === null ? COUNT_STEP_MAX : COUNT_STEP_FILTERED_MAX;
+	const room = () => processed < limit && !cache.exhausted && !outOfTime(deps, job, started);
+	const took = () => {
+		processed++;
+	};
 	for await (const rec of jobReader(job).read(stream, {
 		startOffset: job.cursor.offset,
 		startSeq: job.cursor.seq,
 	})) {
-		if (await otherKey(job, template, rec)) {
+		// Task 41: a parent whose children an earlier batch stopped in is written already.
+		const resumed = job.childCursor?.seq === rec.seq ? job.childCursor : undefined;
+		if (resumed === undefined && (await otherKey(job, template, rec))) {
 			job.cursor = { offset: rec.end, seq: rec.seq + 1 };
 			passed++;
 			if (passed >= passMax || outOfTime(deps, job, started)) return { done: false };
 			continue;
 		}
-		try {
-			await processRecord(deps, job, template, rec, { retry: false, cache });
-		} catch (e) {
-			// Not saved and not counted: the next batch processes the record again.
-			if (e instanceof MediaDeferred) return { done: false };
-			throw e;
+		let row: Pick<RecordRow, "status" | "action" | "sourceKey" | "entryId"> | null;
+		if (resumed) row = await deps.records.get(recordKey(job.id, rec.seq));
+		else {
+			try {
+				row = await processRecord(deps, job, template, rec, { retry: false, cache });
+			} catch (e) {
+				// Not saved and not counted: the next batch processes the record again.
+				if (e instanceof MediaDeferred) return { done: false };
+				throw e;
+			}
+			took();
 		}
+		if (template.children.length > 0 && row !== null && parentWrote(row)) {
+			const from = resumed?.next ?? 0;
+			const opts = { retry: false, cache };
+			if (!(await processChildren(deps, job, template, rec, row, from, opts, room, took))) {
+				return { done: false };
+			}
+		}
+		delete job.childCursor;
 		job.cursor = { offset: rec.end, seq: rec.seq + 1 };
-		processed++;
-		if (processed >= limit || cache.exhausted || outOfTime(deps, job, started)) {
-			return { done: false };
-		}
+		if (!room()) return { done: false };
 	}
 	return { done: true };
 }
@@ -2149,8 +2412,11 @@ async function readOneRecord(deps: EngineDeps, job: Job, row: RecordRow): Promis
 async function tallyCounters(
 	deps: EngineDeps,
 	jobId: string,
+	children: boolean,
 ): Promise<{ counters: Counters; warned: number }> {
-	const counters = emptyCounters();
+	const counters: Counters = children
+		? { ...emptyCounters(), childrenCreated: 0, childrenUpdated: 0, childrenRemoved: 0 }
+		: emptyCounters();
 	let warned = 0;
 	let cursor: string | undefined;
 	for (;;) {
@@ -2179,41 +2445,115 @@ async function retryPass(
 	cache: LookupCache,
 ): Promise<Outcome> {
 	let processed = 0;
+	const room = () => processed < limit && !cache.exhausted && !outOfTime(deps, job, started);
+	const took = () => {
+		processed++;
+	};
+	// Task 41: the children of a retried parent that an earlier batch stopped in.
+	const resumed = job.childCursor;
+	if (resumed !== undefined) {
+		const parent = await deps.records.get(recordKey(job.id, resumed.seq));
+		if (parent !== null && parentWrote(parent)) {
+			const rec = { ...(await readOneRecord(deps, job, parent)), seq: parent.seq };
+			const opts = { retry: false, cache };
+			if (
+				!(await processChildren(deps, job, template, rec, parent, resumed.next, opts, room, took))
+			) {
+				return { done: false };
+			}
+		}
+		delete job.childCursor;
+	}
+	// M5c: the missing phase's rows read no record; a retry leaves them (spec "Retry", Ruling 26),
+	// as it leaves the child step's (Task 41), which follow the first pass's rows.
+	const stepsFrom =
+		job.missing?.fromSeq ?? (job.childMissing === undefined ? undefined : job.cursor.seq);
 	for (;;) {
 		const page = await deps.records.query({
 			where: {
 				jobId: job.id,
 				status: { in: ["failed", "conflict", "locked", "writing"] },
-				// M5c: the missing phase's rows read no record; a retry leaves them (spec "Retry",
-				// Ruling 26).
 				seq:
-					job.missing === undefined
+					stepsFrom === undefined
 						? { gte: job.retryFromSeq }
-						: { gte: job.retryFromSeq, lt: job.missing.fromSeq },
+						: { gte: job.retryFromSeq, lt: stepsFrom },
 			},
 			orderBy: { seq: "asc" },
 			limit: Math.min(limit, RETRY_PAGE),
 		});
 		if (page.items.length === 0) {
-			const tally = await tallyCounters(deps, job.id);
+			const tally = await tallyCounters(deps, job.id, job.children !== undefined);
 			job.counters = tally.counters;
 			job.warned = tally.warned;
 			return { done: true };
 		}
 		for (const { data: row } of page.items) {
+			if (row.childMap !== undefined) {
+				try {
+					await retryChild(deps, job, template, row, cache);
+				} catch (e) {
+					if (e instanceof MediaDeferred) return { done: false };
+					throw e;
+				}
+				// The parent's next child may be retried too: its seq is at least 1/1024 on.
+				job.retryFromSeq = row.seq + 1 / 2048;
+				took();
+				if (!room()) return { done: false };
+				continue;
+			}
 			const rec = await readOneRecord(deps, job, row);
+			let decided: RowFields;
 			try {
-				await processRecord(deps, job, template, rec, { retry: true, cache });
+				decided = await processRecord(deps, job, template, rec, { retry: true, cache });
 			} catch (e) {
 				if (e instanceof MediaDeferred) return { done: false };
 				throw e;
 			}
 			job.retryFromSeq = row.seq + 1;
-			processed++;
-			if (processed >= limit || cache.exhausted || outOfTime(deps, job, started)) {
-				return { done: false };
+			took();
+			// §13.3: a parent that failed before has no child rows: its children are written now.
+			if (template.children.length > 0 && parentWrote(decided)) {
+				const opts = { retry: false, cache };
+				if (!(await processChildren(deps, job, template, rec, decided, 0, opts, room, took))) {
+					return { done: false };
+				}
 			}
+			if (!room()) return { done: false };
 		}
+	}
+}
+
+/**
+ * Task 41 (§13.3 "Retry"): re-reads a failed, locked or conflicting child's parent record, to
+ * bind `$parent` and find the parent entry, and writes that child again. Its parent's row is
+ * read in this pass (`children.pass`), so the child step judges that parent's children again.
+ */
+async function retryChild(
+	deps: EngineDeps,
+	job: Job,
+	template: CompiledTemplate,
+	row: RecordRow,
+	cache: LookupCache,
+): Promise<void> {
+	if (row.parentSeq === undefined) return;
+	const parentKey = recordKey(job.id, row.parentSeq);
+	const parent = await deps.records.get(parentKey);
+	if (parent === null || !parentWrote(parent)) return;
+	const rec = { ...(await readOneRecord(deps, job, row)), seq: parent.seq };
+	const read = await readChildren(template, rec.value);
+	if (!read.ok) return;
+	const item = read.items[childIndexOf(row)];
+	if (item === undefined || item.map.name !== row.childMap) return;
+	noteListed(job, read);
+	const childRec: SourceRecord = { ...rec, seq: row.seq, value: item.item };
+	await processRecord(deps, childView(job, item.map), item.map.compiled, childRec, {
+		retry: true,
+		cache,
+		child: childCall(job, item, rec, parent),
+	});
+	const pass = job.childPass ?? 0;
+	if (parent.children !== undefined && parent.children.pass !== pass) {
+		await deps.records.put(parentKey, { ...parent, children: { ...parent.children, pass } });
 	}
 }
 
@@ -2302,14 +2642,21 @@ async function importBatch(
 	limit: number,
 	cache: LookupCache,
 ): Promise<Outcome> {
-	// M5c: the missing phase reads links and entries, not the source.
-	if (job.phase === "missing") return missingPass(deps, job, started, limit, cache);
+	// M5c: the missing phase reads links and entries, not the source; Task 41: then the child step.
+	if (job.phase === "missing") {
+		if (job.childMissing !== undefined && job.childMissing.stage !== "done") {
+			return childStepPass(deps, job, started, limit, cache);
+		}
+		const missing = await missingPass(deps, job, started, limit, cache);
+		return missing.done ? enterChildStep(job) : missing;
+	}
 	// Parsed once per batch and reused for every record; job creation already checked them.
 	const compiled = compileTemplate(jobTemplate(job), {
 		targets: job.targetFields,
 		siteTimezone: job.siteTimezone,
 		taxonomies: job.taxonomies,
 		sharedRequired: job.sharedRequired,
+		children: job.children,
 	});
 	if (!compiled.ok) {
 		return {
@@ -2324,16 +2671,27 @@ async function importBatch(
 	}
 	if (!job.dryRun && !job.schemaReady) {
 		await deps.content.ensureSourceIdField(job.template.collection);
+		// Task 41: each child map's collection takes the field too.
+		for (const map of template.children) {
+			await deps.content.ensureSourceIdField(map.template.collection);
+		}
 		job.schemaReady = true;
 	}
-	if (job.phase === "retry") return retryPass(deps, job, template, started, limit, cache);
+	if (job.phase === "retry") {
+		const retried = await retryPass(deps, job, template, started, limit, cache);
+		// Task 41 (§13.4): a retry runs the child step for the parents it read.
+		return retried.done ? enterChildStep(job) : retried;
+	}
 	const outcome = await importPass(deps, job, template, started, limit, cache);
 	if (outcome.done && job.onlyKey !== undefined && rowsOf(job.counters) === 0) {
 		const message = `No record in the file has the key "${job.onlyKey}"`;
 		return { done: false, error: { code: KEY_NOT_FOUND, message } };
 	}
-	// M5c: a completed first pass enters the missing phase, or completes when it is skipped.
-	return outcome.done ? enterMissing(job) : outcome;
+	// M5c: a completed first pass enters the missing phase, or completes when it is skipped;
+	// Task 41: then the child step.
+	if (!outcome.done) return outcome;
+	const missing = enterMissing(job);
+	return missing.done ? enterChildStep(job) : missing;
 }
 
 /**

@@ -14,7 +14,13 @@ import { buildLogCsv, LogTooLargeError } from "../engine/log.js";
 import { DEFAULT_MAX_UPLOAD_SIZE } from "../engine/media.js";
 import type { KvCollection, LookupPort } from "../engine/ports.js";
 import { SourceMissingError } from "../engine/ports.js";
-import { type LinkSchema, type SchemaField, usesLinks, usesMedia } from "../engine/template.js";
+import {
+	type LinkSchema,
+	MAX_CHILD_MAPS,
+	type SchemaField,
+	usesLinks,
+	usesMedia,
+} from "../engine/template.js";
 import type { EngineDeps, Job, JobStatus, RecordRow, RecordStatus } from "../engine/types.js";
 import { type CsvSample, CsvSyntaxError, readCsvSample } from "../sources/csv.js";
 import {
@@ -282,7 +288,7 @@ export async function stagePaste(storage: UploadStorage, text: string): Promise<
 	return stageUpload(storage, new Blob([bytes]).stream(), PASTE_MAX_BYTES, bytes.byteLength);
 }
 
-export type StartJobInput = Omit<CreateJobInput, "schemaFields" | "linkSchema">;
+export type StartJobInput = Omit<CreateJobInput, "schemaFields" | "linkSchema" | "childSchemas">;
 export type FieldLookup = (collection: string) => Promise<SchemaField[] | null>;
 export type LocaleResolver = (locale: string) => LocaleResolution;
 /** Resolves `translationOf.locale` (absent: the default locale) for a job in `locale`. */
@@ -408,7 +414,59 @@ export async function startJob(
 		throw new JobError("invalid_template", `Collection "${collection}" does not exist`);
 	}
 	const linkSchema = await linkSchemaFor(deps, template, schemaFields, lookupFields, collection);
-	return createJob(deps, { ...input, template, schemaFields, linkSchema });
+	const children = await childSchemasFor(deps, template, lookupFields, resolveLocale);
+	return createJob(deps, {
+		...input,
+		template: children.template,
+		schemaFields,
+		linkSchema,
+		...(children.schemas === undefined ? {} : { childSchemas: children.schemas }),
+	});
+}
+
+/**
+ * Task 41: each child map's locale in the site's casing, and what its checks read: its
+ * collection's fields (null when it doesn't exist) and the fields of the collections its
+ * reference fields link to, the parent field's included. Only the first `MAX_CHILD_MAPS` maps
+ * are read; a template with more is refused by createJob. Shapes are checked loosely, as in
+ * `linkSchemaFor`.
+ */
+async function childSchemasFor(
+	deps: { lookups: Pick<LookupPort, "taxonomyDefs"> },
+	template: unknown,
+	lookupFields: FieldLookup,
+	resolveLocale: LocaleResolver,
+): Promise<{ template: unknown; schemas?: NonNullable<CreateJobInput["childSchemas"]> }> {
+	const maps = prop(template, "children");
+	if (typeof maps !== "object" || maps === null || Array.isArray(maps)) return { template };
+	const schemas: NonNullable<CreateJobInput["childSchemas"]> = {};
+	const resolved: Record<string, unknown> = { ...(maps as Record<string, unknown>) };
+	for (const [name, map] of Object.entries(maps).slice(0, MAX_CHILD_MAPS)) {
+		const collection = collectionOf(map);
+		if (collection === null) continue;
+		const locale = prop(map, "locale");
+		if (typeof locale === "string") {
+			const site = resolveLocale(locale);
+			if (!site.ok) {
+				throw new JobError("invalid_template", "The template is invalid", [
+					`children.${name}.locale: ${site.message}`,
+				]);
+			}
+			resolved[name] = { ...(map as object), locale: site.locale };
+		}
+		const fields = await lookupFields(collection);
+		const parent = prop(map, "parent");
+		const mapped = {
+			...(prop(map, "fields") as object | undefined),
+			...(typeof parent === "string" ? { [parent]: { type: "reference" } } : {}),
+		};
+		const links =
+			fields === null
+				? undefined
+				: await linkSchemaFor(deps, { fields: mapped }, fields, lookupFields, collection);
+		schemas[name] = { fields, ...(links === undefined ? {} : { links }) };
+	}
+	return { template: { ...(template as object), children: resolved }, schemas };
 }
 
 export async function getJob(deps: EngineDeps, id: string): Promise<Job> {

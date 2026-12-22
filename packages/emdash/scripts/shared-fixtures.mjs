@@ -74,6 +74,7 @@ export {
 export { recordKeyOf, slugify } from "./src/engine/template.ts";
 export { mediaMapKey } from "./src/engine/media.ts";
 export { resolvePath } from "./src/sources/paths.ts";
+export { childrenCases } from "./tests/fixtures/children-cases.ts";
 export { z as zod } from "astro/zod";
 `;
 
@@ -4519,6 +4520,15 @@ const presetCases = [
 	};
 });
 files.set("preset-cases.json", json(presetCases));
+
+// ---------------------------------------------------------------------------------------------
+// children-cases.json: child records (template-format.md §13.7, Task 41), run on the engine with
+// the unit tests' fakes (tests/fixtures/children-cases.ts): the array forms, invalid_children,
+// the 1,000-children limit, $parent keys and problems, rows, counters, removal, the threshold,
+// the cascade, retry, resume, dry run and rollback.
+// ---------------------------------------------------------------------------------------------
+
+files.set("children-cases.json", json(await engine.childrenCases()));
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md, connectors/ and the sample feeds

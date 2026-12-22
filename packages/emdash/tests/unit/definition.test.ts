@@ -203,7 +203,7 @@ describe("createPlugin", () => {
 		]);
 		expect(STORAGE.schedules.indexes).toEqual(["name", "templateId", "sourceId"]);
 		expect(STORAGE.templates.indexes).toEqual(["name", "collection", "owner"]);
-		expect(STORAGE.links.indexes).toEqual(["entryId", ["owner", "collection", "locale"]]);
+		expect(STORAGE.links.indexes).toEqual(["entryId", ["owner", "collection", "locale"], "parent"]);
 		expect(STORAGE.sources.indexes).toEqual(["name", "createdAt"]);
 		expect(STORAGE.media.indexes).toEqual(["jobId", "mediaId"]);
 		expect(STORAGE.journal.indexes).toEqual(["jobId", ["jobId", "seq"]]);

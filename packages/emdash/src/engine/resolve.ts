@@ -71,6 +71,11 @@ export type ResolveContext = {
 	 * created or planned, so a missing term stays `group: null` and always differs.
 	 */
 	quiet?: boolean;
+	/**
+	 * Task 41: reference fields resolved already, by field: a dry run's child of a parent it
+	 * would create links to that new entry, which has no ID to look up.
+	 */
+	fixed?: Readonly<Record<string, readonly ResolvedItem[]>>;
 };
 
 /** A record error from resolution; EmDash read errors keep their `emdash_` code. */
@@ -776,7 +781,11 @@ export async function resolveLinks(
 	const pending: PendingTerm[] = [];
 	const resolved: ResolvedLinks = {};
 	for (const [field, values] of Object.entries(links.references ?? {})) {
-		const items = await resolveReferences(deps, cache, ctx, field, values ?? [], errors);
+		const fixed = ctx.fixed?.[field];
+		const items =
+			fixed === undefined
+				? await resolveReferences(deps, cache, ctx, field, values ?? [], errors)
+				: [...fixed];
 		resolved.references ??= {};
 		resolved.references[field] = items;
 	}

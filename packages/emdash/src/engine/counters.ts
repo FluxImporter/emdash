@@ -13,8 +13,32 @@ import {
 	type RowFields,
 } from "./types.js";
 
-/** The counter a row counts toward; null for a `writing` row. */
-export function counterFor(row: Pick<RecordRow, "status" | "action">): keyof Counters | null {
+/**
+ * The counter a row counts toward; null for a `writing` row. A child's row (Task 41, §13.3)
+ * counts toward the children counters, toward nothing when unchanged, and toward the job's
+ * `failed`, `locked` or `conflict` otherwise.
+ */
+export function counterFor(
+	row: Pick<RecordRow, "status" | "action" | "childMap">,
+): keyof Counters | null {
+	const counter = recordCounter(row);
+	if (row.childMap === undefined || counter === null) return counter;
+	switch (counter) {
+		case "created":
+			return "childrenCreated";
+		case "updated":
+			return "childrenUpdated";
+		case "removed":
+			return "childrenRemoved";
+		case "unchanged":
+		case "filtered":
+			return null;
+		default:
+			return counter;
+	}
+}
+
+function recordCounter(row: Pick<RecordRow, "status" | "action">): keyof Counters | null {
 	switch (row.status) {
 		case "planned":
 			// M5c: a dry run's planned trash or unpublish counts as removed (Ruling 29 M10).
@@ -32,6 +56,16 @@ export function counterFor(row: Pick<RecordRow, "status" | "action">): keyof Cou
 	}
 }
 
+/** The counters that count a change: records' and children's. */
+const CHANGES: ReadonlySet<keyof Counters> = new Set([
+	"created",
+	"updated",
+	"removed",
+	"childrenCreated",
+	"childrenUpdated",
+	"childrenRemoved",
+]);
+
 /** Whether a row counts toward `Job.warned`: a decided row with warnings. */
 export function warnedRow(row: Pick<RecordRow, "status" | "warnings">): boolean {
 	return row.status !== "writing" && (row.warnings?.length ?? 0) > 0;
@@ -43,10 +77,10 @@ export function warnedRow(row: Pick<RecordRow, "status" | "warnings">): boolean 
  * (`warnedRow`), or both. Undefined when neither, and for a `writing` row.
  */
 export function facetOf(
-	row: Pick<RecordRow, "status" | "action" | "warnings">,
+	row: Pick<RecordRow, "status" | "action" | "warnings" | "childMap">,
 ): RecordFacet | undefined {
 	const counter = counterFor(row);
-	const change = counter === "created" || counter === "updated" || counter === "removed";
+	const change = counter !== null && CHANGES.has(counter);
 	const warning = warnedRow(row);
 	if (change && warning) return "change+warning";
 	if (change) return "change";

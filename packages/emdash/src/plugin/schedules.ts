@@ -542,7 +542,8 @@ export function runVerdict(job: Job): { outcome: RunEntry["outcome"]; pause?: Pa
 	if ((job.missing?.fromSeq ?? job.cursor.seq) === 0) {
 		return { outcome: "empty_feed", pause: "empty_feed" };
 	}
-	if (job.missing?.verdict === "refused") {
+	// Task 41 (§13.4): a child map's threshold pauses the schedule as the missing phase's does.
+	if (job.missing?.verdict === "refused" || (job.childMissing?.refused?.length ?? 0) > 0) {
 		return { outcome: "missing_refused", pause: "missing_refused" };
 	}
 	return { outcome: "completed" };

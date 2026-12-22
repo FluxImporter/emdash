@@ -3,6 +3,8 @@ import { checkSource } from "../sources/readers.js";
 import { MAX_MEDIA_MAPPINGS } from "./media.js";
 import { MAX_PORTABLE_TEXT_MAPPINGS } from "./portable-text.js";
 import {
+	childMapsOf,
+	childrenProblems,
 	compileTemplate,
 	rulesProblems,
 	type Template,
@@ -46,19 +48,27 @@ export function templateShapeProblems(input: unknown): TemplateShape {
 			if (problem !== null) fit.push(problem);
 		}
 	}
-	const mappings = Object.values(t.fields);
-	const media = mappings.filter((m) => m.type === "image" || m.type === "file");
-	if (media.length > MAX_MEDIA_MAPPINGS) {
-		fit.push(
-			`The template maps ${media.length} image and file fields; at most ${MAX_MEDIA_MAPPINGS} are allowed`,
-		);
+	fit.push(...mappingCaps(Object.values(t.fields), "The template", ""));
+	// Task 41: each child map reads its items' paths in the source's syntax, under the same caps.
+	for (const [name, map] of childMapsOf(t)) {
+		const at = `children.${name}: `;
+		if (format === "json" || format === "jsonl" || format === "xml") {
+			const froms = [
+				map.key.from,
+				map.slug?.from,
+				...Object.values(map.fields).flatMap((m) =>
+					m.type === "image" ? [m.from, m.alt?.from] : [m.from],
+				),
+			];
+			for (const path of new Set(froms)) {
+				if (path === undefined) continue;
+				const problem = pathProblem(path, format);
+				if (problem !== null) fit.push(`${at}${problem}`);
+			}
+		}
+		fit.push(...mappingCaps(Object.values(map.fields), "The map", at));
 	}
-	const rich = mappings.filter((m) => m.type === "portableText");
-	if (rich.length > MAX_PORTABLE_TEXT_MAPPINGS) {
-		fit.push(
-			`The template maps ${rich.length} portableText fields; at most ${MAX_PORTABLE_TEXT_MAPPINGS} are allowed`,
-		);
-	}
+	fit.push(...childrenProblems(t));
 	const sourceLocale = t.translationOf?.locale;
 	if (sourceLocale !== undefined && sourceLocale.toLowerCase() === t.locale.toLowerCase()) {
 		fit.push(`translationOf.locale must differ from locale ("${t.locale}")`);
@@ -73,6 +83,24 @@ export function templateShapeProblems(input: unknown): TemplateShape {
 		expressions: compiled.ok ? [] : compiled.problems,
 		source: checkSource(t.source),
 	};
+}
+
+/** The caps on image, file and portableText mappings of one template or child map. */
+function mappingCaps(mappings: readonly { type: string }[], who: string, at: string): string[] {
+	const problems: string[] = [];
+	const media = mappings.filter((m) => m.type === "image" || m.type === "file");
+	if (media.length > MAX_MEDIA_MAPPINGS) {
+		problems.push(
+			`${at}${who} maps ${media.length} image and file fields; at most ${MAX_MEDIA_MAPPINGS} are allowed`,
+		);
+	}
+	const rich = mappings.filter((m) => m.type === "portableText");
+	if (rich.length > MAX_PORTABLE_TEXT_MAPPINGS) {
+		problems.push(
+			`${at}${who} maps ${rich.length} portableText fields; at most ${MAX_PORTABLE_TEXT_MAPPINGS} are allowed`,
+		);
+	}
+	return problems;
 }
 
 /** A path as a chain of parent links, so a deep walk never copies the path above it. */

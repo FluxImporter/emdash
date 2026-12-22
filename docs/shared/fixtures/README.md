@@ -53,6 +53,7 @@ pins the connector fixtures and the presets as well.
 | `presets/<feed>.expected.json` | Generated: for each feed and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target) or error code, and each taxonomy role's terms. |
 | `preset-cases.json` | Generated: `applyPreset` (`engine/presets.ts`) on a preset, a variant and a collection's fields and taxonomies, and the template and `unmatched` roles it gives. |
 | `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`, and an attachment's `expiresAt` and `refresh`), empty, or the error code; and one HTML case with the images it gives (Wave 3). |
+| `children-cases.json` | Generated: child records (`template-format.md` §13.7): how a parent's array reads, `invalid_children`, the 1,000-children limit, a `$parent` key, the template problems, and whole runs on a fake site with their rows, counters, warnings and entry statuses (removal, the threshold, the cascade, retry, resume, dry run, rollback). |
 | `connectors/` | **Hand-written.** Recorded API exchanges for the Google Sheets and Airtable connectors, what each fetch gives, and the Google auth test key and JWT (`connectors/README.md`). |
 | `connectors/s3/`, `connectors/s3-sigv4/cases.json` | **Hand-written.** Recorded S3 exchanges, with the `object.bin` bodies of the cases that download, and SigV4 signing vectors, AWS's published examples first (`connectors/README.md`). |
 | `connectors/graphql/`, `connectors/graphql-documents.json` | **Hand-written.** Recorded GraphQL exchanges, and query documents with whether the connector accepts each and its operations. |
@@ -428,3 +429,32 @@ The readings worth knowing: the rest of a list after its first attachment is ign
 without `id` fail `not_scalar`; an attachment's blank `url` fails `invalid_media_url` instead of being empty; an `id`'s
 length counts code points, so 200 emoji are accepted and 201 ASCII characters are not; an optional key of the
 wrong type is ignored, not refused; and a `refresh` of 501 characters fails `not_scalar`, as a bad `id` does.
+
+### `children-cases.json`
+
+One object pinning `template-format.md` §13 for both platforms. EmDash runs each case on its engine with the unit
+tests' fakes (`tests/fixtures/children-cases.ts`); nothing in it names an entry ID, a job ID or a time.
+
+- `schemas`: the fields of the three collections the cases use (`courses`, the parents; `sessions` and `tutors`, the
+  children), each child collection with a `course` reference field bound to a relation to `courses`. On WordPress, read
+  them as post types with `meta:course` as the parent field.
+- `template`: the base template, with both maps. A case's own `template` is complete.
+- `arrays`: `{ name, template, record | generate, result }`, what one parent record's children read as (§13.1).
+  `result` is `{ ok: true, maps, total }`, with each map's count of children or `null` when the record says nothing
+  (a missing path, an expression that gives nothing), or `{ ok: false, error }` with the parent's error
+  (`invalid_children`, `too_many_children`). `generate` stands for a record too large to list: `record` with each list
+  made of `count` copies of `item`, `<n>` counting from 1.
+- `keys`: a child key built with `$parent`, from the item and the parent record.
+- `templateProblems`: `{ name, template, problems }`, each problem `path: message` as job creation reports it.
+- `jobProblems`: the parent field's check at job creation (§13.2), with the child collection's fields.
+- `runs`: `{ name, template, steps, result }`. Each case starts on an empty site and takes its `steps` in order: `run`
+  imports those parent records as a new real job (`options` as job options; `batches` stops after that many batches,
+  which leaves the job `running`), `retry` retries the last job, `lock` marks the entry of that collection and key as
+  being edited, and `refuse` makes the site refuse every child written with that many `seats` (`null` stops it).
+  `result` is the last job's: `status`, `rows` in order (`key`, `status`, `action`, `map` and `parent` for a child's
+  row, `changes`, `errors`, `warnings`), `counters`, job `warnings`, `childCursor` while a parent's children are part
+  written, `refused` (the maps whose threshold refused), and `site`: each entry's status by collection and key.
+- `rollbacks`: `{ name, template, steps, result }`, the steps' runs and then a rollback of the last; `result` holds the
+  rollback's rows, in the order of the rows they undo (a rollback undoes them newest first, so children before a
+  parent the job created), and the site after it.
+

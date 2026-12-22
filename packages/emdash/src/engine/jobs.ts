@@ -11,6 +11,8 @@ import { SourceMissingError } from "./ports.js";
 import { templateShapeProblems } from "./shape.js";
 import {
 	checkTemplate,
+	childMapsOf,
+	childTemplateOf,
 	type LinkSchema,
 	linkWarnings,
 	missingPathWarnings,
@@ -18,6 +20,7 @@ import {
 	type SchemaField,
 	SOURCE_ID_FIELD,
 	sharedRequiredOf,
+	type TargetField,
 	type Template,
 	targetFieldsOf,
 	taxonomiesOf,
@@ -31,6 +34,7 @@ import {
 	BATCH_SIZE_DEFAULT,
 	BATCH_SIZE_MAX,
 	BUDGET_MS_DEFAULT,
+	type ChildSnapshot,
 	type EngineDeps,
 	emptyCounters,
 	type Job,
@@ -85,6 +89,11 @@ export type CreateJobInput = {
 	siteTimezone?: string;
 	/** Reference targets' fields and the taxonomy definitions, for the link checks. */
 	linkSchema?: LinkSchema;
+	/**
+	 * Task 41: each child map's collection fields (null when the collection doesn't exist) and
+	 * its reference targets' fields, by map name.
+	 */
+	childSchemas?: Record<string, { fields: SchemaField[] | null; links?: LinkSchema }>;
 	/** The largest media download (`mediaMaxBytes`); EmDash's default upload limit when absent. */
 	mediaMaxBytes?: number;
 	dryRun?: boolean;
@@ -236,6 +245,16 @@ export async function createJob(deps: EngineDeps, input: CreateJobInput): Promis
 			"rules.missing needs the journal, so its changes can be rolled back",
 		);
 	}
+	// Task 41: so does a child map that removes children (§13.4).
+	const removing = childMapsOf(template).find(
+		([, m]) => m.missing === "unpublish" || m.missing === "trash",
+	);
+	if (removing !== undefined && !input.dryRun && input.journal === false) {
+		throw new JobError(
+			"invalid_options",
+			`children.${removing[0]}.missing needs the journal, so its changes can be rolled back`,
+		);
+	}
 	if (shape.expressions.length > 0) {
 		throw new JobError(
 			"invalid_template",
@@ -259,9 +278,11 @@ export async function createJob(deps: EngineDeps, input: CreateJobInput): Promis
 
 	const siteTimezone = usesSiteTimezone(template) ? (input.siteTimezone ?? "UTC") : undefined;
 	const linkSchema = input.linkSchema ?? {};
+	const checkedChildren = checkChildren(template, input.childSchemas ?? {}, siteTimezone);
 	const problems = [
 		...shape.fit,
 		...checkTemplate(template, input.schemaFields, columns, siteTimezone, linkSchema),
+		...checkedChildren.problems,
 	];
 	if (problems.length > 0) {
 		throw new JobError(
@@ -339,8 +360,14 @@ export async function createJob(deps: EngineDeps, input: CreateJobInput): Promis
 		...(usesMedia(template)
 			? { mediaMaxBytes: input.mediaMaxBytes ?? DEFAULT_MAX_UPLOAD_SIZE }
 			: {}),
+		...(template.children === undefined
+			? {}
+			: { children: checkedChildren.snapshot, childPass: 0 }),
 		cursor: { offset: located.bodyOffset, seq: 0 },
-		counters: emptyCounters(),
+		counters:
+			template.children === undefined
+				? emptyCounters()
+				: { ...emptyCounters(), childrenCreated: 0, childrenUpdated: 0, childrenRemoved: 0 },
 		lease: null,
 		phase: "import",
 		retryFromSeq: 0,
@@ -354,6 +381,61 @@ export async function createJob(deps: EngineDeps, input: CreateJobInput): Promis
 	const result = await deps.jobs.compareAndSet(job.id, null, job);
 	if (!result.applied) throw new JobExistsError(job.id);
 	return job;
+}
+
+/**
+ * The checks of each child map against its collection when a job is created (§13.6, Task 41),
+ * as `checkTemplate` checks the template's, with the map's write template (`childTemplateOf`):
+ * the collection exists, its fields take the mappings, and `parent` is a reference field bound
+ * to a relation that links to the template's collection. Problems about the parent field are
+ * reported at `children.<name>.parent`, the others at `children.<name>`. Also the snapshot each
+ * map's jobs keep (`Job.children`).
+ */
+function checkChildren(
+	template: Template,
+	schemas: NonNullable<CreateJobInput["childSchemas"]>,
+	siteTimezone: string | undefined,
+): { problems: string[]; snapshot: Record<string, ChildSnapshot> } {
+	const problems: string[] = [];
+	const snapshot: Record<string, ChildSnapshot> = {};
+	for (const [name, map] of childMapsOf(template)) {
+		const at = `children.${name}`;
+		const fields = schemas[name]?.fields ?? null;
+		if (fields === null) {
+			problems.push(`${at}.collection: Collection "${map.collection}" does not exist`);
+			continue;
+		}
+		const child = childTemplateOf(template, map);
+		const parentProblem = `Field "${map.parent}"`;
+		for (const problem of checkTemplate(
+			child,
+			fields,
+			null,
+			siteTimezone,
+			schemas[name]?.links ?? {},
+		)) {
+			const onParent = problem.startsWith(`${parentProblem} `);
+			problems.push(`${at}${onParent ? ".parent" : ""}: ${problem}`);
+		}
+		const parent = fields.find((f) => f.slug === map.parent);
+		const target = parent?.targetCollection;
+		if (
+			parent?.type === "reference" &&
+			parent.storageless === true &&
+			target !== undefined &&
+			target !== template.collection
+		) {
+			problems.push(
+				`${at}.parent: ${parentProblem} links to collection "${target}", not "${template.collection}"`,
+			);
+		}
+		const targetFields: Record<string, TargetField> = targetFieldsOf(child, fields);
+		snapshot[name] = {
+			targetFields,
+			sourceIdField: fields.some((f) => f.slug === SOURCE_ID_FIELD),
+		};
+	}
+	return { problems, snapshot };
 }
 
 /** The dry runs of one staged file `dryRunTotal` looks through (the wizard's is the newest). */
@@ -540,15 +622,19 @@ export async function transitionJob(
 						? { warnings: [...(job.warnings ?? []), CANCEL_LIVE_WARNING] }
 						: {}),
 				};
-			case "retry":
+			case "retry": {
+				// Task 41: a retry is a new pass of the child step, over the parents it reads.
+				const { childListed: _listed, childCursor: _cursor, ...rest } = job;
 				// A rollback retries its rows newest first, like its first pass.
 				return {
-					...job,
+					...rest,
 					status: "running",
 					phase: "retry",
 					retryFromSeq: rollback ? Number.MAX_SAFE_INTEGER : 0,
 					error: null,
+					...(job.childPass === undefined ? {} : { childPass: job.childPass + 1 }),
 				};
+			}
 		}
 	});
 }
