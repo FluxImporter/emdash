@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HomeProvider } from "../../src/admin/home/Home.js";
+import { sizeLabel } from "../../src/admin/home/sources/display.js";
 import { credentialNameFor } from "../../src/admin/home/sources/ProviderFields.js";
 import { SourcesTab } from "../../src/admin/home/sources/SourcesTab.js";
 import { CREDENTIAL_NAME } from "../../src/admin/limits.js";
@@ -126,7 +127,7 @@ describe("SourcesTab", () => {
 		expect(await screen.findByText(/^Fetched /)).toBeVisible();
 		expect(screen.queryByText(/^Failed /)).toBeNull();
 		// The fetch's size, in the viewer's words.
-		expect(screen.getByText("10 byte")).toBeVisible();
+		expect(screen.getByText("10 bytes")).toBeVisible();
 	});
 
 	it("says how many records the last fetch held, and the HTTP status a failed one got", async () => {
@@ -1406,5 +1407,18 @@ describe("credentialNameFor", () => {
 				new Set([credentialNameFor(long, "a".repeat(80), new Set())]),
 			),
 		).toMatch(CREDENTIAL_NAME);
+	});
+});
+
+describe("sizeLabel", () => {
+	it("says bytes for any count but one, and larger units in short form", () => {
+		expect(sizeLabel(1, "en")).toBe("1 byte");
+		expect(sizeLabel(0, "en")).toBe("0 bytes");
+		expect(sizeLabel(606, "en")).toBe("606 bytes");
+		expect(sizeLabel(1023, "en")).toBe("1,023 bytes");
+		expect(sizeLabel(1024, "en")).toBe("1 kB");
+		expect(sizeLabel(2_500_000, "en")).toBe("2.4 MB");
+		expect(sizeLabel(606, "de")).toBe("606 Byte");
+		expect(sizeLabel(606, "")).toBe("606 bytes");
 	});
 });
