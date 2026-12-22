@@ -534,6 +534,12 @@ describe("PreviewStep", () => {
 			"Missing entries would not be checked: 3 records have no readable key, so their entries may still be in the source.",
 		],
 		[
+			"skipped for one unkeyed record",
+			{ verdict: "skipped" },
+			{ unkeyed: 1 },
+			"Missing entries would not be checked: 1 record has no readable key, so its entry may still be in the source.",
+		],
+		[
 			"skipped for no keyed record",
 			{ verdict: "skipped" },
 			{},

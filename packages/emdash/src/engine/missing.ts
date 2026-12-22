@@ -126,7 +126,9 @@ export function enterMissing(job: Job): Outcome {
 		return skip(
 			job,
 			fromSeq,
-			`Missing entries were not checked: ${unkeyed} records had no readable key (or were skipped by the reader), so their entries may be in the feed`,
+			unkeyed === 1
+				? "Missing entries were not checked: 1 record had no readable key (or was skipped by the reader), so its entry may be in the feed"
+				: `Missing entries were not checked: ${unkeyed} records had no readable key (or were skipped by the reader), so their entries may be in the feed`,
 		);
 	}
 	const c = job.counters;

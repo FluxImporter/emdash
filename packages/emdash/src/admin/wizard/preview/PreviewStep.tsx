@@ -15,7 +15,7 @@ import { PublishingLine } from "../Publishing.js";
 import { useStepLinked } from "../StepBar.js";
 import { StepHeader } from "../StepHeader.js";
 import { jobInput, pagedBlockOf, pagedFetchFor } from "../state.js";
-import { COUNT, M } from "./messages.js";
+import { COUNT, M, MISSING_UNKEYED } from "./messages.js";
 import { RecordsTable } from "./RecordsTable.js";
 
 /** The records a dry run read: every outcome but the missing phase's `removed`. */
@@ -30,13 +30,13 @@ function totalOf(c: Counters): number {
  * owned`, a dry run's base), after which a dry run still plans its rows. It is skipped when not
  * every record had a readable key.
  */
-function missingNote(job: Job): { msg: Msg; values?: Values } | null {
+function missingNote(
+	job: Job,
+): { msg: Msg; values?: Values } | { plural: PluralMsg; count: number } | null {
 	const m = job.missing;
 	if (m?.verdict === "skipped") {
 		const unkeyed = job.unkeyed ?? 0;
-		return unkeyed > 0
-			? { msg: M.missingUnkeyed, values: { count: unkeyed } }
-			: { msg: M.missingNoKey };
+		return unkeyed > 0 ? { plural: MISSING_UNKEYED, count: unkeyed } : { msg: M.missingNoKey };
 	}
 	if (m?.verdict !== "refused") return null;
 	if (m.rows === 0) return { msg: M.missingForeign };
@@ -104,7 +104,11 @@ function Counts(p: { job: Job }) {
 					</div>
 				))}
 			</dl>
-			{note === null ? null : <p className="text-sm">{t(note.msg, note.values)}</p>}
+			{note === null ? null : (
+				<p className="text-sm">
+					{"plural" in note ? tn(note.plural, note.count) : t(note.msg, note.values)}
+				</p>
+			)}
 		</section>
 	);
 }

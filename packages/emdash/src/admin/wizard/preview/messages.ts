@@ -38,11 +38,6 @@ export const M = {
 		message:
 			"Missing entries are left alone: this owner also has entries from another saved source.",
 	},
-	missingUnkeyed: {
-		id: "fluximporter.preview.missing-unkeyed",
-		message:
-			"Missing entries would not be checked: {count} records have no readable key, so their entries may still be in the source.",
-	},
 	missingNoKey: {
 		id: "fluximporter.preview.missing-no-key",
 		message: "Missing entries would not be checked: no record has a readable key.",
@@ -121,3 +116,11 @@ export const COUNT = {
 		other: "{count} records have warnings.",
 	},
 } satisfies Record<string, PluralMsg>;
+
+/** Why the missing phase was skipped: `{count}` records had no readable key. */
+export const MISSING_UNKEYED: PluralMsg = {
+	id: "fluximporter.preview.missing-unkeyed",
+	one: "Missing entries would not be checked: {count} record has no readable key, so its entry may still be in the source.",
+	other:
+		"Missing entries would not be checked: {count} records have no readable key, so their entries may still be in the source.",
+};

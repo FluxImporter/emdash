@@ -98,7 +98,7 @@ describe("entering the missing phase (M5c)", () => {
 		const job = await importRows(deps, body, opts("trash"));
 		expect(job.missing).toMatchObject({ stage: "done", verdict: "skipped" });
 		expect(job.warnings).toContain(
-			"Missing entries were not checked: 1 records had no readable key (or were skipped by the reader), so their entries may be in the feed",
+			"Missing entries were not checked: 1 record had no readable key (or was skipped by the reader), so its entry may be in the feed",
 		);
 		expect([...deps.content.entries.values()].every((e) => !e.trashed)).toBe(true);
 	});
