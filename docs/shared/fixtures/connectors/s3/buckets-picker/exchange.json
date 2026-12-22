@@ -1,0 +1,33 @@
+{
+	"picker": "pro/s3/buckets",
+	"config": {
+		"endpoint": "https://storage.example.com",
+		"region": "us-east-1",
+		"accessKeyId": "AKIDEXAMPLE"
+	},
+	"secrets": {
+		"secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/",
+			"query": [],
+			"rawQuery": "",
+			"headers": {
+				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=f1649e18a7f29671400dca376e647661f02f71109183547cee5e8af16ba6ed06",
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListAllMyBucketsResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Owner><ID>fixture-owner</ID><DisplayName>fixture</DisplayName></Owner><Buckets><Bucket><Name>flux-fixtures</Name><CreationDate>2026-01-15T10:00:00.000Z</CreationDate></Bucket><Bucket><Name>flux.fixtures.example</Name><CreationDate>2026-01-15T10:00:00.000Z</CreationDate></Bucket><Bucket><Name>shop-exports</Name><CreationDate>2026-01-15T10:00:00.000Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>"
+			}
+		}
+	]
+}

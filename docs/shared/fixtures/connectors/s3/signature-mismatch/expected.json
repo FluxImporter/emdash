@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "Check the access key ID, the secret access key and the region"
+}

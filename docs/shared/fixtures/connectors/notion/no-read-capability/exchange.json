@@ -1,0 +1,35 @@
+{
+	"config": {
+		"dataSource": "11111111-1111-4111-8111-111111111111",
+		"content": false
+	},
+	"secrets": {
+		"token": "test-notion-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.notion.com",
+			"path": "/v1/data_sources/11111111-1111-4111-8111-111111111111",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-notion-token-not-real",
+				"notion-version": "2026-12-01"
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"object": "error",
+					"status": 403,
+					"code": "restricted_resource",
+					"message": "Insufficient permissions for this endpoint.",
+					"request_id": "fixture-request-0001"
+				}
+			}
+		}
+	]
+}

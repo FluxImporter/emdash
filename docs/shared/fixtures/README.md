@@ -6,7 +6,8 @@ the EmDash engine, so the two platforms are tested against the same outputs rath
 
 Every file here is generated, except these, which are **hand-written** and normative: this README, everything in
 `connectors/` (recorded API exchanges, `connectors/README.md`) and the sample feeds `presets/*.xml`. Don't edit the
-generated files by hand. The script neither checks nor removes the hand-written ones. The preset files themselves are
+generated files by hand. The script neither compares nor removes the hand-written ones; for `connectors/` it only
+checks that every `exchange.json` is valid JSON and that every `notion-blocks/<case>.json` has its `<case>.html`. The preset files themselves are
 in `docs/shared/presets/` (its README), and the script checks them before it writes anything.
 
 ## Regenerating
@@ -53,6 +54,11 @@ pins the connector fixtures and the presets as well.
 | `preset-cases.json` | Generated: `applyPreset` (`engine/presets.ts`) on a preset, a variant and a collection's fields and taxonomies, and the template and `unmatched` roles it gives. |
 | `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`), empty, or the error code. |
 | `connectors/` | **Hand-written.** Recorded API exchanges for the Google Sheets and Airtable connectors, what each fetch gives, and the Google auth test key and JWT (`connectors/README.md`). |
+| `connectors/s3/`, `connectors/s3-sigv4/cases.json` | **Hand-written.** Recorded S3 exchanges, with the `object.bin` bodies of the cases that download, and SigV4 signing vectors, AWS's published examples first (`connectors/README.md`). |
+| `connectors/graphql/`, `connectors/graphql-documents.json` | **Hand-written.** Recorded GraphQL exchanges, and query documents with whether the connector accepts each and its operations. |
+| `connectors/notion/` | **Hand-written.** Recorded Notion exchanges, with a `previous.jsonl` where a case reuses page content. |
+| `connectors/notion-blocks/<case>.json`, `<case>.html` | **Hand-written.** Notion block trees and the exact HTML the block mapping writes for each (`connectors.md` §3.4). |
+| `connectors/notion-properties.json` | **Hand-written.** One Notion property value of each type and its output value. |
 
 The generated preset files arrive with the engine code that produces them; until then the script doesn't write
 them.

@@ -1,0 +1,785 @@
+{
+	"pageId": "22222222-2222-4222-8222-000000000001",
+	"cases": [
+		{
+			"name": "title",
+			"property": {
+				"id": "title",
+				"type": "title",
+				"title": [
+					{
+						"type": "text",
+						"text": {
+							"content": "Desk ",
+							"link": null
+						},
+						"annotations": {
+							"bold": false,
+							"italic": false,
+							"strikethrough": false,
+							"underline": false,
+							"code": false,
+							"color": "default"
+						},
+						"plain_text": "Desk ",
+						"href": null
+					},
+					{
+						"type": "mention",
+						"mention": {
+							"type": "user",
+							"user": {
+								"object": "user",
+								"id": "44444444-4444-4444-8444-000000000002"
+							}
+						},
+						"annotations": {
+							"bold": false,
+							"italic": false,
+							"strikethrough": false,
+							"underline": false,
+							"code": false,
+							"color": "default"
+						},
+						"plain_text": "Ana",
+						"href": null
+					},
+					{
+						"type": "text",
+						"text": {
+							"content": " lamp",
+							"link": null
+						},
+						"annotations": {
+							"bold": true,
+							"italic": false,
+							"strikethrough": false,
+							"underline": false,
+							"code": false,
+							"color": "default"
+						},
+						"plain_text": " lamp",
+						"href": null
+					}
+				]
+			},
+			"output": "Desk Ana lamp"
+		},
+		{
+			"name": "rich_text-empty",
+			"property": {
+				"id": "a%3Ab",
+				"type": "rich_text",
+				"rich_text": []
+			},
+			"output": ""
+		},
+		{
+			"name": "rich_text-lines",
+			"property": {
+				"id": "a%3Ab",
+				"type": "rich_text",
+				"rich_text": [
+					{
+						"type": "text",
+						"text": {
+							"content": "Line one\nLine two",
+							"link": null
+						},
+						"annotations": {
+							"bold": false,
+							"italic": false,
+							"strikethrough": false,
+							"underline": false,
+							"code": false,
+							"color": "default"
+						},
+						"plain_text": "Line one\nLine two",
+						"href": null
+					}
+				]
+			},
+			"output": "Line one\nLine two"
+		},
+		{
+			"name": "number",
+			"property": {
+				"id": "b%3Ac",
+				"type": "number",
+				"number": 24.9
+			},
+			"output": 24.9
+		},
+		{
+			"name": "number-null",
+			"property": {
+				"id": "b%3Ac",
+				"type": "number",
+				"number": null
+			},
+			"output": null
+		},
+		{
+			"name": "select",
+			"property": {
+				"id": "c%3Ad",
+				"type": "select",
+				"select": {
+					"id": "s1",
+					"name": "Lighting",
+					"color": "yellow"
+				}
+			},
+			"output": "Lighting"
+		},
+		{
+			"name": "select-null",
+			"property": {
+				"id": "c%3Ad",
+				"type": "select",
+				"select": null
+			},
+			"output": null
+		},
+		{
+			"name": "status",
+			"property": {
+				"id": "d%3Ae",
+				"type": "status",
+				"status": {
+					"id": "st1",
+					"name": "In stock",
+					"color": "green"
+				}
+			},
+			"output": "In stock"
+		},
+		{
+			"name": "multi_select",
+			"property": {
+				"id": "e%3Af",
+				"type": "multi_select",
+				"multi_select": [
+					{
+						"id": "m1",
+						"name": "Desk",
+						"color": "blue"
+					},
+					{
+						"id": "m2",
+						"name": "LED",
+						"color": "red"
+					}
+				]
+			},
+			"output": ["Desk", "LED"]
+		},
+		{
+			"name": "multi_select-empty",
+			"property": {
+				"id": "e%3Af",
+				"type": "multi_select",
+				"multi_select": []
+			},
+			"output": []
+		},
+		{
+			"name": "date-only",
+			"property": {
+				"id": "f%3Ag",
+				"type": "date",
+				"date": {
+					"start": "2026-12-01",
+					"end": null,
+					"time_zone": null
+				}
+			},
+			"output": "2026-12-01"
+		},
+		{
+			"name": "date-offset",
+			"property": {
+				"id": "f%3Ag",
+				"type": "date",
+				"date": {
+					"start": "2026-12-01T09:30:00.000+02:00",
+					"end": null,
+					"time_zone": null
+				}
+			},
+			"output": "2026-12-01T07:30:00.000Z"
+		},
+		{
+			"name": "date-time-zone",
+			"property": {
+				"id": "f%3Ag",
+				"type": "date",
+				"date": {
+					"start": "2026-12-01T09:30:00.000",
+					"end": null,
+					"time_zone": "Europe/Bucharest"
+				}
+			},
+			"output": "2026-12-01T07:30:00.000Z"
+		},
+		{
+			"name": "date-no-zone",
+			"property": {
+				"id": "f%3Ag",
+				"type": "date",
+				"date": {
+					"start": "2026-12-01T09:30:00.000",
+					"end": null,
+					"time_zone": null
+				}
+			},
+			"output": "2026-12-01T09:30:00.000"
+		},
+		{
+			"name": "date-range",
+			"property": {
+				"id": "f%3Ag",
+				"type": "date",
+				"date": {
+					"start": "2026-12-01",
+					"end": "2026-12-05",
+					"time_zone": null
+				}
+			},
+			"output": "2026-12-01"
+		},
+		{
+			"name": "date-null",
+			"property": {
+				"id": "f%3Ag",
+				"type": "date",
+				"date": null
+			},
+			"output": null
+		},
+		{
+			"name": "people",
+			"property": {
+				"id": "g%3Ah",
+				"type": "people",
+				"people": [
+					{
+						"object": "user",
+						"id": "44444444-4444-4444-8444-000000000002",
+						"name": "Ana Pop",
+						"avatar_url": null,
+						"type": "person",
+						"person": {
+							"email": "ana@example.com"
+						}
+					},
+					{
+						"object": "user",
+						"id": "44444444-4444-4444-8444-000000000003",
+						"name": null,
+						"avatar_url": null,
+						"type": "person",
+						"person": {}
+					},
+					{
+						"object": "user",
+						"id": "44444444-4444-4444-8444-000000000009",
+						"name": "Importer bot",
+						"avatar_url": null,
+						"type": "bot",
+						"bot": {}
+					},
+					{
+						"object": "group",
+						"id": "55555555-5555-4555-8555-000000000001",
+						"name": "Buyers"
+					}
+				]
+			},
+			"output": [
+				{
+					"id": "44444444-4444-4444-8444-000000000002",
+					"name": "Ana Pop",
+					"email": "ana@example.com"
+				},
+				{
+					"id": "44444444-4444-4444-8444-000000000003",
+					"name": null,
+					"email": null
+				},
+				{
+					"id": "44444444-4444-4444-8444-000000000009",
+					"name": "Importer bot",
+					"email": null
+				},
+				{
+					"id": "55555555-5555-4555-8555-000000000001",
+					"name": "Buyers",
+					"email": null
+				}
+			]
+		},
+		{
+			"name": "created_by",
+			"property": {
+				"id": "h%3Ai",
+				"type": "created_by",
+				"created_by": {
+					"object": "user",
+					"id": "44444444-4444-4444-8444-000000000002",
+					"name": "Ana Pop",
+					"avatar_url": null,
+					"type": "person",
+					"person": {
+						"email": "ana@example.com"
+					}
+				}
+			},
+			"output": {
+				"id": "44444444-4444-4444-8444-000000000002",
+				"name": "Ana Pop",
+				"email": "ana@example.com"
+			}
+		},
+		{
+			"name": "last_edited_by-null-name",
+			"property": {
+				"id": "i%3Aj",
+				"type": "last_edited_by",
+				"last_edited_by": {
+					"object": "user",
+					"id": "44444444-4444-4444-8444-000000000003",
+					"name": null,
+					"avatar_url": null,
+					"type": "person",
+					"person": {}
+				}
+			},
+			"output": {
+				"id": "44444444-4444-4444-8444-000000000003",
+				"name": null,
+				"email": null
+			}
+		},
+		{
+			"name": "files",
+			"property": {
+				"id": "j%3Ak",
+				"type": "files",
+				"files": [
+					{
+						"name": "manual.pdf",
+						"type": "file",
+						"file": {
+							"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f1/manual.pdf?X-Amz-Signature=fixture-v1",
+							"expiry_time": "2026-12-01T13:00:00.000Z"
+						}
+					},
+					{
+						"name": "lamp.pdf",
+						"type": "external",
+						"external": {
+							"url": "https://cdn.example.com/specs/lamp.pdf"
+						}
+					},
+					{
+						"name": "photo 1.jpg",
+						"type": "file",
+						"file": {
+							"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f2/photo%201.jpg?X-Amz-Signature=fixture-v1",
+							"expiry_time": "2026-12-01T13:00:00.000Z"
+						}
+					}
+				]
+			},
+			"output": [
+				{
+					"id": "notion:f:b5dae8cbf0b83588bb7b2f8cf903fac9005f3ececc9870d7007f5e03c88f0922",
+					"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f1/manual.pdf?X-Amz-Signature=fixture-v1",
+					"filename": "manual.pdf",
+					"expiresAt": "2026-12-01T13:00:00.000Z",
+					"refresh": "property:22222222-2222-4222-8222-000000000001:j%3Ak:0"
+				},
+				{
+					"id": "notion:x:8f34cfff8f59403bf1247a2496040a7fe726b4b3989d9666fc65f86546b9ee71",
+					"url": "https://cdn.example.com/specs/lamp.pdf",
+					"filename": "lamp.pdf"
+				},
+				{
+					"id": "notion:f:14145d5f742717333f808d39fc42707cc9227ea4a024edb023528c442b6964ce",
+					"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f2/photo%201.jpg?X-Amz-Signature=fixture-v1",
+					"filename": "photo 1.jpg",
+					"expiresAt": "2026-12-01T13:00:00.000Z",
+					"refresh": "property:22222222-2222-4222-8222-000000000001:j%3Ak:2"
+				}
+			]
+		},
+		{
+			"name": "checkbox",
+			"property": {
+				"id": "k%3Al",
+				"type": "checkbox",
+				"checkbox": true
+			},
+			"output": true
+		},
+		{
+			"name": "url",
+			"property": {
+				"id": "l%3Am",
+				"type": "url",
+				"url": "https://shop.example.com/desk-lamp"
+			},
+			"output": "https://shop.example.com/desk-lamp"
+		},
+		{
+			"name": "email-null",
+			"property": {
+				"id": "m%3An",
+				"type": "email",
+				"email": null
+			},
+			"output": null
+		},
+		{
+			"name": "phone_number",
+			"property": {
+				"id": "n%3Ao",
+				"type": "phone_number",
+				"phone_number": "+40 21 000 0000"
+			},
+			"output": "+40 21 000 0000"
+		},
+		{
+			"name": "formula-string",
+			"property": {
+				"id": "o%3Ap",
+				"type": "formula",
+				"formula": {
+					"type": "string",
+					"string": "DL-24"
+				}
+			},
+			"output": "DL-24"
+		},
+		{
+			"name": "formula-number",
+			"property": {
+				"id": "o%3Ap",
+				"type": "formula",
+				"formula": {
+					"type": "number",
+					"number": 29.88
+				}
+			},
+			"output": 29.88
+		},
+		{
+			"name": "formula-boolean",
+			"property": {
+				"id": "o%3Ap",
+				"type": "formula",
+				"formula": {
+					"type": "boolean",
+					"boolean": false
+				}
+			},
+			"output": false
+		},
+		{
+			"name": "formula-date",
+			"property": {
+				"id": "o%3Ap",
+				"type": "formula",
+				"formula": {
+					"type": "date",
+					"date": {
+						"start": "2026-12-24T18:00:00.000Z",
+						"end": null,
+						"time_zone": null
+					}
+				}
+			},
+			"output": "2026-12-24T18:00:00.000Z"
+		},
+		{
+			"name": "relation",
+			"property": {
+				"id": "p%3Aq",
+				"type": "relation",
+				"relation": [
+					{
+						"id": "22222222-2222-4222-8222-000000000007"
+					},
+					{
+						"id": "22222222-2222-4222-8222-000000000008"
+					}
+				],
+				"has_more": false
+			},
+			"output": ["22222222-2222-4222-8222-000000000007", "22222222-2222-4222-8222-000000000008"]
+		},
+		{
+			"name": "rollup-number",
+			"property": {
+				"id": "q%3Ar",
+				"type": "rollup",
+				"rollup": {
+					"type": "number",
+					"number": 3,
+					"function": "count"
+				}
+			},
+			"output": 3
+		},
+		{
+			"name": "rollup-date",
+			"property": {
+				"id": "q%3Ar",
+				"type": "rollup",
+				"rollup": {
+					"type": "date",
+					"date": {
+						"start": "2026-11-30",
+						"end": null,
+						"time_zone": null
+					},
+					"function": "latest_date"
+				}
+			},
+			"output": "2026-11-30"
+		},
+		{
+			"name": "rollup-array",
+			"property": {
+				"id": "q%3Ar",
+				"type": "rollup",
+				"rollup": {
+					"type": "array",
+					"array": [
+						{
+							"type": "title",
+							"title": [
+								{
+									"type": "text",
+									"text": {
+										"content": "Bulb",
+										"link": null
+									},
+									"annotations": {
+										"bold": false,
+										"italic": false,
+										"strikethrough": false,
+										"underline": false,
+										"code": false,
+										"color": "default"
+									},
+									"plain_text": "Bulb",
+									"href": null
+								}
+							]
+						},
+						{
+							"type": "number",
+							"number": 4
+						}
+					],
+					"function": "show_original"
+				}
+			},
+			"output": ["Bulb", 4]
+		},
+		{
+			"name": "rollup-files",
+			"property": {
+				"id": "q%3Ar",
+				"type": "rollup",
+				"rollup": {
+					"type": "array",
+					"array": [
+						{
+							"type": "files",
+							"files": [
+								{
+									"name": "photo.jpg",
+									"type": "file",
+									"file": {
+										"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f-a/photo.jpg?X-Amz-Signature=fixture-v1",
+										"expiry_time": "2026-12-01T13:00:00.000Z"
+									}
+								}
+							]
+						},
+						{
+							"type": "files",
+							"files": [
+								{
+									"name": "photo.jpg",
+									"type": "file",
+									"file": {
+										"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f-b/photo.jpg?X-Amz-Signature=fixture-v1",
+										"expiry_time": "2026-12-01T13:00:00.000Z"
+									}
+								},
+								{
+									"name": "back.png",
+									"type": "external",
+									"external": {
+										"url": "https://cdn.example.com/back.png"
+									}
+								}
+							]
+						},
+						{
+							"type": "files",
+							"files": []
+						}
+					],
+					"function": "show_original"
+				}
+			},
+			"output": [["photo.jpg"], ["photo.jpg", "back.png"], []]
+		},
+		{
+			"name": "rollup-incomplete",
+			"property": {
+				"id": "q%3Ar",
+				"type": "rollup",
+				"rollup": {
+					"type": "incomplete",
+					"incomplete": {},
+					"function": "show_original"
+				}
+			},
+			"output": null
+		},
+		{
+			"name": "rollup-unsupported",
+			"property": {
+				"id": "q%3Ar",
+				"type": "rollup",
+				"rollup": {
+					"type": "unsupported",
+					"unsupported": {},
+					"function": "show_original"
+				}
+			},
+			"output": null
+		},
+		{
+			"name": "created_time",
+			"property": {
+				"id": "r%3As",
+				"type": "created_time",
+				"created_time": "2026-11-01T09:00:00.000Z"
+			},
+			"output": "2026-11-01T09:00:00.000Z"
+		},
+		{
+			"name": "last_edited_time",
+			"property": {
+				"id": "s%3At",
+				"type": "last_edited_time",
+				"last_edited_time": "2026-11-20T10:15:00.000Z"
+			},
+			"output": "2026-11-20T10:15:00.000Z"
+		},
+		{
+			"name": "unique_id",
+			"property": {
+				"id": "t%3Au",
+				"type": "unique_id",
+				"unique_id": {
+					"prefix": "PRD",
+					"number": 42
+				}
+			},
+			"output": "PRD-42"
+		},
+		{
+			"name": "unique_id-no-prefix",
+			"property": {
+				"id": "t%3Au",
+				"type": "unique_id",
+				"unique_id": {
+					"prefix": null,
+					"number": 7
+				}
+			},
+			"output": 7
+		},
+		{
+			"name": "verification",
+			"property": {
+				"id": "u%3Av",
+				"type": "verification",
+				"verification": {
+					"state": "verified",
+					"verified_by": {
+						"object": "user",
+						"id": "44444444-4444-4444-8444-000000000002"
+					},
+					"date": {
+						"start": "2026-11-01T00:00:00.000Z",
+						"end": null,
+						"time_zone": null
+					}
+				}
+			},
+			"output": "verified"
+		},
+		{
+			"name": "place",
+			"property": {
+				"id": "v%3Aw",
+				"type": "place",
+				"place": {
+					"lat": 44.4268,
+					"lon": 26.1025,
+					"name": "Showroom",
+					"address": "Bucharest, Romania",
+					"google_place_id": "fixture"
+				}
+			},
+			"output": {
+				"lat": 44.4268,
+				"lon": 26.1025,
+				"name": "Showroom",
+				"address": "Bucharest, Romania"
+			}
+		},
+		{
+			"name": "place-null",
+			"property": {
+				"id": "v%3Aw",
+				"type": "place",
+				"place": null
+			},
+			"output": null
+		},
+		{
+			"name": "button",
+			"property": {
+				"id": "w%3Ax",
+				"type": "button",
+				"button": {}
+			},
+			"output": null
+		},
+		{
+			"name": "other-type",
+			"property": {
+				"id": "x%3Ay",
+				"type": "future_type",
+				"future_type": {
+					"a": 1,
+					"b": ["two"]
+				}
+			},
+			"output": {
+				"a": 1,
+				"b": ["two"]
+			}
+		}
+	]
+}

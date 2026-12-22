@@ -1,6 +1,9 @@
 import { execFile } from "node:child_process";
+import { createHash, createHmac } from "node:crypto";
 import {
 	copyFileSync,
+	cpSync,
+	existsSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -30,6 +33,15 @@ import type { SourceFormat } from "../../src/sources/reader.js";
 const script = fileURLToPath(new URL("../../scripts/shared-fixtures.mjs", import.meta.url));
 const fixtures = new URL("../../../../docs/shared/fixtures/", import.meta.url);
 const presets = new URL("../../../../docs/shared/presets/", import.meta.url);
+const connectors = fileURLToPath(new URL("connectors/", fixtures));
+
+/** `--check` with another connectors folder: its exit code and what it wrote to stderr. */
+function checkConnectors(dir: string): Promise<{ code: number; stderr: string }> {
+	return promisify(execFile)(process.execPath, [script, "--check", "--connectors", dir]).then(
+		() => ({ code: 0, stderr: "" }),
+		(e: { code: number; stderr: string }) => e,
+	);
+}
 
 describe("shared fixtures (docs/shared/fixtures)", () => {
 	it("match what the engine produces today", async () => {
@@ -63,6 +75,32 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 			expect(run.stderr).toContain(
 				'variants[0].template.fields.teaser: "teaser" is not a role in roles',
 			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when a notion-blocks case has no HTML", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "connectors-"));
+		try {
+			cpSync(connectors, dir, { recursive: true });
+			rmSync(join(dir, "notion-blocks", "callout.html"));
+			const run = await checkConnectors(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain('the case "callout" has no callout.html');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the file when an exchange.json doesn't parse", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "connectors-"));
+		try {
+			cpSync(connectors, dir, { recursive: true });
+			writeFileSync(join(dir, "graphql", "no-paging", "exchange.json"), '{ "config": ');
+			const run = await checkConnectors(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain("graphql/no-paging/exchange.json: not valid JSON");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -317,6 +355,258 @@ describe("published-at-cases.json", () => {
 				return;
 			}
 			expect(r).toEqual({ ok: true, value: c.output, noTimezone: c.noTimezone === true });
+		},
+	);
+});
+
+/** The Wave 3 cases `connectors/README.md` lists, by connector. */
+const WAVE_3_CASES: Record<string, string[]> = {
+	s3: [
+		"single-key",
+		"glob-newest",
+		"glob-tie",
+		"list-paging",
+		"no-match",
+		"too-large-listed",
+		"unchanged",
+		"changed-etag",
+		"access-denied",
+		"signature-mismatch",
+		"clock-skew",
+		"no-such-bucket",
+		"wrong-region",
+		"authorization-header-malformed",
+		"aws-virtual-host",
+		"virtual-host-endpoint",
+		"dotted-bucket-path-style",
+		"r2-path-style",
+		"session-token",
+		"special-chars-key",
+		"folder-markers-ignored",
+		"slow-down-retry",
+		"redirect-refused",
+		"buckets-picker",
+		"buckets-picker-denied",
+	],
+	graphql: [
+		"no-paging",
+		"cursor-relay-edges",
+		"cursor-nodes",
+		"offset",
+		"offset-size-variable",
+		"union-keys",
+		"errors-array",
+		"partial-data-errors",
+		"data-null",
+		"request-error-400",
+		"auth-401",
+		"bearer-auth",
+		"header-auth",
+		"throttled-extension",
+		"rate-limited-429",
+		"server-error-retry",
+		"records-missing",
+		"records-not-objects",
+		"has-next-without-cursor",
+		"repeat-cursor",
+		"too-many-pages",
+		"not-graphql-body",
+		"redirect-refused",
+		"unchanged-hash",
+	],
+	notion: [
+		"query-basic",
+		"query-paging",
+		"filter-properties-ids",
+		"all-property-types",
+		"people-null-name",
+		"relation-has-more",
+		"files-property",
+		"cover-and-icon",
+		"content-blocks",
+		"content-nested",
+		"content-paging",
+		"synced-block",
+		"synced-original-not-shared",
+		"content-off",
+		"archived-included",
+		"name-collision",
+		"dotted-name",
+		"result-limit",
+		"content-reuse",
+		"content-full-due",
+		"unchanged-signed-urls",
+		"rate-limited-retry-after",
+		"rate-limited-blocked",
+		"server-error-retry",
+		"unauthorized",
+		"no-read-capability",
+		"not-shared",
+		"validation-error",
+		"timeout-budget",
+		"picker-data-sources",
+		"refresh-block-file",
+		"refresh-property-file",
+		"refresh-gone",
+	],
+};
+
+/** One case per row of connectors.md section 3.4's block table, then the rich-text and list cases. */
+const NOTION_BLOCK_CASES = [
+	"paragraph",
+	"headings",
+	"bulleted-list",
+	"numbered-list",
+	"to-do",
+	"toggle",
+	"quote",
+	"callout",
+	"code",
+	"equation",
+	"divider",
+	"image",
+	"media-external",
+	"media-notion-hosted",
+	"bookmark-embed-link-preview",
+	"table",
+	"columns",
+	"child-page",
+	"synced-block",
+	"tab",
+	"ignored",
+	"rich-text-annotations",
+	"rich-text-links-schemes",
+	"list-grouping",
+	"numbered-start",
+	"empty-page",
+];
+
+type Exchange = {
+	picker?: string;
+	previousFile?: string;
+	refresh?: { ref: string; expected: { url: string; expiresAt?: string } | null };
+	requests: { response: { bodyFile?: string } }[];
+};
+
+describe("connectors/ (Wave 3: S3, GraphQL, Notion)", () => {
+	it.each(Object.entries(WAVE_3_CASES))(
+		"%s holds the listed cases, each with one outcome",
+		(kind, names) => {
+			const dir = join(connectors, kind);
+			expect(readdirSync(dir).sort()).toEqual([...names].sort());
+			for (const name of names) {
+				const files = readdirSync(join(dir, name));
+				const exchange: Exchange = JSON.parse(
+					readFileSync(join(dir, name, "exchange.json"), "utf8"),
+				);
+				const outcomes = [
+					files.includes("expected.jsonl"),
+					files.includes("expected.json"),
+					exchange.refresh !== undefined,
+				];
+				expect(outcomes.filter(Boolean), `${kind}/${name}`).toHaveLength(1);
+				// API records come with their state, except GraphQL's, which records none.
+				expect(files.includes("expected.state.json"), `${kind}/${name}`).toBe(
+					kind === "notion" && files.includes("expected.jsonl"),
+				);
+				for (const r of exchange.requests) {
+					if (r.response.bodyFile !== undefined) expect(files).toContain(r.response.bodyFile);
+				}
+				if (exchange.previousFile !== undefined) expect(files).toContain(exchange.previousFile);
+			}
+		},
+	);
+
+	it("notion-blocks holds a case per row of the block table, each with its HTML", () => {
+		const files = readdirSync(join(connectors, "notion-blocks")).sort();
+		expect(files).toEqual(NOTION_BLOCK_CASES.flatMap((c) => [`${c}.html`, `${c}.json`]).sort());
+		expect(existsSync(join(connectors, "notion-properties.json"))).toBe(true);
+		expect(existsSync(join(connectors, "graphql-documents.json"))).toBe(true);
+	});
+
+	/** SigV4's encoding (connectors.md section 2.9): every byte but A-Z a-z 0-9 - . _ ~ as %XX. */
+	const sigv4Encode = (text: string) =>
+		[...Buffer.from(text, "utf8")]
+			.map((b) =>
+				/[A-Za-z0-9\-._~]/.test(String.fromCharCode(b)) && b < 128
+					? String.fromCharCode(b)
+					: `%${b.toString(16).toUpperCase().padStart(2, "0")}`,
+			)
+			.join("");
+
+	it("s3 requests send the canonical query string as their query, byte for byte", () => {
+		for (const name of WAVE_3_CASES.s3 ?? []) {
+			const exchange: { requests: { query: [string, string][]; rawQuery?: string }[] } = JSON.parse(
+				readFileSync(join(connectors, "s3", name, "exchange.json"), "utf8"),
+			);
+			for (const r of exchange.requests) {
+				const canonical = r.query
+					.map(([k, v]) => [sigv4Encode(k), sigv4Encode(v)] as const)
+					.sort((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : 1) : a[0] < b[0] ? -1 : 1))
+					.map(([k, v]) => `${k}=${v}`)
+					.join("&");
+				expect(r.rawQuery, `s3/${name}`).toBe(canonical);
+			}
+		}
+	});
+
+	it("notion-properties writes the files inside a rollup as their names only", () => {
+		const { cases }: { cases: { name: string; output: unknown }[] } = JSON.parse(
+			readFileSync(join(connectors, "notion-properties.json"), "utf8"),
+		);
+		expect(cases.find((c) => c.name === "rollup-files")?.output).toEqual([
+			["photo.jpg"],
+			["photo.jpg", "back.png"],
+			[],
+		]);
+	});
+
+	type SigV4Case = {
+		name: string;
+		keys: string;
+		region: string;
+		amzDate: string;
+		expected: {
+			canonicalRequest: string;
+			stringToSign: string;
+			signature: string;
+			authorization: string;
+		};
+	};
+	const sigv4: {
+		keys: Record<string, { secretAccessKey?: string; reversed?: [string, string] }>;
+		cases: SigV4Case[];
+	} = JSON.parse(readFileSync(join(connectors, "s3-sigv4", "cases.json"), "utf8"));
+
+	it("s3-sigv4 starts with the four examples AWS publishes", () => {
+		expect(sigv4.cases.slice(0, 4).map((c) => c.expected.signature)).toEqual([
+			"f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41",
+			"98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd",
+			"fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543",
+			"34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7",
+		]);
+	});
+
+	it.each(sigv4.cases.map((c) => [c.name, c] as const))(
+		"s3-sigv4 %s: its string to sign, signature and header follow from its canonical request",
+		(_, c) => {
+			// The AWS examples' keys are stored reversed (the connectors README says why).
+			const keys = sigv4.keys[c.keys] ?? {};
+			const secret = keys.secretAccessKey ?? [...(keys.reversed?.[1] ?? "")].reverse().join("");
+			const date = c.amzDate.slice(0, 8);
+			const scope = `${date}/${c.region}/s3/aws4_request`;
+			const hash = createHash("sha256").update(c.expected.canonicalRequest).digest("hex");
+			expect(c.expected.stringToSign).toBe(["AWS4-HMAC-SHA256", c.amzDate, scope, hash].join("\n"));
+			let key = createHmac("sha256", `AWS4${secret}`).update(date).digest();
+			for (const part of [c.region, "s3", "aws4_request"]) {
+				key = createHmac("sha256", key).update(part).digest();
+			}
+			const signature = createHmac("sha256", key).update(c.expected.stringToSign).digest("hex");
+			expect(c.expected.signature).toBe(signature);
+			const signedHeaders = c.expected.canonicalRequest.split("\n").at(-2);
+			expect(c.expected.authorization).toBe(
+				`AWS4-HMAC-SHA256 Credential=<accessKeyId>/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+			);
 		},
 	);
 });

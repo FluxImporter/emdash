@@ -1,0 +1,128 @@
+{
+	"config": {
+		"url": "https://shop.example.com/graphql",
+		"query": "query Products($after: String) { products(first: 1, after: $after) { nodes { id title price } pageInfo { hasNextPage endCursor } } }",
+		"records": "products.nodes",
+		"paging": "cursor",
+		"maxPages": 2
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "shop.example.com",
+			"path": "/graphql",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/graphql-response+json, application/json;q=0.9"
+			},
+			"body": {
+				"query": "query Products($after: String) { products(first: 1, after: $after) { nodes { id title price } pageInfo { hasNextPage endCursor } } }",
+				"variables": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/graphql-response+json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"products": {
+							"nodes": [
+								{
+									"id": "gid://shop/Product/1",
+									"title": "Desk lamp",
+									"price": "24.90"
+								}
+							],
+							"pageInfo": {
+								"hasNextPage": true,
+								"endCursor": "c1"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "shop.example.com",
+			"path": "/graphql",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/graphql-response+json, application/json;q=0.9"
+			},
+			"body": {
+				"query": "query Products($after: String) { products(first: 1, after: $after) { nodes { id title price } pageInfo { hasNextPage endCursor } } }",
+				"variables": {
+					"after": "c1"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/graphql-response+json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"products": {
+							"nodes": [
+								{
+									"id": "gid://shop/Product/2",
+									"title": "Floor lamp",
+									"price": "89.00"
+								}
+							],
+							"pageInfo": {
+								"hasNextPage": true,
+								"endCursor": "c2"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "shop.example.com",
+			"path": "/graphql",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/graphql-response+json, application/json;q=0.9"
+			},
+			"body": {
+				"query": "query Products($after: String) { products(first: 1, after: $after) { nodes { id title price } pageInfo { hasNextPage endCursor } } }",
+				"variables": {
+					"after": "c2"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/graphql-response+json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"products": {
+							"nodes": [
+								{
+									"id": "gid://shop/Product/3",
+									"title": "Wall light",
+									"price": "45.50"
+								}
+							],
+							"pageInfo": {
+								"hasNextPage": false,
+								"endCursor": "c3"
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

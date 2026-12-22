@@ -1,0 +1,295 @@
+{
+	"pageId": "22222222-2222-4222-8222-000000000001",
+	"blocks": [
+		{
+			"object": "block",
+			"id": "33333333-3333-4333-8333-000000000001",
+			"parent": {
+				"type": "page_id",
+				"page_id": "22222222-2222-4222-8222-000000000001"
+			},
+			"created_time": "2026-11-01T09:00:00.000Z",
+			"last_edited_time": "2026-11-20T10:00:00.000Z",
+			"created_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"last_edited_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"has_children": false,
+			"in_trash": false,
+			"type": "paragraph",
+			"paragraph": {
+				"rich_text": [
+					{
+						"type": "text",
+						"text": {
+							"content": "Kept.",
+							"link": null
+						},
+						"annotations": {
+							"bold": false,
+							"italic": false,
+							"strikethrough": false,
+							"underline": false,
+							"code": false,
+							"color": "default"
+						},
+						"plain_text": "Kept.",
+						"href": null
+					}
+				],
+				"color": "default"
+			}
+		},
+		{
+			"object": "block",
+			"id": "33333333-3333-4333-8333-000000000002",
+			"parent": {
+				"type": "page_id",
+				"page_id": "22222222-2222-4222-8222-000000000001"
+			},
+			"created_time": "2026-11-01T09:00:00.000Z",
+			"last_edited_time": "2026-11-20T10:00:00.000Z",
+			"created_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"last_edited_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"has_children": false,
+			"in_trash": false,
+			"type": "child_database",
+			"child_database": {
+				"title": "Parts"
+			}
+		},
+		{
+			"object": "block",
+			"id": "33333333-3333-4333-8333-000000000003",
+			"parent": {
+				"type": "page_id",
+				"page_id": "22222222-2222-4222-8222-000000000001"
+			},
+			"created_time": "2026-11-01T09:00:00.000Z",
+			"last_edited_time": "2026-11-20T10:00:00.000Z",
+			"created_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"last_edited_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"has_children": false,
+			"in_trash": false,
+			"type": "link_to_page",
+			"link_to_page": {
+				"type": "page_id",
+				"page_id": "22222222-2222-4222-8222-000000000009"
+			}
+		},
+		{
+			"object": "block",
+			"id": "33333333-3333-4333-8333-000000000004",
+			"parent": {
+				"type": "page_id",
+				"page_id": "22222222-2222-4222-8222-000000000001"
+			},
+			"created_time": "2026-11-01T09:00:00.000Z",
+			"last_edited_time": "2026-11-20T10:00:00.000Z",
+			"created_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"last_edited_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"has_children": false,
+			"in_trash": false,
+			"type": "breadcrumb",
+			"breadcrumb": {}
+		},
+		{
+			"object": "block",
+			"id": "33333333-3333-4333-8333-000000000005",
+			"parent": {
+				"type": "page_id",
+				"page_id": "22222222-2222-4222-8222-000000000001"
+			},
+			"created_time": "2026-11-01T09:00:00.000Z",
+			"last_edited_time": "2026-11-20T10:00:00.000Z",
+			"created_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"last_edited_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"has_children": false,
+			"in_trash": false,
+			"type": "table_of_contents",
+			"table_of_contents": {
+				"color": "default"
+			}
+		},
+		{
+			"object": "block",
+			"id": "33333333-3333-4333-8333-000000000006",
+			"parent": {
+				"type": "page_id",
+				"page_id": "22222222-2222-4222-8222-000000000001"
+			},
+			"created_time": "2026-11-01T09:00:00.000Z",
+			"last_edited_time": "2026-11-20T10:00:00.000Z",
+			"created_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"last_edited_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"has_children": true,
+			"in_trash": false,
+			"type": "template",
+			"template": {
+				"rich_text": [
+					{
+						"type": "text",
+						"text": {
+							"content": "New item",
+							"link": null
+						},
+						"annotations": {
+							"bold": false,
+							"italic": false,
+							"strikethrough": false,
+							"underline": false,
+							"code": false,
+							"color": "default"
+						},
+						"plain_text": "New item",
+						"href": null
+					}
+				]
+			},
+			"children": [
+				{
+					"object": "block",
+					"id": "33333333-3333-4333-8333-000000000007",
+					"parent": {
+						"type": "page_id",
+						"page_id": "33333333-3333-4333-8333-000000000006"
+					},
+					"created_time": "2026-11-01T09:00:00.000Z",
+					"last_edited_time": "2026-11-20T10:00:00.000Z",
+					"created_by": {
+						"object": "user",
+						"id": "44444444-4444-4444-8444-000000000001"
+					},
+					"last_edited_by": {
+						"object": "user",
+						"id": "44444444-4444-4444-8444-000000000001"
+					},
+					"has_children": false,
+					"in_trash": false,
+					"type": "paragraph",
+					"paragraph": {
+						"rich_text": [
+							{
+								"type": "text",
+								"text": {
+									"content": "Template body",
+									"link": null
+								},
+								"annotations": {
+									"bold": false,
+									"italic": false,
+									"strikethrough": false,
+									"underline": false,
+									"code": false,
+									"color": "default"
+								},
+								"plain_text": "Template body",
+								"href": null
+							}
+						],
+						"color": "default"
+					}
+				}
+			]
+		},
+		{
+			"object": "block",
+			"id": "33333333-3333-4333-8333-000000000008",
+			"parent": {
+				"type": "page_id",
+				"page_id": "22222222-2222-4222-8222-000000000001"
+			},
+			"created_time": "2026-11-01T09:00:00.000Z",
+			"last_edited_time": "2026-11-20T10:00:00.000Z",
+			"created_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"last_edited_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"has_children": false,
+			"in_trash": false,
+			"type": "unsupported",
+			"unsupported": {}
+		},
+		{
+			"object": "block",
+			"id": "33333333-3333-4333-8333-000000000009",
+			"parent": {
+				"type": "page_id",
+				"page_id": "22222222-2222-4222-8222-000000000001"
+			},
+			"created_time": "2026-11-01T09:00:00.000Z",
+			"last_edited_time": "2026-11-20T10:00:00.000Z",
+			"created_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"last_edited_by": {
+				"object": "user",
+				"id": "44444444-4444-4444-8444-000000000001"
+			},
+			"has_children": false,
+			"in_trash": false,
+			"type": "paragraph",
+			"paragraph": {
+				"rich_text": [
+					{
+						"type": "text",
+						"text": {
+							"content": "Also kept.",
+							"link": null
+						},
+						"annotations": {
+							"bold": false,
+							"italic": false,
+							"strikethrough": false,
+							"underline": false,
+							"code": false,
+							"color": "default"
+						},
+						"plain_text": "Also kept.",
+						"href": null
+					}
+				],
+				"color": "default"
+			}
+		}
+	]
+}

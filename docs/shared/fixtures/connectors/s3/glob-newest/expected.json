@@ -1,0 +1,10 @@
+{
+	"file": "products-a.csv",
+	"sha256": "f5e785a7eb458194b07941561198fdabc128096932b61f6a11867120bff312a5",
+	"state": {
+		"path": "exports/products-a.csv",
+		"size": 37,
+		"mtime": 1796104800,
+		"etag": "22da3d77bdd3e439b6cb4b64ae2fe255"
+	}
+}

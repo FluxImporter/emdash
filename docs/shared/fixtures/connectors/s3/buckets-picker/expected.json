@@ -1,0 +1,16 @@
+{
+	"items": [
+		{
+			"value": "flux-fixtures",
+			"label": "flux-fixtures"
+		},
+		{
+			"value": "flux.fixtures.example",
+			"label": "flux.fixtures.example"
+		},
+		{
+			"value": "shop-exports",
+			"label": "shop-exports"
+		}
+	]
+}

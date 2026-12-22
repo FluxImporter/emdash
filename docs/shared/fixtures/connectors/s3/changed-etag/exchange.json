@@ -1,0 +1,72 @@
+{
+	"config": {
+		"endpoint": "https://storage.example.com",
+		"region": "us-east-1",
+		"bucket": "flux-fixtures",
+		"path": "exports/products-*.csv",
+		"accessKeyId": "AKIDEXAMPLE"
+	},
+	"secrets": {
+		"secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+	},
+	"previous": {
+		"at": "2026-12-01T11:00:00.000Z",
+		"sha256": "39fac81b246fd2c0c5825e234cd5f1cf3fb970a0d3255a78c51d775989f41e5f",
+		"state": {
+			"path": "exports/products-a.csv",
+			"size": 37,
+			"mtime": 1796104800,
+			"etag": "a0211c477c8d61d6ee5edd8916b259c8"
+		}
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures",
+			"query": [
+				["list-type", "2"],
+				["prefix", "exports/products-"],
+				["delimiter", "/"],
+				["max-keys", "1000"],
+				["encoding-type", "url"]
+			],
+			"rawQuery": "delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2Fproducts-",
+			"headers": {
+				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=e214f3e6218c6045072f533a4bd239f1666f223277e2a85671631bb90a08ed1e",
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>flux-fixtures</Name><Prefix>exports%2Fproducts-</Prefix><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><Delimiter>%2F</Delimiter><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><Contents><Key>exports%2Fproducts-a.csv</Key><LastModified>2026-12-01T06:00:00.000Z</LastModified><ETag>&quot;97e60587d5d929ad038c84b5c91cd661&quot;</ETag><Size>37</Size><StorageClass>STANDARD</StorageClass></Contents></ListBucketResult>"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures/exports/products-a.csv",
+			"query": [],
+			"rawQuery": "",
+			"headers": {
+				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=bd53ad4fbd6defddbd349a62f781ba4839515d2e1c2f4ada0c929098dc97241a",
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/csv",
+					"content-length": "37",
+					"etag": "\"97e60587d5d929ad038c84b5c91cd661\"",
+					"last-modified": "Tue, 01 Dec 2026 06:00:00 GMT"
+				},
+				"bodyFile": "object.bin"
+			}
+		}
+	]
+}

@@ -1,0 +1,64 @@
+{
+	"config": {
+		"dataSource": "11111111-1111-4111-8111-111111111111"
+	},
+	"secrets": {
+		"token": "test-notion-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.notion.com",
+			"path": "/v1/pages/22222222-2222-4222-8222-000000000001/properties/fl%5Ds",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-notion-token-not-real",
+				"notion-version": "2026-12-01"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"object": "property_item",
+					"id": "fl%5Ds",
+					"type": "files",
+					"files": [
+						{
+							"name": "manual.pdf",
+							"type": "file",
+							"file": {
+								"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f1/manual.pdf?X-Amz-Signature=fixture-v3",
+								"expiry_time": "2026-12-01T13:00:00.000Z"
+							}
+						},
+						{
+							"name": "lamp.pdf",
+							"type": "external",
+							"external": {
+								"url": "https://cdn.example.com/specs/lamp.pdf"
+							}
+						},
+						{
+							"name": "photo 1.jpg",
+							"type": "file",
+							"file": {
+								"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f2/photo%201.jpg?X-Amz-Signature=fixture-v3",
+								"expiry_time": "2026-12-01T13:00:00.000Z"
+							}
+						}
+					]
+				}
+			}
+		}
+	],
+	"refresh": {
+		"ref": "property:22222222-2222-4222-8222-000000000001:fl%5Ds:2",
+		"expected": {
+			"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f2/photo%201.jpg?X-Amz-Signature=fixture-v3",
+			"expiresAt": "2026-12-01T13:00:00.000Z"
+		}
+	}
+}

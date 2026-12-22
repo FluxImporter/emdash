@@ -1,0 +1,40 @@
+{
+	"config": {
+		"endpoint": "https://storage.example.com",
+		"region": "us-east-1",
+		"bucket": "flux-fixtures",
+		"path": "exports/products-*.csv",
+		"accessKeyId": "AKIDEXAMPLE"
+	},
+	"secrets": {
+		"secretAccessKey": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "storage.example.com",
+			"path": "/flux-fixtures",
+			"query": [
+				["list-type", "2"],
+				["prefix", "exports/products-"],
+				["delimiter", "/"],
+				["max-keys", "1000"],
+				["encoding-type", "url"]
+			],
+			"rawQuery": "delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2Fproducts-",
+			"headers": {
+				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=e214f3e6218c6045072f533a4bd239f1666f223277e2a85671631bb90a08ed1e",
+				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+				"x-amz-date": "20261201T120000Z"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/xml"
+				},
+				"body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Name>flux-fixtures</Name><Prefix>exports%2Fproducts-</Prefix><KeyCount>1</KeyCount><MaxKeys>1000</MaxKeys><Delimiter>%2F</Delimiter><EncodingType>url</EncodingType><IsTruncated>false</IsTruncated><Contents><Key>exports%2Fproducts-notes.txt</Key><LastModified>2026-12-01T07:00:00.000Z</LastModified><ETag>&quot;57f20aa0154c41fc2aff9474a7a35330&quot;</ETag><Size>12</Size><StorageClass>STANDARD</StorageClass></Contents></ListBucketResult>"
+			}
+		}
+	]
+}

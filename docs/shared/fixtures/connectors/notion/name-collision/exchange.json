@@ -1,0 +1,215 @@
+{
+	"config": {
+		"dataSource": "11111111-1111-4111-8111-111111111111",
+		"content": false
+	},
+	"secrets": {
+		"token": "test-notion-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.notion.com",
+			"path": "/v1/data_sources/11111111-1111-4111-8111-111111111111",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-notion-token-not-real",
+				"notion-version": "2026-12-01"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"object": "data_source",
+					"id": "11111111-1111-4111-8111-111111111111",
+					"created_time": "2026-10-01T09:00:00.000Z",
+					"last_edited_time": "2026-11-30T09:00:00.000Z",
+					"created_by": {
+						"object": "user",
+						"id": "44444444-4444-4444-8444-000000000001"
+					},
+					"last_edited_by": {
+						"object": "user",
+						"id": "44444444-4444-4444-8444-000000000001"
+					},
+					"title": [
+						{
+							"type": "text",
+							"text": {
+								"content": "Products",
+								"link": null
+							},
+							"annotations": {
+								"bold": false,
+								"italic": false,
+								"strikethrough": false,
+								"underline": false,
+								"code": false,
+								"color": "default"
+							},
+							"plain_text": "Products",
+							"href": null
+						}
+					],
+					"description": [],
+					"icon": null,
+					"cover": null,
+					"properties": {
+						"Name": {
+							"id": "title",
+							"name": "Name",
+							"type": "title",
+							"title": {}
+						},
+						"_id": {
+							"id": "id%3B1",
+							"name": "_id",
+							"type": "rich_text",
+							"rich_text": {}
+						},
+						"_cover": {
+							"id": "cv%3B2",
+							"name": "_cover",
+							"type": "select",
+							"select": {
+								"options": []
+							}
+						}
+					},
+					"parent": {
+						"type": "database_id",
+						"database_id": "10101010-1010-4010-8010-101010101010"
+					},
+					"database_parent": {
+						"type": "workspace",
+						"workspace": true
+					},
+					"in_trash": false,
+					"url": "https://www.notion.so/10101010101040108010101010101010",
+					"public_url": null
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "api.notion.com",
+			"path": "/v1/data_sources/11111111-1111-4111-8111-111111111111/query",
+			"query": [["filter_properties", "title"], ["filter_properties", "id;1"], ["filter_properties", "cv;2"]],
+			"headers": {
+				"authorization": "Bearer test-notion-token-not-real",
+				"notion-version": "2026-12-01",
+				"content-type": "application/json"
+			},
+			"body": {
+				"page_size": 100,
+				"archive_status": "active",
+				"sorts": [
+					{
+						"timestamp": "created_time",
+						"direction": "ascending"
+					}
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"object": "list",
+					"results": [
+						{
+							"object": "page",
+							"id": "22222222-2222-4222-8222-000000000001",
+							"created_time": "2026-11-01T09:00:00.000Z",
+							"last_edited_time": "2026-11-20T10:15:00.000Z",
+							"created_by": {
+								"object": "user",
+								"id": "44444444-4444-4444-8444-000000000001"
+							},
+							"last_edited_by": {
+								"object": "user",
+								"id": "44444444-4444-4444-8444-000000000001"
+							},
+							"cover": null,
+							"icon": null,
+							"parent": {
+								"type": "data_source_id",
+								"data_source_id": "11111111-1111-4111-8111-111111111111",
+								"database_id": "10101010-1010-4010-8010-101010101010"
+							},
+							"in_trash": false,
+							"is_archived": false,
+							"properties": {
+								"Name": {
+									"id": "title",
+									"type": "title",
+									"title": [
+										{
+											"type": "text",
+											"text": {
+												"content": "Desk lamp",
+												"link": null
+											},
+											"annotations": {
+												"bold": false,
+												"italic": false,
+												"strikethrough": false,
+												"underline": false,
+												"code": false,
+												"color": "default"
+											},
+											"plain_text": "Desk lamp",
+											"href": null
+										}
+									]
+								},
+								"_id": {
+									"id": "id%3B1",
+									"type": "rich_text",
+									"rich_text": [
+										{
+											"type": "text",
+											"text": {
+												"content": "DL-24",
+												"link": null
+											},
+											"annotations": {
+												"bold": false,
+												"italic": false,
+												"strikethrough": false,
+												"underline": false,
+												"code": false,
+												"color": "default"
+											},
+											"plain_text": "DL-24",
+											"href": null
+										}
+									]
+								},
+								"_cover": {
+									"id": "cv%3B2",
+									"type": "select",
+									"select": {
+										"id": "s1",
+										"name": "Glossy",
+										"color": "default"
+									}
+								}
+							},
+							"url": "https://www.notion.so/Desk-lamp-22222222222242228222000000000001",
+							"public_url": null
+						}
+					],
+					"next_cursor": null,
+					"has_more": false,
+					"type": "page_or_data_source",
+					"page_or_data_source": {}
+				}
+			}
+		}
+	]
+}

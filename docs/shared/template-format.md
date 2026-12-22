@@ -463,11 +463,14 @@ before 0.9.0:
 | `publishedAt` | 0.11.0 | As above. |
 | `"format": "rfc2822"` (section 12.1) | 0.12.0 | 1.1.0 |
 | Attachment objects in `image` and `file` (section 12.2) | 0.12.0 | 1.1.0 |
+| Attachment `expiresAt` and `refresh`, and the `data-flux-attachment-*` image attributes (section 12.2, "Wave 3") | The Wave 3 release: its release prep writes the number here. | As EmDash. |
 
 Two of these aren't keys. An older plugin doesn't refuse `"format": "rfc2822"` as a key: EmDash reads it as a Luxon
 format, which no date matches, so every value fails `invalid_date`, and WordPress refuses its letters with
 `unsupported_date_format`. Attachment objects are values, not template keys: an older plugin fails such a record with
-`not_scalar`, as it always did.
+`not_scalar`, as it always did. Nor are the Wave 3 additions: a plugin of 0.12.0 or 1.1.0 ignores `expiresAt` and
+`refresh` (an attachment's other keys are ignored) and never refreshes; EmDash drops the `<img>` attributes, as it
+drops every attribute Portable Text doesn't keep, and WordPress keeps them in the stored HTML, where they do nothing.
 
 ## 6. Moving a template between platforms
 
@@ -1058,7 +1061,7 @@ the dry run does.
 Two additions for the Wave 1 integrations of Flux Importer Pro (design appendix
 `docs/superpowers/specs/2026-12-22-pro-integrations-wave-1-design.md` §4.1): a date format RSS feeds need, and the
 attachment objects the API connectors write (`docs/shared/connectors.md` §3.3). Both are generic: free imports use
-them too. Section 5 gives their first release.
+them too. Section 5 gives their first release. Section 12.2 ends with Wave 3's expiring links and their refresh.
 
 ### 12.1 The date format `"rfc2822"`
 
@@ -1130,3 +1133,45 @@ Airtable's attachment URLs expire two hours after the API returns them, and ever
 error code. The cases: text; an attachment; a list of two attachments; an empty list; a list of strings; an object
 without `id`; an `id` of 201 characters; an attachment with an `ftp:` URL; `null`; a number; an attachment with a
 blank `url`; an `id` of 200 emoji; an attachment whose `filename`, `size` and `type` have the wrong types.
+
+**Wave 3: expiring links and refresh** (design appendix
+`docs/superpowers/specs/2026-12-22-pro-integrations-wave-3-design.md` §3.4). Notion's own file URLs are "valid for 1
+hour", and the docs say not to cache them but to fetch the file object again for a working link
+(<https://developers.notion.com/reference/file-object>). Keyed by `id`, a known file is never downloaded again; a new
+file still has to be downloaded in the run, and a run can start more than an hour after its fetch (a real run made
+from an older dry run, or a long run whose later batches start after the hour). So:
+
+- **Attachment keys.** An attachment may also have `expiresAt` (a string, ISO 8601: when `url` stops working) and
+  `refresh` (a string of 1 to 500 characters: an opaque reference that the source's provider can turn into a fresh
+  URL; the core never reads it). A `refresh` that isn't a string of 1 to 500 characters fails `not_scalar`, as a bad
+  `id` does. An `expiresAt` that isn't a string holding an ISO 8601 date and time with `Z` or an offset
+  (`2026-12-01T13:00:00.000Z`) is ignored, as if absent: no early refresh, and the refresh after a refused download
+  still applies. An attachment without them behaves as above.
+- **Images inside HTML** (a `portableText` mapping with `format: "html"` on EmDash; the same mapping on WordPress,
+  which writes HTML) may carry the same data as attributes on `<img>`: `data-flux-attachment-id` (required for the
+  rest to count, 1 to 200 characters), `data-flux-attachment-ref` and `data-flux-attachment-expires`. With
+  `data-flux-attachment-id`, the image's media identity is the attachment's, as above (EmDash `a` plus the SHA-256 of
+  the id; WordPress `_flux_importer_media_key`), not its URL. The three attributes are removed from what is stored:
+  EmDash's Portable Text doesn't keep `<img>` attributes, and WordPress strips them before saving post content.
+- **Refresh.** Before downloading an attachment, or an image with an attachment id, that isn't in the media map:
+  1. If `expiresAt` is less than 300 s away, or has passed, and `refresh` is set, the core asks for a fresh URL first.
+  2. If the download answers `400`, `401`, `403`, `404` or `410`, `refresh` is set, and no refresh was made for this
+     attachment in this job, the core asks once, then downloads the fresh URL.
+  3. "Asks" means it calls the provider of the job's source: on EmDash `SourceProvider.refreshAttachment?(input: {
+     config; secrets; context: ProviderContext; refresh: string; now: () => number }): Promise<{ url: string;
+     expiresAt?: string } | null>`; on WordPress the interface `RefreshesAttachments` with `refreshAttachment(array
+     $config, array $secrets, string $refresh): ?array{url: string, expiresAt?: string}`. A job without a source (an
+     upload), or whose provider doesn't implement it, skips the refresh. `null`, a thrown error or a URL the media
+     guard refuses all fall back to the message above: "The attachment link may have expired: fetch the source
+     again."
+  4. Refreshes are cached by `refresh` for the job, and capped at 1,000 per job. Past the cap, the fallback message
+     applies. They count against the batch's time like downloads (EmDash `MEDIA_MIN_LEFT_MS`; WordPress's step
+     budget). A refresh that would start past the budget defers the record as a download does (`MediaDeferred`).
+
+  The Pro providers check the licence in `refreshAttachment`, as in `fetch`. The fresh URL goes through the media URL
+  checks as any `url` does.
+
+`media-cases.json` adds three cases for this, generated with the engine code that produces them: an attachment with
+`expiresAt` and `refresh`, giving a request that carries both; one with a 501-character `refresh` (`not_scalar`); and
+an HTML `<img>` with `data-flux-attachment-id`, giving the attachment's key and HTML with no `data-flux-*` attribute
+left.

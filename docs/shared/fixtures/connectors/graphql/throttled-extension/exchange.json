@@ -1,0 +1,82 @@
+{
+	"config": {
+		"url": "https://shop.example.com/graphql",
+		"query": "{ products { id title price } }",
+		"records": "products"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "shop.example.com",
+			"path": "/graphql",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/graphql-response+json, application/json;q=0.9"
+			},
+			"body": {
+				"query": "{ products { id title price } }",
+				"variables": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/graphql-response+json; charset=utf-8"
+				},
+				"body": {
+					"data": null,
+					"errors": [
+						{
+							"message": "Throttled",
+							"extensions": {
+								"code": "THROTTLED"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "shop.example.com",
+			"path": "/graphql",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/graphql-response+json, application/json;q=0.9"
+			},
+			"body": {
+				"query": "{ products { id title price } }",
+				"variables": {}
+			},
+			"wait": {
+				"min": 2000,
+				"max": 2000
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/graphql-response+json; charset=utf-8"
+				},
+				"body": {
+					"data": {
+						"products": [
+							{
+								"id": "gid://shop/Product/1",
+								"title": "Desk lamp",
+								"price": "24.90"
+							},
+							{
+								"id": "gid://shop/Product/2",
+								"title": "Floor lamp",
+								"price": "89.00"
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

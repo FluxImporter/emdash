@@ -1,0 +1,185 @@
+{
+	"documents": [
+		{
+			"name": "shorthand",
+			"document": "{ a }",
+			"accepted": true,
+			"operations": [
+				{
+					"kind": "query",
+					"name": null
+				}
+			]
+		},
+		{
+			"name": "named-query",
+			"document": "query Products { products { id } }",
+			"accepted": true,
+			"operations": [
+				{
+					"kind": "query",
+					"name": "Products"
+				}
+			]
+		},
+		{
+			"name": "two-queries-without-operation-name",
+			"document": "query A { a }\nquery B { b }",
+			"accepted": false,
+			"operations": [
+				{
+					"kind": "query",
+					"name": "A"
+				},
+				{
+					"kind": "query",
+					"name": "B"
+				}
+			],
+			"message": "operationName"
+		},
+		{
+			"name": "two-queries-with-operation-name",
+			"document": "query A { a }\nquery B { b }",
+			"operationName": "B",
+			"accepted": true,
+			"operations": [
+				{
+					"kind": "query",
+					"name": "A"
+				},
+				{
+					"kind": "query",
+					"name": "B"
+				}
+			]
+		},
+		{
+			"name": "operation-name-not-in-document",
+			"document": "query A { a }",
+			"operationName": "C",
+			"accepted": false,
+			"operations": [
+				{
+					"kind": "query",
+					"name": "A"
+				}
+			],
+			"message": "C"
+		},
+		{
+			"name": "mutation",
+			"document": "mutation Rename { renameProduct(id: 1, title: \"x\") { id } }",
+			"accepted": false,
+			"operations": [
+				{
+					"kind": "mutation",
+					"name": "Rename"
+				}
+			],
+			"message": "Flux only reads: the document has a mutation operation"
+		},
+		{
+			"name": "query-and-mutation",
+			"document": "query A { a }\nmutation B { b }",
+			"operationName": "A",
+			"accepted": false,
+			"operations": [
+				{
+					"kind": "query",
+					"name": "A"
+				},
+				{
+					"kind": "mutation",
+					"name": "B"
+				}
+			],
+			"message": "Flux only reads: the document has a mutation operation"
+		},
+		{
+			"name": "subscription",
+			"document": "subscription OnStock { stockChanged { id } }",
+			"accepted": false,
+			"operations": [
+				{
+					"kind": "subscription",
+					"name": "OnStock"
+				}
+			],
+			"message": "Flux only reads: the document has a subscription operation"
+		},
+		{
+			"name": "fragment-and-query",
+			"document": "fragment P on Product { id title }\nquery Products { products { ...P } }",
+			"accepted": true,
+			"operations": [
+				{
+					"kind": "query",
+					"name": "Products"
+				}
+			]
+		},
+		{
+			"name": "fragment-only",
+			"document": "fragment P on Product { id title }",
+			"accepted": false,
+			"operations": []
+		},
+		{
+			"name": "mutation-in-comment",
+			"document": "# mutation { deleteAll }\nquery Products { products { id } }",
+			"accepted": true,
+			"operations": [
+				{
+					"kind": "query",
+					"name": "Products"
+				}
+			]
+		},
+		{
+			"name": "mutation-in-string",
+			"document": "query Search { search(text: \"mutation { x }\") { id } }",
+			"accepted": true,
+			"operations": [
+				{
+					"kind": "query",
+					"name": "Search"
+				}
+			]
+		},
+		{
+			"name": "mutation-in-block-string",
+			"document": "query Search { search(text: \"\"\"\nmutation { x }\n\"\"\") { id } }",
+			"accepted": true,
+			"operations": [
+				{
+					"kind": "query",
+					"name": "Search"
+				}
+			]
+		},
+		{
+			"name": "escaped-quote-in-string",
+			"document": "query Search { search(text: \"say \\\"hi\\\" mutation\") { id } }",
+			"accepted": true,
+			"operations": [
+				{
+					"kind": "query",
+					"name": "Search"
+				}
+			]
+		},
+		{
+			"name": "empty",
+			"document": "",
+			"accepted": false,
+			"operations": []
+		},
+		{
+			"name": "only-a-comment",
+			"document": "# nothing here\n",
+			"accepted": false,
+			"operations": []
+		}
+	]
+}

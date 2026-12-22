@@ -1,0 +1,4 @@
+{
+	"error": "QUERY_FAILED",
+	"message": "Syntax Error: Expected Name, found <EOF>."
+}
