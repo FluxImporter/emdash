@@ -32,7 +32,7 @@ const PICKER_INPUT = z
  * Reads a picker route's body for an extension (Flux Importer Pro's `pro/airtable/bases` and the
  * like). Answers the config and the values of the secrets named in `secretNames`: a typed value
  * wins over a stored credential, and any other secret, typed or stored, is dropped unread. A
- * malformed body is `400 BAD_REQUEST`; a credential deleted since is `409 CREDENTIAL_MISSING`, as
+ * malformed body is `400 BAD_REQUEST`; a credential deleted since is `400 CREDENTIAL_MISSING`, as
  * for a fetch. The answer holds secrets: the route must never return or log them.
  */
 export async function readPickerInput(
@@ -62,7 +62,7 @@ export async function readPickerInput(
 			throw new PluginRouteError(
 				"CREDENTIAL_MISSING",
 				`Credential "${credential}" does not exist`,
-				409,
+				400,
 			);
 		}
 		secrets[name] = stored.value;
@@ -71,30 +71,32 @@ export async function readPickerInput(
 }
 
 /** Codes the admin can fix in the source dialog: a picker answers them with 400. */
-const FIXABLE = new Set(["BAD_CONFIG", "AUTH_FAILED", "NOT_FOUND"]);
-/**
- * Statuses a picker never answers: the admin reads 401 and 403 as its own sign-in and permission
- * errors, and Cloudflare replaces 502 and 504 with its own page.
- */
-const REFUSED_STATUSES = new Set([401, 403, 502, 504]);
+const FIXABLE = new Set([
+	"BAD_CONFIG",
+	"AUTH_FAILED",
+	"NOT_FOUND",
+	"BAD_REQUEST",
+	"CREDENTIAL_MISSING",
+]);
 
 /**
- * What an extension's picker route throws for a failure (connectors.md §2.8): a `ProviderError`
- * (from any copy of the core) keeps its code and message, with its own status when it names an
- * allowed one, else 400 for `BAD_CONFIG`, `AUTH_FAILED` and `NOT_FOUND` and 503 for the rest;
- * never 401, 403, 502 or 504. A `PluginRouteError` (such as `readPickerInput`'s) passes through.
- * Anything else is `503 PROVIDER_FAILED` without its message, which could quote a secret.
+ * What an extension's picker route throws for a failure (connectors.md §2.8): a picker answers
+ * only 400 or 503. A `ProviderError` (from any copy of the core) keeps its code and message, and
+ * its status comes from its code alone: 400 for a problem the admin can fix in the form
+ * (`BAD_CONFIG`, `AUTH_FAILED`, `NOT_FOUND`, `BAD_REQUEST`, `CREDENTIAL_MISSING`), 503 for the rest
+ * (rate limits, upstream failures, timeouts, the network). A `PluginRouteError` (such as
+ * `readPickerInput`'s) keeps its code and message, a 4xx but 429 as 400 and anything else as 503. Any
+ * other error is `503 PROVIDER_FAILED` without its message, which could quote a secret.
  */
 export function providerRouteError(e: unknown): PluginRouteError {
-	if (e instanceof PluginRouteError) return e;
+	if (e instanceof PluginRouteError) {
+		if (e.status === 400 || e.status === 503) return e;
+		// A rate limit (429) is a wait, not something to fix in the form.
+		const status = e.status >= 400 && e.status < 500 && e.status !== 429 ? 400 : 503;
+		return new PluginRouteError(e.code, e.message, status, e.details);
+	}
 	const provider = providerErrorOf(e);
 	if (!provider) return new PluginRouteError("PROVIDER_FAILED", "The connector failed", 503);
-	const { code, httpStatus } = provider;
-	const status =
-		httpStatus !== undefined && !REFUSED_STATUSES.has(httpStatus)
-			? httpStatus
-			: FIXABLE.has(code)
-				? 400
-				: 503;
-	return new PluginRouteError(code, (e as Error).message, status);
+	const { code } = provider;
+	return new PluginRouteError(code, (e as Error).message, FIXABLE.has(code) ? 400 : 503);
 }

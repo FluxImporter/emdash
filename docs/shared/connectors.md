@@ -551,11 +551,14 @@ additions apply on both platforms:
   `secrets` hold every secret of the form that has a value. A typed value wins over a stored credential. The route
   resolves names with the core's credential store (`CREDENTIAL_MISSING` for a deleted one) and never returns a
   secret. The answer: `{ "items": [{ "value": "<text or number>", "label": "<text>" }], "notice": "<text>" }`, at
-  most 1,000 items, `notice` optional. Failures use the connector's codes (section 7) with its message, answered with
-  HTTP 400 for a problem the admin can fix in the form (`BAD_CONFIG`, `AUTH_FAILED`, `NOT_FOUND`) and 503 otherwise,
-  never 401 or 403 (the admin reads those as its own sign-in and permission errors) nor 502 or 504 (Cloudflare
-  replaces those with its own page). On EmDash the route is a state-changing request (`X-EmDash-Request: 1`) and
-  `providerRouteError` gives these statuses; on WordPress it needs `manage_options` and the REST nonce.
+  most 1,000 items, `notice` optional. Failures use the connector's codes (section 7) with its message. **A picker
+  route answers only 400 or 503**: 400 for a problem the admin can fix in the form (`BAD_CONFIG`, `AUTH_FAILED`,
+  `NOT_FOUND`, a malformed request `BAD_REQUEST`, a deleted credential `CREDENTIAL_MISSING`), 503 for everything
+  else (`RATE_LIMITED`, an upstream `5xx`, `TIMEOUT`, `CONNECT_FAILED`), whatever status the upstream API gave. So it
+  never answers 401 or 403, which the admin reads as its own sign-in and permission errors, nor 502 or 504, which
+  Cloudflare replaces with its own page. On EmDash the route is a state-changing request (`X-EmDash-Request: 1`),
+  `readPickerInput` and `providerRouteError` give these statuses; on WordPress it needs `manage_options` and the REST
+  nonce.
 - **`format`** on the form: the format the provider's output always has (`"jsonl"` for API records and for SQL
   Server). The wizard proposes it before every other rule of section 1. The core's `row.kind === "sqlserver"` rule
   stays for a Pro plugin older than this release.
