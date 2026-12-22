@@ -32,7 +32,7 @@
 					},
 					"price": {
 						"type": "number",
-						"expr": "($p := $trim(`g:price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $a := $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))); $contains($a, ',') ? ($contains($a, '.') ? $replace($a, ',', '') : $replace($a, ',', '.')) : $a)"
+						"expr": "($p := $trim(`g:price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))))"
 					},
 					"currency": {
 						"type": "text",
@@ -40,7 +40,7 @@
 					},
 					"sale_price": {
 						"type": "number",
-						"expr": "($p := $trim(`g:sale_price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $a := $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))); $contains($a, ',') ? ($contains($a, '.') ? $replace($a, ',', '') : $replace($a, ',', '.')) : $a)"
+						"expr": "($p := $trim(`g:sale_price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))))"
 					},
 					"availability": {
 						"type": "text",
@@ -54,7 +54,12 @@
 					"item_group_id": { "type": "text", "from": "g:item_group_id" }
 				},
 				"taxonomies": {
-					"product_categories": { "expr": "`g:product_type`[0]", "separator": ">", "create": true }
+					"product_categories": {
+						"expr": "`g:product_type`[0]",
+						"separator": "|",
+						"hierarchy": ">",
+						"create": true
+					}
 				},
 				"rules": { "mode": "upsert" }
 			}
@@ -94,7 +99,7 @@
 					},
 					"price": {
 						"type": "number",
-						"expr": "($p := $trim(`g:price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $a := $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))); $contains($a, ',') ? ($contains($a, '.') ? $replace($a, ',', '') : $replace($a, ',', '.')) : $a)"
+						"expr": "($p := $trim(`g:price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))))"
 					},
 					"currency": {
 						"type": "text",
@@ -102,7 +107,7 @@
 					},
 					"sale_price": {
 						"type": "number",
-						"expr": "($p := $trim(`g:sale_price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $a := $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))); $contains($a, ',') ? ($contains($a, '.') ? $replace($a, ',', '') : $replace($a, ',', '.')) : $a)"
+						"expr": "($p := $trim(`g:sale_price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))))"
 					},
 					"availability": {
 						"type": "text",
@@ -116,7 +121,12 @@
 					"item_group_id": { "type": "text", "from": "g:item_group_id" }
 				},
 				"taxonomies": {
-					"product_categories": { "expr": "`g:product_type`[0]", "separator": ">", "create": true }
+					"product_categories": {
+						"expr": "`g:product_type`[0]",
+						"separator": "|",
+						"hierarchy": ">",
+						"create": true
+					}
 				},
 				"rules": { "mode": "upsert" }
 			}

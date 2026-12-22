@@ -33,5 +33,10 @@
       <g:id>P-6</g:id>
       <title>No price</title>
     </item>
+    <item>
+      <g:id>P-7</g:id>
+      <title>Point thousands, comma decimal</title>
+      <g:price>1.299,00 EUR</g:price>
+    </item>
   </channel>
 </rss>

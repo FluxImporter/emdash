@@ -397,13 +397,17 @@ Reads RSS 2.0 and Atom product feeds in the `g:` namespace
 | `condition` | `text` (`select` into a select field) | `g:condition` | `meta:condition` |
 | `product_type` | `text` | the first `g:product_type` | `meta:product_type` |
 | `item_group_id` | `text` | `g:item_group_id` | `meta:item_group_id` |
-| `product_categories` (taxonomy) | `create: true`, `separator: ">"` | the first `g:product_type` (`Home > Lighting > Lamps` gives three terms) | none |
+| `product_categories` (taxonomy) | `create: true`, `hierarchy: ">"`, `separator: "\|"` | the first `g:product_type`: in a hierarchical taxonomy `Home > Lighting > Lamps` is one nested term path (Home, then Lighting under it, then Lamps); a flat taxonomy ignores `hierarchy` (with the usual warning) and takes the whole text as one term | none |
 
-**Prices.** Merchant prices are a number, a space and an ISO 4217 code (`15.00 USD`). The amount is the text before the
-last space. If it holds both `,` and `.`, the `,` are dropped; if it holds only `,`, the `,` is the decimal point. The
-currency is the text after the last space, upper-cased, and must be three letters; anything else gives an empty
-currency. So `15.00 USD` gives 15 and `USD`; `1,299.00 USD` gives 1299; `15,99 EUR` gives 15.99; `1299 EUR` gives
-1299; `abc` fails the record with the number mapping's error. The `merchant-prices` fixture pins each.
+**Prices.** Merchant prices are a number, a space and an ISO 4217 code (`15.00 USD`), and Google's Merchant spec
+writes the number with `.` as its decimal point and no thousands separator. The amount is the text before the last
+space, passed as it is to the `number` mapping (default options), so an amount holding a `,` is never read as a number:
+it fails the record with the number mapping's existing error, `invalid_number`, as any unreadable number does, and is
+never silently misread. The currency is the text after the last space, upper-cased, and must be three letters;
+anything else gives an empty currency. So `15.00 USD` gives 15 and `USD`; `1299 EUR` gives 1299; `1,299.00 USD`,
+`15,99 EUR`, `1.299,00 EUR` and `abc` fail the record with `invalid_number`. The `merchant-prices` fixture pins each.
+(Settled in the Wave 1 contract PR, emdash #169: an earlier draft read `,` as a separator, which misread
+`1.299,00 EUR` as 1.299.)
 
 **Variants.** `item_group_id` variants come in as separate products, each with its `item_group_id`, until Wave 4's
 child records (programme design). The docs and the article say so.

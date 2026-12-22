@@ -112,8 +112,13 @@ expression rather than a `from` path, because of how the XML reader gives record
   `summary` take `#text` when they are objects.
 - "The first one that …" is a filter and `[0]`: the Atom `link` whose `rel` is `alternate` or absent, the RSS
   `enclosure` whose `@type` is an image, and so on.
-- Merchant prices (`15.00 USD`, `1,299.00 USD`, `15,99 EUR`) are split by an expression that gives the `number`
-  mapping an amount with `.` as its decimal point, and the currency only when it is three letters.
+- Merchant prices (`15.00 USD`) are split by an expression that gives the `number` mapping the amount as written and
+  the currency only when it is three letters. Google's Merchant spec writes the amount with `.` as its decimal point
+  and no thousands separator, so an amount with a `,` (`1,299.00 USD`, `15,99 EUR`, `1.299,00 EUR`) fails the record
+  with `invalid_number` instead of being misread.
+- `product_categories` reads the first `g:product_type` as one term path split on `>` (`hierarchy: ">"`, with `|` as
+  the separator between terms): in a hierarchical taxonomy `Home > Lighting > Lamps` is Lamps under Lighting under
+  Home. A flat taxonomy ignores `hierarchy` and keeps the whole text as one term.
 - The Merchant gallery is built as `<p><img src="…"></p>` per `g:additional_image_link`, at most 10, with `"`
   written as `%22` and `&` as `&amp;` in each URL, and imported as Portable Text images.
 
