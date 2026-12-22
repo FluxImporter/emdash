@@ -1063,7 +1063,7 @@ How each driver is set:
 | --- | --- | --- | --- |
 | mysql2 | `ssl: { ca: [system CAs…, ca], rejectUnauthorized: true, verifyIdentity: true }` | `ssl: { rejectUnauthorized: false }` | no `ssl`, `allowPublicKeyRetrieval: true` |
 | pg | `ssl: { ca: [system CAs…, ca], rejectUnauthorized: true }` (Node checks the name against `servername`, or against the IP address) | `ssl: { rejectUnauthorized: false }` | `ssl: false` |
-| `mysqli` | `ssl_set(null, null, <CA file>, null, null)` and the flag `MYSQLI_CLIENT_SSL` | the flag `MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT` | no flag |
+| `mysqli` | `ssl_set(null, null, <CA file>, null, null)` and the flag `MYSQLI_CLIENT_SSL` | the flags `MYSQLI_CLIENT_SSL \| MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT` (the second flag alone connects without TLS) | no flag |
 | `pgsql` / `pdo_pgsql` | `sslmode=verify-full sslrootcert=<CA file>` | `sslmode=require sslrootcert=<a path that doesn't exist>` | `sslmode=disable` |
 
 - **System CAs on Node.** When `ca` is set, Node's `tls.rootCertificates` plus `ca` are passed, so `ca` adds to the
