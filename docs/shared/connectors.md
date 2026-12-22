@@ -260,8 +260,9 @@ connector's kind. A source row (`packages/emdash/src/plugin/sources.ts`) stores:
 - `config`, the provider's `parseConfig` result: the non-secret fields of the tables above, with their defaults, plus
   `credentials`;
 - `config.credentials`, an object mapping each secret's name (`password`, `privateKey`, `passphrase`,
-  `serviceAccountKey`, `apiKey`, `token`) to the name of a stored credential. The core checks that the map is well formed and that each credential exists (`BAD_CONFIG`
-  otherwise). A secret value is never in `config`; `parseConfig` refuses one (`BAD_CONFIG`).
+  `serviceAccountKey`, `apiKey`, `token`) to the name of a stored credential. The core checks that the map is well
+  formed and that each credential exists (`BAD_CONFIG` otherwise). A secret value is never in `config`;
+  `parseConfig` refuses one (`BAD_CONFIG`).
 
 At fetch time the provider gets `config` and `secrets`, where `secrets[name]` is the stored credential's value for each
 entry of `config.credentials` (`secrets.password`, `secrets.privateKey`, …). A credential deleted since is
@@ -355,7 +356,8 @@ their patterns and percent-encoded before they go in a path.
    - rows without values are skipped, and cells right of the last header are ignored.
 
    The renames aren't reported as warnings (a connector's output carries none). The sample shows them. A sheet whose
-   header row is empty, or that has no rows, gives an empty output.
+   header row is empty, or that has no rows, gives an empty output. A `headerRow` past the tab's `rowCount` gives an
+   empty output without a cells request.
 4. Cell values (<https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/cells>):
    `effectiveValue.stringValue` is text and `boolValue` a boolean. `numberValue` is a number, or a date when
    `effectiveFormat.numberFormat.type` is `DATE`, `TIME` or `DATE_TIME`. An `errorValue` or no value is `null`. Dates
@@ -363,7 +365,9 @@ their patterns and percent-encoded before they go in a path.
    (<https://developers.google.com/workspace/sheets/api/reference/rest/v4/DateTimeRenderOption>). They are written as
    the XLSX reader writes dates: `YYYY-MM-DD` at midnight, else `YYYY-MM-DDTHH:mm:ss`, no zone, null outside the years
    0000 to 9999 (a `TIME` cell of 0.375 is `1899-12-30T09:00:00`). Percentages stay fractions (`0.125`), as in XLSX. A
-   header cell holding a number is named by the number as JavaScript writes it (`2026`).
+   header cell is named by the text of its value, as the XLSX reader names it: a number as JavaScript writes it
+   (`2026`), a boolean `true` or `false`, a date-formatted cell its date text (`2026-01-01`); an error cell counts as
+   empty.
 
 **Mapping defaults.** None beyond the deterministic suggester. A sheet without an identifier column is keyed by `_row`
 at best, and inserting a row then re-keys every row below it. The source dialog's help and the docs say to add an ID
@@ -375,7 +379,7 @@ column.
 
 | Answer | Code and message |
 | --- | --- |
-| Token endpoint `400 invalid_grant` | `AUTH_FAILED`: the key was deleted or disabled, or the server's clock is off. |
+| Token endpoint `400 invalid_grant` (OAuth's flat body, `{"error":"invalid_grant","error_description":…}`) | `AUTH_FAILED`: "Google refused the service account key: the key was deleted or disabled, or the server's clock is off". |
 | `401` | `AUTH_FAILED`. |
 | `403 PERMISSION_DENIED` | `AUTH_FAILED`: "The spreadsheet isn't shared with <client_email>", or with an API key, "isn't shared with Anyone with the link". |
 | `403` with reason `SERVICE_DISABLED` or `accessNotConfigured` | `BAD_CONFIG`: "Enable the Google Sheets API in the Google Cloud project of this key". |
@@ -383,7 +387,12 @@ column.
 | `400 FAILED_PRECONDITION` ("This operation is not supported for this document") | `BAD_CONFIG`: "This is an Excel file stored in Google Drive, not a Google Sheet. Open it in Google Sheets and save it as a Google Sheet, or import the .xlsx file from a URL." |
 | `429`, `500`, `503` | Retried after `min(2^n s + up to 1 s, 32 s)`, n from 0, while the fetch's 120 s allow (the backoff the limits page describes). Then `RATE_LIMITED` for `429` or `CONNECT_FAILED` for `5xx`. |
 
-Drive's answers to the skip check are the exception: a `403` or `404` there only turns the early skip off (section 4).
+A `403` is matched by its reason first, then by its status: the reason is `reason` of the `error.details[]` item whose
+`@type` is `type.googleapis.com/google.rpc.ErrorInfo`, or the legacy `error.errors[].reason`. `SERVICE_DISABLED` and
+`accessNotConfigured` give the "Enable the Google Sheets API" row, even though such a body also carries
+`status: "PERMISSION_DENIED"`; any other `403` gives the `PERMISSION_DENIED` row.
+
+Drive's answers to the skip check are the exception: any answer but `200` only turns the early skip off (section 4).
 
 **Limits.** The site's size limit applies to the output (section 5). Google's quotas are 300 read requests a minute per
 project and 60 a minute per user per project (<https://developers.google.com/workspace/sheets/api/limits>); with a
@@ -464,11 +473,11 @@ them as `null`, or `false` for a checkbox. A value the API does give (`""`, `0`,
 | `multipleSelects` | list of strings |
 | `multipleRecordLinks` | list of record IDs |
 | `multipleAttachments` | list of attachment objects: `id`, `url`, `filename`, `type`, `size`, and `width` and `height` for images, in that order (thumbnails left out) |
-| `singleCollaborator`, `createdBy`, `lastModifiedBy` | `{ "id", "email", "name" }`; list of those for `multipleCollaborators` |
+| `singleCollaborator`, `createdBy`, `lastModifiedBy` | `{ "id", "email", "name" }`, always those three keys in that order, a missing one `null` (deactivated users, groups) and any other key dropped; list of those for `multipleCollaborators` |
 | `barcode` | its `text` |
 | `button` | its `url`, or `null` |
 | `aiText` | its `value` |
-| `formula`, `rollup`, `lookup` (`multipleLookupValues`) | the value as the API gives it (a scalar or a list); an error value (`{ "error": … }`, `{ "specialValue": … }`) is `null` |
+| `formula`, `rollup`, `lookup` (`multipleLookupValues`) | the value as the API gives it (a scalar or a list); an error value (`{ "error": … }`, `{ "specialValue": … }`) is `null`, and in a list each error item is `null` while the list stays |
 | any other type | the value as the API gives it |
 
 **Mapping defaults.** The form's `suggest` is `{ "key": "_id", "referenceMatch": "key" }` (section 2.8). So the wizard
@@ -609,8 +618,10 @@ Google Sheets and Airtable produce **API records**: one staged JSON Lines file, 
 The text above is the Wave 1 design appendix's section 3, word for word, so its references are the appendix's: its
 sections 5.3 and 5.4 are this document's 2.6 and 2.7, its 4.1 is `docs/shared/template-format.md` §12.2, its 4.2 is
 section 2.8 here, and its 4.3 is the Source formats rule for keys containing `.`. The bytes of each line are
-`JSON.stringify`'s, keys in the connector's order, even for a name that is an array index (`2026`); WordPress writes
-them with `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE`. The connector fixtures compare the files byte for byte.
+`JSON.stringify`'s, keys in the connector's order, even for a name that is an array index (`2026`), and numbers as
+JavaScript writes them (`1e+25`, not PHP's `1.0e+25`); WordPress writes them with `JSON_UNESCAPED_SLASHES |
+JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS` (U+2028 and U+2029 unescaped) and writes floats in exponent
+form as JavaScript does. The connector fixtures compare the files byte for byte.
 
 ## 4. Change detection
 
@@ -636,7 +647,8 @@ fetches.
   (<https://developers.google.com/workspace/drive/api/reference/rest/v3/files>). Formula results that change without
   an edit (`NOW()`, `IMPORTRANGE`, `GOOGLEFINANCE`) don't move it. The docs say so, and `force` reads the sheet
   anyway. When Drive answers `403` or `404` (the Drive API isn't enabled for the key's project, or an API key can't
-  read the file's metadata), there is no early skip: the sheet is read, and the output's SHA-256 decides. A fetch
+  read the file's metadata), there is no early skip: the sheet is read, and the output's SHA-256 decides. Any other
+  answer but `200` (a `401`, `429` or `5xx`) does the same: it isn't retried and doesn't fail the fetch. A fetch
   that read the sheet records `{ spreadsheet, sheetId, headerRow, modifiedTime }` with the `modifiedTime` Drive gave
   it, or without `modifiedTime` when it didn't ask Drive (the first fetch, `force`) or Drive refused, so the next
   fetch reads the sheet and the hash decides.
@@ -651,7 +663,8 @@ fetches.
   3. A full fetch records `since` as the `Date` header of its first records page answered `200` (the first one of
      the fetch, even when the listing restarts) minus 60 s, using Airtable's clock rather than the site's, and
      `fullAt` as the site's `now()`. Both are ISO 8601 UTC instants with milliseconds
-     (`2026-12-31T23:59:01.000Z`).
+     (`2026-12-31T23:59:01.000Z`). A page without a `Date` header that parses (RFC 9110's date) falls back to the
+     site's `now()` minus 60 s.
 
   The check asks for no field and makes no schema call, so it costs exactly one request; it returns at most one
   record. (The design appendix also names the primary field with `fields[]`; that needs the field's ID, which only the

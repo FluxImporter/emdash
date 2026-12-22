@@ -1069,9 +1069,12 @@ days, no weekday, or a weekday that doesn't match the date. A Luxon token format
 format is defined here, and neither platform depends on one library's parser (on WordPress, not `DATE_RFC2822`, which
 refuses `EST`, a missing weekday and two-digit years). It reads text as follows:
 
-1. Comments in parentheses are removed, runs of whitespace (space, tab, CR, LF) become one space, and the text is
-   trimmed.
-2. Then it must be `[day-name ","] day month year time [zone]`:
+1. Comments in parentheses are replaced by a space, runs of whitespace (space, tab, CR, LF) become one space, and the
+   text is trimmed. A comment runs from `(` to its matching `)`, and comments nest (`(a (b) c)` is one comment); an
+   unmatched `(` or `)` makes the text `invalid_date`.
+2. Then it must be `[day-name ","] day month year time [zone]`, the parts separated by one space, except that the space
+   after the comma may be missing (`Mon,20 Nov 2026 09:30:00 GMT`). A zone needs its space (`09:30:00+0200` is
+   `invalid_date`):
    - `day-name` is `Mon` to `Sun` (any case). It is ignored, even when it doesn't match the date.
    - `day` is 1 or 2 digits.
    - `month` is `Jan` to `Dec` (any case).
@@ -1087,8 +1090,9 @@ refuses `EST`, a missing weekday and two-digit years). It reads text as follows:
 
 Errors, whole-second truncation, the future rule and the year range work as for any `publishedAt` or `date` value.
 `value-cases.json` pins the reading with `date` cases using `"format": "rfc2822"` (each zone form, a one-digit day, no
-day-name, a wrong day-name, two-digit years `49` and `50`, a comment, extra spaces, no zone with `tz`, `31 Feb`,
-`24:00`, an ISO string, a number, `null`), and `published-at-cases.json` with four cases (`GMT`, `+0200`, no zone, no
+day-name, a wrong day-name, no space after the comma, a zone without its space, two-digit years `49` and `50`, a
+comment, a nested comment, an unmatched `(`, extra spaces, no zone with `tz`, `31 Feb`, `24:00`, an ISO string, a
+number, `null`), and `published-at-cases.json` with four cases (`GMT`, `+0200`, no zone, no
 zone with `tz: "UTC"`) and their `noTimezone` mark.
 
 `"rfc2822"` is a named format, not Luxon tokens, so WordPress's token check (section 5) doesn't apply to it.

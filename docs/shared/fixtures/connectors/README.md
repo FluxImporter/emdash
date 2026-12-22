@@ -65,12 +65,12 @@ in no header.
 
 A case has exactly one of:
 
-- `expected.jsonl` and `expected.state.json`: the fetch succeeded with a changed output. `expected.jsonl` is the
-  staged file **byte for byte** (`connectors.md` §3.3): one JSON object per line, each followed by `\n`, keys in the
-  connector's order, even a name that is an array index (`2026`), which a JavaScript object would move first; JSON
-  as `JSON.stringify` writes it (no spaces, `/` and non-ASCII not escaped; WordPress: `JSON_UNESCAPED_SLASHES |
-  JSON_UNESCAPED_UNICODE`). An empty sheet or table is a 0-byte file. `expected.state.json` is the `state` the
-  fetch records.
+- `expected.jsonl` and `expected.state.json`: the fetch succeeded with a changed output. `expected.jsonl` is the staged
+  file **byte for byte** (`connectors.md` §3.3): one JSON object per line, each followed by `\n`, keys in the
+  connector's order, even a name that is an array index (`2026`), which a JavaScript object would move first; JSON as
+  `JSON.stringify` writes it (no spaces, `/`, non-ASCII, U+2028 and U+2029 not escaped, numbers as JavaScript writes
+  them; WordPress: `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS`). An empty sheet
+  or table is a 0-byte file. `expected.state.json` is the `state` the fetch records.
 - `expected.json` with `{ "error": "<code>" }`: the fetch failed with that code and staged nothing. With `message`,
   the error's message contains that text (the remedy the design asks for); other wording is each platform's own.
 - `expected.json` with `{ "unchanged": true, "state": { … } }`: the fetch was unchanged, by the early check or because
@@ -78,21 +78,23 @@ A case has exactly one of:
 
 ## Cases
 
-Google Sheets (`connectors.md` §2.6): `typed-cells` (numbers, booleans, text, `DATE`, `DATE_TIME`, `TIME`, a percent,
-an error cell, an empty cell; an empty row and a row with only an error cell are skipped), `header-row-3`,
+Google Sheets (`connectors.md` §2.6), 16 cases: `typed-cells` (numbers, booleans, text, `DATE`, `DATE_TIME`, `TIME`, a
+percent, an error cell, an empty cell; an empty row and a row with only an error cell are skipped), `header-row-3`,
 `header-names` (blank, repeated and padded headers, a header named `_row`, a numeric header, a cell right of the
 header), `blocks` (18,278 columns: blocks of 2 rows), `renamed-tab` (found by `sheetId`; its title holds a `'`),
 `missing-tab`, `not-shared`, `excel-in-drive`, `api-not-enabled`, `rate-limited` (`429`, then `200`), `unchanged`
 (Drive's `modifiedTime` equal: no Sheets request), `api-key` (no token request, `key=` on each request),
-`drive-unavailable` (Drive `403`: no early skip, the hash decides), `empty-sheet`, `dotted-header`.
+`drive-unavailable` (Drive `403`: no early skip, the hash decides), `empty-sheet`, `dotted-header`,
+`token-invalid-grant` (the token request carries `expected.jwt`; the endpoint answers `400 invalid_grant`:
+`AUTH_FAILED`).
 
-Airtable (`connectors.md` §2.7): `field-types` (every type of §2.7's table, a formula error, a select given as an
-object, a button without a URL, an AI text in error), `empty-fields` (omitted fields are `null`, a checkbox `false`;
+Airtable (`connectors.md` §2.7), 16 cases: `field-types` (every type of §2.7's table, a formula error, a select given as
+an object, a button without a URL, an AI text in error), `empty-fields` (omitted fields are `null`, a checkbox `false`;
 `""`, `0` and `[]` stay), `paging` (three pages), `view`, `iterator-expired` (`422 LIST_RECORDS_ITERATOR_NOT_AVAILABLE`,
-restarted once), `rate-limited` (`429`, a 30 s wait, then `200`), `rate-limited-twice` (three `429`s:
-`RATE_LIMITED`), `auth-failed` (`401`), `no-permission` (`403`), `table-gone`, `view-gone`, `check-unchanged` (one
-request), `check-changed` (a full fetch follows), `full-due` (24 hours since the last full fetch: no check),
-`name-collision` (fields named `_id` and `_createdTime`), `dotted-name`.
+restarted once), `rate-limited` (`429`, a 30 s wait, then `200`), `rate-limited-twice` (three `429`s: `RATE_LIMITED`),
+`auth-failed` (`401`), `no-permission` (`403`), `table-gone`, `view-gone`, `check-unchanged` (one request),
+`check-changed` (a full fetch follows), `full-due` (24 hours since the last full fetch: no check), `name-collision`
+(fields named `_id` and `_createdTime`), `dotted-name`.
 
 ## `google-auth/`
 

@@ -29,11 +29,11 @@
 					"updated": { "type": "date", "from": "atom:updated" },
 					"image": {
 						"type": "image",
-						"expr": "($e := enclosure[$substringBefore(`@type`, '/') = 'image'][0].`@url`; $m := `media:content`[`@medium` = 'image' or $substringBefore(`@type`, '/') = 'image'][0].`@url`; $e ? $e : ($m ? $m : `media:thumbnail`[0].`@url`))"
+						"expr": "($e := enclosure[$substring(`@type`, 0, 6) = 'image/'][0].`@url`; $m := `media:content`[`@medium` = 'image' or $substring(`@type`, 0, 6) = 'image/'][0].`@url`; $e ? $e : ($m ? $m : `media:thumbnail`[0].`@url`))"
 					},
 					"enclosure": {
 						"type": "file",
-						"expr": "enclosure[$not($substringBefore(`@type`, '/') = 'image')][0].`@url`"
+						"expr": "enclosure[$not($substring(`@type`, 0, 6) = 'image/')][0].`@url`"
 					}
 				},
 				"taxonomies": {
@@ -100,11 +100,11 @@
 					"updated": { "type": "date", "from": "updated" },
 					"image": {
 						"type": "image",
-						"expr": "($l := link[`@rel` = 'enclosure' and $substringBefore(`@type`, '/') = 'image'][0].`@href`; $l ? $l : `media:thumbnail`[0].`@url`)"
+						"expr": "($l := link[`@rel` = 'enclosure' and $substring(`@type`, 0, 6) = 'image/'][0].`@href`; $l ? $l : `media:thumbnail`[0].`@url`)"
 					},
 					"enclosure": {
 						"type": "file",
-						"expr": "link[`@rel` = 'enclosure' and $not($substringBefore(`@type`, '/') = 'image')][0].`@href`"
+						"expr": "link[`@rel` = 'enclosure' and $not($substring(`@type`, 0, 6) = 'image/')][0].`@href`"
 					}
 				},
 				"taxonomies": {

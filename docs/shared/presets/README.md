@@ -106,8 +106,8 @@ Namespaced names are read as written, so the presets use the conventional prefix
 `atom:` and `g:`; a feed that binds the namespaces to other prefixes leaves those roles empty. A few roles need an
 expression rather than a `from` path, because of how the XML reader gives records (Source formats, "XML"):
 
-- An element with attributes is an object with its text under `#text`, and a repeated element is a list. A `from`
-  path reads the text of the first, but an expression sees the object: so the RSS `guid` (often
+- An element with attributes is an object with its text under `#text`, and a repeated element is a list. A `from` path
+  stops at a list (a text mapping then fails `not_scalar`), and an expression sees the object: so the RSS `guid` (often
   `<guid isPermaLink="false">`), the RSS `category` (`<category domain="…">`) and the Atom Merchant `title` and
   `summary` take `#text` when they are objects.
 - "The first one that …" is a filter and `[0]`: the Atom `link` whose `rel` is `alternate` or absent, the RSS
