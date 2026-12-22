@@ -783,10 +783,15 @@ checks before it sends anything. `docs/shared/fixtures/connectors/graphql-docume
 
 **Records.** The value at `data.<records>`:
 
-- an array: each item is a record, and must be an object;
+- an array at a path whose last segment is `edges`: each item's `node` (an item without an object `node` is
+  `QUERY_FAILED`);
+- any other array: each item is a record, and must be an object;
 - an object with an `edges` array: each edge's `node` (an edge without an object `node` is `QUERY_FAILED`);
 - an object with a `nodes` array: the nodes;
 - anything else, or missing: `QUERY_FAILED`, naming the path.
+
+So `records: "products.edges"` and `records: "products"` read the same records from a Relay connection. A list field
+that is really named `edges` and holds records can be read through a GraphQL alias (`items: edges { … }`).
 
 The output has every key that appears at the top level of any record, in order of first appearance, on every record,
 with `null` where a record lacks it (section 3.3, "every record has every key"). Nested values stay as the server gave
