@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "The API key's API restrictions don't allow the Google Sheets API"
+}

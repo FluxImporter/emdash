@@ -401,14 +401,16 @@ column.
 | `401` | `AUTH_FAILED`. |
 | `403 PERMISSION_DENIED` | `AUTH_FAILED`: "The spreadsheet isn't shared with <client_email>", or with an API key, "isn't shared with Anyone with the link". |
 | `403` with reason `SERVICE_DISABLED` or `accessNotConfigured` | `BAD_CONFIG`: "Enable the Google Sheets API in the Google Cloud project of this key". |
+| `403` with reason `API_KEY_SERVICE_BLOCKED`, `API_KEY_HTTP_REFERRER_BLOCKED`, `API_KEY_IP_ADDRESS_BLOCKED` or another `API_KEY_<restriction>_BLOCKED` (the API key's restrictions refuse the request) | `AUTH_FAILED`, naming the restriction rather than the sharing: "The API key's API restrictions don't allow the Google Sheets API" (`API_KEY_SERVICE_BLOCKED`), that the key only allows requests from certain websites (`API_KEY_HTTP_REFERRER_BLOCKED`), or that it doesn't allow this server's IP address (`API_KEY_IP_ADDRESS_BLOCKED`), each with what to change in the Google Cloud console. |
 | `404` | `NOT_FOUND`. |
 | `400 FAILED_PRECONDITION` ("This operation is not supported for this document") | `BAD_CONFIG`: "This is an Excel file stored in Google Drive, not a Google Sheet. Open it in Google Sheets and save it as a Google Sheet, or import the .xlsx file from a URL." |
 | `429`, `500`, `503` | Retried after `min(2^n s + up to 1 s, 32 s)`, n from 0, while the fetch's 120 s allow (the backoff the limits page describes). Then `RATE_LIMITED` for `429` or `CONNECT_FAILED` for `5xx`. |
 
 A `403` is matched by its reason first, then by its status: the reason is `reason` of the `error.details[]` item whose
 `@type` is `type.googleapis.com/google.rpc.ErrorInfo`, or the legacy `error.errors[].reason`. `SERVICE_DISABLED` and
-`accessNotConfigured` give the "Enable the Google Sheets API" row, even though such a body also carries
-`status: "PERMISSION_DENIED"`; any other `403` gives the `PERMISSION_DENIED` row.
+`accessNotConfigured` give the "Enable the Google Sheets API" row, and an `API_KEY_…_BLOCKED` reason the API key
+restriction row, even though such bodies also carry `status: "PERMISSION_DENIED"`; any other `403` gives the
+`PERMISSION_DENIED` row. Every `403` message also quotes Google's own message.
 
 Drive's answers to the skip check are the exception: any answer but `200` only turns the early skip off (section 4).
 

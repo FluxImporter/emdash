@@ -1,0 +1,56 @@
+{
+	"config": {
+		"spreadsheet": "1FluxImporterFixtureSheet_0123456789abcdefg",
+		"sheetId": 0,
+		"headerRow": 1
+	},
+	"secrets": {
+		"apiKey": "test-api-key-not-real"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "sheets.googleapis.com",
+			"path": "/v4/spreadsheets/1FluxImporterFixtureSheet_0123456789abcdefg",
+			"query": [
+				[
+					"fields",
+					"properties.title,sheets.properties(sheetId,title,sheetType,gridProperties(rowCount,columnCount))"
+				],
+				["key", "test-api-key-not-real"]
+			],
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 403,
+						"message": "Requests to this API sheets.googleapis.com method google.apps.sheets.v4.SpreadsheetsService.GetSpreadsheet are blocked.",
+						"status": "PERMISSION_DENIED",
+						"details": [
+							{
+								"@type": "type.googleapis.com/google.rpc.ErrorInfo",
+								"reason": "API_KEY_SERVICE_BLOCKED",
+								"domain": "googleapis.com",
+								"metadata": {
+									"service": "sheets.googleapis.com",
+									"methodName": "google.apps.sheets.v4.SpreadsheetsService.GetSpreadsheet",
+									"consumer": "projects/123456789012",
+									"apiName": "sheets.googleapis.com"
+								}
+							},
+							{
+								"@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+								"locale": "en-US",
+								"message": "Requests to this API sheets.googleapis.com method google.apps.sheets.v4.SpreadsheetsService.GetSpreadsheet are blocked."
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}
