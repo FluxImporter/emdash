@@ -22,6 +22,7 @@
 				["max-keys", "1000"],
 				["encoding-type", "url"]
 			],
+			"rawQuery": "delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2F%C3%9Cn%C3%AFcode%20price%20list%2Bv2%20100%25.csv",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=304f4c7c42ec9238bdb76415028447ee2e8e27411d0f606fb8aa2d44f1e90d09",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -40,6 +41,7 @@
 			"host": "storage.example.com",
 			"path": "/flux-fixtures/exports/%C3%9Cn%C3%AFcode%20price%20list%2Bv2%20100%25.csv",
 			"query": [],
+			"rawQuery": "",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=a934c0b3bcb305f78eb519117cbab724b835ad8cf41890eaed838f23d74d902f",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

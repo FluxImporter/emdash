@@ -22,6 +22,7 @@
 				["max-keys", "1000"],
 				["encoding-type", "url"]
 			],
+			"rawQuery": "delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2F",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=a0eee9b46d798bbb944d8786eb1f1eea232a4a47506eb45b3c86a6d142b967a7",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -40,6 +41,7 @@
 			"host": "storage.example.com",
 			"path": "/flux-fixtures/exports/products.csv",
 			"query": [],
+			"rawQuery": "",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=b199f8783618b72effb250c4f5f12eedf0b70e20f1fcccee8155bccca94ac5f4",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

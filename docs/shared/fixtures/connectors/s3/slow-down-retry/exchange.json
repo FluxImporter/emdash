@@ -22,6 +22,7 @@
 				["max-keys", "1000"],
 				["encoding-type", "url"]
 			],
+			"rawQuery": "delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2Fproducts.csv",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=9fadf3741d685d933c035c1f053be1c7b55ae89899a48f65567f652e74d40373",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -46,6 +47,7 @@
 				["max-keys", "1000"],
 				["encoding-type", "url"]
 			],
+			"rawQuery": "delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2Fproducts.csv",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=846912d6e84d0059ff680511ba436ae7c82dc96124fb03083881316b60cdddc0",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -74,6 +76,7 @@
 				["max-keys", "1000"],
 				["encoding-type", "url"]
 			],
+			"rawQuery": "delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2Fproducts.csv",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=d342c610025860cac55c3d68b08b9aa9d6febc50a86a86f87a7dc41a87620ce9",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -96,6 +99,7 @@
 			"host": "storage.example.com",
 			"path": "/flux-fixtures/exports/products.csv",
 			"query": [],
+			"rawQuery": "",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=68a2080dce838c75d5e1e43926878f25f412d9d9ebec4720e6b8f8163bfa1497",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

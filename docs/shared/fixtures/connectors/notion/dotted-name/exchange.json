@@ -71,6 +71,12 @@
 							"number": {
 								"format": "number"
 							}
+						},
+						"2026": {
+							"id": "yr%3B4",
+							"name": "2026",
+							"type": "checkbox",
+							"checkbox": {}
 						}
 					},
 					"parent": {
@@ -91,7 +97,7 @@
 			"method": "POST",
 			"host": "api.notion.com",
 			"path": "/v1/data_sources/11111111-1111-4111-8111-111111111111/query",
-			"query": [["filter_properties", "title"], ["filter_properties", "se;3"]],
+			"query": [["filter_properties", "title"], ["filter_properties", "se;3"], ["filter_properties", "yr;4"]],
 			"headers": {
 				"authorization": "Bearer test-notion-token-not-real",
 				"notion-version": "2026-12-01",
@@ -138,6 +144,11 @@
 							"in_trash": false,
 							"is_archived": false,
 							"properties": {
+								"2026": {
+									"id": "yr%3B4",
+									"type": "checkbox",
+									"checkbox": true
+								},
 								"Name": {
 									"id": "title",
 									"type": "title",

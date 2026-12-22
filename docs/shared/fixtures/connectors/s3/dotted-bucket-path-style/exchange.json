@@ -20,6 +20,7 @@
 				["max-keys", "1000"],
 				["encoding-type", "url"]
 			],
+			"rawQuery": "delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2Fproducts.csv",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=cc344c04c528d3b8d2e31931e761d7476823dcee765866584932a1e7deef7e5e",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -38,6 +39,7 @@
 			"host": "s3.us-east-1.amazonaws.com",
 			"path": "/flux.fixtures.example/exports/products.csv",
 			"query": [],
+			"rawQuery": "",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=1701be513265aa9334fec903a4f1fcc60f8fb3f266d7fa83c428ad0b7895bdb7",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

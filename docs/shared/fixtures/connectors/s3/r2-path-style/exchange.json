@@ -22,6 +22,7 @@
 				["max-keys", "1000"],
 				["encoding-type", "url"]
 			],
+			"rawQuery": "delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2Fproducts-",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/auto/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=0ed5ff156639ac565dea559c16038966b18906265c2fc6c9d6a3a13b62c702a5",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -40,6 +41,7 @@
 			"host": "0f1e2d3c4b5a69788796a5b4c3d2e1f0.r2.cloudflarestorage.com",
 			"path": "/shop-exports/exports/products-2026-12-01.jsonl",
 			"query": [],
+			"rawQuery": "",
 			"headers": {
 				"authorization": "AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261201/auto/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=240a65486f46ef9bffb77a9313fc754b625d8572eff81d79e5bf06e56a6a38ac",
 				"x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

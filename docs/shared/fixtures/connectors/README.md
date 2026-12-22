@@ -84,6 +84,10 @@ helpers on both platforms learn. A Wave 1 case has none of them and replays as b
   auth header.
 - `requests[].body`: the request body, compared as parsed JSON (key order and spacing don't matter). GraphQL and
   Notion `POST`s have it.
+- `requests[].rawQuery` (S3): the query string as sent, byte for byte, without the `?` (`""` for none). It is the
+  SigV4 canonical query string (`connectors.md` §2.9, "Signing"), so a space is `%20` and the names are sorted. `query`
+  still lists the same pairs decoded.
+- `requests[].host` includes the port when the URL has a non-default one (`flux-fixtures.minio.example.com:9443`).
 - `requests[].path` is the path as sent, percent-encoding included (`/flux-fixtures/exports/%C3%9Cn%C3%AFcode%20price…`,
   `/v1/pages/…/properties/fl%5Ds`). `query` stays decoded, so Notion's `filter_properties=%3AUPp` is
   `["filter_properties", ":UPp"]`, and an ID encoded twice (`%253AUPp`) fails the case.
@@ -154,16 +158,18 @@ Every Wave 3 case uses the clock `2026-12-01T12:00:00.000Z` and obviously fake c
 matches no provider's key pattern), the session token `test-session-token-not-real`, and the tokens
 `test-graphql-token-not-real` and `test-notion-token-not-real`. No store, server or workspace accepts them.
 
-S3 (`connectors.md` §2.9), 23 cases. Most use a generic S3-compatible endpoint, `https://storage.example.com`, in path
+S3 (`connectors.md` §2.9), 25 cases. Most use a generic S3-compatible endpoint, `https://storage.example.com`, in path
 style: `single-key` (a plain key, listed with the key as `prefix`), `glob-newest` (the newest wins over the greatest
 name; a `.txt` and a "folder" don't match), `glob-tie` (equal times: the greatest key in code-point order, `a` after
 `B`), `list-paging` (two pages, a continuation token holding `/`, `+` and `=`), `no-match` (`NOT_FOUND`),
 `too-large-listed` (`Size` 1,001 over `maxBytes` 1,000: no download), `unchanged` (path, size, time and ETag equal: no
 download), `changed-etag` (only the ETag differs: downloaded), `access-denied`, `signature-mismatch`, `clock-skew`,
 `no-such-bucket`, `wrong-region` (AWS `301 PermanentRedirect` with `x-amz-bucket-region`: `BAD_CONFIG` naming
+`eu-west-1`), `authorization-header-malformed` (AWS `400` with only the body's `<Region>`: `BAD_CONFIG` naming
 `eu-west-1`), `aws-virtual-host` (no endpoint: `flux-fixtures.s3.eu-central-1.amazonaws.com`),
 `dotted-bucket-path-style` (no endpoint, a dotted bucket: path style on `s3.us-east-1.amazonaws.com`),
-`r2-path-style` (an R2 account endpoint, region `auto`), `session-token` (`x-amz-security-token` sent and signed),
+`r2-path-style` (an R2 account endpoint, region `auto`), `virtual-host-endpoint` (an endpoint with a port and a
+trailing `/`, and `addressing: "virtual"`: `flux-fixtures.minio.example.com:9443`, `GET /`), `session-token` (`x-amz-security-token` sent and signed),
 `special-chars-key` (a key with spaces, `+`, `%` and non-ASCII characters: listed as `encoding-type=url` writes it,
 signed and fetched once-encoded), `folder-markers-ignored` (`exports/*` matches the newest key `exports/`, a folder
 marker, which is never a file), `slow-down-retry` (`503 SlowDown`, 1 s, `500`, 2 s, then the listing, each request
@@ -187,8 +193,10 @@ page property endpoint, two pages), `files-property`, `cover-and-icon` (a file c
 icon, an external cover, a file icon, a native icon and a custom emoji: `null`), `content-blocks`, `content-nested`
 (depth first), `content-paging`, `synced-block` (the original's children read), `synced-original-not-shared` (`404`
 there: empty), `content-off`, `archived-included`, `name-collision` (properties named `_id` and `_cover`),
-`dotted-name`, `result-limit` (`request_status` `incomplete`: `TOO_LARGE`), `content-reuse` (a `previous.jsonl` with
-three pages, one changed: one block request, for that page only; the others' content copied as it was),
+`dotted-name` (a property named `2026`, last in the schema Notion returns and first among the properties in the output),
+`result-limit` (`request_status` `incomplete`: `TOO_LARGE`), `content-reuse` (a `previous.jsonl` with
+four pages: one changed, one new since, and one whose time is unchanged but within 60 s of the previous start; block
+requests for those three only, and the other two pages' content copied as it was),
 `content-full-due` (25 hours since `fullAt`: every page's content read, and a block edited without moving its page's
 time reaches the output), `unchanged-signed-urls` (a full refresh reads the same pages with new signed URLs in a
 `files` property, a cover and an image: `{ "unchanged": true }` with the same `stableHash`), `rate-limited-retry-after`
@@ -233,7 +241,8 @@ for some refused ones, `message`, text the `BAD_CONFIG` message contains.
 One file pair per case: `<case>.json` holds `{ "pageId", "blocks" }`, a page's blocks as Notion returns them, each
 block with `has_children` also given a `children` array: the tree the connector assembles from its block requests (a
 duplicate `synced_block`'s children are its original's). `<case>.html` holds the exact HTML the block mapping writes
-for it (`connectors.md` §3.4): the file's bytes, with no trailing newline (`empty-page.html` is empty). One case per row
+for it (`connectors.md` §3.4): the file's bytes, with no trailing newline (`empty-page.html` is empty). `paragraph`
+holds a `'`, which is written as it is. One case per row
 of the block table (`paragraph` … `ignored`), then `rich-text-annotations`, `rich-text-links-schemes`,
 `list-grouping`, `numbered-start` and `empty-page`.
 
@@ -241,6 +250,7 @@ of the block table (`paragraph` … `ignored`), then `rich-text-annotations`, `r
 
 `{ "pageId", "cases": [ … ] }`: one Notion property value each (`property`, as a page's `properties` holds it), with
 the output value it gives (`connectors.md` §2.11, "Property values" and "Files"), for a page with that ID.
+`rollup-files` pins files inside a rollup: their names only.
 
 ## `google-auth/`
 

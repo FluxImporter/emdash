@@ -590,6 +590,57 @@
 			"output": ["Bulb", 4]
 		},
 		{
+			"name": "rollup-files",
+			"property": {
+				"id": "q%3Ar",
+				"type": "rollup",
+				"rollup": {
+					"type": "array",
+					"array": [
+						{
+							"type": "files",
+							"files": [
+								{
+									"name": "photo.jpg",
+									"type": "file",
+									"file": {
+										"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f-a/photo.jpg?X-Amz-Signature=fixture-v1",
+										"expiry_time": "2026-12-01T13:00:00.000Z"
+									}
+								}
+							]
+						},
+						{
+							"type": "files",
+							"files": [
+								{
+									"name": "photo.jpg",
+									"type": "file",
+									"file": {
+										"url": "https://prod-files-secure.s3.us-west-2.amazonaws.com/fixture-space/f-b/photo.jpg?X-Amz-Signature=fixture-v1",
+										"expiry_time": "2026-12-01T13:00:00.000Z"
+									}
+								},
+								{
+									"name": "back.png",
+									"type": "external",
+									"external": {
+										"url": "https://cdn.example.com/back.png"
+									}
+								}
+							]
+						},
+						{
+							"type": "files",
+							"files": []
+						}
+					],
+					"function": "show_original"
+				}
+			},
+			"output": [["photo.jpg"], ["photo.jpg", "back.png"], []]
+		},
+		{
 			"name": "rollup-incomplete",
 			"property": {
 				"id": "q%3Ar",

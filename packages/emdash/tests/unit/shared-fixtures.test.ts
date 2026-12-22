@@ -375,7 +375,9 @@ const WAVE_3_CASES: Record<string, string[]> = {
 		"clock-skew",
 		"no-such-bucket",
 		"wrong-region",
+		"authorization-header-malformed",
 		"aws-virtual-host",
+		"virtual-host-endpoint",
 		"dotted-bucket-path-style",
 		"r2-path-style",
 		"session-token",
@@ -520,6 +522,43 @@ describe("connectors/ (Wave 3: S3, GraphQL, Notion)", () => {
 		expect(files).toEqual(NOTION_BLOCK_CASES.flatMap((c) => [`${c}.html`, `${c}.json`]).sort());
 		expect(existsSync(join(connectors, "notion-properties.json"))).toBe(true);
 		expect(existsSync(join(connectors, "graphql-documents.json"))).toBe(true);
+	});
+
+	/** SigV4's encoding (connectors.md section 2.9): every byte but A-Z a-z 0-9 - . _ ~ as %XX. */
+	const sigv4Encode = (text: string) =>
+		[...Buffer.from(text, "utf8")]
+			.map((b) =>
+				/[A-Za-z0-9\-._~]/.test(String.fromCharCode(b)) && b < 128
+					? String.fromCharCode(b)
+					: `%${b.toString(16).toUpperCase().padStart(2, "0")}`,
+			)
+			.join("");
+
+	it("s3 requests send the canonical query string as their query, byte for byte", () => {
+		for (const name of WAVE_3_CASES.s3 ?? []) {
+			const exchange: { requests: { query: [string, string][]; rawQuery?: string }[] } = JSON.parse(
+				readFileSync(join(connectors, "s3", name, "exchange.json"), "utf8"),
+			);
+			for (const r of exchange.requests) {
+				const canonical = r.query
+					.map(([k, v]) => [sigv4Encode(k), sigv4Encode(v)] as const)
+					.sort((a, b) => (a[0] === b[0] ? (a[1] < b[1] ? -1 : 1) : a[0] < b[0] ? -1 : 1))
+					.map(([k, v]) => `${k}=${v}`)
+					.join("&");
+				expect(r.rawQuery, `s3/${name}`).toBe(canonical);
+			}
+		}
+	});
+
+	it("notion-properties writes the files inside a rollup as their names only", () => {
+		const { cases }: { cases: { name: string; output: unknown }[] } = JSON.parse(
+			readFileSync(join(connectors, "notion-properties.json"), "utf8"),
+		);
+		expect(cases.find((c) => c.name === "rollup-files")?.output).toEqual([
+			["photo.jpg"],
+			["photo.jpg", "back.png"],
+			[],
+		]);
 	});
 
 	type SigV4Case = {

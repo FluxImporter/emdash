@@ -1144,7 +1144,9 @@ from an older dry run, or a long run whose later batches start after the hour). 
 - **Attachment keys.** An attachment may also have `expiresAt` (a string, ISO 8601: when `url` stops working) and
   `refresh` (a string of 1 to 500 characters: an opaque reference that the source's provider can turn into a fresh
   URL; the core never reads it). A `refresh` that isn't a string of 1 to 500 characters fails `not_scalar`, as a bad
-  `id` does. An attachment without them behaves as above.
+  `id` does. An `expiresAt` that isn't a string holding an ISO 8601 date and time with `Z` or an offset
+  (`2026-12-01T13:00:00.000Z`) is ignored, as if absent: no early refresh, and the refresh after a refused download
+  still applies. An attachment without them behaves as above.
 - **Images inside HTML** (a `portableText` mapping with `format: "html"` on EmDash; the same mapping on WordPress,
   which writes HTML) may carry the same data as attributes on `<img>`: `data-flux-attachment-id` (required for the
   rest to count, 1 to 200 characters), `data-flux-attachment-ref` and `data-flux-attachment-expires`. With

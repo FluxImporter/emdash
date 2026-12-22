@@ -571,11 +571,11 @@ uses no SDK.
 | Field | Type | Required | Rule |
 | --- | --- | --- | --- |
 | `kind` | `"s3"` | yes | |
-| `endpoint` | string | no | An `http` or `https` URL with no path, query or user info. Absent means AWS: `https://s3.<region>.amazonaws.com`. R2 is `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, or `https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com` for an EU-jurisdiction bucket (<https://developers.cloudflare.com/r2/api/tokens/>). |
+| `endpoint` | string | no | An `http` or `https` URL whose path is empty or `/`, with no query, fragment or user info; a port is kept. Absent means AWS: `https://s3.<region>.amazonaws.com`. R2 is `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, or `https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com` for an EU-jurisdiction bucket (<https://developers.cloudflare.com/r2/api/tokens/>). |
 | `region` | string | no, default `us-east-1` | `^[a-z0-9-]{1,32}$`. R2 uses `auto`, and treats an empty value or `us-east-1` as `auto` (<https://developers.cloudflare.com/r2/api/s3/api/>). |
 | `bucket` | string | yes | `^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$` (the general-purpose bucket naming rules). A static choice with `allowOther`, fed by the bucket picker. |
 | `path` | string | yes | 1 to 1,024 characters: an object key, or a glob in its last segment (section 3.1), with no leading `/`. |
-| `addressing` | `"auto"` \| `"path"` \| `"virtual"` | no, default `"auto"` | A static choice. `auto` means virtual-host style for AWS (no `endpoint`) when the bucket name has no `.`, and path style otherwise. |
+| `addressing` | `"auto"` \| `"path"` \| `"virtual"` | no, default `"auto"` | A static choice. `auto` means virtual-host style for AWS (no `endpoint`) when the bucket name has no `.`, and path style otherwise, so always path style with an `endpoint`. |
 | `accessKeyId` | string | yes | 1 to 128 printable ASCII characters. Not a secret: AWS and R2 show it as an identifier. |
 | `secretAccessKey` | string, secret | yes | 1 to 1,024 characters. |
 | `sessionToken` | string, secret | no | Up to 8,192 characters, for temporary credentials. |
@@ -598,8 +598,13 @@ uses no SDK.
 guarded fetch (section 4.2): the checks the free URL source makes, public addresses only, private ones in development,
 and no redirect followed (D15). A guard refusal is `CONNECT_FAILED`, with the guard's message.
 
-**Addressing** (<https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html>). Virtual-host style is
-`https://<bucket>.s3.<region>.amazonaws.com/<key>`. Path style is `<endpoint>/<bucket>/<key>`. AWS still supports path
+**Addressing** (<https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html>). Without an `endpoint`,
+virtual-host style is `https://<bucket>.s3.<region>.amazonaws.com/<key>` and path style
+`https://s3.<region>.amazonaws.com/<bucket>/<key>`. With an `endpoint` (R2, MinIO and the rest), virtual-host style is
+`<scheme>://<bucket>.<endpoint host>[:<port>]/<key>`: the bucket and a `.` go before the endpoint's host, and the
+scheme and port stay. Path style is `<scheme>://<endpoint host>[:<port>]/<bucket>/<key>`. Both go through the same
+guard (D15), which checks the host actually requested. The signed `host` header is that URL's host, with its port
+when the URL has one that isn't the scheme's default (`flux-fixtures.minio.example.com:9443`). AWS still supports path
 style and has postponed its deprecation. Virtual-host style over HTTPS fails for bucket names that contain dots,
 because the wildcard certificate doesn't match them, so `auto` uses path style for those. R2's documentation gives only
 the account endpoint and doesn't state an addressing style. Flux uses path style there (`auto` with an `endpoint`),
@@ -639,6 +644,11 @@ A `412` restarts the download from 0, once.
    - The URI encodes every byte except `A-Z a-z 0-9 - . _ ~`, as uppercase `%XX`, with a space as `%20`, and keeps
      `/` inside the object key. S3 paths are encoded once and not normalised. The request is sent with this same path.
    - Query names and values are encoded the same way (a `/` is encoded there too), then sorted by name.
+     **The request is sent with this same query string**, byte for byte and in this order:
+     `delimiter=%2F&encoding-type=url&list-type=2&max-keys=1000&prefix=exports%2F%C3%9Cn%C3%AFcode%20price…`. A space
+     is `%20`, never `+`: S3 doesn't read `+` as a space when it rebuilds the canonical query, so the form encoding that
+     `URLSearchParams` and PHP's `http_build_query` write by default gives `SignatureDoesNotMatch` for any prefix
+     with a space, `+` or `*`.
    - The headers are `host`, `x-amz-content-sha256`, `x-amz-date`, and `x-amz-security-token` with a session token,
      plus `range` and `if-match` when WordPress resumes. Names are lower-case, sorted, with trimmed values.
    - The payload hash is the SHA-256 of the empty body,
@@ -846,8 +856,8 @@ file downloads go through the core's media fetch, with its own guard.
 4. Content (when `content` is `true`): `GET /v1/blocks/{page_id}/children?page_size=100`, every page (`start_cursor`),
    then the same for each block with `has_children`, depth first, in order
    (<https://developers.notion.com/reference/get-block-children>: "Returns only the first level of children").
-   `child_page` and `child_database` blocks aren't descended, and nor is a block whose row of section 3.4 writes
-   nothing. A `synced_block` whose `synced_from` names another block reads that block's children instead. A `404`
+   `child_page` and `child_database` blocks aren't descended, and nor is a block of section 3.4's last row (the types
+   that write nothing: `child_database` … an HTML `embed.file_upload`). A `synced_block` whose `synced_from` names another block reads that block's children instead. A `404`
    there (the original isn't shared) leaves it empty. More than 10,000 blocks in one page is `TOO_LARGE`, naming the
    page.
 
@@ -855,7 +865,9 @@ file downloads go through the core's media fetch, with its own guard.
 
 1. `_id` (the page ID, dashed), `_url`, `_createdTime`, `_lastEditedTime` (ISO 8601 with `Z`, as Notion gives them);
 2. `_icon` (an emoji string, an attachment object, or `null`), `_cover` (an attachment object or `null`);
-3. every property, by name, in schema order;
+3. every property, by name, in schema order: names that are array indexes (`0` to `4294967294`, written without
+   leading zeros) first, in ascending numeric order, then the others in the order Notion returns them. That is the
+   order JavaScript's `JSON.parse` gives the schema's `properties` object; WordPress sorts to match;
 4. `_content` (HTML, `""` for an empty page), only when `content` is `true`.
 
 A property named like one of these `_` keys gets `_2` added, as repeated headers do. An icon of type `emoji` is the
@@ -869,14 +881,14 @@ emoji; of type `file` or `external` an attachment object (below); of any other t
 | `number` | number or `null` |
 | `select`, `status` | the option's `name`, or `null` |
 | `multi_select` | list of option names |
-| `date` | `start` only. Date only: `YYYY-MM-DD`. With a time: ISO 8601 in UTC with `Z` (`2026-12-01T07:30:00.000Z`). With no offset but a `time_zone`, it is read in that zone. With neither, it is kept without a zone. `end` isn't written; the docs say a range imports its start. |
+| `date` | `start` only. Date only: `YYYY-MM-DD`. With a time: ISO 8601 in UTC with `Z` (`2026-12-01T07:30:00.000Z`). With no offset but a `time_zone`, it is read in that zone; a time that occurs twice (a fold) is the earlier instant, and one that doesn't occur (a gap) moves forward by the gap's length, as Temporal's `"compatible"` disambiguation and PHP's `DateTime` do. With neither, it is kept without a zone. `end` isn't written; the docs say a range imports its start. |
 | `people`, `created_by`, `last_edited_by` | `{ "id", "name", "email" }`, `name` and `email` `null` when Notion gives none (2026-12-01); a list for `people`. Groups and bots give `"email": null`. |
 | `files` | list of attachment objects (below) |
 | `checkbox` | `true` or `false` |
 | `url`, `email`, `phone_number` | string or `null` |
 | `formula` | the inner value: string, number, boolean, or a `date` as above; `null` for `unsupported` |
 | `relation` | list of page IDs (dashed) |
-| `rollup` | `number` or `date` as above; `array`: each item converted by its own type; `null` for `unsupported` or `incomplete` |
+| `rollup` | `number` or `date` as above; `array`: each item converted by its own type, except that a `files` item gives the list of its files' `name`s (below); `null` for `unsupported` or `incomplete` |
 | `created_time`, `last_edited_time` | ISO 8601 with `Z` |
 | `unique_id` | `"<prefix>-<number>"`, or the number when there is no prefix |
 | `verification` | its `state` |
@@ -884,7 +896,15 @@ emoji; of type `file` or `external` an attachment object (below); of any other t
 | `button` | `null` |
 | any other type | the value as the API gives it (the value under the key its `type` names) |
 
-`docs/shared/fixtures/connectors/notion-properties.json` pins one value of each type.
+Files inside a rollup aren't attachments. A rollup item carries no source page or property, and its index is the
+position in the relation, so no identity built from it is stable across entries (two related pages' `photo.jpg` at
+index 0 would merge, and one page's photo would be downloaded again under every entry that relates to it), and no
+endpoint refreshes it. So a `files` item in a rollup `array` writes only the files' `name`s, Notion-hosted and
+external alike: `[["photo.jpg"], ["photo.jpg", "back.png"]]`. Nothing in it expires, so `stableHash` (section 4) needs
+no rule for it. To import those files, import the related data source with its `files` property and reference it.
+The docs say so.
+
+`docs/shared/fixtures/connectors/notion-properties.json` pins one value of each type, and `rollup-files`.
 
 **Files.** Each file object (<https://developers.notion.com/reference/file-object>) becomes an attachment object with
 the keys `id`, `url`, `filename`, then `expiresAt` and `refresh` for Notion-hosted files (section 3.3), in that order:
@@ -1006,7 +1026,7 @@ Times finer than a millisecond are truncated. Example output:
 ### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion)
 
 Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
-`source.format: "jsonl"`, which the provider form names (section 4.2), so the wizard proposes it.
+`source.format: "jsonl"`, which the provider form names (section 2.8), so the wizard proposes it.
 
 - **Encoding.** UTF-8, one JSON object per record, each followed by `\n` (the last one too). An empty table or sheet
   stages an empty file (0 bytes): a valid source with no records.
@@ -1097,8 +1117,10 @@ Rich text, in every block that has it:
 **Exact bytes.** Both platforms write exactly these bytes (`docs/shared/fixtures/connectors/notion-blocks/`):
 
 - Blocks are written one after another with nothing between them: no newline, no space. An empty page is `""`.
+- Escaping writes exactly `&amp;`, `&lt;`, `&gt;` and `&quot;`. Nothing else is escaped: a `'` is written as it is
+  (PHP: `htmlspecialchars($text, ENT_COMPAT)`; the default flags would write `&#039;`).
 - Void elements are written `<br>`, `<hr>` and `<img …>`, without a closing slash. Attribute values are in double
-  quotes and escaped as text is (`&`, `<`, `>`, `"`). An attribute is written only where the table shows it, in the
+  quotes and escaped as text is. An attribute is written only where the table shows it, in the
   table's order: `<img src alt data-flux-attachment-id data-flux-attachment-ref data-flux-attachment-expires>`, then
   `<ol start>`, `<code class>`, `<a href>`.
 - Each rich-text item is written on its own, annotations nested around its text; neighbouring items are never merged.
@@ -1110,7 +1132,8 @@ Rich text, in every block that has it:
 - Children that the table doesn't place (a `paragraph`'s, a heading's, a `toggle`'s) follow the block, even when the
   block itself is skipped as empty. A `quote` is `<blockquote><p>text</p>children</blockquote>`, without the `<p>`
   when its text is empty. A `tab`'s tabs are its `paragraph` children: the label is the paragraph's plain text, the
-  content its children. A block whose row writes nothing writes nothing for its children either.
+  content its children. A block of the table's last row (`child_database` … an HTML `embed.file_upload`) writes nothing
+  for its children either; an empty `paragraph` or `toggle` still writes its children.
 - Labels taken from captions, names, URLs and titles (`alt`, the file and link rows, `child_page`, a tab's label) are
   plain text: the `plain_text` joined, escaped, without annotations. In `alt` a caption's LF stays as it is; elsewhere
   it becomes `<br>`. A `figcaption` and a `code` caption are rich text. The text inside `code` and `equation` follows
@@ -1177,7 +1200,7 @@ fetches.
 - **S3.** As for files, with the ETag too. `state` is `{ path, size, mtime, etag }`: the joined key, `Size`,
   `LastModified` in Unix seconds, and the `ETag` without its quotes. All four equal to `previous.state` means
   unchanged, with no download. Otherwise the connector downloads and compares the SHA-256, as for files (section 4.1).
-- **GraphQL.** As for SQL Server: every fetch reads every page, with no early skip, and records no `state`.
+- **GraphQL.** Every fetch reads every page, with no early skip, and records no `state`.
 - **Notion.** `state` is `{ dataSource, content, archived, startedAt, fullAt, stableHash }`, with `content` and
   `archived` as 0 or 1, and `startedAt` and `fullAt` ISO 8601 UTC instants with milliseconds.
 
@@ -1198,7 +1221,7 @@ fetches.
      value) without its `url` and `expiresAt` keys, and `_content` without every ` src="…"` and
      ` data-flux-attachment-expires="…"` attribute (the leading space included). Signed URLs change on every read, so
      the plain SHA-256 would never match. Equal `stableHash` (with the same `dataSource`, `content` and `archived`)
-     means unchanged: the previous file is kept, and only `state.startedAt` and `fullAt` move. The links in the kept
+     means unchanged: the previous file is kept, and only `state.startedAt` moves, with `fullAt` as step 3 says. The links in the kept
      file have expired by the next run, and refresh (section 3.3) covers any new media.
 
 Then, for Google Sheets, Airtable and GraphQL as for SQL Server, a fetch that read the data compares the SHA-256 of its
