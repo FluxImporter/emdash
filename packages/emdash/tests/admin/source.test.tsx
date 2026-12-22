@@ -206,7 +206,7 @@ describe("the Source step", () => {
 		await waitFor(() => expect(readState().keys).toEqual(["id", "title"]));
 		expect(screen.getByText("posts.csv")).toBeVisible();
 		// The size is the upload route's `bytes`.
-		expect(screen.getByText("2 records · 2 keys · 20 byte")).toBeVisible();
+		expect(screen.getByText("2 records · 2 keys · 20 bytes")).toBeVisible();
 		expect(screen.getByRole("heading", { level: 3, name: "How to read it" })).toBeVisible();
 		// The sample says how many records it shows values of.
 		expect(screen.getByText("2 records", { selector: "p" })).toBeVisible();
@@ -262,7 +262,7 @@ describe("the Source step", () => {
 		routes({ "sources/sample": () => sampleCsv(["id", "title"], rows) });
 		renderSource();
 		chooseFile("posts.csv");
-		expect(await screen.findByText(`${SAMPLE_MAX}+ records · 2 keys · 20 byte`)).toBeVisible();
+		expect(await screen.findByText(`${SAMPLE_MAX}+ records · 2 keys · 20 bytes`)).toBeVisible();
 		expect(screen.getByText(`First 5 of ${SAMPLE_MAX} records`)).toBeVisible();
 		await screen.findByText(/no saved templates/i);
 	});

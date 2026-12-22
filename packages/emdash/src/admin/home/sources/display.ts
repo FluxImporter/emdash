@@ -94,7 +94,8 @@ export function sizeLabel(bytes: number, locale: string): string {
 	return new Intl.NumberFormat(locale || "en", {
 		style: "unit",
 		unit: SIZE_UNITS[unit],
-		unitDisplay: "short",
+		// CLDR's short byte is "byte" whatever the count ("606 byte"); the long form has plurals.
+		unitDisplay: unit === 0 ? "long" : "short",
 		maximumFractionDigits: unit === 0 ? 0 : 1,
 	}).format(n);
 }
