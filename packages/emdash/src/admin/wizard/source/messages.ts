@@ -82,7 +82,7 @@ export const M = {
 	formatAssumed: {
 		id: "fluximporter.source.format-assumed",
 		message:
-			"Neither the address nor the server named a format, so CSV was assumed. Change it if the data is another format.",
+			"The address and the server's answer named no format, so CSV was assumed. Change it if the data is another format.",
 	},
 	settings: { id: "fluximporter.source.settings", message: "How to read it" },
 	records: { id: "fluximporter.source.records", message: "Records path" },
