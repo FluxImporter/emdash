@@ -1,0 +1,139 @@
+[
+	{
+		"input": "https://cdn.example.com/products/desk.png",
+		"output": {
+			"url": "https://cdn.example.com/products/desk.png",
+			"key": "u741b02b57de84fb04dbb889b77979e6ceb2ed50cfbed326ee05c633bbb478a46"
+		}
+	},
+	{
+		"input": {
+			"id": "attQ9xRm2",
+			"url": "https://v5.airtableusercontent.com/v3/u/34/34/a.png?sig=1",
+			"filename": "Desk.png",
+			"type": "image/png",
+			"size": 48213
+		},
+		"output": {
+			"url": "https://v5.airtableusercontent.com/v3/u/34/34/a.png?sig=1",
+			"key": "a0a19d020ea1569b2ac64c380e0e569ab8a47a90a30bd3fc5e15151e0672b4608"
+		}
+	},
+	{
+		"input": [
+			{
+				"id": "attQ9xRm2",
+				"url": "https://v5.airtableusercontent.com/v3/u/34/34/a.png?sig=1",
+				"filename": "Desk.png",
+				"type": "image/png",
+				"size": 48213
+			},
+			{
+				"id": "attB7",
+				"url": "https://v5.airtableusercontent.com/v3/u/34/34/b.png"
+			}
+		],
+		"output": {
+			"url": "https://v5.airtableusercontent.com/v3/u/34/34/a.png?sig=1",
+			"key": "a0a19d020ea1569b2ac64c380e0e569ab8a47a90a30bd3fc5e15151e0672b4608"
+		}
+	},
+	{
+		"input": [],
+		"output": {
+			"empty": true
+		}
+	},
+	{
+		"input": [
+			"https://cdn.example.com/a.png",
+			"https://cdn.example.com/b.png"
+		],
+		"output": {
+			"error": {
+				"code": "not_scalar"
+			}
+		}
+	},
+	{
+		"input": {
+			"url": "https://cdn.example.com/a.png",
+			"filename": "a.png"
+		},
+		"output": {
+			"error": {
+				"code": "not_scalar"
+			}
+		}
+	},
+	{
+		"input": {
+			"id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"url": "https://cdn.example.com/a.png"
+		},
+		"output": {
+			"error": {
+				"code": "not_scalar"
+			}
+		}
+	},
+	{
+		"input": {
+			"id": "attFtp",
+			"url": "ftp://files.example.com/a.png"
+		},
+		"output": {
+			"error": {
+				"code": "invalid_media_url"
+			}
+		}
+	},
+	{
+		"input": null,
+		"output": {
+			"empty": true
+		}
+	},
+	{
+		"input": 42,
+		"output": {
+			"error": {
+				"code": "not_scalar"
+			}
+		}
+	},
+	{
+		"input": {
+			"id": "attBlank",
+			"url": "  "
+		},
+		"output": {
+			"error": {
+				"code": "invalid_media_url"
+			}
+		}
+	},
+	{
+		"input": {
+			"id": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+			"url": "https://cdn.example.com/emoji.png"
+		},
+		"output": {
+			"url": "https://cdn.example.com/emoji.png",
+			"key": "abe0dd5625e999de4a629c08e0d2f7d8005c8fce643c7e469066c249d0bd51978"
+		}
+	},
+	{
+		"input": {
+			"id": "attOdd",
+			"url": "https://cdn.example.com/odd.png",
+			"filename": 5,
+			"size": "3",
+			"type": null
+		},
+		"output": {
+			"url": "https://cdn.example.com/odd.png",
+			"key": "a8729da7b4b5f1a8598f5519c366aba8088358d00378c0a04c94bc7455af6274c"
+		}
+	}
+]

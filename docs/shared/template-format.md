@@ -1104,10 +1104,15 @@ release:
 
 - They take text (unchanged), an **attachment** (an object with a string `url` and a string `id` of 1 to 200
   characters; `filename`, `type` and `size` optional; other keys ignored), or a list whose first item is an attachment.
+  The `id`'s length counts Unicode code points (PHP `mb_strlen`, not `strlen`; in JavaScript `[...id].length`, not
+  `.length`), so 200 emoji are 200 characters. An optional key of the wrong type (a `filename` that isn't a string, a
+  `size` that isn't a number, a `type` that isn't a string) is ignored as if absent; it doesn't refuse the attachment.
+  A blank `filename` counts as unset.
   The rest of the list is ignored; an `expr` such as `Photos[1]` picks another item. An empty list is empty. Any other
   object or list still fails `not_scalar`, so records that failed before fail the same way unless their value is an
   attachment.
-- `url` is checked and normalised as a media URL is today (`invalid_media_url`).
+- `url` is checked and normalised as a media URL is today (`invalid_media_url`). A blank `url` (empty or only spaces)
+  fails `invalid_media_url`: unlike blank text, it isn't empty, because the attachment says there is a file.
 - **Identity.** With an attachment, the media map is keyed by its `id`: on EmDash `a` plus the SHA-256 of `id` in hex
   (URL keys are `u` plus the SHA-256 of the URL, so they can't collide); on WordPress the same string in the
   attachment's meta `_flux_importer_media_key`. A hit reuses the media item without downloading, even when `url` has
@@ -1123,4 +1128,5 @@ Airtable's attachment URLs expire two hours after the API returns them, and ever
 
 `media-cases.json` pins it: one mapping value each, with the media request it gives (`url`, `key`), empty, or the
 error code. The cases: text; an attachment; a list of two attachments; an empty list; a list of strings; an object
-without `id`; an `id` of 201 characters; an attachment with an `ftp:` URL; `null`; a number.
+without `id`; an `id` of 201 characters; an attachment with an `ftp:` URL; `null`; a number; an attachment with a
+blank `url`; an `id` of 200 emoji; an attachment whose `filename`, `size` and `type` have the wrong types.

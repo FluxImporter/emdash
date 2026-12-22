@@ -20,6 +20,7 @@ import {
 	sentForms,
 	stableJson,
 } from "../../src/engine/fingerprints.js";
+import { mediaMapKey } from "../../src/engine/media.js";
 import type { FieldValue, MappedRecord } from "../../src/engine/template.js";
 
 /** Stored values as EmDash reads them back, and mapped values as the importer sends them. */
@@ -200,7 +201,15 @@ describe("a record's forms (M5b)", () => {
 		key: "S1",
 		slug: "desk",
 		data: { title: "Desk", featured: true, released: "2026-12-01T07:00:00.000Z" },
-		media: { photo: { kind: "image", url: "https://cdn.test/a.png", alt: null, refresh: false } },
+		media: {
+			photo: {
+				kind: "image",
+				url: "https://cdn.test/a.png",
+				key: mediaMapKey("https://cdn.test/a.png"),
+				alt: null,
+				refresh: false,
+			},
+		},
 		portableText: { body: null },
 		links: {
 			references: { related: ["S2"], held_by: ["S3", "S4"] },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	attachmentMapKey,
 	findMedia,
 	lookupRecordMedia,
 	MEDIA_MIN_LEFT_MS,
@@ -26,9 +27,21 @@ const B = "https://cdn.test/b.png";
 const image = (url: string, over: Partial<MediaRequest> = {}): MediaRequest => ({
 	kind: "image",
 	url,
+	key: mediaMapKey(url),
 	alt: null,
 	refresh: false,
 	...over,
+});
+
+/** A request from an attachment object (template-format.md section 12.2). */
+const attachment = (id: string, url: string, over: Partial<MediaRequest> = {}): MediaRequest =>
+	image(url, { key: attachmentMapKey(id), ...over });
+
+const EXPIRED = "The attachment link may have expired: fetch the source again.";
+
+const failed = (code: string, message?: string) => ({
+	ok: false,
+	error: { field: "photo", code, ...(message === undefined ? {} : { message }) },
 });
 
 function setup(ctx: Partial<MediaContext> = {}) {
@@ -173,11 +186,6 @@ describe("findMedia and obtainMedia", () => {
 });
 
 describe("media errors", () => {
-	const failed = (code: string, message?: string) => ({
-		ok: false,
-		error: { field: "photo", code, ...(message === undefined ? {} : { message }) },
-	});
-
 	it("checks the host in every run, before the map", async () => {
 		const { deps, ctx } = setup({ dryRun: true });
 		deps.mediaFetcher.blocked.add("cdn.test");
@@ -459,7 +467,7 @@ describe("reuse and failures within a batch", () => {
 		const url = "https://cdn.test/doc.pdf";
 		deps.mediaFetcher.files.set(url, { body: PDF, contentType: "application/pdf" });
 		const { lookups } = await lookupRecordMedia(deps, cache, ctx, {
-			doc: { kind: "file", url, alt: null, refresh: false },
+			doc: image(url, { kind: "file" }),
 			cover: image(url),
 		});
 		expect(await obtainRecordMedia(deps, cache, ctx, lookups)).toEqual({
@@ -503,6 +511,112 @@ describe("reuse and failures within a batch", () => {
 		expect(deps.mediaFetcher.urls()).toEqual([bad]);
 		await resolveMedia(deps, new LookupCache(), ctx, "photo", image(bad));
 		expect(deps.mediaFetcher.urls()).toEqual([bad, bad]);
+	});
+});
+
+describe("attachments (template-format.md section 12.2)", () => {
+	const A2 = "https://cdn.test/a.png?sig=new";
+
+	it("downloads an attachment once and writes its map row under the attachment key", async () => {
+		const { deps, ctx, cache } = setup();
+		const resolved = await resolveMedia(deps, cache, ctx, "photo", attachment("att1", A));
+		expect(resolved).toMatchObject({ ok: true, downloaded: true, item: { id: "m1" } });
+		expect(await deps.mediaMap.get(attachmentMapKey("att1"))).toMatchObject({
+			url: A,
+			mediaId: "m1",
+		});
+		expect(await deps.mediaMap.get(mediaMapKey(A))).toBeNull();
+	});
+
+	it("an attachment whose url changed reuses the media item without downloading", async () => {
+		const { deps, ctx, cache } = setup();
+		await resolveMedia(deps, cache, ctx, "photo", attachment("att1", A));
+		expect(deps.mediaFetcher.urls()).toEqual([A]);
+		// A2 is not on the fake server: a download would fail with 404.
+		for (const dryRun of [true, false]) {
+			const again = await resolveMedia(
+				deps,
+				new LookupCache(),
+				{ ...ctx, dryRun, jobId: "j2" },
+				"photo",
+				attachment("att1", A2),
+			);
+			expect(again).toMatchObject({ ok: true, downloaded: false, item: { id: "m1" } });
+		}
+		expect(deps.mediaFetcher.urls()).toEqual([A]);
+		expect(deps.media.calls.filter((c) => c.startsWith("upload:"))).toEqual(["upload:a.png"]);
+	});
+
+	it("downloads an attachment again with refresh, from its current url", async () => {
+		const { deps, ctx, cache } = setup();
+		await resolveMedia(deps, cache, ctx, "photo", attachment("att1", A));
+		deps.mediaFetcher.files.set(A2, { body: PNG2, contentType: "image/png" });
+		const refreshed = await resolveMedia(
+			deps,
+			new LookupCache(),
+			{ ...ctx, jobId: "j2" },
+			"photo",
+			attachment("att1", A2, { refresh: true }),
+		);
+		expect(refreshed).toMatchObject({ ok: true, downloaded: true, item: { id: "m2" } });
+		expect(deps.mediaFetcher.urls()).toEqual([A, A2]);
+		expect(await deps.mediaMap.get(attachmentMapKey("att1"))).toMatchObject({
+			url: A2,
+			mediaId: "m2",
+		});
+	});
+
+	it("names the upload after the attachment's filename, with the type's extension", async () => {
+		const { deps, ctx, cache } = setup();
+		await resolveMedia(
+			deps,
+			cache,
+			ctx,
+			"photo",
+			attachment("att1", A, { filename: "Red chair (front).JPEG" }),
+		);
+		expect(deps.media.calls).toEqual(["upload:Red-chair-front.png"]);
+	});
+
+	it("a 410 on an attachment says the link may have expired", async () => {
+		const { deps, ctx } = setup();
+		for (const status of [403, 404, 410]) {
+			const url = `https://cdn.test/gone-${status}.png`;
+			deps.mediaFetcher.files.set(url, {
+				body: "",
+				error: new MediaError("media_http_error", `The server answered HTTP ${status}`, status),
+			});
+			const resolved = await resolveMedia(
+				deps,
+				new LookupCache(),
+				ctx,
+				"photo",
+				attachment(`att-${status}`, url),
+			);
+			expect(resolved).toEqual(
+				failed("media_http_error", `The server answered HTTP ${status}. ${EXPIRED}`),
+			);
+		}
+	});
+
+	it("adds the expired-link sentence only for an attachment refused with 403, 404 or 410", async () => {
+		const { deps, ctx } = setup();
+		const gone = "https://cdn.test/gone.png";
+		const broken = "https://cdn.test/broken.png";
+		deps.mediaFetcher.files.set(gone, {
+			body: "",
+			error: new MediaError("media_http_error", "The server answered HTTP 410", 410),
+		});
+		deps.mediaFetcher.files.set(broken, {
+			body: "",
+			error: new MediaError("media_http_error", "The server answered HTTP 500", 500),
+		});
+		expect(await resolveMedia(deps, new LookupCache(), ctx, "photo", image(gone))).toEqual(
+			failed("media_http_error", "The server answered HTTP 410"),
+		);
+		expect(
+			await resolveMedia(deps, new LookupCache(), ctx, "photo", attachment("att1", broken)),
+		).toEqual(failed("media_http_error", "The server answered HTTP 500"));
 	});
 });
 

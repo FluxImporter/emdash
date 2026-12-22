@@ -520,11 +520,15 @@ export interface JournalMedia {
 }
 
 /**
- * What a media URL became, in the site-wide media map (plugin storage `media`, keyed by
- * `mediaMapKey`). Written as soon as an upload succeeds; never purged by retention.
+ * What a media URL or an attachment became, in the site-wide media map (plugin storage `media`,
+ * keyed by `mediaMapKey` or `attachmentMapKey`). Written as soon as an upload succeeds; never
+ * purged by retention.
  */
 export interface MediaMapRow {
-	/** The normalized URL. */
+	/**
+	 * The normalized URL last downloaded. For an attachment it may have expired since: lookups go
+	 * by key and never read it.
+	 */
 	url: string;
 	mediaId: string;
 	storageKey: string;

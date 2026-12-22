@@ -54,8 +54,7 @@ pins the connector fixtures and the presets as well.
 | `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`), empty, or the error code. |
 | `connectors/` | **Hand-written.** Recorded API exchanges for the Google Sheets and Airtable connectors, what each fetch gives, and the Google auth test key and JWT (`connectors/README.md`). |
 
-The generated preset and media files, and the `"rfc2822"` cases of `value-cases.json` and `published-at-cases.json`
-(`template-format.md` §12.1), arrive with the engine code that produces them; until then the script doesn't write
+The generated preset files arrive with the engine code that produces them; until then the script doesn't write
 them.
 
 ### `jsonata-cases.json`
@@ -393,3 +392,23 @@ zero time `0001-01-01T00:00:00Z` is below the floor; milliseconds are dropped (`
 `-1.5` truncates toward the past; a date 59.999 seconds ahead is written as `…59.000Z` and one 60 seconds ahead is
 refused, also when `now` has milliseconds; the floor is judged on the instant, so `1000-01-01T10:00` in a zone 14
 hours ahead of UTC is refused; and a local time ahead of UTC (`Pacific/Kiritimati`) is judged by the instant it names.
+
+### `media-cases.json`
+
+An array of `{ input, output }`, one `image` or `file` mapping value each (`template-format.md` §12.2). There is no
+`mapping`: the two types read a value the same way.
+
+- `input`: the value read at the mapping's path;
+- `output`: one of
+  - `{ url, key }`: the media request, with the normalised URL and the media map key (`u` plus the SHA-256 of the URL
+    in hex for text, `a` plus the SHA-256 of the attachment's `id` in hex for an attachment);
+  - `{ empty: true }`: the field is empty;
+  - `{ error: { code } }`: the record's error for the field (`not_scalar`, `invalid_media_url`).
+
+Unlike `value-cases.json`, the error sits inside `output`. The script runs each input through `fieldConverter` on an
+`image` mapping (`engine/template.ts`, which calls `mediaUrlConverter` in `engine/media.ts`, EmDash 0.12.0).
+
+The readings worth knowing: the rest of a list after its first attachment is ignored; a list of strings and an object
+without `id` fail `not_scalar`; an attachment's blank `url` fails `invalid_media_url` instead of being empty; an `id`'s
+length counts code points, so 200 emoji are accepted and 201 ASCII characters are not; and an optional key of the
+wrong type is ignored, not refused.

@@ -4,7 +4,7 @@
  * turns a request into a media item: a media map hit, or a download and upload.
  */
 import { createHash } from "node:crypto";
-import { MediaError, mediaFilename, mediaTypeOf } from "../sources/media-fetch.js";
+import { MediaError, mediaFilename, mediaFilenameOf, mediaTypeOf } from "../sources/media-fetch.js";
 import { parseSourceUrl } from "../sources/net.js";
 import { ContentWriteError, type MediaInfo, MediaUploadError } from "./ports.js";
 import { COST_CALL, COST_MEDIA, type LinkError, type LookupCache } from "./resolve.js";
@@ -39,15 +39,37 @@ export type MediaKind = "image" | "file";
 /** Errors from media conversion; resolution adds its own (`MediaErrorCode`). */
 export type MediaConversionCode = "invalid_media_url" | "alt_too_long";
 
-/** One media field of a record: the normalized URL to store and the alt text for this use. */
+/**
+ * One media field of a record: the normalized URL to download, the media map key it is stored
+ * under, and the alt text for this use.
+ */
 export type MediaRequest = {
 	kind: MediaKind;
-	/** Normalized (`normalizeMediaUrl`), the media map key's input. */
+	/** Normalized (`normalizeMediaUrl`). */
 	url: string;
+	/** The media map key: `mediaMapKey(url)`, or `attachmentMapKey(id)` for an attachment. */
+	key: string;
+	/** An attachment's file name, for the library filename instead of the URL's. */
+	filename?: string;
 	/** Trimmed; null when empty. Images only. */
 	alt: string | null;
 	refresh: boolean;
 };
+
+/**
+ * An attachment object from an API source (template-format.md section 12.2): a stable `id` and
+ * a download `url`, which may be temporary.
+ */
+export interface Attachment {
+	id: string;
+	url: string;
+	filename?: string;
+	type?: string;
+	size?: number;
+}
+
+/** The longest attachment `id`, in characters (code points, as PHP's `mb_strlen` counts). */
+export const MAX_ATTACHMENT_ID_LENGTH = 200;
 
 /** EmDash's MIME normalization (`normalizeMime`, src/media/mime.ts:3-5). */
 export function normalizeMime(mime: string): string {
@@ -135,8 +157,43 @@ export function mediaMapKey(url: string): string {
 	return `u${createHash("sha256").update(url).digest("hex")}`;
 }
 
+/**
+ * The media map key of an attachment: `a` and the SHA-256 of its `id`, in hex, so it never
+ * collides with a URL's key.
+ */
+export function attachmentMapKey(id: string): string {
+	return `a${createHash("sha256").update(id).digest("hex")}`;
+}
+
+/**
+ * `raw` as an attachment: an object with a string `url` and a string `id` of 1 to 200
+ * characters, or null. `filename`, `type` and `size` are kept when they are a string, a string
+ * and a number; other keys are ignored. The URL is not checked here.
+ */
+export function attachmentOf(raw: unknown): Attachment | null {
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+	const { id, url, filename, type, size } = raw as Record<string, unknown>;
+	if (typeof url !== "string" || typeof id !== "string") return null;
+	const length = [...id].length;
+	if (length < 1 || length > MAX_ATTACHMENT_ID_LENGTH) return null;
+	return {
+		id,
+		url,
+		...(typeof filename === "string" ? { filename } : {}),
+		...(typeof type === "string" ? { type } : {}),
+		...(typeof size === "number" ? { size } : {}),
+	};
+}
+
+/** What an `image` or `file` mapping's value gives: the URL, the map key and a file name. */
+export type MediaSource = { url: string; key: string; filename?: string };
+
 type MediaConverted =
 	| { ok: true; value: string | null }
+	| { ok: false; code: "not_scalar" | MediaConversionCode; message: string };
+
+type MediaSourceConverted =
+	| { ok: true; value: MediaSource | null }
 	| { ok: false; code: "not_scalar" | MediaConversionCode; message: string };
 
 function kindOf(raw: unknown): string {
@@ -145,25 +202,50 @@ function kindOf(raw: unknown): string {
 }
 
 /**
- * A media URL: a missing path, `null` or blank text is empty (null). Anything but text fails
- * `not_scalar`, numbers and booleans included. Text is trimmed and normalized.
+ * An `image` or `file` mapping's value (template-format.md section 12.2): a missing path, `null`,
+ * blank text or an empty list is empty (null). Text is trimmed and normalized, and keyed by its
+ * URL. An attachment, or a list whose first item is one, is keyed by its `id`, its URL checked
+ * and normalized as text is; its non-blank `filename` is kept. Anything else fails `not_scalar`,
+ * numbers, booleans and other objects and lists included.
  */
-export function mediaUrlConverter(raw: unknown): MediaConverted {
+export function mediaUrlConverter(raw: unknown): MediaSourceConverted {
 	if (raw === undefined || raw === null) return { ok: true, value: null };
-	if (typeof raw !== "string") {
+	if (Array.isArray(raw) && raw.length === 0) return { ok: true, value: null };
+	const attachment = attachmentOf(Array.isArray(raw) ? raw[0] : raw);
+	if (typeof raw !== "string" && attachment === null) {
 		return {
 			ok: false,
 			code: "not_scalar",
-			message: `Expected a URL as text, found ${kindOf(raw)}`,
+			message: `Expected a URL as text or an attachment, found ${kindOf(raw)}`,
 		};
 	}
-	const text = raw.trim();
-	if (text === "") return { ok: true, value: null };
+	const text = (attachment?.url ?? (raw as string)).trim();
+	if (text === "" && attachment === null) return { ok: true, value: null };
 	const normalized = normalizeMediaUrl(text);
 	if (!normalized.ok) {
 		return { ok: false, code: "invalid_media_url", message: normalized.message };
 	}
-	return { ok: true, value: normalized.url };
+	if (attachment === null) {
+		return { ok: true, value: { url: normalized.url, key: mediaMapKey(normalized.url) } };
+	}
+	const filename = attachment.filename?.trim() ?? "";
+	return {
+		ok: true,
+		value: {
+			url: normalized.url,
+			key: attachmentMapKey(attachment.id),
+			...(filename === "" ? {} : { filename }),
+		},
+	};
+}
+
+/** The sentence a refused attachment download adds (template-format.md section 12.2). */
+export const ATTACHMENT_EXPIRED = "The attachment link may have expired: fetch the source again.";
+const EXPIRED_STATUSES: ReadonlySet<number> = new Set([403, 404, 410]);
+
+/** Whether a request came from an attachment: its map key is an attachment key. */
+function fromAttachment(request: MediaRequest): boolean {
+	return request.key.startsWith("a");
 }
 
 /**
@@ -210,9 +292,9 @@ export type MediaContext = {
 export type MediaLookup = {
 	field: string;
 	request: MediaRequest;
-	/** `mediaMapKey(request.url)`. */
+	/** `request.key`. */
 	key: string;
-	/** The ready item the URL became, or null when the map has none (a miss). */
+	/** The ready item the URL or attachment became, or null when the map has none (a miss). */
 	item: MediaInfo | null;
 	/** The map row of a hit. */
 	row: MediaMapRow | null;
@@ -266,7 +348,7 @@ export async function findMedia(
 ): Promise<{ ok: true; lookup: MediaLookup } | { ok: false; error: LinkError }> {
 	try {
 		deps.mediaFetcher.checkHost(request.url);
-		const key = mediaMapKey(request.url);
+		const key = request.key;
 		cache.spend(COST_CALL);
 		const row = await deps.mediaMap.get(key);
 		const item = row ? await mediaItem(deps, cache, row.mediaId) : null;
@@ -398,14 +480,17 @@ export async function obtainMedia(
 			const error = fieldError(field, "media_type_not_allowed", `${request.url}: ${problem}`);
 			// A file no field can take (markup, an unknown type, one EmDash never accepts) is fetched
 			// once per batch, like any other failure. A type only this field refuses is not: the map
-			// key is the URL alone, and another field may take the file.
+			// key names the file alone, and another field may take it.
 			if (!type.ok || mediaTypeProblem(type.mimeType, "file", undefined) !== null) {
 				cache.mediaFailed.set(lookup.key, error);
 			}
 			return { ok: false, error };
 		}
 		const { item, deduplicated } = await deps.media.upload({
-			filename: mediaFilename(fetched.finalUrl, type.mimeType),
+			filename:
+				request.filename === undefined
+					? mediaFilename(fetched.finalUrl, type.mimeType)
+					: mediaFilenameOf(request.filename, type.mimeType),
 			contentType: type.mimeType,
 			bytes: fetched.bytes,
 			...(request.alt === null ? {} : { alt: request.alt }),
@@ -451,8 +536,16 @@ export async function obtainMedia(
 		// A download cut short by the batch's deadline is not the file's fault: the next batch retries.
 		if (e instanceof MediaError && e.deadline && !first) throw new MediaDeferred();
 		let error: LinkError;
-		if (e instanceof MediaError) error = fieldError(field, e.code, e.message);
-		else if (e instanceof MediaUploadError) error = uploadError(field, e);
+		if (e instanceof MediaError) {
+			// A temporary attachment URL (Airtable's last two hours) is refused once it expires.
+			const expired =
+				fromAttachment(request) && e.status !== undefined && EXPIRED_STATUSES.has(e.status);
+			error = fieldError(
+				field,
+				e.code,
+				expired ? `${e.message}. ${ATTACHMENT_EXPIRED}` : e.message,
+			);
+		} else if (e instanceof MediaUploadError) error = uploadError(field, e);
 		else throw e;
 		// A failing URL shared by many records is fetched once per batch.
 		cache.mediaFailed.set(lookup.key, error);

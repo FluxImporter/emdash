@@ -7,6 +7,7 @@ import { parseSourceUrl } from "../sources/net.js";
 import { PATHS_MAX_COUNT } from "../sources/paths.js";
 import type { SourceFormat } from "../sources/reader.js";
 import { dateConverter } from "./dates.js";
+import { mediaUrlConverter } from "./media.js";
 import { type MappingType, matchesOption, type SchemaField, SOURCE_ID_FIELD } from "./template.js";
 import { FALSE_TOKENS, type NumberOptions, numberConverter, TRUE_TOKENS } from "./values.js";
 
@@ -486,7 +487,10 @@ function check(type: MappingType, from: string, values: readonly unknown[], fiel
 		}
 		case "image":
 		case "file":
-			return done(values.filter((v) => !isUrl(v)).length);
+			// Text as a URL; an attachment or a list of them as the mapping reads it (section 12.2).
+			return done(
+				values.filter((v) => (typeof v === "string" ? !isUrl(v) : !mediaUrlConverter(v).ok)).length,
+			);
 		case "portableText": {
 			const html = values.some((v) => typeof v === "string" && HTML_RE.test(v));
 			return done(0, { format: html ? "html" : "text" });

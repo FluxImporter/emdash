@@ -230,6 +230,43 @@ describe("type checks and option inference (spec step 4, Rulings 57, 63, 68)", (
 		expect(dropped.candidates).toEqual([]);
 	});
 
+	it("suggests an attachment-list column for an image field", () => {
+		const photo = field("photo", { label: "Photo", type: "image" });
+		const att = (id: string) => ({
+			id,
+			url: `https://dl.example/${id}.png`,
+			filename: `${id}.png`,
+		});
+		const s = sample(
+			[
+				{ Name: "Desk", Photos: [att("att1"), att("att2")], Notes: "https://x.test/a.png" },
+				{ Name: "Chair", Photos: [], Notes: "" },
+				{ Name: "Lamp", Photos: [att("att3")], Notes: "" },
+			],
+			undefined,
+			"jsonl",
+		);
+		expect(createMapper(s)(photo, "Photos")).toMatchObject({
+			mapping: { type: "image", from: "Photos" },
+			failures: 0,
+		});
+		expect(suggestByName([photo], s).fields.get("photo")).toMatchObject({
+			from: "Photos",
+			hundredths: 100,
+			mapping: { type: "image", from: "Photos" },
+		});
+	});
+
+	it.each([
+		["image", [{ id: "a", url: "https://dl.example/a.png" }], 0],
+		["file", [[{ id: "a", url: "https://dl.example/a.pdf" }]], 0],
+		["file", [["https://dl.example/a.pdf"], { url: "https://dl.example/a.pdf" }, 5], 3],
+		["image", [{ id: "a", url: "ftp://dl.example/a.png" }], 1],
+	] as const)("checks %s attachment values %j", (type, values, failures) => {
+		const s = sample(values.map((v) => ({ k: v })));
+		expect(createMapper(s)(field("f", { type }), "k")).toMatchObject({ failures });
+	});
+
 	it("memoises a check per key and mapping type, and per field for select (Ruling 68)", () => {
 		const s = sample([{ d: "2026-03-01" }]);
 		const mapper = createMapper(s);

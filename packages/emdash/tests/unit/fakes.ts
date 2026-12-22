@@ -1245,7 +1245,7 @@ export class FakeMediaFetcher implements MediaFetcher {
 		this.calls.push({ url, options });
 		this.checkHost(url);
 		const file = this.files.get(url);
-		if (!file) throw new MediaError("media_http_error", "The server answered HTTP 404");
+		if (!file) throw new MediaError("media_http_error", "The server answered HTTP 404", 404);
 		this.clock.t += file.ms ?? 0;
 		if (this.steady !== this.clock) this.steady.t += file.ms ?? 0;
 		if (file.error) throw file.error;

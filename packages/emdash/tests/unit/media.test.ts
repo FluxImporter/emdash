@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
 	acceptsUploadable,
 	altConverter,
+	attachmentMapKey,
+	attachmentOf,
 	matchesMime,
 	mediaMapKey,
 	mediaTypeProblem,
@@ -102,7 +104,7 @@ describe("mediaUrlConverter and altConverter", () => {
 		expect(mediaUrlConverter("  ")).toEqual({ ok: true, value: null });
 		expect(mediaUrlConverter(" https://x.test/a.png ")).toEqual({
 			ok: true,
-			value: "https://x.test/a.png",
+			value: { url: "https://x.test/a.png", key: mediaMapKey("https://x.test/a.png") },
 		});
 	});
 
@@ -110,14 +112,14 @@ describe("mediaUrlConverter and altConverter", () => {
 		expect(mediaUrlConverter(42)).toEqual({
 			ok: false,
 			code: "not_scalar",
-			message: "Expected a URL as text, found a number",
+			message: "Expected a URL as text or an attachment, found a number",
 		});
 		expect(mediaUrlConverter(true)).toEqual(err("not_scalar"));
 		expect(mediaUrlConverter({ url: "x" })).toEqual(err("not_scalar"));
 		expect(mediaUrlConverter(["https://x.test/a.png"])).toEqual({
 			ok: false,
 			code: "not_scalar",
-			message: "Expected a URL as text, found an array",
+			message: "Expected a URL as text or an attachment, found an array",
 		});
 		expect(mediaUrlConverter("ftp://x.test/a.png")).toEqual(err("invalid_media_url"));
 	});
@@ -134,6 +136,127 @@ describe("mediaUrlConverter and altConverter", () => {
 			message: "The alt text has 1001 characters; at most 1000 are allowed",
 		});
 		expect(altConverter({ a: 1 })).toEqual(err("not_scalar"));
+	});
+});
+
+describe("attachment objects (template-format.md section 12.2)", () => {
+	const att = (id: string, url = "https://dl.example/a.png?x=1") => ({ id, url });
+
+	it("keys an attachment by a and the SHA-256 of its id, apart from URL keys", () => {
+		expect(attachmentMapKey("att1")).toBe(
+			"a35143e7a5239313ee73b81f2f99b785aaed42d9572d1f797dc19fa14aa6b081f",
+		);
+		expect(attachmentMapKey("att1")).not.toBe(attachmentMapKey("att2"));
+		expect(attachmentMapKey("x").slice(1)).toBe(mediaMapKey("x").slice(1));
+	});
+
+	it("converts an attachment and keys it by id", () => {
+		expect(
+			mediaUrlConverter({ id: "att1", url: "https://dl.example/a.png?x=1", filename: "a.png" }),
+		).toMatchObject({
+			ok: true,
+			value: {
+				url: "https://dl.example/a.png?x=1",
+				key: attachmentMapKey("att1"),
+				filename: "a.png",
+			},
+		});
+	});
+
+	it("normalizes the attachment's URL and ignores other keys", () => {
+		expect(
+			mediaUrlConverter({
+				id: "att1",
+				url: " https://DL.example/a%7e.png#f ",
+				type: "image/png",
+				size: 12,
+				width: 4,
+			}),
+		).toEqual({
+			ok: true,
+			value: { url: "https://dl.example/a~.png", key: attachmentMapKey("att1") },
+		});
+	});
+
+	it("takes the first attachment of a list and treats an empty list as empty", () => {
+		expect(mediaUrlConverter([att("att1"), att("att2", "https://dl.example/b.png")])).toEqual({
+			ok: true,
+			value: { url: "https://dl.example/a.png?x=1", key: attachmentMapKey("att1") },
+		});
+		expect(mediaUrlConverter([])).toEqual({ ok: true, value: null });
+	});
+
+	it("still refuses a list of strings and an object without id with not_scalar", () => {
+		expect(mediaUrlConverter(["https://x.test/a.png"])).toEqual(err("not_scalar"));
+		expect(mediaUrlConverter({ url: "https://x.test/a.png" })).toEqual({
+			ok: false,
+			code: "not_scalar",
+			message: "Expected a URL as text or an attachment, found an object",
+		});
+		expect(mediaUrlConverter([{ url: "https://x.test/a.png" }, att("att1")])).toEqual(
+			err("not_scalar"),
+		);
+		expect(mediaUrlConverter({ id: 7, url: "https://x.test/a.png" })).toEqual(err("not_scalar"));
+		expect(mediaUrlConverter({ id: "att1", url: 7 })).toEqual(err("not_scalar"));
+	});
+
+	it("accepts an id of 1 to 200 characters", () => {
+		expect(attachmentOf(att("x".repeat(200)))).not.toBeNull();
+		expect(attachmentOf(att("😀".repeat(200)))).not.toBeNull();
+		expect(attachmentOf(att("x".repeat(201)))).toBeNull();
+		expect(attachmentOf(att(""))).toBeNull();
+		expect(mediaUrlConverter(att("x".repeat(201)))).toEqual(err("not_scalar"));
+	});
+
+	it("checks the attachment's URL as a media URL", () => {
+		expect(mediaUrlConverter(att("att1", "ftp://x.test/a.png"))).toEqual(err("invalid_media_url"));
+		expect(mediaUrlConverter(att("att1", "  "))).toEqual(err("invalid_media_url"));
+	});
+
+	it("reads the optional keys only when they have the right type", () => {
+		expect(
+			attachmentOf({ id: "a", url: "u", filename: "f.png", type: "image/png", size: 3, extra: 1 }),
+		).toEqual({ id: "a", url: "u", filename: "f.png", type: "image/png", size: 3 });
+		expect(attachmentOf({ id: "a", url: "u", filename: 5, type: null, size: "3" })).toEqual({
+			id: "a",
+			url: "u",
+		});
+		expect(attachmentOf(null)).toBeNull();
+		expect(attachmentOf([att("a")])).toBeNull();
+		expect(attachmentOf("https://x.test/a.png")).toBeNull();
+	});
+
+	it("leaves out a blank filename, so the name comes from the URL", () => {
+		expect(mediaUrlConverter({ ...att("att1"), filename: "  " })).toEqual({
+			ok: true,
+			value: { url: "https://dl.example/a.png?x=1", key: attachmentMapKey("att1") },
+		});
+	});
+
+	it("maps an attachment list into a media request with its key and filename", async () => {
+		const c = compiled({ photo: { from: "Photos", type: "image" } });
+		expect(
+			await applyTemplate(c, {
+				sku: "A1",
+				Photos: [{ id: "att1", url: "https://dl.example/a.png", filename: "Chair.png" }],
+			}),
+		).toEqual({
+			ok: true,
+			value: {
+				key: "A1",
+				data: {},
+				media: {
+					photo: {
+						kind: "image",
+						url: "https://dl.example/a.png",
+						key: attachmentMapKey("att1"),
+						filename: "Chair.png",
+						alt: null,
+						refresh: false,
+					},
+				},
+			},
+		});
 	});
 });
 
@@ -231,10 +354,17 @@ describe("image and file mappings", () => {
 					photo: {
 						kind: "image",
 						url: "https://cdn.test/chair.png",
+						key: mediaMapKey("https://cdn.test/chair.png"),
 						alt: "Photo of Chair",
 						refresh: false,
 					},
-					manual: { kind: "file", url: "https://cdn.test/a1.pdf", alt: null, refresh: true },
+					manual: {
+						kind: "file",
+						url: "https://cdn.test/a1.pdf",
+						key: mediaMapKey("https://cdn.test/a1.pdf"),
+						alt: null,
+						refresh: true,
+					},
 				},
 			},
 		});
@@ -260,7 +390,13 @@ describe("image and file mappings", () => {
 				data: {},
 				media: {
 					photo: null,
-					manual: { kind: "file", url: "https://x.test/a.pdf", alt: null, refresh: false },
+					manual: {
+						kind: "file",
+						url: "https://x.test/a.pdf",
+						key: mediaMapKey("https://x.test/a.pdf"),
+						alt: null,
+						refresh: false,
+					},
 				},
 			},
 		});
