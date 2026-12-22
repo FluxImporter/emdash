@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parseJsonRecord } from "../../src/sources/json.js";
-import { columnName, excelDate, openXlsx, type XlsxOptions } from "../../src/sources/xlsx.js";
+import {
+	columnName,
+	excelDate,
+	headerNames,
+	openXlsx,
+	recordOfRow,
+	type XlsxOptions,
+} from "../../src/sources/xlsx.js";
 import { XlsxError } from "../../src/sources/zip.js";
 import {
 	excelTranslations,
@@ -308,6 +315,51 @@ describe("openXlsx rows and headers", () => {
 			{ sku: "k", Value: "", _row: 6 },
 		]);
 		expect(warnings).toEqual([]);
+	});
+
+	it("names a header row of values as openXlsx names a sheet's (headerNames)", async () => {
+		expect(headerNames([" Price ", "   ", "Price", "Price_2", 2026, "Price"])).toEqual([
+			"Price",
+			"column_B",
+			"Price_2",
+			"Price_2_2",
+			"2026",
+			"Price_3",
+		]);
+		// The header ends at its last named column; booleans read as XLSX writes them.
+		expect(headerNames([null, "SKU", true, "", null, undefined])).toEqual([
+			"column_A",
+			"SKU",
+			"true",
+		]);
+		expect(headerNames([])).toEqual([]);
+		expect(headerNames(["", null])).toEqual([]);
+	});
+
+	it("turns a row of values into a record as openXlsx does (recordOfRow)", async () => {
+		const names = ["sku", "Value"];
+		expect(recordOfRow(names, ["k"], 7)).toEqual({ sku: "k", Value: null, _row: 7 });
+		// Cells right of the header are ignored, and a row without values is skipped.
+		expect(recordOfRow(names, ["k", 1, 2, 3], 6)).toEqual({ sku: "k", Value: 1, _row: 6 });
+		expect(recordOfRow(names, [null, undefined, 9], 5)).toBeNull();
+		expect(recordOfRow(names, [], 4)).toBeNull();
+		// An empty string alone keeps a row empty, but is written beside a value.
+		expect(recordOfRow(names, ["", ""], 3)).toBeNull();
+		expect(recordOfRow(names, ["", 7], 5)).toEqual({ sku: "", Value: 7, _row: 5 });
+		// A header named _row keeps its own value.
+		expect(recordOfRow(["_row"], [42], 2)).toEqual({ _row: 42 });
+		// A header named __proto__ is a key, as in the JSON openXlsx writes.
+		expect(JSON.stringify(recordOfRow(["__proto__"], [1], 2))).toBe('{"__proto__":1,"_row":2}');
+		// The same rows through openXlsx give the same records.
+		const { records } = await convert(
+			HEADER +
+				row(5, '<c r="A5" t="str"><f>""</f><v></v></c><c r="B5"><v>7</v></c>') +
+				row(6, '<c r="A6" t="inlineStr"><is><t>k</t></is></c><c r="C6"><v>1</v></c>'),
+		);
+		expect(records).toEqual([
+			recordOfRow(names, ["", 7], 5),
+			recordOfRow(names, ["k", null, 1], 6),
+		]);
 	});
 
 	it("keeps a merged cell's value in its top-left cell only", async () => {

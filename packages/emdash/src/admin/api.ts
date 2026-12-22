@@ -18,7 +18,7 @@ import type { ClearDryRunsReply } from "../plugin/summaries.js";
 import type { TemplateFile } from "../plugin/template-files.js";
 import type { SavedResult, SavedTemplate, TemplateSummary } from "../plugin/templates.js";
 import type { CsvSample } from "../sources/csv.js";
-import type { ProviderForm } from "../sources/provider.js";
+import type { PickerAnswer, ProviderForm } from "../sources/provider.js";
 import type { SourceFormat, ValueSample } from "../sources/reader.js";
 import { ApiError, readError } from "./api-error.js";
 import type {
@@ -224,6 +224,13 @@ export interface SourceKindInfo {
 	form: ProviderForm | null;
 }
 
+/** A choice field's picker request: empty maps are left out. */
+export interface PickerRequest {
+	config: Record<string, unknown>;
+	credentials?: Record<string, string>;
+	secrets?: Record<string, string>;
+}
+
 export const api = {
 	sample: (i: { uploadId: string; n?: number; source?: SourceBlock }) =>
 		callRoute<CsvSample | ValueSample>("sources/sample", i),
@@ -238,6 +245,12 @@ export const api = {
 			| { name: string; kind: string; config: Record<string, unknown> },
 	) => callRoute<SourceRow>("sources/create", i),
 	sourceKinds: () => callRoute<{ kinds: SourceKindInfo[] }>("sources/kinds", {}),
+	/**
+	 * Asks a choice field's route (an extension's, such as `pro/airtable/bases`) for its items, with
+	 * the picker request of connectors.md §2.8. A POST with `X-EmDash-Request: 1`, as every call.
+	 */
+	pick: (route: string, body: PickerRequest, signal?: AbortSignal) =>
+		callRoute<PickerAnswer>(route, body, signal),
 	/** With a `source` block, a paged URL source reads every page (Task 32); else page 1. */
 	fetchSource: (i: { id: string; force?: boolean; source?: SourceBlock }) =>
 		callRoute<FetchOutcome>("sources/fetch", i),

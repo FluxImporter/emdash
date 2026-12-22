@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { SourceKindInfo } from "../../src/admin/api.js";
+import { proposedFormat } from "../../src/admin/wizard/source/SourceSettings.js";
 import { runBatch } from "../../src/engine/batch.js";
 import { createJob, transitionJob } from "../../src/engine/jobs.js";
 import { ContentWriteError } from "../../src/engine/ports.js";
 import type { Job } from "../../src/engine/types.js";
+import type { SourceRow } from "../../src/plugin/sources.js";
 import {
 	jsonTemplate,
 	MALFORMED,
@@ -238,5 +241,46 @@ describe("JSON keys beyond 2^53", () => {
 			"9007199254740992",
 			"9007199254740993",
 		]);
+	});
+});
+
+describe("proposedFormat", () => {
+	const AT = "2026-12-22T09:00:00.000Z";
+	const row = (over: Partial<SourceRow>): SourceRow => ({
+		id: "S1",
+		name: "Source",
+		createdAt: AT,
+		updatedAt: AT,
+		...over,
+	});
+	const forms: SourceKindInfo[] = [
+		{
+			kind: "airtable",
+			label: "Airtable",
+			form: { label: "Airtable", format: "jsonl", fields: [] },
+		},
+		{ kind: "sftp", label: "SFTP", form: { label: "SFTP", fields: [] } },
+		{ kind: "sqlserver", label: "SQL Server", form: { label: "SQL Server", fields: [] } },
+		{ kind: "csv-api", label: "CSV API", form: { label: "CSV API", format: "csv", fields: [] } },
+	];
+
+	it("proposes a saved source's format from its provider form before its address", () => {
+		const airtable = row({ kind: "airtable", config: { base: "appAAAAAAAAAAAAAA" } });
+		expect(proposedFormat(airtable, undefined, undefined, forms)).toBe("jsonl");
+		// The form's format wins over every other rule, the last import's format included.
+		const named = row({ kind: "csv-api", config: { path: "out/data.xml" }, format: "json" });
+		expect(proposedFormat(named, undefined, "application/json", forms)).toBe("csv");
+		// A SQL Server form without format still gives JSON Lines (a Pro plugin older than 0.12.0).
+		expect(
+			proposedFormat(row({ kind: "sqlserver", config: {} }), undefined, undefined, forms),
+		).toBe("jsonl");
+		// A provider without format falls back to its path, as before.
+		const sftp = row({ kind: "sftp", config: { path: "outgoing/stock_*.xml" } });
+		expect(proposedFormat(sftp, undefined, undefined, forms)).toBe("xml");
+		// Without the kinds list (not loaded), the address decides.
+		expect(proposedFormat(airtable, undefined)).toBeNull();
+		// A URL source never reads a form.
+		const url = row({ url: "https://example.com/feed.json" });
+		expect(proposedFormat(url, undefined, undefined, forms)).toBe("json");
 	});
 });

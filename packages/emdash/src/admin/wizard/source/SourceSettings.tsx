@@ -3,6 +3,7 @@ import { type ChangeEvent, type KeyboardEvent, useEffect, useState } from "react
 import type { SourceRow } from "../../../plugin/sources.js";
 import type { TemplateSummary } from "../../../plugin/templates.js";
 import type { SourceFormat } from "../../../sources/reader.js";
+import type { SourceKindInfo } from "../../api.js";
 import { isUrlKind } from "../../home/sources/display.js";
 import { type Msg, useT } from "../../i18n.js";
 import { SOURCE_FORMATS } from "../../limits.js";
@@ -93,7 +94,8 @@ export function formatOfFetchedUrl(url: string, contentType: string | undefined)
 
 /**
  * The format a saved source's file is read in, when its address names one: a URL's path, a file
- * connector's `config.path`. SQL Server's output is always JSON Lines (connectors.md §1).
+ * connector's `config.path`. SQL Server's output is always JSON Lines (connectors.md §1), even
+ * from a Pro plugin older than 0.12.0, whose form names no format.
  */
 function formatOfSource(row: SourceRow): SourceFormat | null {
 	if (isUrlKind(row.kind)) return formatOfUrl(row.url ?? "");
@@ -103,17 +105,24 @@ function formatOfSource(row: SourceRow): SourceFormat | null {
 }
 
 /**
- * The format a saved source is proposed in: the one its last import read it in (`format`), else
- * the one its address names, else its last import's saved template's (from the templates list,
- * for sources last imported before 0.11.0), else the one its fetch's `Content-Type` names
- * (`contentType`). A format an import used wins over a server's label, which is often generic
- * (NDJSON sent as `application/json`). Null when none says: CSV is then assumed.
+ * The format a saved source is proposed in: the one its provider's form names (`form.format`,
+ * from `kinds`: the provider's output always has it, connectors.md §2.8), else the one its last
+ * import read it in (`format`), else the one its address names, else its last import's saved
+ * template's (from the templates list, for sources last imported before 0.11.0), else the one its
+ * fetch's `Content-Type` names (`contentType`). A format an import used wins over a server's
+ * label, which is often generic (NDJSON sent as `application/json`). Null when none says: CSV is
+ * then assumed.
  */
 export function proposedFormat(
 	row: SourceRow,
 	templates: readonly TemplateSummary[] | undefined,
 	contentType?: string,
+	kinds?: readonly SourceKindInfo[],
 ): SourceFormat | null {
+	const formFormat = isUrlKind(row.kind)
+		? undefined
+		: kinds?.find((k) => k.kind === row.kind)?.form?.format;
+	if (formFormat !== undefined) return formFormat;
 	if (row.format !== undefined) return row.format;
 	const named = formatOfSource(row);
 	if (named !== null) return named;

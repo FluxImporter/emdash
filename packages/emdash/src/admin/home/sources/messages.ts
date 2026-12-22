@@ -97,6 +97,18 @@ export const M = {
 	},
 	keepSecret: { id: "fluximporter.home-sources.keep-secret", message: "Keep the stored {label}" },
 	wholeNumber: { id: "fluximporter.home-sources.whole-number", message: "Enter a whole number." },
+	/** Under a choice field whose route waits for other fields: `{fields}` are their labels. */
+	choiceWaiting: {
+		id: "fluximporter.home-sources.choice-waiting",
+		message: "Fill in {fields} first.",
+	},
+	choiceLoading: { id: "fluximporter.home-sources.choice-loading", message: "Loading choices…" },
+	choicePick: { id: "fluximporter.home-sources.choice-pick", message: "Choose one" },
+	/** A stored value the choice field's route no longer lists. */
+	choiceNotFound: {
+		id: "fluximporter.home-sources.choice-not-found",
+		message: "{value} (not found)",
+	},
 	/** A read-only value a fetch stores, such as SFTP's host key, before the first fetch. */
 	pinNone: { id: "fluximporter.home-sources.pin-none", message: "None yet." },
 	pinCleared: { id: "fluximporter.home-sources.pin-cleared", message: "Cleared when you save." },

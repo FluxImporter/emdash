@@ -58,6 +58,10 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 						onClick={() =>
 							run(async () => {
 								const { uploadId, bytes, contentType } = await api.fetchSource({ id: row.id });
+								// A provider's form may name its output's format; read the kinds if not yet.
+								const known = isUrlKind(row.kind)
+									? undefined
+									: (kinds.data ?? (await kinds.refetch()).data);
 								await pick(
 									{
 										kind: "saved",
@@ -66,7 +70,7 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 										bytes,
 										...(isUrlKind(row.kind) ? { sourceId: row.id } : {}),
 									},
-									proposedFormat(row, templates.data, contentType),
+									proposedFormat(row, templates.data, contentType, known),
 								);
 							})
 						}

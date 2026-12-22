@@ -794,6 +794,78 @@ describe("provider hardening", () => {
 		);
 	});
 
+	it("providerRegistry refuses a choice field without choices.route", () => {
+		const { provider } = fakeProvider();
+		const withFields = (fields: unknown[], extra: Record<string, unknown> = {}) =>
+			({ ...provider, kind: "x", form: { label: "X", fields, ...extra } }) as SourceProvider;
+		const token = { name: "token", label: "Token", type: "secret" };
+		expect(() =>
+			providerRegistry([withFields([token, { name: "base", label: "Base", type: "choice" }])]),
+		).toThrow('fluximporter: source provider "x": the choice field "base" needs choices.route');
+		expect(() =>
+			providerRegistry([
+				withFields([{ name: "base", label: "Base", type: "choice", choices: { route: "" } }]),
+			]),
+		).toThrow('fluximporter: source provider "x": the choice field "base" needs choices.route');
+		expect(() =>
+			providerRegistry([
+				withFields([
+					{ name: "base", label: "Base", type: "choice", choices: { route: "../sources/list" } },
+				]),
+			]),
+		).toThrow(
+			'fluximporter: source provider "x": the choice field "base" has a route that isn\'t a plugin route name',
+		);
+		expect(() =>
+			providerRegistry([
+				withFields([
+					token,
+					{
+						name: "base",
+						label: "Base",
+						type: "choice",
+						choices: { route: "pro/airtable/bases", after: ["tokn"] },
+					},
+				]),
+			]),
+		).toThrow(
+			'fluximporter: source provider "x": the choice field "base" waits for "tokn", which isn\'t a field of its form',
+		);
+		expect(() =>
+			providerRegistry([
+				withFields([
+					{
+						name: "row",
+						label: "Row",
+						type: "choice",
+						choices: { route: "pro/rows", valueType: "date" },
+					},
+				]),
+			]),
+		).toThrow(
+			'fluximporter: source provider "x": the choice field "row" has a valueType other than "text" or "number"',
+		);
+		expect(() => providerRegistry([withFields([token], { format: "yaml" })])).toThrow(
+			'fluximporter: source provider "x": its form\'s format "yaml" isn\'t a source format',
+		);
+		// A well-formed choice field and format pass.
+		const form: ProviderForm = {
+			label: "X",
+			format: "jsonl",
+			suggest: { key: "_id", referenceMatch: "key" },
+			fields: [
+				{ name: "token", label: "Token", type: "secret" },
+				{
+					name: "base",
+					label: "Base",
+					type: "choice",
+					choices: { route: "pro/airtable/bases", after: ["token"], valueType: "text" },
+				},
+			],
+		};
+		expect(providerRegistry([{ ...provider, kind: "x", form }]).get("x")?.form).toBe(form);
+	});
+
 	it("caps the sources/create and sources/update bodies at 256 KiB", () => {
 		const plugin = createPlugin({}, {});
 		expect(SOURCE_BODY_MAX_BYTES).toBe(256 * 1024);
@@ -1287,6 +1359,34 @@ describe("source providers through the plugin's routes", () => {
 			],
 		});
 		expect(await call("sources/kinds", {}, createPlugin())).toEqual({ kinds: [] });
+	});
+
+	it("lists a form's choice fields, format and suggest as the provider gives them", async () => {
+		const apiForm: ProviderForm = {
+			label: "Airtable",
+			format: "jsonl",
+			suggest: { key: "_id", referenceMatch: "key" },
+			fields: [
+				{ name: "token", label: "Token", type: "secret", required: true },
+				{
+					name: "base",
+					label: "Base",
+					type: "choice",
+					required: true,
+					choices: { route: "pro/airtable/bases", after: ["token"] },
+				},
+				{
+					name: "headerRow",
+					label: "Header row",
+					type: "choice",
+					choices: { route: "pro/rows", after: ["token", "base"], valueType: "number" },
+				},
+			],
+		};
+		const plugin = createPlugin({}, { sourceProviders: [{ ...fake.provider, form: apiForm }] });
+		expect(await call("sources/kinds", {}, plugin)).toEqual({
+			kinds: [{ kind: "fake", label: "Airtable", form: apiForm }],
+		});
 	});
 
 	it("creates and fetches a provider source with the providers createPlugin was given", async () => {

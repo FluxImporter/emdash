@@ -1,9 +1,17 @@
-import { Banner, Button, Checkbox, Input, Textarea } from "@cloudflare/kumo";
-import type { ChangeEvent } from "react";
+import { Banner, Button, Checkbox, Input, Select, Textarea } from "@cloudflare/kumo";
+import { type ChangeEvent, useEffect, useState } from "react";
 import type { CredentialInfo } from "../../../plugin/credentials.js";
 import type { SourceRow } from "../../../plugin/sources.js";
-import type { ProviderForm, ProviderFormField } from "../../../sources/provider.js";
-import { useT } from "../../i18n.js";
+import type {
+	PickerAnswer,
+	PickerItem,
+	ProviderForm,
+	ProviderFormField,
+} from "../../../sources/provider.js";
+import { api, type PickerRequest } from "../../api.js";
+import { ApiError, redact } from "../../api-error.js";
+import { describeError } from "../../errors.js";
+import { type Msg, useT, type Values } from "../../i18n.js";
 import { credentialsOf } from "./display.js";
 import { M } from "./messages.js";
 
@@ -12,11 +20,16 @@ import { M } from "./messages.js";
  * from a wrapper package, so its label, notice and help are shown as plain text, never as markup.
  * Secrets are never read back: a stored one shows as stored, a blank field keeps it, "Remove"
  * drops it. A read-only field (SFTP's host key, pinned by a fetch) shows its value with "Forget".
+ * A choice field is a select whose items its route answers (connectors.md §2.8), asked once the
+ * fields it waits for have values.
  */
 
 /** What the form holds while it is edited. */
 export interface ProviderValues {
-	/** Each non-secret field: text for text, textarea and number fields; true or false for a boolean. */
+	/**
+	 * Each non-secret field: text for text, textarea, number and choice fields (a number choice's
+	 * value as its digits); true or false for a boolean.
+	 */
 	fields: Record<string, string | boolean>;
 	/** Each secret's newly typed value; blank keeps a stored one. */
 	secrets: Record<string, string>;
@@ -71,6 +84,17 @@ function numberOf(text: string): number | undefined {
 }
 
 /**
+ * A text field's value as config stores it: trimmed text (not a textarea's), a whole number for a
+ * number field (NaN when it isn't one), a number for a number choice; undefined when blank.
+ */
+function typedValue(f: ProviderFormField, value: string): string | number | undefined {
+	const text = f.type === "text" || f.type === "choice" ? value.trim() : value;
+	if (f.type === "number") return numberOf(text);
+	if (text === "") return undefined;
+	return f.type === "choice" && f.choices?.valueType === "number" ? Number(text) : text;
+}
+
+/**
  * The config the form describes, without `credentials`. An edit starts from the stored config and
  * writes only the fields changed since it opened, so keys the form doesn't show stay as they are.
  * A blank text or number field is left out. A forgotten read-only value is dropped, and so is
@@ -94,8 +118,7 @@ function configOf(
 		if (initial !== undefined && value === initial.fields[f.name]) continue;
 		if (typeof value === "boolean") config[f.name] = value;
 		else {
-			const text = f.type === "text" ? value.trim() : value;
-			const typed = f.type === "number" ? numberOf(text) : text === "" ? undefined : text;
+			const typed = typedValue(f, value);
 			if (typed === undefined) delete config[f.name];
 			else config[f.name] = typed;
 		}
@@ -203,12 +226,198 @@ export function providerReady(
 		}
 		const value = values.fields[f.name] ?? "";
 		if (typeof value === "boolean") return true;
-		if (f.type === "number") {
-			const n = numberOf(value);
-			return n === undefined ? !f.required : Number.isFinite(n);
+		if (f.type === "number" || f.type === "choice") {
+			const typed = typedValue(f, value);
+			if (typed === undefined) return !f.required;
+			return typeof typed === "string" || Number.isFinite(typed);
 		}
 		return !f.required || value.trim() !== "";
 	});
+}
+
+/** Whether a field has a value a choice field can wait for: a typed or stored secret counts. */
+function hasValue(
+	f: ProviderFormField,
+	values: ProviderValues,
+	storedNames: Readonly<Record<string, string>>,
+): boolean {
+	if (values.cleared.includes(f.name)) return false;
+	if (isSecret(f))
+		return (values.secrets[f.name] ?? "") !== "" || storedNames[f.name] !== undefined;
+	const value = values.fields[f.name] ?? "";
+	if (typeof value === "boolean") return true;
+	const typed = typedValue(f, value);
+	return typed !== undefined && !Number.isNaN(typed);
+}
+
+/**
+ * What a choice field's route is asked (connectors.md §2.8): the non-secret fields before it that
+ * have a value, each secret typed in the form (`secrets`) and each stored one otherwise kept
+ * (`credentials`, by credential name); empty maps are left out. Null until every field the choice
+ * waits for (`choices.after`) has a value.
+ */
+export function pickerRequest(
+	form: ProviderForm,
+	values: ProviderValues,
+	stored: Readonly<Record<string, unknown>> | undefined,
+	field: ProviderFormField,
+): PickerRequest | null {
+	const storedNames = credentialMap(stored);
+	const byName = new Map(form.fields.map((f) => [f.name, f]));
+	for (const name of field.choices?.after ?? []) {
+		const after = byName.get(name);
+		if (after === undefined || !hasValue(after, values, storedNames)) return null;
+	}
+	const config: Record<string, unknown> = {};
+	for (const f of form.fields) {
+		if (f === field) break;
+		if (isSecret(f) || !hasValue(f, values, storedNames)) continue;
+		const value = values.fields[f.name] ?? "";
+		config[f.name] = typeof value === "boolean" ? value : typedValue(f, value);
+	}
+	const credentials: Record<string, string> = {};
+	const secrets: Record<string, string> = {};
+	for (const f of form.fields) {
+		if (!isSecret(f) || values.cleared.includes(f.name)) continue;
+		const typed = values.secrets[f.name] ?? "";
+		const name = storedNames[f.name];
+		if (typed !== "") secrets[f.name] = typed;
+		else if (name !== undefined) credentials[f.name] = name;
+	}
+	return {
+		config,
+		...(Object.keys(credentials).length > 0 ? { credentials } : {}),
+		...(Object.keys(secrets).length > 0 ? { secrets } : {}),
+	};
+}
+
+/** How long typing must pause before a choice field asks its route again. */
+const PICK_DELAY_MS = 400;
+/** The most items a choice field shows (connectors.md §2.8). */
+const PICK_MAX_ITEMS = 1000;
+
+/** The well-formed items of a route's answer, at most 1,000, and its notice. */
+function readAnswer(answer: PickerAnswer | null | undefined): {
+	items: PickerItem[];
+	notice?: string;
+} {
+	const items = Array.isArray(answer?.items)
+		? answer.items
+				.filter(
+					(i): i is PickerItem =>
+						typeof i === "object" &&
+						i !== null &&
+						(typeof i.value === "string" || Number.isFinite(i.value)) &&
+						typeof i.label === "string",
+				)
+				.slice(0, PICK_MAX_ITEMS)
+		: [];
+	return typeof answer?.notice === "string" ? { items, notice: answer.notice } : { items };
+}
+
+/**
+ * A choice route's failure for the admin: the route's own message (the connector's, such as
+ * "Airtable refused the token"), except for sign-in, permission and network failures, which read
+ * as everywhere else.
+ */
+function pickerError(e: unknown): { text: string } | { msg: Msg; values?: Values } {
+	if (e instanceof ApiError && e.status !== 401 && e.status !== 403) {
+		return { text: redact(e.message) };
+	}
+	const { msg, values } = describeError(e);
+	return values === undefined ? { msg } : { msg, values };
+}
+
+type PickState =
+	| { key: string; items: PickerItem[]; notice?: string }
+	| { key: string; error: unknown };
+
+/**
+ * A choice field: a select of the items its route answers. It waits, saying for which fields,
+ * until `pickerRequest` has a request, and asks again once the request stops changing for
+ * `PICK_DELAY_MS`. A value the answer doesn't list (a stored base since deleted) stays, shown as
+ * "<value> (not found)". The route's error shows under the select.
+ */
+function ChoiceField(props: {
+	field: ProviderFormField;
+	form: ProviderForm;
+	values: ProviderValues;
+	stored: Readonly<Record<string, unknown>> | undefined;
+	onSelect(value: string): void;
+}) {
+	const t = useT();
+	const { field: f, form, values, stored } = props;
+	const route = f.choices?.route ?? "";
+	const request = pickerRequest(form, values, stored, f);
+	const key = request === null ? null : JSON.stringify(request);
+	const [state, setState] = useState<PickState | null>(null);
+	useEffect(() => {
+		if (key === null) return;
+		const controller = new AbortController();
+		const timer = setTimeout(() => {
+			api.pick(route, JSON.parse(key) as PickerRequest, controller.signal).then(
+				(answer) => {
+					if (!controller.signal.aborted) setState({ key, ...readAnswer(answer) });
+				},
+				(error: unknown) => {
+					if (!controller.signal.aborted) setState({ key, error });
+				},
+			);
+		}, PICK_DELAY_MS);
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
+		};
+	}, [key, route]);
+
+	const current = state !== null && state.key === key ? state : null;
+	const loaded = current !== null && "items" in current ? current : null;
+	const failed = current !== null && "error" in current ? pickerError(current.error) : null;
+	const raw = values.fields[f.name];
+	const value = typeof raw === "string" ? raw : "";
+	const items = (loaded?.items ?? []).map((i) => ({ value: String(i.value), label: i.label }));
+	if (value !== "" && !items.some((i) => i.value === value)) {
+		items.push({ value, label: loaded ? t(M.choiceNotFound, { value }) : value });
+	}
+	const storedNames = credentialMap(stored);
+	const waitingFor =
+		key !== null
+			? []
+			: (f.choices?.after ?? []).flatMap((name) => {
+					const after = form.fields.find((x) => x.name === name);
+					return after === undefined || hasValue(after, values, storedNames) ? [] : [after.label];
+				});
+	const description =
+		waitingFor.length > 0 ? t(M.choiceWaiting, { fields: waitingFor.join(", ") }) : f.help;
+	const error =
+		failed === null ? undefined : "text" in failed ? failed.text : t(failed.msg, failed.values);
+	const loading = key !== null && current === null;
+	return (
+		<div className="flex flex-col gap-1">
+			<Select
+				label={f.label}
+				value={value === "" ? null : value}
+				placeholder={t(loading ? M.choiceLoading : M.choicePick)}
+				loading={loading}
+				disabled={loaded === null}
+				{...(description === undefined ? {} : { description })}
+				{...(error === undefined ? {} : { error })}
+				onValueChange={(v: unknown) => {
+					if (typeof v === "string") props.onSelect(v);
+				}}
+				items={items}
+			>
+				{items.map((i) => (
+					<Select.Option key={i.value} value={i.value}>
+						{i.label}
+					</Select.Option>
+				))}
+			</Select>
+			{loaded?.notice === undefined ? null : (
+				<p className="text-sm text-kumo-subtle">{loaded.notice}</p>
+			)}
+		</div>
+	);
 }
 
 /** The form's notice and fields. `stored` is the source's config when editing. */
@@ -307,6 +516,18 @@ export function ProviderFields(props: {
 						</Button>
 					) : null}
 				</div>
+			);
+		}
+		if (f.type === "choice") {
+			return (
+				<ChoiceField
+					key={f.name}
+					field={f}
+					form={form}
+					values={values}
+					stored={props.stored}
+					onSelect={(value) => setField(f.name, value)}
+				/>
 			);
 		}
 		const value = values.fields[f.name];
