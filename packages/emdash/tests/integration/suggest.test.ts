@@ -410,9 +410,6 @@ describe("M6d templates/suggest on sites/dev", () => {
 		expect(limited).toMatchObject({ method: "fallback", sent: null });
 		expect(fake.requests.length).toBe(before);
 	});
-});
-
-describe("M6d templates/suggest on the shared site, without allowPrivateNetwork (spec V7, plan Ruling 14)", () => {
 	it("keys on a provider's hinted key and imports a dotted JSON Lines key through expr (Task 6)", async () => {
 		await settings(admin, { aiProvider: "none" });
 		await admin.createCollection("it_suggest_units");
@@ -451,7 +448,11 @@ describe("M6d templates/suggest on the shared site, without allowPrivateNetwork 
 			template: out.template,
 		});
 		expect(saved.check.problems).toEqual([]);
-		const job = await admin.plugin("jobs/create", { uploadId, templateId: saved.template.id });
+		const job = await admin.plugin("jobs/create", {
+			uploadId,
+			templateId: saved.template.id,
+			dryRun: false,
+		});
 		expect(await admin.runToEnd(job.id)).toMatchObject({
 			status: "completed",
 			counters: { failed: 0 },
@@ -479,7 +480,9 @@ describe("M6d templates/suggest on the shared site, without allowPrivateNetwork 
 			});
 		}
 	});
+});
 
+describe("M6d templates/suggest on the shared site, without allowPrivateNetwork (spec V7, plan Ruling 14)", () => {
 	it("refuses a private OpenAI-compatible base URL before any connection", async () => {
 		const shared = new Client(inject("baseUrl"), inject("token"));
 		await shared.createProducts("it_suggest_shared");
