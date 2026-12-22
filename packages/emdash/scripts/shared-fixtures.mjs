@@ -4443,8 +4443,9 @@ const TIE_COLLECTION = {
 		{ slug: "summary", label: "Summary", type: "text" },
 		{ slug: "teaser", label: "Teaser", type: "text" },
 	],
+	// `topic_list` matches only by its label, and ties with `categories`: the first wins.
 	taxonomies: [
-		{ name: "topics", label: "Topics" },
+		{ name: "topic_list", label: "Topics" },
 		{ name: "categories", label: "Categories" },
 	],
 };

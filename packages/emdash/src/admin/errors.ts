@@ -86,6 +86,9 @@ export const WIZARD_ERROR_CODES: readonly string[] = [
 	"INVALID_OPTIONS",
 	"INVALID_TRANSITION",
 	"LOG_TOO_LARGE",
+	// Presets (Wave 1 §2.5)
+	"PRESET_NO_MATCH",
+	"PRESET_NOT_FOUND",
 ];
 
 /** The M6d spec's warnings table ("Errors and warnings"). */
@@ -191,6 +194,14 @@ export const ERROR_MESSAGES: Readonly<Record<string, Msg>> = {
 	INVALID_SOURCE: {
 		id: "fluximporter.error.invalid-source",
 		message: "The data could not be read. Check its format and settings.",
+	},
+	PRESET_NO_MATCH: {
+		id: "fluximporter.error.preset-no-match",
+		message: "None of this preset's feed types found records in this data.",
+	},
+	PRESET_NOT_FOUND: {
+		id: "fluximporter.error.preset-not-found",
+		message: "This preset is no longer offered on this site. Reload the page.",
 	},
 	UPLOAD_NOT_FOUND: {
 		id: "fluximporter.error.upload-not-found",
@@ -734,6 +745,8 @@ function detailValues(details: unknown): Values | undefined {
  */
 const DETAIL_CODES: ReadonlySet<string> = new Set([
 	"INVALID_SOURCE",
+	// The route names the preset and the variants it tried.
+	"PRESET_NO_MATCH",
 	"VALIDATION_ERROR",
 	"HTTP_ERROR",
 	"INVALID_OPTIONS",

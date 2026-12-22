@@ -416,7 +416,7 @@
 			],
 			"taxonomies": [
 				{
-					"name": "topics",
+					"name": "topic_list",
 					"label": "Topics"
 				},
 				{
@@ -451,7 +451,7 @@
 					}
 				},
 				"taxonomies": {
-					"topics": {
+					"topic_list": {
 						"from": "dc:subject",
 						"create": true
 					}

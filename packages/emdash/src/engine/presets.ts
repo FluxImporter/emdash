@@ -125,6 +125,12 @@ export function presetProblems(raw: unknown): string[] {
 	}
 	const roles = isObject(preset.roles) ? preset.roles : {};
 	const taxonomyRoles = isObject(preset.taxonomies) ? preset.taxonomies : {};
+	// One name, one role: `unmatched` and the wizard's role hints are keyed by it.
+	for (const name of Object.keys(taxonomyRoles)) {
+		if (Object.hasOwn(roles, name)) {
+			problems.push(`taxonomies.${name}: "${name}" is also a role in roles`);
+		}
+	}
 	if (!Array.isArray(preset.variants) || preset.variants.length < 1 || preset.variants.length > 8) {
 		problems.push("variants: 1 to 8 variants");
 		return problems;
@@ -158,6 +164,15 @@ export function presetProblems(raw: unknown): string[] {
 		for (const key of PRESET_LEFT_OUT) {
 			if (Object.hasOwn(template, key)) {
 				problems.push(`${at}.template.${key}: a preset leaves it out`);
+			}
+		}
+		// §2.4: a preset imports with upsert and never removes what leaves the feed.
+		if (isObject(template.rules)) {
+			if (template.rules.mode !== undefined && template.rules.mode !== "upsert") {
+				problems.push(`${at}.template.rules.mode: a preset imports with "upsert"`);
+			}
+			if (template.rules.missing !== undefined) {
+				problems.push(`${at}.template.rules.missing: a preset never sets it`);
 			}
 		}
 		for (const name of Object.keys(isObject(template.fields) ? template.fields : {})) {

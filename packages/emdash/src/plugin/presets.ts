@@ -129,12 +129,22 @@ function either(labels: readonly string[]): string {
 	return `${labels.slice(0, -1).join(", ")} or ${labels.at(-1)}`;
 }
 
-/** The extension's refusal with its code, message and status (403 when it names none). */
+/** The details that mark a refusal as the extension's own, not one of the core's errors (§2.6). */
+export const REFUSED_BY_EXTENSION = { refusedBy: "extension" } as const;
+
+/**
+ * The extension's refusal with its code, message and status (403 when it names none), marked
+ * `REFUSED_BY_EXTENSION` so the wizard can say the preset is locked whatever the status.
+ */
 function refusal(e: unknown): unknown {
-	if (e instanceof ServiceError) return e;
-	const provider = providerErrorOf(e);
+	const provider = e instanceof ServiceError ? null : providerErrorOf(e);
 	if (provider === null) return e;
-	return new ServiceError(provider.code, (e as Error).message, provider.httpStatus ?? 403);
+	return new ServiceError(
+		provider.code,
+		(e as Error).message,
+		provider.httpStatus ?? 403,
+		REFUSED_BY_EXTENSION,
+	);
 }
 
 /** The site's taxonomies attached to the collection, one per name, labelled in `locale`. */

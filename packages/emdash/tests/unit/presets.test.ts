@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { compileExpression } from "../../src/engine/expressions.js";
 import {
 	applyPreset,
 	chooseVariant,
@@ -81,6 +82,67 @@ describe("presetProblems", () => {
 	it("refuses what isn't a preset file", () => {
 		expect(presetProblems(null)).toEqual(["the file must hold a JSON object"]);
 		expect(presetProblems({ format: "x" })).toContain('format: must be "fluximporter.preset"');
+	});
+});
+
+describe("presetProblems: names and rules", () => {
+	it("refuses a name used as both a role and a taxonomy role", () => {
+		const broken = structuredClone(RSS);
+		broken.taxonomies = { ...broken.taxonomies, title: { label: "Title", match: ["title"] } };
+		expect(presetProblems(broken)).toContain('taxonomies.title: "title" is also a role in roles');
+	});
+
+	it("refuses rules.missing and a mode other than upsert in a variant", () => {
+		const broken = structuredClone(RSS);
+		(broken.variants[0] as PresetVariant).template.rules = {
+			mode: "update",
+			missing: { action: "trash" },
+		};
+		expect(presetProblems(broken)).toEqual(
+			expect.arrayContaining([
+				'variants[0].template.rules.mode: a preset imports with "upsert"',
+				"variants[0].template.rules.missing: a preset never sets it",
+			]),
+		);
+	});
+});
+
+describe("the google-merchant gallery", () => {
+	/** The variant's `gallery` expression on one record: its value, or undefined. */
+	async function gallery(variant: string, record: unknown): Promise<unknown> {
+		const fields = variantOf(MERCHANT, variant).template.fields as Record<string, { expr: string }>;
+		const mapping = fields.gallery as { expr: string };
+		const compiled = compileExpression(mapping.expr);
+		if (!compiled.ok) throw new Error(compiled.problem);
+		const result = await compiled.expression.evaluate(record);
+		if (!result.ok) throw new Error(result.message);
+		return result.value;
+	}
+
+	it.each(["rss2", "atom"])("gives nothing without an additional image (%s)", async (variant) => {
+		expect(await gallery(variant, {})).toBeUndefined();
+		expect(await gallery(variant, { "g:additional_image_link": "" })).toBeUndefined();
+		expect(await gallery(variant, { "g:additional_image_link": null })).toBeUndefined();
+	});
+
+	it('skips blank links, keeps at most 10 and escapes & and "', async () => {
+		expect(await gallery("rss2", { "g:additional_image_link": ["a", " "] })).toBe(
+			'<p><img src="a"></p>',
+		);
+		const twelve = Array.from({ length: 12 }, (_, i) => `u${i}`);
+		const html = (await gallery("rss2", { "g:additional_image_link": twelve })) as string;
+		expect(html.match(/<img/g)).toHaveLength(10);
+		expect(await gallery("atom", { "g:additional_image_link": 'x?a=1&b="2"' })).toBe(
+			'<p><img src="x?a=1&amp;b=%222%22"></p>',
+		);
+	});
+
+	it("pins LAMP-101 (no additional image) as null in the shared fixture", () => {
+		const expected = readJson(new URL("presets/merchant-rss.expected.json", fixtures)) as {
+			records: { key: unknown; fields: Record<string, unknown> }[];
+		};
+		const lamp = expected.records.find((r) => r.key === "LAMP-101");
+		expect(lamp?.fields.gallery).toEqual({ output: null });
 	});
 });
 

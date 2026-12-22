@@ -617,7 +617,6 @@ const suggestHints = z
 	})
 	.strict();
 
-/** `templates/suggest`'s input (M6d spec "Input"). REST only: no tool shares it (spec Ruling 2). */
 /** `presets/apply`'s input: a collection comes with its locale (Wave 1 §2.5). */
 export const PRESET_APPLY_INPUT = z
 	.object({
@@ -634,6 +633,7 @@ export const PRESET_APPLY_INPUT = z
 		message: "Set both collection and locale, or neither",
 	});
 
+/** `templates/suggest`'s input (M6d spec "Input"). REST only: no tool shares it (spec Ruling 2). */
 export const SUGGEST_INPUT = z
 	.object({
 		collection: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),

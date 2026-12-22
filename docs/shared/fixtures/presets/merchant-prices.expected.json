@@ -21,7 +21,7 @@
 					"output": null
 				},
 				"gallery": {
-					"output": "<p><img src=\"\"></p>"
+					"output": null
 				},
 				"price": {
 					"output": 15
@@ -79,7 +79,7 @@
 					"output": null
 				},
 				"gallery": {
-					"output": "<p><img src=\"\"></p>"
+					"output": null
 				},
 				"price": {
 					"error": {
@@ -139,7 +139,7 @@
 					"output": null
 				},
 				"gallery": {
-					"output": "<p><img src=\"\"></p>"
+					"output": null
 				},
 				"price": {
 					"error": {
@@ -199,7 +199,7 @@
 					"output": null
 				},
 				"gallery": {
-					"output": "<p><img src=\"\"></p>"
+					"output": null
 				},
 				"price": {
 					"output": 1299
@@ -257,7 +257,7 @@
 					"output": null
 				},
 				"gallery": {
-					"output": "<p><img src=\"\"></p>"
+					"output": null
 				},
 				"price": {
 					"error": {
@@ -317,7 +317,7 @@
 					"output": null
 				},
 				"gallery": {
-					"output": "<p><img src=\"\"></p>"
+					"output": null
 				},
 				"price": {
 					"output": null
@@ -375,7 +375,7 @@
 					"output": null
 				},
 				"gallery": {
-					"output": "<p><img src=\"\"></p>"
+					"output": null
 				},
 				"price": {
 					"error": {

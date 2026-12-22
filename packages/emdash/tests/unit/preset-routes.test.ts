@@ -101,6 +101,8 @@ describe("presets/apply (applyPresetRequest)", () => {
 		const e = await failure(applyPresetRequest(deps, { presetId: "rss", uploadId: "UPLOAD-1" }));
 		expect(e).toMatchObject({ code: "NOT_ACTIVATED", status: 409 });
 		expect(e?.message).toBe("Activate the licence first");
+		// The wizard tells the extension's refusal from the core's own errors by this (§2.6).
+		expect(e?.details).toEqual({ refusedBy: "extension" });
 		expect(sampled).toEqual([]);
 	});
 

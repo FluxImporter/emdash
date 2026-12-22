@@ -390,6 +390,8 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 						? state.meta
 						: flagMissingKeys(state, action.columns, action.sourceBlock.format),
 				suggestion: IDLE,
+				// Settings edited by hand no longer match the preset's variant.
+				preset: null,
 			};
 		case "templateLoaded": {
 			const { rows, meta, options, target } = fromTemplate(action.base.template);
@@ -417,7 +419,16 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				translationLocale: action.translationLocale,
 			};
 			if (state.target?.collection === action.collection) return { ...state, target };
-			return { ...state, target, rows: {}, meta: {}, newFields: [], suggestion: IDLE };
+			return {
+				...state,
+				target,
+				rows: {},
+				meta: {},
+				newFields: [],
+				suggestion: IDLE,
+				// Another collection's roles: Map asks `presets/apply` again.
+				preset: state.preset === null ? null : { ...state.preset, unmatched: [] },
+			};
 		}
 		case "suggestionStarted":
 			return {
@@ -439,6 +450,8 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 		case "warningsDismissed":
 			return { ...state, suggestion: { ...state.suggestion, dismissed: true } };
 		case "presetChosen":
+			// A new draft from the preset: nothing of a loaded template stays, its rules included
+			// (§2.4: a preset never sets `rules.missing`).
 			return {
 				...state,
 				sourceBlock: action.sourceBlock,
@@ -448,6 +461,8 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				rows: {},
 				meta: {},
 				newFields: [],
+				options: DEFAULT_OPTIONS,
+				optionsInputInvalid: false,
 				suggestion: IDLE,
 			};
 		case "presetApplied": {

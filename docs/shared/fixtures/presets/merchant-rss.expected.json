@@ -93,7 +93,7 @@
 					}
 				},
 				"gallery": {
-					"output": "<p><img src=\"\"></p>"
+					"output": null
 				},
 				"price": {
 					"output": 39.5

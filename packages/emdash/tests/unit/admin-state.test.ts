@@ -1796,6 +1796,13 @@ const EVERY_ACTION: WizardAction[] = [
 	{ type: "dryRunFinished", total: 3 },
 	{ type: "runStarted", jobId: "R1" },
 	{ type: "jobReopened", jobId: "J1" },
+	{
+		type: "presetChosen",
+		preset: { id: "rss", label: "RSS or Atom feed" },
+		variant: { id: "rss2", label: "RSS 2.0" },
+		sourceBlock: { format: "xml", records: "rss/channel/item" },
+		columns: COLUMNS,
+	},
 ];
 
 describe("defaultTemplateName", () => {
@@ -1824,5 +1831,90 @@ describe("defaultTemplateName", () => {
 		expect(numbered.endsWith(" 2")).toBe(true);
 		expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(numbered)).toBe(false);
 		expect(numbered.length).toBeLessThanOrEqual(100);
+	});
+});
+
+describe("presets (Wave 1 §2.5)", () => {
+	const CHOSEN: WizardAction = {
+		type: "presetChosen",
+		preset: { id: "rss", label: "RSS or Atom feed" },
+		variant: { id: "rss2", label: "RSS 2.0" },
+		sourceBlock: { format: "xml", records: "rss/channel/item" },
+		columns: COLUMNS,
+	};
+	const PRESET_TEMPLATE: Template = templateSchema.parse({
+		version: 1,
+		source: { format: "xml", records: "rss/channel/item" },
+		collection: "posts",
+		locale: "en",
+		key: { from: "link" },
+		fields: { title: { from: "title", type: "text" } },
+		rules: { mode: "upsert" },
+	});
+
+	it("drops a loaded template's rules, rules.missing included, when a preset is chosen", () => {
+		const template = templateSchema.parse({
+			...BASE_TEMPLATE,
+			rules: {
+				mode: "update",
+				updateFields: ["title"],
+				missing: { action: "trash" },
+				owner: "products-feed",
+			},
+		});
+		const fromTemplate = loaded(template);
+		expect(fromTemplate.options.missing).not.toBeNull();
+		const chosen = reducer(fromTemplate, CHOSEN);
+		const applied = reducer(chosen, {
+			type: "presetApplied",
+			template: PRESET_TEMPLATE,
+			unmatched: [],
+		});
+		expect(applied.options.missing).toBeNull();
+		expect(applied.options.mode).toBe("upsert");
+		expect(applied.options.updateFields).toEqual([]);
+		expect(applied.optionsInputInvalid).toBe(false);
+		expect(applied.base).toBeNull();
+	});
+
+	it("forgets the preset when the source settings change by hand", () => {
+		const chosen = reducer(run([SOURCE_READY]), CHOSEN);
+		expect(chosen.preset?.id).toBe("rss");
+		const edited = reducer(chosen, {
+			type: "sourceBlockChanged",
+			sourceBlock: { format: "xml", records: "rss/item" },
+			columns: COLUMNS,
+		});
+		expect(edited.preset).toBeNull();
+	});
+
+	it("clears the unmatched roles when the collection changes, keeping the preset", () => {
+		const chosen = run([
+			SOURCE_READY,
+			CHOSEN,
+			{ type: "targetChosen", collection: "posts", locale: "en", translationLocale: null },
+		]);
+		const hint = { role: "author", label: "Author", mapping: { from: "author" } };
+		const applied = reducer(chosen, {
+			type: "presetApplied",
+			template: PRESET_TEMPLATE,
+			unmatched: [hint],
+		});
+		expect(applied.preset?.unmatched).toEqual([hint]);
+		const sameCollection = reducer(applied, {
+			type: "targetChosen",
+			collection: "posts",
+			locale: "fr",
+			translationLocale: null,
+		});
+		expect(sameCollection.preset?.unmatched).toEqual([hint]);
+		const other = reducer(applied, {
+			type: "targetChosen",
+			collection: "pages",
+			locale: "en",
+			translationLocale: null,
+		});
+		expect(other.preset?.id).toBe("rss");
+		expect(other.preset?.unmatched).toEqual([]);
 	});
 });

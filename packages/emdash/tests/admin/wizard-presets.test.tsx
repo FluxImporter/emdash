@@ -141,21 +141,23 @@ describe("Start from a preset (Wave 1 §2.5)", () => {
 		await user.click(await screen.findByRole("combobox", { name: "Preset" }));
 		await user.click(await screen.findByRole("option", { name: "RSS or Atom feed" }));
 		await user.click(screen.getByRole("button", { name: "Use preset" }));
-		expect(await screen.findByRole("alert")).toHaveTextContent(
-			"This feed doesn't look like RSS or Atom feed",
-		);
+		const alert = await screen.findByRole("alert");
+		expect(alert).toHaveTextContent("None of this preset's feed types found records in this data.");
+		expect(alert).toHaveTextContent("This feed doesn't look like RSS or Atom feed");
+		expect(alert).not.toHaveTextContent("Something went wrong");
 		expect(readState().preset).toBeNull();
 	});
 });
 
 describe("Start from a preset, refused", () => {
-	it("shows the extension's refusal with its own message", async () => {
+	/** Chooses the feed and the rss preset and clicks Use preset; returns the alert. */
+	async function refusedWith(answer: () => unknown) {
 		mockRoutes({
 			"templates/list": () => ({ items: [], hasMore: false }),
 			upload: () => ({ uploadId: UPLOAD_ID, bytes: 20 }),
 			"sources/sample": () => FEED_SAMPLE,
 			"presets/list": () => PRESETS,
-			"presets/apply": () => fail("NOT_ACTIVATED", "Activate your licence to use presets", 403),
+			"presets/apply": answer,
 		});
 		const { user } = renderAdmin(
 			<WizardProvider>
@@ -168,10 +170,31 @@ describe("Start from a preset, refused", () => {
 		await user.click(await screen.findByRole("combobox", { name: "Preset" }));
 		await user.click(await screen.findByRole("option", { name: "RSS or Atom feed" }));
 		await user.click(screen.getByRole("button", { name: "Use preset" }));
-		const alert = await screen.findByRole("alert");
-		expect(alert).toHaveTextContent("This preset is not available on this site.");
-		expect(alert).toHaveTextContent("Activate your licence to use presets");
-		expect(readState().preset).toBeNull();
+		return screen.findByRole("alert");
+	}
+
+	// The gate's real refusals, with the status it gives each (§2.6).
+	it.each([
+		["NOT_ACTIVATED", 409, "Activate your licence to use presets"],
+		["LICENCE_REQUIRED", 400, "Enter a licence key to use presets"],
+		["LICENCE_REVOKED", 403, "This licence was revoked"],
+		["LICENCE_UNREACHABLE", 503, "The licence server could not be reached"],
+	])(
+		"shows the extension's %s (%i) as locked, with its own message",
+		async (code, status, message) => {
+			const alert = await refusedWith(() =>
+				fail(code, message, status, { refusedBy: "extension" }),
+			);
+			expect(alert).toHaveTextContent("This preset is not available on this site.");
+			expect(alert).toHaveTextContent(message);
+			expect(readState().preset).toBeNull();
+		},
+	);
+
+	it("shows the core's own errors as usual, not as locked", async () => {
+		const alert = await refusedWith(() => fail("UPLOAD_NOT_FOUND", "Upload not found", 404));
+		expect(alert).toHaveTextContent("The uploaded file is no longer available. Upload it again.");
+		expect(alert).not.toHaveTextContent("This preset is not available on this site.");
 	});
 });
 

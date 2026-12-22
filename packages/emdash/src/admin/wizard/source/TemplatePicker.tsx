@@ -127,9 +127,18 @@ async function listPresets() {
 	}
 }
 
-/** The extension's refusal (403 with its own code) says so, with its own message (§2.6). */
+/**
+ * The extension's refusal, whatever its status (the gate answers 400, 403, 404, 409 or 503), says
+ * the preset is locked, with the extension's own message (§2.6). `presets/apply` marks it.
+ */
 function describePreset(e: unknown): Described {
-	if (e instanceof ApiError && e.status === 403 && e.code !== "FORBIDDEN") {
+	const details: unknown = e instanceof ApiError ? e.details : undefined;
+	if (
+		e instanceof ApiError &&
+		typeof details === "object" &&
+		details !== null &&
+		(details as { refusedBy?: unknown }).refusedBy === "extension"
+	) {
 		return { msg: M.presetLocked, detail: redact(e.message) };
 	}
 	return describeError(e);

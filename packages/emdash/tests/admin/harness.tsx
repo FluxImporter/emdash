@@ -9,7 +9,8 @@ import { vi } from "vitest";
 /**
  * The admin's component-test harness (plan Ruling 11). Routes are mocked at the global `fetch`
  * (and `XMLHttpRequest`, for uploads) beneath the real `apiFetch`, so every request is also checked
- * for the CSRF header. Tasks 2-15 never modify this file (preflight F21).
+ * for the CSRF header. M7a's Tasks 2-15 never modified this file (preflight F21); Wave 1 Task 7
+ * added `DEFAULT_ROUTES` (the free plugin's `presets/list`).
  */
 
 export interface RouteCall {
