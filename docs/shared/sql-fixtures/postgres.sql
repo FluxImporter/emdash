@@ -11,7 +11,7 @@
 --   products    empty, for the watermark scenarios (watermark.json), which fill it;
 --   writes      written only by flux_write(), to show a write failing in the read-only transaction.
 --
--- Database flux_ascii (encoding SQL_ASCII, which converts and checks nothing), with:
+-- Database flux_ascii (encoding SQL_ASCII, which stores bytes unchecked), with:
 --   strings     row 1 valid UTF-8, row 2 bytes that aren't UTF-8 (C3 28), row 3 a real U+FFFD.
 --
 -- Login flux_reader can SELECT in both, and call flux_write() (functions are executable by anyone).
@@ -160,9 +160,10 @@ GRANT CONNECT ON DATABASE flux TO flux_reader;
 GRANT USAGE ON SCHEMA public TO flux_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO flux_reader;
 
--- A SQL_ASCII database: the server sends its bytes unconverted even to a UTF8 client, so text that
--- isn't UTF-8 reaches the connector (connectors.md §3.2, "Strings"). It needs template0 and the C
--- locale. The bytes are written as escapes, so this file stays UTF-8.
+-- A SQL_ASCII database stores bytes unchecked; under client_encoding = UTF8 the server refuses the
+-- invalid ones as they go out (SQLSTATE 22021), so no driver receives them (connectors.md §3.2,
+-- "Text that isn't UTF-8"). It needs template0 and the C locale. The bytes are written as escapes,
+-- so this file stays UTF-8.
 CREATE DATABASE flux_ascii ENCODING 'SQL_ASCII' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0;
 GRANT CONNECT ON DATABASE flux_ascii TO flux_reader;
 \connect flux_ascii

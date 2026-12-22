@@ -1,6 +1,6 @@
 // Checks the hand-written SQL fixtures (README.md in this directory). From the repository root:
 //
-//   node docs/shared/sql-fixtures/check.mjs            # the three JSON files' shapes and coverage
+//   node docs/shared/sql-fixtures/check.mjs            # the four JSON files' shapes and coverage
 //   node docs/shared/sql-fixtures/check.mjs --servers  # also runs every case on the Docker servers
 //
 // It exits 1 on the first problem, naming its path. `--servers` needs the servers of compose.yaml
@@ -30,8 +30,49 @@ const ENGINES = ["mysql", "postgres"];
 /** The databases a case can name (`database`, default `flux`): `flux_ascii` is PostgreSQL's SQL_ASCII one. */
 const DATABASES = ["flux_ascii"];
 
-/** The watermark's tick in seconds for the fixtures' columns (connectors.md §4): 1 s, all but smalldatetime. */
-const TICK = 1;
+/** The engines a watermark scenario or a clock case can be for. */
+const WATERMARK_ENGINES = ["mysql", "postgres", "sqlserver"];
+
+/** SQL Server type names (connectors.md §3.2, its table), as the watermark's type. */
+const SQLSERVER_TYPES = [
+	"bit",
+	"tinyint",
+	"smallint",
+	"int",
+	"bigint",
+	"real",
+	"float",
+	"decimal",
+	"numeric",
+	"money",
+	"smallmoney",
+	"char",
+	"varchar",
+	"nchar",
+	"nvarchar",
+	"text",
+	"ntext",
+	"xml",
+	"uniqueidentifier",
+	"date",
+	"time",
+	"datetime",
+	"datetime2",
+	"smalldatetime",
+	"datetimeoffset",
+	"binary",
+	"varbinary",
+	"image",
+	"timestamp",
+];
+
+/** The watermark's tick in seconds by the maximum's canonical type (connectors.md §4); 1 s otherwise. */
+const TICKS = { date: 25 * 3600, smalldatetime: 60 };
+const tickOf = (type) => TICKS[type] ?? 1;
+
+/** Types refused as a watermark (connectors.md §4), and what the refusal says. */
+const REFUSED = ["time", "timetz", "year"];
+const REFUSAL = { error: "QUERY_FAILED", messageIncludes: "use a date-and-time column" };
 
 /** MySQL and MariaDB canonical type names (connectors.md §3.2). */
 const MYSQL_TYPES = [
@@ -119,6 +160,9 @@ const TYPES = {
 	mysql: MYSQL_TYPES,
 	postgres: [...POSTGRES_TYPES, ...POSTGRES_OTHER_TYPES],
 };
+
+/** The canonical types a watermark's maximum can have, by engine. */
+const WATERMARK_TYPES = { ...TYPES, sqlserver: SQLSERVER_TYPES };
 
 /** MySQL zero dates: a month or a day of 0 (connectors.md §3.2). */
 const ZERO_DATE = /^\d{4}-(00-\d{2}|\d{2}-00)/;
@@ -491,13 +535,9 @@ function checkWatermark(scenarios) {
 		fail("watermark.json", "must be a non-empty array");
 	}
 	const names = new Set();
-	const sql = (path, value) => {
-		keys(path, value, ["mysql", "postgres", "sqlserver"]);
-		for (const k of ["mysql", "postgres", "sqlserver"]) string(`${path}.${k}`, value[k]);
-	};
 	scenarios.forEach((s, i) => {
 		const path = `watermark.json[${i}]`;
-		keys(path, s, ["name", "watermark", "query", "steps"]);
+		keys(path, s, ["name", "watermark", "type", "query", "steps"]);
 		string(`${path}.name`, s.name);
 		if (names.has(s.name)) fail(`${path}.name`, `"${s.name}" is used twice`);
 		names.add(s.name);
@@ -505,7 +545,20 @@ function checkWatermark(scenarios) {
 		// biome-ignore lint/suspicious/noControlCharactersInRegex: the rule is about control characters
 		if (/[\u0000-\u001f\u007f]/.test(s.watermark))
 			fail(`${path}.watermark`, "has a control character");
+		// The engines are the query's keys: all three, or those the scenario's types exist on.
+		if (!isObject(s.query)) fail(`${path}.query`, "must be an object");
+		const engines = WATERMARK_ENGINES.filter((k) => k in s.query);
+		if (engines.length === 0) fail(`${path}.query`, "names no engine");
+		const sql = (at, value) => {
+			keys(at, value, engines);
+			for (const k of engines) string(`${at}.${k}`, value[k]);
+		};
 		sql(`${path}.query`, s.query);
+		keys(`${path}.type`, s.type, engines);
+		for (const k of engines) oneOf(`${path}.type.${k}`, s.type[k], WATERMARK_TYPES[k]);
+		const refused = engines.filter((k) => REFUSED.includes(s.type[k]));
+		if (refused.length > 0 && refused.length < engines.length)
+			fail(`${path}.type`, "refused on some engines and not others: split the scenario");
 		if (!Array.isArray(s.steps) || s.steps.length === 0)
 			fail(`${path}.steps`, "must be a non-empty array");
 		s.steps.forEach((step, n) => {
@@ -515,16 +568,27 @@ function checkWatermark(scenarios) {
 				fail(`${at}.wait`, "must be a number of seconds, above 0 and at most 10");
 			if (step.sql !== null) sql(`${at}.sql`, step.sql);
 			if ("force" in step && step.force !== true) fail(`${at}.force`, "must be true when present");
+			if (refused.length > 0) {
+				if (JSON.stringify(step.expect) !== JSON.stringify(REFUSAL))
+					fail(
+						`${at}.expect`,
+						`a ${s.type[refused[0]]} watermark is refused: ${JSON.stringify(REFUSAL)}`,
+					);
+				return;
+			}
 			oneOf(`${at}.expect`, step.expect, ["changed", "unchanged", "same-bytes"]);
 			if (step.force && step.expect === "unchanged")
 				fail(at, "a forced fetch never skips the query");
 		});
+		if (refused.length > 0) return;
 		if (s.steps[0].expect !== "changed")
 			fail(`${path}.steps[0]`, "a first fetch has no last fetch: changed");
 		// The clock rule (connectors.md §4): a fetch skips only once a fetch that ran the query started
-		// at least a tick after its check result was first seen. Fetches take no time here; the
-		// replay on the servers uses their clocks. A changed step, a forced one, or a statement whose
-		// fetch runs the query may change the check result, so they start the wait again.
+		// at least a tick after its check result was first seen, the longest tick of the scenario's
+		// types. Fetches take no time here; the replay on the servers uses their clocks. A changed
+		// step, a forced one, or a statement whose fetch runs the query may change the check result,
+		// so they start the wait again.
+		const tick = Math.max(...engines.map((k) => tickOf(s.type[k])));
 		let now = 0;
 		let seen = 0;
 		let settled = false;
@@ -538,26 +602,184 @@ function checkWatermark(scenarios) {
 			if (n === 0 || step.force || step.expect === "changed" || step.sql !== null) {
 				seen = now;
 				settled = false;
-			} else if (now - seen >= TICK) settled = true;
+			} else if (now - seen >= tick) settled = true;
 		});
-		for (const expect of ["unchanged", "same-bytes"]) {
+		// A scenario whose tick the waits can pass needs a skip; every one needs a run with the same bytes.
+		const expects = tick === 1 ? ["unchanged", "same-bytes"] : ["same-bytes"];
+		for (const expect of expects) {
 			if (!s.steps.some((step) => step.expect === expect))
 				fail(`${path}.steps`, `no ${expect} step`);
 		}
 	});
+	// The tick's cases: a date, a smalldatetime, and each refused type.
+	const types = scenarios.flatMap((s) => Object.entries(s.type ?? {}));
+	for (const [engine, type] of [
+		["mysql", "date"],
+		["postgres", "date"],
+		["sqlserver", "date"],
+		["sqlserver", "smalldatetime"],
+		["mysql", "time"],
+		["postgres", "time"],
+		["sqlserver", "time"],
+		["postgres", "timetz"],
+		["mysql", "year"],
+	]) {
+		if (!types.some(([e, t]) => e === engine && t === type))
+			fail("watermark.json", `no ${engine} scenario with a ${type} watermark`);
+	}
+}
+
+/** A clock reading, ISO 8601 UTC with up to seven fractional digits, in microseconds: rounded up or down. */
+function micros(text, up) {
+	const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,7}))?Z$/.exec(text);
+	const ms = m ? Date.parse(`${m[1]}Z`) : Number.NaN;
+	if (Number.isNaN(ms)) return undefined;
+	const digits = (m[2] ?? "").padEnd(7, "0");
+	return ms * 1000 + Number(digits.slice(0, 6)) + (up && digits[6] !== "0" ? 1 : 0);
+}
+
+/** Microseconds since the epoch as `seenAt` and `queriedAt` are stored: six fractional digits. */
+function iso(us) {
+	const ms = Math.floor(us / 1000);
+	return `${new Date(ms).toISOString().slice(0, 23)}${String(us - ms * 1000).padStart(3, "0")}Z`;
+}
+
+/**
+ * The decision of connectors.md §4 for one fetch with a watermark: the refusal, `{ skip: true }`,
+ * or `{ skip: false, state }` with the state the fetch stores.
+ */
+function decide({ type, previous, check, force }) {
+	if (REFUSED.includes(type)) return REFUSAL;
+	const same =
+		previous !== null &&
+		!force &&
+		previous.configHash === check.configHash &&
+		previous.rows === check.rows &&
+		previous.watermark === check.watermark;
+	if (same && micros(previous.queriedAt) >= micros(previous.seenAt) + tickOf(type) * 1e6) {
+		return { skip: true };
+	}
+	const state = { configHash: check.configHash, rows: check.rows };
+	if (check.watermark !== undefined) state.watermark = check.watermark;
+	state.seenAt = same ? previous.seenAt : iso(micros(check.after, true));
+	state.queriedAt = iso(micros(check.before, false));
+	return { skip: false, state };
+}
+
+function checkClock(clockCases) {
+	if (!Array.isArray(clockCases) || clockCases.length === 0)
+		fail("clock.json", "must be a non-empty array");
+	const names = new Set();
+	const stored = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+	const common = (at, v) => {
+		if (!/^[0-9a-f]{64}$/.test(v.configHash))
+			fail(`${at}.configHash`, "must be 64 lowercase hex digits");
+		if (!(Number.isInteger(v.rows) && v.rows >= 0))
+			fail(`${at}.rows`, "must be a non-negative integer");
+		if ("watermark" in v) string(`${at}.watermark`, v.watermark);
+		if (v.rows === 0 && "watermark" in v) fail(`${at}.watermark`, "no rows have no maximum");
+	};
+	const state = (at, v) => {
+		keys(
+			at,
+			v,
+			["configHash", "rows", "watermark", "seenAt", "queriedAt"],
+			["configHash", "rows", "seenAt", "queriedAt"],
+		);
+		common(at, v);
+		for (const k of ["seenAt", "queriedAt"]) {
+			if (!stored.test(v[k]) || micros(v[k]) === undefined)
+				fail(`${at}.${k}`, "must be ISO 8601 in UTC with six fractional digits");
+		}
+	};
+	clockCases.forEach((c, i) => {
+		const path = `clock.json[${i}]`;
+		keys(
+			path,
+			c,
+			["name", "engine", "type", "previous", "check", "force", "expected"],
+			["name", "engine", "type", "previous", "check", "expected"],
+		);
+		string(`${path}.name`, c.name);
+		if (names.has(c.name)) fail(`${path}.name`, `"${c.name}" is used twice`);
+		names.add(c.name);
+		oneOf(`${path}.engine`, c.engine, WATERMARK_ENGINES);
+		oneOf(`${path}.type`, c.type, WATERMARK_TYPES[c.engine]);
+		if (c.previous !== null) state(`${path}.previous`, c.previous);
+		keys(
+			`${path}.check`,
+			c.check,
+			["configHash", "rows", "watermark", "before", "after"],
+			["configHash", "rows", "before", "after"],
+		);
+		common(`${path}.check`, c.check);
+		const digits = c.engine === "sqlserver" ? 7 : 6;
+		for (const k of ["before", "after"]) {
+			const re = new RegExp(`^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{${digits}}Z$`);
+			if (!re.test(c.check[k]) || micros(c.check[k]) === undefined)
+				fail(
+					`${path}.check.${k}`,
+					`must be ISO 8601 in UTC with ${digits} fractional digits, as the server gives it`,
+				);
+		}
+		if ("force" in c && c.force !== true) fail(`${path}.force`, "must be true when present");
+		const e = c.expected;
+		if (isObject(e) && "error" in e) expectedError(`${path}.expected`, e, ["QUERY_FAILED"]);
+		else if (isObject(e) && e.skip === true) keys(`${path}.expected`, e, ["skip"]);
+		else {
+			keys(`${path}.expected`, e, ["skip", "state"]);
+			if (e.skip !== false) fail(`${path}.expected.skip`, "must be true or false");
+			state(`${path}.expected.state`, e.state);
+		}
+		const got = decide({
+			type: c.type,
+			previous: c.previous,
+			check: c.check,
+			force: c.force === true,
+		});
+		if (JSON.stringify(got) !== JSON.stringify(e))
+			fail(`${path}.expected`, `connectors.md §4 decides ${JSON.stringify(got)}`);
+	});
+	// The boundaries a timing-based replay can't pin.
+	const has = (what, test) => {
+		if (!clockCases.some(test)) fail("clock.json", `no case for ${what}`);
+	};
+	const gap = (c) => c.previous && micros(c.previous.queriedAt) - micros(c.previous.seenAt);
+	for (const type of ["datetime", "smalldatetime", "date"]) {
+		const tick = tickOf(type) * 1e6;
+		has(
+			`${type} at exactly a tick`,
+			(c) => c.type === type && gap(c) === tick && c.expected.skip === true,
+		);
+	}
+	has(
+		"a microsecond short of a tick",
+		(c) => gap(c) === tickOf(c.type) * 1e6 - 1 && c.expected.skip === false,
+	);
+	has(
+		"SQL Server's seventh digit rounded",
+		(c) =>
+			c.engine === "sqlserver" && /[1-9]Z$/.test(c.check.after) && /[1-9]Z$/.test(c.check.before),
+	);
+	has("a changed configHash", (c) => c.previous && c.previous.configHash !== c.check.configHash);
+	has("a forced fetch", (c) => c.force === true);
+	for (const type of REFUSED)
+		has(`a refused ${type}`, (c) => c.type === type && "error" in c.expected);
 }
 
 const values = load("values.json");
 const cases = load("cases.json");
 const watermark = load("watermark.json");
+const clockCases = load("clock.json");
 checkValues(values);
 checkCases(cases);
 checkRows(values, cases);
 checkWatermark(watermark);
+checkClock(clockCases);
 
 if (!process.argv.includes("--servers")) {
 	console.log(
-		`ok: ${values.length} values, ${cases.length} cases, ${watermark.length} watermark scenarios`,
+		`ok: ${values.length} values, ${cases.length} cases, ${watermark.length} watermark scenarios, ${clockCases.length} clock cases`,
 	);
 	process.exit(0);
 }
@@ -614,7 +836,7 @@ const LOGINS = {
 };
 
 /** Runs `sql` on `server` with `login`, in `database`: its exit status, stdout and stderr. */
-function run(server, sql, login = "reader", database = "flux") {
+function run(server, sql, login = "reader", database = "flux", extra = []) {
 	const [user, password] = LOGINS[login][server.engine];
 	const client =
 		server.engine === "mysql"
@@ -632,6 +854,7 @@ function run(server, sql, login = "reader", database = "flux") {
 					user,
 					"--batch",
 					"--skip-column-names",
+					...extra,
 					database,
 				]
 			: [
@@ -674,28 +897,104 @@ function watermarkCheck(engine, query, name) {
 		: `SELECT count(*), max("${name.replaceAll('"', '""')}"), now(), clock_timestamp() FROM (\n${query}\n) AS flux_watermark`;
 }
 
-/** A server's clock text, UTC, as milliseconds since the epoch. */
+/** A server's clock text, UTC (`2026-03-01 09:00:05.000310`, PostgreSQL with `+00`), as ISO 8601. */
 function clock(text) {
-	const ms = Date.parse(`${text.trim().replace(" ", "T").replace(/\+00$/, "")}Z`);
-	if (Number.isNaN(ms)) fail("check.mjs", `can't read the server's clock: "${text}"`);
-	return ms;
+	const iso = `${text.trim().replace(" ", "T").replace(/\+00$/, "")}Z`;
+	if (micros(iso) === undefined) fail("check.mjs", `can't read the server's clock: "${text}"`);
+	return iso;
+}
+
+/** MySQL result metadata types (the client's names) as section 3.2's canonical names. */
+const MYSQL_META = {
+	TINY: "tinyint",
+	SHORT: "smallint",
+	INT24: "mediumint",
+	LONG: "int",
+	LONGLONG: "bigint",
+	YEAR: "year",
+	NEWDECIMAL: "decimal",
+	FLOAT: "float",
+	DOUBLE: "double",
+	DATE: "date",
+	DATETIME: "datetime",
+	TIMESTAMP: "timestamp",
+	TIME: "time",
+	JSON: "json",
+	BIT: "bit",
+};
+
+/** PostgreSQL's format_type names (what \gdesc prints) as `pg_type.typname`, without a type modifier. */
+const POSTGRES_META = {
+	smallint: "int2",
+	integer: "int4",
+	bigint: "int8",
+	real: "float4",
+	"double precision": "float8",
+	boolean: "bool",
+	"character varying": "varchar",
+	character: "bpchar",
+	"time without time zone": "time",
+	"time with time zone": "timetz",
+	"timestamp without time zone": "timestamp",
+	"timestamp with time zone": "timestamptz",
+};
+
+/**
+ * The canonical type of the check's maximum on `server`, from the result's metadata as connectors.md
+ * §4 takes it: MySQL's column type information, PostgreSQL's \gdesc.
+ */
+function maximumType(server, check) {
+	const path = `${server.service}: the type of "${check.slice(0, 60)}…"`;
+	if (server.engine === "mysql") {
+		const r = run(server, `${check};`, "admin", "flux", ["--table", "--column-type-info"]);
+		if (r.status !== 0) fail(path, `failed: ${r.stdout}${r.stderr}`.trim());
+		const field = r.stdout.split(/^Field +\d+:/m)[2] ?? "";
+		const type = /^Type: +(\w+)/m.exec(field)?.[1];
+		const flags = /^Flags: *(.*)$/m.exec(field)?.[1] ?? "";
+		const binary = /^Collation: .*\(63\)/m.test(field);
+		const strings = { VAR_STRING: "varchar", STRING: "char", BLOB: "text" };
+		if (type in strings) {
+			return binary
+				? { varchar: "varbinary", char: "binary", text: "blob" }[strings[type]]
+				: strings[type];
+		}
+		const name = MYSQL_META[type];
+		if (!name) fail(path, `no canonical name for the metadata type ${type}`);
+		const integer = ["tinyint", "smallint", "mediumint", "int", "bigint"].includes(name);
+		return integer && /\bUNSIGNED\b/.test(flags) ? `${name} unsigned` : name;
+	}
+	const r = run(server, `${check} \\gdesc\n`, "admin");
+	if (r.status !== 0) fail(path, `failed: ${r.stdout}${r.stderr}`.trim());
+	const shown = r.stdout
+		.trim()
+		.split("\n")[1]
+		?.split("|")[1]
+		?.replace(/\(\d+(,\d+)?\)/, "");
+	return POSTGRES_META[shown] ?? shown;
 }
 
 /**
  * Replays a watermark scenario in one admin transaction, rolled back at the end: after each step's
  * statement and wait, the check and the query, with the server's clock read before and after the
- * check. Then decides each fetch as connectors.md §4 does, from the servers' text: the check's count
- * and maximum equal to the last fetch's, not forced, and a fetch that ran the query at least a tick
- * after they were first seen (queriedAt ≥ seenAt + tick) is unchanged; otherwise the query's output
- * equal to the last fetch's is same-bytes, else changed. One transaction can't take a snapshot per
- * fetch, so `before` is a clock read just before the check, as the connector's is before its rows
- * are fixed; PostgreSQL's now() is the transaction's start here, so the replay reads
- * clock_timestamp() instead.
+ * check. Then decides each fetch with connectors.md §4's rule (`decide`), from the servers' text,
+ * and the maximum's type the server reports: a skip is unchanged; otherwise the query's output
+ * equal to the last fetch's is same-bytes, else changed; a refused type fails every fetch. One
+ * transaction can't take a snapshot per fetch, so `before` is a clock read just before the check,
+ * as the connector's is before its rows are fixed; PostgreSQL's now() is the transaction's start
+ * here, so the replay reads clock_timestamp() instead.
  */
 function replay(server, scenario) {
 	const marker = "flux-step";
 	const mysql = server.engine === "mysql";
 	const query = scenario.query[server.engine];
+	const path = `${server.service}: watermark.json "${scenario.name}"`;
+	const check = watermarkCheck(server.engine, query, scenario.watermark);
+	const type = maximumType(server, check);
+	if (type !== scenario.type[server.engine])
+		fail(
+			`${path}.type`,
+			`the server's maximum is ${type}, the scenario says ${scenario.type[server.engine]}`,
+		);
 	const lines = [mysql ? "SET SESSION time_zone = '+00:00';" : "SET TimeZone = 'UTC';", "BEGIN;"];
 	for (const step of scenario.steps) {
 		if (step.sql) lines.push(`${step.sql[server.engine]};`);
@@ -706,48 +1005,57 @@ function replay(server, scenario) {
 		}
 		lines.push(`SELECT '${marker}';`);
 		lines.push(mysql ? "SELECT UTC_TIMESTAMP(6);" : "SELECT clock_timestamp();");
-		lines.push(`${watermarkCheck(server.engine, query, scenario.watermark)};`);
+		lines.push(`${check};`);
 		lines.push(`${query}\n;`);
 	}
 	lines.push("ROLLBACK;");
 	const { status, stdout, stderr } = run(server, lines.join("\n"), "admin");
-	const path = `${server.service}: watermark.json "${scenario.name}"`;
 	if (status !== 0) fail(path, `failed: ${stdout}${stderr}`.trim());
 	const fetches = stdout.split(`${marker}\n`).slice(1);
-	let last;
+	let previous = null;
+	let lastBytes;
 	scenario.steps.forEach((step, n) => {
 		const [beforeText, checkLine, ...rows] = fetches[n].split("\n");
 		const fields = checkLine.split(mysql ? "\t" : "|");
-		const check = fields.slice(0, 2).join("|");
-		const before = clock(beforeText);
-		const after = clock(fields.at(-1));
 		const bytes = rows.join("\n");
+		const result = decide({
+			type,
+			previous,
+			// The configuration doesn't change within a scenario; a NULL maximum is the client's text for it.
+			check: {
+				configHash: "0".repeat(64),
+				rows: Number(fields[0]),
+				watermark: fields[1],
+				before: clock(beforeText),
+				after: clock(fields.at(-1)),
+			},
+			force: step.force === true,
+		});
 		let outcome;
-		if (
-			last &&
-			!step.force &&
-			check === last.check &&
-			last.queriedAt >= last.seenAt + TICK * 1000
-		) {
-			outcome = "unchanged";
-		} else {
-			outcome = last && bytes === last.bytes ? "same-bytes" : "changed";
-			if (!last || step.force || check !== last.check)
-				last = { check, seenAt: after, queriedAt: before };
-			else last.queriedAt = before;
-			last.bytes = bytes;
+		if ("error" in result) outcome = result;
+		else if (result.skip) outcome = "unchanged";
+		else {
+			outcome = previous && bytes === lastBytes ? "same-bytes" : "changed";
+			previous = result.state;
+			lastBytes = bytes;
 		}
-		if (outcome !== step.expect)
-			fail(`${path} steps[${n}]`, `is ${outcome}, expected ${step.expect}`);
+		if (JSON.stringify(outcome) !== JSON.stringify(step.expect))
+			fail(
+				`${path} steps[${n}]`,
+				`is ${JSON.stringify(outcome)}, expected ${JSON.stringify(step.expect)}`,
+			);
 	});
 }
 
+let replayed = 0;
 for (const server of SERVERS) {
-	for (const scenario of watermark) replay(server, scenario);
+	for (const scenario of watermark) {
+		if (!(server.engine in scenario.query)) continue;
+		replay(server, scenario);
+		replayed++;
+	}
 }
-console.log(
-	`ok: ${SERVERS.length} servers, ${watermark.length} watermark scenarios replayed as expected`,
-);
+console.log(`ok: ${SERVERS.length} servers, ${replayed} watermark replays as expected`);
 
 let ran = 0;
 for (const server of SERVERS) {

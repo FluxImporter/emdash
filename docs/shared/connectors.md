@@ -1237,7 +1237,7 @@ gets back to the same value:
 
 | Driver | Set up with | Hands over |
 | --- | --- | --- |
-| mysql2 (EmDash, Relay) | `connection.query()` (the text protocol) and a `typeCast` that returns `field.buffer()` for every column; the connector decodes the types read as text with `new TextDecoder("utf-8", { fatal: true })`, MySQL's `JSON` included, whose character set is binary (63) though its text is UTF-8 (`field.string()` garbles `"tête"` there, and elsewhere turns bytes that aren't UTF-8 into U+FFFD without a word) | the server's text; bytes for `bit`, `binary`, `varbinary`, `blob` and `geometry` |
+| mysql2 (EmDash, Relay) | `connection.query()` (the text protocol) and a `typeCast` that returns `field.buffer()` for every column; the connector decodes the types read as text with `new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })`, MySQL's `JSON` included, whose character set is binary (63) though its text is UTF-8 (`field.string()` garbles `"tête"` there, and elsewhere turns bytes that aren't UTF-8 into U+FFFD without a word) | the server's text; bytes for `bit`, `binary`, `varbinary`, `blob` and `geometry` |
 | `mysqli` (WordPress, mysqlnd) | `MYSQLI_USE_RESULT`, without `MYSQLI_OPT_INT_AND_FLOAT_NATIVE` | the server's text, and bytes for `binary`, `varbinary`, `blob` and `geometry`, except `BIT`: mysqlnd hands it over as the unsigned integer's decimal digits (`BIT(1)` as `"0"` or `"1"`, `BIT(8)` holding 5 as `"5"`, `BIT(64)` all ones as `"18446744073709551615"`), not as bytes |
 | pg (EmDash, Relay) | per-query `types` whose parsers return the text | the server's text (`bool` as `t` or `f`, `bytea` as `\x00ff`) |
 | `pgsql` (WordPress) | `pg_query_params`, `pg_fetch_row` | the server's text, as pg |
@@ -1363,7 +1363,10 @@ first; the docs say so.
 - **MySQL and MariaDB (mysql2, `mysqli`).** With `SET NAMES utf8mb4` the server sends `utf8mb4`: it converts other
   character sets and refuses invalid `utf8mb4` literals (error 1300). Each driver still checks every string, because
   nothing in the protocol guarantees it: mysql2 through the fatal `TextDecoder` above, `mysqli` with
-  `preg_match('//u', $value)`. A failure is `QUERY_FAILED` naming the column: "Column c isn't valid UTF-8."
+  `preg_match('//u', $value)`. A failure is `QUERY_FAILED` naming the column: "Column c isn't valid UTF-8." The two
+  accept the same bytes, and both keep a leading U+FEFF (a byte order mark, which `LOAD DATA` from a spreadsheet's CSV
+  puts in the first field): without `ignoreBOM: true`, `TextDecoder` would drop it, so EmDash and WordPress would write
+  different strings. pg (`toString("utf-8")`) and PHP keep it too.
 - **SQL Server (tedious, on EmDash and Relay).** tedious decodes text from the column's code page or UTF-16 itself;
   nothing changes.
 - **Relay** runs the same connector code as EmDash (mysql2, pg, tedious), so the mysql2 and pg rules are Relay's too.
@@ -1371,7 +1374,9 @@ first; the docs say so.
 The unit tests feed it as `values.json` gives it: the MySQL `varchar` case with `base64` `/w==` (the byte `FF`) is
 handed, on EmDash and Relay, as `Buffer.from("/w==", "base64")` to the code that decodes what `field.buffer()`
 returns, and on WordPress as `base64_decode("/w==")` to the code that reads a `mysqli` string; both expect
-`QUERY_FAILED` with "isn't valid UTF-8". PostgreSQL has no such `values.json` case, because no driver can receive those
+`QUERY_FAILED` with "isn't valid UTF-8". The `varchar` case with `text` `"\uFEFFx"` is handed the same way, as
+its UTF-8 bytes, and expects the string with its U+FEFF (`cases.json`'s "mysql: a leading U+FEFF is kept" reads it
+from the server). PostgreSQL has no `base64` `values.json` case, because no driver can receive those
 bytes: `cases.json`'s "postgres: a SQL_ASCII database: bytes that aren't UTF-8" runs against a `SQL_ASCII` database in
 the fixture server, and expects the server's error.
 
@@ -1620,26 +1625,49 @@ miss that update until a write lands in a later second. So each check reads the 
 
 The `state` keeps, besides `rows` and `watermark`, `seenAt`: the `after` of the fetch that first saw this `rows` and
 `watermark`; and `queriedAt`: the `before` of the last fetch that ran the query while they held. Both are ISO 8601 in
-UTC with the server's digits (`"2026-11-29T18:02:11.123456Z"`; SQL Server seven). The `tick` is one minute when the
-watermark column is SQL Server's `smalldatetime`, and one second for every other type, numbers included.
+UTC with six fractional digits (`"2026-11-29T18:02:11.123456Z"`): `after` rounded up to the microsecond and `before`
+rounded down, which changes only SQL Server's seventh digit, so `"…:14.2045111Z"` gives a `seenAt` of
+`"…:14.204512Z"` and a `queriedAt` of `"…:14.204511Z"`. They are compared as whole microseconds since the epoch.
+JavaScript's `Date` keeps only milliseconds, so EmDash and Relay keep the microseconds beside it; PHP's
+`DateTimeImmutable` keeps them.
+
+**The tick** comes from the canonical type (section 3.2; SQL Server's type names in its table there) of the check's
+second column, the maximum, as the check's result metadata gives it. The maximum has the type of the column, after any
+`CAST` in the query, so a query that selects `CAST(updated_at AS DATE) AS updated_on` has a `date` watermark:
+
+| Canonical type of the maximum | Tick |
+| --- | --- |
+| `date` (every engine) | 25 hours: the writes that give one date span a day of whatever zone they were made in, and a local day lasts up to 25 hours when the clocks go back |
+| `smalldatetime` (SQL Server) | 1 minute |
+| `time` (every engine), `timetz` (PostgreSQL), `year` (MySQL, MariaDB) | none: refused |
+| any other type, numbers and strings included | 1 second |
+
+A refused type fails every fetch with `QUERY_FAILED`, after the check and before the query, whatever the check
+returned: "The watermark column <name> is a <type> column: use a date-and-time column." A time of day starts again
+at midnight, so its maximum can fall while rows change, and a year would skip a whole year's changes. A `date`
+watermark works, but fetches skip only once the query has run 25 hours after the last change; the docs say a
+date-and-time column skips sooner.
 
 - **Unchanged** when `previous.state` has the same `configHash`, `rows` and `watermark` (both absent counts as the
-  same) and `queriedAt` is at least `seenAt` plus one tick: the query doesn't run, nothing is staged, the last staged
-  file and the `state` stay.
+  same) and `queriedAt` is at least `seenAt` plus one tick (equal skips: `"…:15.204512Z"` against a `seenAt` of
+  `"…:14.204512Z"` and a one-second tick): the query doesn't run, nothing is staged, the last staged file and the
+  `state` stay.
 - **Otherwise the query runs**, and the SHA-256 rule decides as before (changed, or same bytes). The new `state` has
-  the check's `rows` and `watermark`; `seenAt` is this fetch's `after` when they differ from `previous.state`'s (or
-  there is none), else `previous.state`'s; `queriedAt` is this fetch's `before`.
+  the check's `rows` and `watermark`; `seenAt` is this fetch's `after` when `configHash`, `rows` or `watermark`
+  differs from `previous.state`'s, or there is none (so a changed configuration stores a fresh `state`, as a first
+  fetch does), else `previous.state`'s; `queriedAt` is this fetch's `before`.
 - **A forced fetch** never skips, and stores its `state` as a first fetch does (`seenAt` its own `after`), on every
   platform: on EmDash and Relay it has no `previous`, and WordPress, where `force` is explicit, does the same.
 - Without `watermark` there is no check and no `state`, as before.
 
-Why this is enough: the writes that give a column one value (one second, or one minute) happen within one tick of each
-other, whether the column truncates (`CURRENT_TIMESTAMP`) or rounds (a `DATETIME(0)` given `12:00:00.7` stores
-`12:00:01`; `smalldatetime` rounds to the minute). `seenAt` comes after one of them, so by `seenAt` plus one tick all
-of them have happened, and a fetch whose rows were fixed after that (`queriedAt`) has read them. The clock is compared
-only with itself, never with the maximum: a `DATETIME` or `timestamp` column holds whatever zone the application writes
-(WordPress's `post_modified` is the site's local time), so the maximum can't be compared with the server's clock. The
-cost is one more run of the query after each change, at least a tick later, before fetches skip again.
+Why this is enough: the writes that give a column one value (one second, one minute, or one date) happen within one
+tick of each other, whether the column truncates (`CURRENT_TIMESTAMP`) or rounds (a `DATETIME(0)` given `12:00:00.7`
+stores `12:00:01`; `smalldatetime` rounds to the minute). `seenAt` comes after one of them, so by `seenAt` plus one
+tick all of them have happened, and a fetch whose rows were fixed after that (`queriedAt`) has read them. The clock is
+compared only with itself, never with the maximum: a `DATETIME` or `timestamp` column holds whatever zone the
+application writes (WordPress's `post_modified` is the site's local time), so the maximum can't be compared with the
+server's clock. The cost is one more run of the query after each change, at least a tick later, before fetches skip
+again. `docs/shared/sql-fixtures/clock.json` pins this decision offline, the rounding and the boundary included.
 
 ```json
 {
@@ -1663,8 +1691,12 @@ fetch's maximum. It misses:
 - a write that commits late: the watermark is the time (or number) a write *set*, not the time it committed, so a
   transaction that sets `updated_at = now()` and commits after a fetch that already ran the query a tick later raises
   nothing, and long write transactions make this likelier;
-- a column set from a clock other than the database server's (the application's) that runs behind it, or a server
-  clock that jumps by more than a tick between two fetches.
+- writes that don't set the column in the order they reach the server: writers whose clocks differ from each other
+  (the application on two hosts, or the application and the database), or a value computed well before its write
+  reaches the server. A clock that is ahead of or behind the server's by a constant amount is harmless;
+- an offset that changes: a clock that steps (an NTP correction) by more than a tick between two fetches, and
+  daylight saving time: a column in local time misses updates in the hour after the clocks go back, because the
+  values fall below the stored maximum (WordPress's `post_modified` is such a column).
 
 The docs say to use a column that every write sets from the database's clock, at a fine precision: MySQL
 `DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)` (plain `ON UPDATE CURRENT_TIMESTAMP` keeps
@@ -1678,9 +1710,9 @@ a regular forced run reads everything.
 - **Cost.** The check runs the query inside an aggregate. The engines can usually skip reading the selected columns,
   but a complex query still costs about one run of itself. It never transfers rows, and it counts against the same
   120 s total (section 6). The docs say to set a watermark only when most runs find nothing new.
-- **Limits.** The watermark column's type must have `MAX`: a number, a date or time, or a string; not `json`, `bool`
-  or `uuid` on PostgreSQL. A failed check is `QUERY_FAILED` with the server's message, and the connector adds a hint
-  when it can name the cause:
+- **Limits.** The watermark column's type must have `MAX`: a number, a date, a date and time, or a string; not `json`,
+  `bool` or `uuid` on PostgreSQL. A time of day and a `YEAR` are refused (the tick, above). A failed check is
+  `QUERY_FAILED` with the server's message, and the connector adds a hint when it can name the cause:
   - **A final `;`** can't be wrapped on any engine: the hint names the semicolon when the query, with trailing
     whitespace removed, ends in `;`. A `;` followed by a comment (`SELECT 1; -- note`) gets the server's message only.
   - **SQL Server** can't put these inside `FROM ( … ) AS flux_watermark`, though it runs them as a query, and the
@@ -2080,7 +2112,8 @@ Settled:
 - **D18 Watermark (Wave 2, owner, 2026-12-22).** Every SQL kind, SQL Server included, has an optional `watermark`
   column. It is a check that skips an unchanged query, never an incremental fetch, so the staged file always holds
   every row and the missing-entries and rollback rules don't change (section 4). A SQL Server source without it fetches
-  exactly as before.
+  exactly as before. A fetch skips only once the query has run a tick after the change was first seen, by the
+  server's clock; the tick comes from the maximum's type, and a time of day or a year is refused (Wave 2 review).
 - **D19 WordPress SQL fetch in one step (Wave 2, owner, 2026-12-22).** A MySQL or PostgreSQL fetch on WordPress runs
   whole in one step of the host's time budget, not in resumable steps as D8 describes for files: a query can't resume
   in a new request. Running out is `TIMEOUT`, with a message that offers a watermark or Relay (section 6).

@@ -22,6 +22,7 @@ copy and the behaviour it asks for.
 | `cases.json` | Queries run on the seeded servers, each with its exact JSON Lines output or its error. |
 | `values.json` | One value of one column type, offline, for unit tests: the server's text or bytes, and its JSON value or its error. |
 | `watermark.json` | Watermark scenarios: steps that change the `products` table, each followed by a fetch whose outcome is given. |
+| `clock.json` | The watermark decision offline: a last `state`, a check's result and clocks, and the skip or the new `state`. |
 | `compose.yaml` | The three servers, to check the fixtures here. Not used by the platforms. |
 | `check.mjs` | The checks below. |
 
@@ -78,24 +79,36 @@ Array<{
   `array` for any array type, and a few other `typname`s as examples of types the connector refuses (`bit`, `varbit`,
   `point`, `int4range`, `tsvector`).
 - `length` is a `bit` column's number of bits, and `scale` a `decimal` column's scale.
-- `json` is the value's JSON text as it appears in the line: `"null"`, `"5"`, `"\"9.50\""`.
+- `json` is the value's JSON text as it appears in the line: `"null"`, `"5"`, `"\"9.50\""`. The files write U+FEFF
+  as `\ufeff` so it can be seen; the string holds the character itself, as `JSON.stringify` writes it.
 - A type the connector refuses is refused for the column, so a `NULL` of that type is an error too.
 
 ### `watermark.json`
 
 ```ts
+type Engines<T> = { mysql?: T; postgres?: T; sqlserver?: T }; // the same keys throughout a scenario
+
 Array<{
   name: string; // unique; also the scenario's key in products.scenario
   watermark: string;
-  query: { mysql: string; postgres: string; sqlserver: string };
+  type: Engines<string>; // the canonical type of the check's maximum (connectors.md §4)
+  query: Engines<string>;
   steps: Array<{
-    sql: { mysql: string; postgres: string; sqlserver: string } | null;
+    sql: Engines<string> | null;
     force?: true;
     wait?: number; // seconds to wait before this fetch
-    expect: "changed" | "unchanged" | "same-bytes";
+    expect:
+      | "changed"
+      | "unchanged"
+      | "same-bytes"
+      | { error: "QUERY_FAILED"; messageIncludes: "use a date-and-time column" };
   }>;
 }>
 ```
+
+A scenario is for the engines its `query` names: all three, unless its type exists on some only (`smalldatetime` on
+SQL Server; MySQL's `year` and PostgreSQL's `timetz`). `type` is what the server's metadata gives for the check's
+maximum, which sets the tick, or refuses the watermark (connectors.md §4): `--servers` checks it.
 
 A scenario is run on a freshly seeded server, as the source `{ query, watermark }` with the reader login. For each
 step, in order, the admin login runs the step's statement (`sql: null` changes nothing), the test waits `wait`
@@ -106,12 +119,15 @@ outcome:
 - `unchanged`: the watermark check matched the last fetch's `state` (count, maximum, and a query run at least a tick
   after they were first seen, connectors.md §4), and the query didn't run;
 - `same-bytes`: the query ran, and its file has the same SHA-256 as the last fetch's file;
-- `changed`: the query ran, and its file differs from the last fetch's (or there was no last fetch).
+- `changed`: the query ran, and its file differs from the last fetch's (or there was no last fetch);
+- the error: the maximum's type is refused, so the fetch fails after the check, whatever it returned.
 
 A fetch less than a tick after a change runs the query again, so each `unchanged` step follows a step that waits 2.5 s
 and expects `same-bytes`. The wait is more than the 1 s tick because a server's clock can lag: SQL Server 2022 in
 Docker on WSL advanced only 0.75 s across a 1.5 s wait. The `same-tick` scenario writes, right after a fetch, a row
-whose watermark equals the maximum that fetch saw, and expects `changed`: only the clock rule catches it.
+whose watermark equals the maximum that fetch saw, and expects `changed`: only the clock rule catches it. The `date`
+and `smalldatetime` scenarios have longer ticks (25 hours, a minute), so the fetch after the 2.5 s wait still runs the
+query, and a later write the same day (or minute) is read. `time-of-day` and `year-and-timetz` are refused.
 
 These describe what happened, not the flag a platform returns: on EmDash and Relay a forced fetch has no `previous`,
 so the connector itself calls it changed, and the test compares its SHA-256 with the last file's.
@@ -119,7 +135,7 @@ so the connector itself calls it changed, and the test compares its SHA-256 with
 Each scenario writes only rows whose `scenario` is its `name`, so all of them run, in order, on one freshly seeded
 server. The seeds create `products` empty, with `updated_at` holding microseconds (`DATETIME(6)`, `timestamp(6)`),
 so the `sub-millisecond` scenario checks that the stored watermark keeps its full precision (connectors.md §4). On SQL
-Server the tests create it as:
+Server the tests create it as below. The `year-and-timetz` scenario reads `type_cases` and changes nothing.
 
 ```sql
 CREATE TABLE products (
@@ -131,6 +147,33 @@ CREATE TABLE products (
   PRIMARY KEY (scenario, sku)
 );
 ```
+
+### `clock.json`
+
+```ts
+type State = { configHash: string; rows: number; watermark?: string; seenAt: string; queriedAt: string };
+
+Array<{
+  name: string; // unique
+  engine: "mysql" | "postgres" | "sqlserver";
+  type: string; // the canonical type of the check's maximum
+  previous: State | null; // the last fetch's state
+  check: { configHash: string; rows: number; watermark?: string; before: string; after: string };
+  force?: true;
+  expected:
+    | { skip: true }
+    | { skip: false; state: State }
+    | { error: "QUERY_FAILED"; messageIncludes: string };
+}>
+```
+
+Each case is one fetch's decision (connectors.md §4), offline: given the last `state`, this fetch's configuration hash
+and check result, and the server's clock read `before` and `after`, does the fetch skip the query, and what `state`
+does it store when it runs it? `before` and `after` are ISO 8601 in UTC with every digit the server gives (six, or
+seven on SQL Server); `seenAt` and `queriedAt` have six. The cases pin what the timing of a replay can't: a skip at
+exactly a tick and a run a microsecond short of it, for a second, a minute (`smalldatetime`) and 25 hours (`date`);
+SQL Server's seventh digit rounded up for `after` and down for `before`; a changed configuration and a forced fetch
+storing a fresh `state`; and each refused type. A unit test hands each case to the platform's decision code.
 
 ## Logins and servers
 
@@ -154,12 +197,14 @@ From the repository root:
 node docs/shared/sql-fixtures/check.mjs
 ```
 
-checks the three JSON files: each entry's shape; unique case and scenario names; every row of connectors.md §3.2's
+checks the four JSON files: each entry's shape; unique case and scenario names; every row of connectors.md §3.2's
 MySQL and PostgreSQL tables, and every canonical type, with a `values.json` case holding a value and one holding
 `null` (a domain, which `values.json` can't express, has its `cases.json` case); expected JSON that is compact and
 writes strings as `JSON.stringify` does; `base64` for a text type only for bytes that aren't UTF-8, with an error;
-at least one `unchanged` and one `same-bytes` step in each scenario; and no `unchanged` step before a fetch ran
-the query a tick after the last change.
+a `same-bytes` step in each scenario, and an `unchanged` one where the tick is a second; no `unchanged` step before
+a fetch ran the query a tick after the last change, by the longest tick of the scenario's types; a refused type's
+error at every step; a scenario for a `date`, a `smalldatetime` and each refused type; and each `clock.json` case's
+`expected` equal to what `check.mjs`'s own copy of the rule decides, with the boundary cases above present.
 
 ```sh
 docker compose -f docs/shared/sql-fixtures/compose.yaml up -d --wait
@@ -171,7 +216,8 @@ also runs, on the three servers:
 
 - every watermark scenario's MySQL or PostgreSQL statements, waits, check and query, in one admin transaction it
   rolls back, and decides each fetch from the servers' text and clocks, as connectors.md §4 says: the outcomes must
-  be the expected ones;
+  be the expected ones. First it reads the type of the check's maximum from the server's metadata (the MySQL
+  client's column type information, PostgreSQL's `\gdesc`), which must be the scenario's `type`;
 - every case's query, with the reader login, in the session the connector sets up (connectors.md §3.2), through the
   server's command-line client, started in `latin1` (so the session's own `SET NAMES` and `client_encoding` are what
   make it UTF-8). A `jsonl` case must run and have as many rows as lines. An error case the server

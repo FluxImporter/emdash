@@ -870,6 +870,17 @@
 			"name": "c_varchar",
 			"type": "varchar"
 		},
+		"text": "\ufeffx",
+		"expected": {
+			"json": "\"\ufeffx\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
 		"null": true,
 		"expected": {
 			"json": "null"
@@ -2120,6 +2131,17 @@
 		"text": "�",
 		"expected": {
 			"json": "\"�\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_text",
+			"type": "text"
+		},
+		"text": "\ufeffx",
+		"expected": {
+			"json": "\"\ufeffx\""
 		}
 	},
 	{

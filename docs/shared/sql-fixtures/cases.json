@@ -780,6 +780,22 @@
 		}
 	},
 	{
+		"engine": "mysql",
+		"name": "mysql: a leading U+FEFF is kept",
+		"query": "SELECT CONCAT(_utf8mb4 X'EFBBBF', 'x') AS s",
+		"expected": {
+			"jsonl": "{\"s\":\"\ufeffx\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: a leading U+FEFF is kept",
+		"query": "SELECT U&'\\FEFFx' AS s",
+		"expected": {
+			"jsonl": "{\"s\":\"\ufeffx\"}\n"
+		}
+	},
+	{
 		"engine": "postgres",
 		"name": "postgres: a SQL_ASCII database: its server encoding",
 		"database": "flux_ascii",
