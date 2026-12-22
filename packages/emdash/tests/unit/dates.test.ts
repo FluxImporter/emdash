@@ -263,6 +263,38 @@ describe("dateConverter with format rfc2822 (section 12.1)", () => {
 		expect(at("29 Feb 2004 04:00 GMT")).toBe("2004-02-29T04:00:00.000Z");
 	});
 
+	it("pins the open readings (review I1)", () => {
+		expect(at("10 Jun 2003 04:00 +2359")).toBe("2003-06-09T04:01:00.000Z");
+		expect(at("29 Feb 00 04:00 GMT")).toBe("2000-02-29T04:00:00.000Z");
+		expect(at("10 Jun 2003 04:00 (GMT)")).toBe("2003-06-10T04:00:00.000Z");
+		for (const text of [
+			"10 Jun 2003 04:00 +2400",
+			"10 Jun 2003 04:00 +0060",
+			"10 Jun 2003 04:00 -0160",
+			"10 Jun 2003 9:30 GMT",
+			"10 Jun 2003 09:5 GMT",
+			"10 Jun 2003 04:00:60 GMT",
+			"10 Jun 003 04:00 GMT",
+			"10 Jun 20003 04:00 GMT",
+			"Tue 10 Jun 2003 04:00 GMT",
+			"Tue , 10 Jun 2003 04:00 GMT",
+			"Foo, 10 Jun 2003 04:00 GMT",
+			"10 Sept 2003 04:00 GMT",
+			"10 Jun 2003 04:00 A",
+			"10 Jun 2003 04:00 J",
+			"0 Jun 2003 04:00 GMT",
+			"32 Jun 2003 04:00 GMT",
+			"29 Feb 2003 04:00 GMT",
+			"29 Feb 1900 04:00 GMT",
+			"29 Feb 99 04:00 GMT",
+			"1 Jan 0000 00:00 +0100",
+			"\u00a0Tue, 10 Jun 2003 04:00:00 GMT",
+			"Tue, 10 Jun 2003 04:00:00 GMT\f",
+		]) {
+			expect(at(text), text).toBe("invalid_date");
+		}
+	});
+
 	it("reads empty and missing as empty, and objects as not_scalar", () => {
 		expect(read(null)).toEqual({ ok: true, value: null });
 		expect(read("  ")).toEqual({ ok: true, value: null });

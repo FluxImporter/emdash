@@ -1070,7 +1070,7 @@ format is defined here, and neither platform depends on one library's parser (on
 refuses `EST`, a missing weekday and two-digit years). It reads text as follows:
 
 1. Comments in parentheses are replaced by a space, runs of whitespace (space, tab, CR, LF) become one space, and the
-   text is trimmed. A comment runs from `(` to its matching `)`, and comments nest (`(a (b) c)` is one comment); an
+   text is trimmed of those four characters only (not other Unicode whitespace). A comment runs from `(` to its matching `)`, and comments nest (`(a (b) c)` is one comment); an
    unmatched `(` or `)` makes the text `invalid_date`.
 2. Then it must be `[day-name ","] day month year time [zone]`, the parts separated by one space, except that the space
    after the comma may be missing (`Mon,20 Nov 2026 09:30:00 GMT`). A zone needs its space (`09:30:00+0200` is
@@ -1083,7 +1083,7 @@ refuses `EST`, a missing weekday and two-digit years). It reads text as follows:
    - `time` is `HH:mm` or `HH:mm:ss`, 24-hour.
    - `zone` is `+hhmm` or `-hhmm`; `UT`, `GMT` or `Z` (UTC); `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` or `PDT`
      (RFC 5322 §4.3 offsets: `-0500`, `-0400`, `-0600`, `-0500`, `-0700`, `-0600`, `-0800`, `-0700`; any case).
-     `-0000` is UTC.
+     `-0000` is UTC. A numeric zone is `hh` 00 to 23 and `mm` 00 to 59, and `HH` and `mm` of the time are two digits.
 3. A text without `zone` is read in `tz` and counts as "named no timezone" for `published_date_no_timezone`
    (section 11.1). Any other text, an impossible date (`31 Feb`) or a time past `23:59:59` is `invalid_date`. A
    number is `invalid_date`, as for any `format` but `"unix"` and `"unixMs"`.

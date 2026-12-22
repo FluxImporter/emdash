@@ -60,7 +60,7 @@ export function cleanRfc2822(text: string): string | null {
 			out += ch;
 		}
 	}
-	return depth === 0 ? out.replace(/[ \t\r\n]+/g, " ").trim() : null;
+	return depth === 0 ? out.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "") : null;
 }
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -153,7 +153,8 @@ function formatParser(format: string): TokenParser {
 }
 
 /**
- * Dates: ISO 8601 text (or text in `format`, or RFC 2822 text for `"rfc2822"`) read in `tz` when it has no offset, or Unix seconds
+ * Dates: ISO 8601 text (or text in `format`, or RFC 2822 text for `"rfc2822"`) read in `tz` when it
+ * has no offset, or Unix seconds
  * or milliseconds (JSON numbers or text). Into a `datetime` field (or with no known target) the
  * value is EmDash's canonical form, UTC with milliseconds; into `string` and `text` fields it is
  * formatted in `tz` with `output`. A local time in a DST gap fails `invalid_date`; one in an
@@ -215,7 +216,8 @@ export function dateConverter(
 			return Number.isFinite(ms) ? finish(ms, text) : invalid;
 		}
 		if (isRfc2822) {
-			const read = parseRfc2822(text);
+			// Section 12.1 trims only space, tab, CR and LF, not the other whitespace JavaScript trims.
+			const read = parseRfc2822(String(raw));
 			if (read === null) return invalid;
 			const { year, month, day, hour, minute, second } = read.fields;
 			const wall = new Date(0);

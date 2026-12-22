@@ -601,6 +601,27 @@
 	{
 		"publishedAt": {
 			"from": "v",
+			"format": "rfc2822"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "Fri, 01 Mar 2024 09:30:00 (GMT)",
+		"output": "2024-03-01T09:30:00.000Z",
+		"noTimezone": true
+	},
+	{
+		"publishedAt": {
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"now": "2026-11-30T12:00:00.000Z",
+		"input": "Fri, 01 Mar 2024 09:30:00 +2400",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"publishedAt": {
+			"from": "v",
 			"format": "rfc2822",
 			"tz": "UTC"
 		},

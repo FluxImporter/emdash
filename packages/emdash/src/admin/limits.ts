@@ -172,7 +172,9 @@ export function namesNoTimezone(format: string | undefined, input: unknown): boo
 			}
 		}
 		if (depth !== 0) return false;
-		return !/ (?:[+-]\d{4}|ut|gmt|z|[ecmp][sd]t)$/i.test(text.replace(/[ \t\r\n]+/g, " ").trim());
+		return !/ (?:[+-]\d{4}|ut|gmt|z|[ecmp][sd]t)$/i.test(
+			text.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, ""),
+		);
 	}
 	if (format !== undefined) return !/[Zz]/.test(format.replace(/'(?:[^']|'')*'/g, ""));
 	if (typeof input !== "string") return false;

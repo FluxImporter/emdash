@@ -1226,6 +1226,275 @@
 		"mapping": {
 			"type": "date",
 			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 2003 04:00 +2359",
+		"output": "2003-06-09T04:01:00.000Z"
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 2003 04:00 +2400",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 2003 04:00 +0060",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 2003 04:00 -0160",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 2003 9:30 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 2003 09:5 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 2003 04:00:60 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 003 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 20003 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "Tue 10 Jun 2003 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "Tue , 10 Jun 2003 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "Foo, 10 Jun 2003 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Sept 2003 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 2003 04:00 A",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 2003 04:00 J",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "0 Jun 2003 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "32 Jun 2003 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "29 Feb 2003 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "29 Feb 1900 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "29 Feb 00 04:00 GMT",
+		"output": "2000-02-29T04:00:00.000Z"
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "29 Feb 99 04:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "1 Jan 0000 00:00 +0100",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "10 Jun 2003 04:00 (GMT)",
+		"output": "2003-06-10T04:00:00.000Z"
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": " Tue, 10 Jun 2003 04:00:00 GMT",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
+			"format": "rfc2822"
+		},
+		"input": "Tue, 10 Jun 2003 04:00:00 GMT\f",
+		"error": {
+			"code": "invalid_date"
+		}
+	},
+	{
+		"mapping": {
+			"type": "date",
+			"from": "v",
 			"format": "rfc2822",
 			"tz": "Europe/Bucharest"
 		},
