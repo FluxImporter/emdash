@@ -342,8 +342,8 @@ their patterns and percent-encoded before they go in a path.
 | Field | Route (EmDash; WordPress adds `flux-importer-pro/v1/`) | `after` | Items |
 | --- | --- | --- | --- |
 | `spreadsheet` | (text) | | |
-| `sheetId` | `pro/google-sheets/tabs` | `spreadsheet` and a secret | Each grid tab: `sheetId`, labelled with its title. The `notice` names the service account's email, or the spreadsheet's title. |
-| `headerRow` | `pro/google-sheets/rows` | `spreadsheet`, `sheetId` and a secret | Rows 1 to 10 of the tab, each labelled `Row <n>: <its first 6 non-empty cells, joined with ", ">`, with `valueType: "number"`. |
+| `sheetId` | `pro/google-sheets/tabs` | `["spreadsheet", ["serviceAccountKey", "apiKey"]]` | Each grid tab: `sheetId`, labelled with its title. The `notice` names the service account's email, or the spreadsheet's title. |
+| `headerRow` | `pro/google-sheets/rows` | `["spreadsheet", "sheetId", ["serviceAccountKey", "apiKey"]]` | Rows 1 to 10 of the tab, each labelled `Row <n>: <its first 6 non-empty cells, joined with ", ">`, with `valueType: "number"`. |
 
 **Reading the sheet.**
 
@@ -450,9 +450,9 @@ guard. IDs from the configuration are checked against their patterns before they
 
 | Field | Route (EmDash; WordPress adds `flux-importer-pro/v1/`) | `after` | Items |
 | --- | --- | --- | --- |
-| `base` | `pro/airtable/bases` | `token` | `GET /v0/meta/bases`, every page (up to 1,000 bases a page; <https://airtable.com/developers/web/api/list-bases>), labelled with each base's name. |
-| `table` | `pro/airtable/tables` | `token`, `base` | `GET /v0/meta/bases/{base}/tables` (<https://airtable.com/developers/web/api/get-base-schema>), each table by name. |
-| `view` | `pro/airtable/views` | `token`, `base`, `table` | First `""` labelled "All records", then the table's views by name. |
+| `base` | `pro/airtable/bases` | `["token"]` | `GET /v0/meta/bases`, every page (up to 1,000 bases a page; <https://airtable.com/developers/web/api/list-bases>), labelled with each base's name. |
+| `table` | `pro/airtable/tables` | `["token", "base"]` | `GET /v0/meta/bases/{base}/tables` (<https://airtable.com/developers/web/api/get-base-schema>), each table by name. |
+| `view` | `pro/airtable/views` | `["token", "base", "table"]` | First `""` labelled "All records", then the table's views by name. |
 
 **Reading the table** (<https://airtable.com/developers/web/api/list-records>):
 
@@ -530,18 +530,32 @@ table needs a view that filters it. The docs say so (section 9, D14 and the Wave
 A provider describes its source dialog with a form (EmDash `ProviderForm`; WordPress `ProviderForm::of()`). These
 additions apply on both platforms:
 
-- **Choice fields.** `type: "choice"` with `choices: { "route": "<route>", "after": ["<field>", …],
-  "valueType": "text" | "number" }`. The source dialog asks `route` for the items once every field named in `after`
-  has a value: a typed or stored secret counts. It shows them in a select. `route` is an extension route: on EmDash a
-  plugin route name (`pro/airtable/bases`), on WordPress a REST route (`flux-importer-pro/v1/airtable/bases`, matching
-  `^[a-z0-9-]+/v[0-9]+(/[a-z0-9-]+)+$`). `valueType` (default `"text"`) is how the value is stored in `config`.
-- **The picker request** (a POST): `{ "config": { …the non-secret fields so far… }, "credentials": { "<secret>":
-  "<credential name>" }, "secrets": { "<secret>": "<typed value>" } }`. A typed value wins over a stored credential.
-  The route resolves names with the core's credential store (`CREDENTIAL_MISSING` for a deleted one) and never
-  returns a secret. The answer: `{ "items": [{ "value": "<text or number>", "label": "<text>" }], "notice": "<text>" }`,
-  at most 1,000 items, `notice` optional. Failures use the connector's codes (section 7) with its message. On EmDash
-  the route is a state-changing request (`X-EmDash-Request: 1`); on WordPress it needs `manage_options` and the REST
-  nonce.
+- **Choice fields.** `type: "choice"` with `choices: { "route": "<route>", "after": [<entry>, …],
+  "valueType": "text" | "number" }`. Each `after` entry is a field name, or a non-empty list of field names of which
+  any one will do (`["spreadsheet", ["serviceAccountKey", "apiKey"]]`: the spreadsheet, and either key). Every name
+  is another field of the same form; a form with any other `after` is refused when it is registered. The source
+  dialog asks `route` for the items once every entry has a value: a name has one when its field does, a typed or
+  stored secret counts, and a list has one when any of its names does. It shows the items in a select. `route` is an
+  extension route: on EmDash one of the extension's plugin route names (`pro/airtable/bases`), on WordPress a REST
+  route (`flux-importer-pro/v1/airtable/bases`, matching `^[a-z0-9-]+/v[0-9]+(/[a-z0-9-]+)+$`). `valueType` (default
+  `"text"`) is how the value is stored in `config`.
+- **Waiting text.** Until every entry has a value, the select is disabled and described as
+  `Fill in <fields> first.`, where `<fields>` lists the entries that have no value yet, in `after` order, by their
+  fields' labels: a list's labels joined with `", "` and with `" or "` before the last, and the entries joined with
+  `", "` and with `" and "` before the last. So `["spreadsheet", ["serviceAccountKey", "apiKey"]]` with nothing filled
+  in reads "Fill in Spreadsheet and Service account key or API key first.", and `["token", "base", "table"]` reads
+  "Fill in Token, Base and Table first." Both platforms use these words in English.
+- **The picker request** (a POST): `{ "config": { …the non-secret fields… }, "credentials": { "<secret>":
+  "<credential name>" }, "secrets": { "<secret>": "<typed value>" } }`. `config` holds the non-secret fields listed
+  before the choice field and every non-secret field `after` names, each that has a value; `credentials` and
+  `secrets` hold every secret of the form that has a value. A typed value wins over a stored credential. The route
+  resolves names with the core's credential store (`CREDENTIAL_MISSING` for a deleted one) and never returns a
+  secret. The answer: `{ "items": [{ "value": "<text or number>", "label": "<text>" }], "notice": "<text>" }`, at
+  most 1,000 items, `notice` optional. Failures use the connector's codes (section 7) with its message, answered with
+  HTTP 400 for a problem the admin can fix in the form (`BAD_CONFIG`, `AUTH_FAILED`, `NOT_FOUND`) and 503 otherwise,
+  never 401 or 403 (the admin reads those as its own sign-in and permission errors) nor 502 or 504 (Cloudflare
+  replaces those with its own page). On EmDash the route is a state-changing request (`X-EmDash-Request: 1`) and
+  `providerRouteError` gives these statuses; on WordPress it needs `manage_options` and the REST nonce.
 - **`format`** on the form: the format the provider's output always has (`"jsonl"` for API records and for SQL
   Server). The wizard proposes it before every other rule of section 1. The core's `row.kind === "sqlserver"` rule
   stays for a Pro plugin older than this release.

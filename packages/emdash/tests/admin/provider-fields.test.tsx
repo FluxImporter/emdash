@@ -407,4 +407,113 @@ describe("ProviderFields: choice fields (connectors.md section 2.8)", () => {
 			await screen.findByText("The site could not be reached. Check your connection."),
 		).toBeVisible();
 	});
+
+	const SHEETS_EITHER: ProviderForm = {
+		label: "Google Sheets",
+		format: "jsonl",
+		fields: [
+			{ name: "spreadsheet", label: "Spreadsheet", type: "text", required: true },
+			{
+				name: "sheetId",
+				label: "Tab",
+				type: "choice",
+				required: true,
+				choices: {
+					route: "pro/google-sheets/tabs",
+					after: ["spreadsheet", ["serviceAccountKey", "apiKey"]],
+					valueType: "number",
+				},
+			},
+			{ name: "serviceAccountKey", label: "Service account key", type: "secret-textarea" },
+			{ name: "apiKey", label: "API key", type: "secret" },
+		],
+	};
+	const TABS = { items: [{ value: 0, label: "Stock" }] };
+
+	it("waits for any one of a list's fields, naming the alternatives", async () => {
+		const { user, calls } = setup(SHEETS_EITHER, { "pro/google-sheets/tabs": () => TABS });
+		const tab = screen.getByRole("combobox", { name: "Tab" });
+		expect(tab).toHaveAccessibleDescription(
+			"Fill in Spreadsheet and Service account key or API key first.",
+		);
+		await user.type(screen.getByLabelText("Spreadsheet"), "1FluxImporterFixtureSheet_0123");
+		expect(tab).toHaveAccessibleDescription("Fill in Service account key or API key first.");
+		await user.type(screen.getByLabelText("API key"), "AIzaKey");
+		await waitFor(() => expect(tab).toBeEnabled());
+		expect(picks(calls, "pro/google-sheets/tabs")).toEqual([
+			{ config: { spreadsheet: "1FluxImporterFixtureSheet_0123" }, secrets: { apiKey: "AIzaKey" } },
+		]);
+	});
+
+	it("counts a stored secret for a list entry", async () => {
+		const stored = {
+			spreadsheet: "1FluxImporterFixtureSheet_0123",
+			sheetId: 0,
+			credentials: { serviceAccountKey: "stock-service-account-key" },
+		};
+		const { calls } = setup(SHEETS_EITHER, { "pro/google-sheets/tabs": () => TABS }, stored);
+		await waitFor(() =>
+			expect(screen.getByRole("combobox", { name: "Tab" })).toHaveTextContent("Stock"),
+		);
+		expect(picks(calls, "pro/google-sheets/tabs")).toEqual([
+			{
+				config: { spreadsheet: "1FluxImporterFixtureSheet_0123" },
+				credentials: { serviceAccountKey: "stock-service-account-key" },
+			},
+		]);
+		// Removing the only stored key leaves the list without a value again.
+		const values = initialValues(SHEETS_EITHER, stored);
+		expect(
+			pickerRequest(
+				SHEETS_EITHER,
+				{ ...values, cleared: ["serviceAccountKey"] },
+				stored,
+				SHEETS_EITHER.fields[1]!,
+			),
+		).toBeNull();
+	});
+
+	it("names three waiting fields with commas and and", () => {
+		setup(
+			{
+				label: "Airtable",
+				fields: [
+					...AIRTABLE.fields,
+					{
+						name: "view",
+						label: "View",
+						type: "choice",
+						choices: { route: "pro/airtable/views", after: ["token", "base", "table"] },
+					},
+				],
+			},
+			{},
+		);
+		expect(screen.getByRole("combobox", { name: "View" })).toHaveAccessibleDescription(
+			"Fill in Token, Base and Table first.",
+		);
+		expect(screen.getByRole("combobox", { name: "Table" })).toHaveAccessibleDescription(
+			"Fill in Token and Base first.",
+		);
+	});
+
+	it("puts a non-secret field from a list entry in the config", () => {
+		const form: ProviderForm = {
+			label: "Either",
+			fields: [
+				{
+					name: "pick",
+					label: "Pick",
+					type: "choice",
+					choices: { route: "pro/p", after: [["sheetUrl", "token"]] },
+				},
+				{ name: "sheetUrl", label: "Sheet URL", type: "text" },
+				{ name: "token", label: "Token", type: "secret" },
+			],
+		};
+		const values = initialValues(form, { sheetUrl: "https://docs.google.com/x" });
+		expect(pickerRequest(form, values, undefined, form.fields[0]!)).toEqual({
+			config: { sheetUrl: "https://docs.google.com/x" },
+		});
+	});
 });

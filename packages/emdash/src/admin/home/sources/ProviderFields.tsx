@@ -251,11 +251,30 @@ function hasValue(
 	return typed !== undefined && !Number.isNaN(typed);
 }
 
+/** An `after` entry's field names: one, or a list of which any one will do. */
+const namesOf = (entry: string | readonly string[]): readonly string[] =>
+	typeof entry === "string" ? [entry] : entry;
+
+/** The `after` entries of a choice field that have no value yet (connectors.md §2.8). */
+function unmetEntries(
+	form: ProviderForm,
+	values: ProviderValues,
+	storedNames: Readonly<Record<string, string>>,
+	field: ProviderFormField,
+): ProviderFormField[][] {
+	const byName = new Map(form.fields.map((f) => [f.name, f]));
+	return (field.choices?.after ?? []).flatMap((entry) => {
+		const fields = namesOf(entry).flatMap((name) => byName.get(name) ?? []);
+		return fields.some((f) => hasValue(f, values, storedNames)) ? [] : [fields];
+	});
+}
+
 /**
  * What a choice field's route is asked (connectors.md §2.8): the non-secret fields before it and
  * those it waits for, wherever the form lists them, that have a value; each secret typed in the
  * form (`secrets`) and each stored one otherwise kept (`credentials`, by credential name); empty
- * maps are left out. Null until every field the choice waits for (`choices.after`) has a value.
+ * maps are left out. Null until every `choices.after` entry has a value: a name when its field
+ * has one, a list when any of its fields does.
  */
 export function pickerRequest(
 	form: ProviderForm,
@@ -264,12 +283,8 @@ export function pickerRequest(
 	field: ProviderFormField,
 ): PickerRequest | null {
 	const storedNames = credentialMap(stored);
-	const byName = new Map(form.fields.map((f) => [f.name, f]));
-	for (const name of field.choices?.after ?? []) {
-		const after = byName.get(name);
-		if (after === undefined || !hasValue(after, values, storedNames)) return null;
-	}
-	const after = new Set(field.choices?.after ?? []);
+	if (unmetEntries(form, values, storedNames, field).length > 0) return null;
+	const after = new Set((field.choices?.after ?? []).flatMap(namesOf));
 	const config: Record<string, unknown> = {};
 	let before = true;
 	for (const f of form.fields) {
@@ -396,17 +411,25 @@ function ChoiceField(props: {
 	// An empty value shows as selected only when an item stands for it.
 	const selected = value !== "" || items.some((i) => i.value === "") ? value : null;
 	const storedNames = credentialMap(stored);
+	// "Spreadsheet and Service account key or API key": each entry's labels joined with "or",
+	// the entries with "and" (connectors.md §2.8).
+	const joined = (labels: readonly string[], last: Msg) =>
+		labels.length < 2
+			? (labels[0] ?? "")
+			: t(last, { list: labels.slice(0, -1).join(", "), last: labels.at(-1) ?? "" });
 	const waitingFor =
 		key !== null
 			? []
-			: (f.choices?.after ?? []).flatMap((name) => {
-					const after = form.fields.find((x) => x.name === name);
-					return after === undefined || hasValue(after, values, storedNames) ? [] : [after.label];
-				});
+			: unmetEntries(form, values, storedNames, f).map((fields) =>
+					joined(
+						fields.map((x) => x.label),
+						M.listOr,
+					),
+				);
 	const empty = loaded !== null && loaded.items.length === 0 && loaded.notice === undefined;
 	const lines =
 		waitingFor.length > 0
-			? [t(M.choiceWaiting, { fields: waitingFor.join(", ") })]
+			? [t(M.choiceWaiting, { fields: joined(waitingFor, M.listAnd) })]
 			: [loaded?.notice ?? (empty ? t(M.choiceEmpty) : undefined), f.help].filter(
 					(line): line is string => line !== undefined,
 				);

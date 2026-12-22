@@ -105,13 +105,15 @@ export interface ProviderContext {
 }
 
 /**
- * Where a choice field's items come from (connectors.md §2.8). `route` is an extension route's
- * name (`pro/airtable/bases`), asked once every field named in `after` has a value (a typed or
- * stored secret counts). `valueType` (default "text") is how the chosen value is stored in config.
+ * Where a choice field's items come from (connectors.md §2.8). `route` is one of the extension's
+ * route names (`pro/airtable/bases`), asked once every `after` entry has a value: a field name
+ * when that field has one (a typed or stored secret counts), a list of names when any of them
+ * does (`["spreadsheet", ["serviceAccountKey", "apiKey"]]`). `valueType` (default "text") is how
+ * the chosen value is stored in config.
  */
 export interface ProviderChoices {
 	route: string;
-	after?: readonly string[];
+	after?: readonly (string | readonly string[])[];
 	valueType?: "text" | "number";
 }
 
@@ -305,9 +307,20 @@ function assertForm(kind: string, form: ProviderForm): void {
 			return;
 		}
 		if (!ROUTE_NAME.test(choices.route)) fail(`${what} has a route that isn't a plugin route name`);
-		for (const name of choices.after ?? []) {
-			if (name === field.name || !names.has(name)) {
-				fail(`${what} waits for ${JSON.stringify(name)}, which isn't a field of its form`);
+		const after: unknown = choices.after ?? [];
+		const isNames = (entry: unknown): entry is string[] =>
+			Array.isArray(entry) && entry.every((name) => typeof name === "string");
+		if (!Array.isArray(after) || !after.every((e) => typeof e === "string" || isNames(e))) {
+			fail(`${what} has choices.after that isn't a list of field names and lists of field names`);
+			return;
+		}
+		for (const entry of after as (string | string[])[]) {
+			if (Array.isArray(entry) && entry.length === 0)
+				fail(`${what} has an empty list in choices.after`);
+			for (const name of typeof entry === "string" ? [entry] : entry) {
+				if (name === field.name || !names.has(name)) {
+					fail(`${what} waits for ${JSON.stringify(name)}, which isn't a field of its form`);
+				}
 			}
 		}
 		if (choices.valueType !== undefined && !["text", "number"].includes(choices.valueType)) {

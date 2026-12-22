@@ -1,5 +1,6 @@
+import { PluginRouteError } from "emdash";
 import { describe, expect, it } from "vitest";
-import { readPickerInput } from "../../src/index.js";
+import { ProviderError, providerRouteError, readPickerInput } from "../../src/index.js";
 import { deleteCredential, setCredential } from "../../src/plugin/credentials.js";
 import { MemorySettings } from "./fakes.js";
 
@@ -95,5 +96,60 @@ describe("readPickerInput", () => {
 			code: "BAD_REQUEST",
 			status: 400,
 		});
+	});
+});
+
+describe("providerRouteError", () => {
+	const answer = (e: unknown) => {
+		const r = providerRouteError(e);
+		expect(r).toBeInstanceOf(PluginRouteError);
+		return { code: r.code, message: r.message, status: r.status };
+	};
+
+	it("answers a problem the admin can fix in the form with 400, keeping the code and message", () => {
+		for (const code of ["BAD_CONFIG", "AUTH_FAILED", "NOT_FOUND"]) {
+			expect(answer(new ProviderError(code, `${code} message`))).toEqual({
+				code,
+				message: `${code} message`,
+				status: 400,
+			});
+		}
+	});
+
+	it("answers any other provider failure with 503 unless it names an allowed status", () => {
+		expect(answer(new ProviderError("RATE_LIMITED", "Wait a minute"))).toEqual({
+			code: "RATE_LIMITED",
+			message: "Wait a minute",
+			status: 503,
+		});
+		expect(answer(new ProviderError("CONNECT_FAILED", "No answer", 500)).status).toBe(500);
+		expect(answer(new ProviderError("RATE_LIMITED", "Wait", 429)).status).toBe(429);
+	});
+
+	it("never answers 401, 403, 502 or 504", () => {
+		expect(answer(new ProviderError("AUTH_FAILED", "Refused", 401)).status).toBe(400);
+		expect(answer(new ProviderError("AUTH_FAILED", "Refused", 403)).status).toBe(400);
+		expect(answer(new ProviderError("CONNECT_FAILED", "Bad gateway", 502)).status).toBe(503);
+		expect(answer(new ProviderError("TIMEOUT", "Too slow", 504)).status).toBe(503);
+		expect(answer(new ProviderError("CONNECT_FAILED", "Odd", 200)).status).toBe(503);
+	});
+
+	it("reads a ProviderError from another copy of the core by its name and code", () => {
+		const foreign = Object.assign(new Error("Refused"), {
+			name: "ProviderError",
+			code: "AUTH_FAILED",
+		});
+		expect(answer(foreign)).toEqual({ code: "AUTH_FAILED", message: "Refused", status: 400 });
+	});
+
+	it("passes a route error through, and hides any other error's message", () => {
+		const missing = new PluginRouteError(
+			"CREDENTIAL_MISSING",
+			'Credential "x" does not exist',
+			409,
+		);
+		expect(providerRouteError(missing)).toBe(missing);
+		const r = answer(new Error("token=pat123 leaked"));
+		expect(r).toEqual({ code: "PROVIDER_FAILED", message: "The connector failed", status: 503 });
 	});
 });

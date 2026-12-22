@@ -102,6 +102,10 @@ export const M = {
 		id: "fluximporter.home-sources.choice-waiting",
 		message: "Fill in {fields} first.",
 	},
+	/** Joins the waiting fields' labels: `{list}` is all but the last, joined with ", ". */
+	listAnd: { id: "fluximporter.home-sources.list-and", message: "{list} and {last}" },
+	/** Joins the labels of a list of fields of which any one will do. */
+	listOr: { id: "fluximporter.home-sources.list-or", message: "{list} or {last}" },
 	choiceLoading: { id: "fluximporter.home-sources.choice-loading", message: "Loading choices…" },
 	choicePick: { id: "fluximporter.home-sources.choice-pick", message: "Choose one" },
 	/** Under a choice field whose route answered no items and no notice. */

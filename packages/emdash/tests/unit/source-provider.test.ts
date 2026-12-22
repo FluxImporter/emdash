@@ -866,6 +866,47 @@ describe("provider hardening", () => {
 		expect(providerRegistry([{ ...provider, kind: "x", form }]).get("x")?.form).toBe(form);
 	});
 
+	it("providerRegistry takes any-one-of lists in choices.after and refuses malformed ones", () => {
+		const { provider } = fakeProvider();
+		const sheets = (after: unknown) =>
+			({
+				...provider,
+				kind: "x",
+				form: {
+					label: "X",
+					fields: [
+						{ name: "spreadsheet", label: "Spreadsheet", type: "text" },
+						{ name: "tab", label: "Tab", type: "choice", choices: { route: "pro/tabs", after } },
+						{ name: "serviceAccountKey", label: "Service account key", type: "secret-textarea" },
+						{ name: "apiKey", label: "API key", type: "secret" },
+					],
+				},
+			}) as SourceProvider;
+		expect(() =>
+			providerRegistry([sheets(["spreadsheet", ["serviceAccountKey", "apiKey"]])]),
+		).not.toThrow();
+		expect(() => providerRegistry([sheets([["apiKey"]])])).not.toThrow();
+		expect(() => providerRegistry([sheets(["spreadsheet", []])])).toThrow(
+			'fluximporter: source provider "x": the choice field "tab" has an empty list in choices.after',
+		);
+		for (const after of [
+			[1],
+			["spreadsheet", ["apiKey", 2]],
+			[["apiKey", ["serviceAccountKey"]]],
+			"spreadsheet",
+		]) {
+			expect(() => providerRegistry([sheets(after)])).toThrow(
+				'fluximporter: source provider "x": the choice field "tab" has choices.after that isn\'t a list of field names and lists of field names',
+			);
+		}
+		expect(() => providerRegistry([sheets(["spreadsheet", ["apiKey", "apikey"]])])).toThrow(
+			'fluximporter: source provider "x": the choice field "tab" waits for "apikey", which isn\'t a field of its form',
+		);
+		expect(() => providerRegistry([sheets([["tab", "apiKey"]])])).toThrow(
+			'fluximporter: source provider "x": the choice field "tab" waits for "tab", which isn\'t a field of its form',
+		);
+	});
+
 	it("caps the sources/create and sources/update bodies at 256 KiB", () => {
 		const plugin = createPlugin({}, {});
 		expect(SOURCE_BODY_MAX_BYTES).toBe(256 * 1024);
