@@ -10,8 +10,12 @@
 --   numbers     doubles that JavaScript writes in its own form;
 --   products    empty, for the watermark scenarios (watermark.json), which fill it;
 --   writes      written only by flux_write(), to show a write failing in the read-only transaction.
--- Login flux_reader can SELECT, and call flux_write() (functions are executable by anyone). Nothing
--- else.
+--
+-- Database flux_ascii (encoding SQL_ASCII, which converts and checks nothing), with:
+--   strings     row 1 valid UTF-8, row 2 bytes that aren't UTF-8 (C3 28), row 3 a real U+FFFD.
+--
+-- Login flux_reader can SELECT in both, and call flux_write() (functions are executable by anyone).
+-- Nothing else.
 
 SET client_encoding = 'UTF8';
 SET TimeZone = 'UTC';
@@ -155,3 +159,20 @@ CREATE ROLE flux_reader LOGIN PASSWORD 'flux-reader-pass';
 GRANT CONNECT ON DATABASE flux TO flux_reader;
 GRANT USAGE ON SCHEMA public TO flux_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO flux_reader;
+
+-- A SQL_ASCII database: the server sends its bytes unconverted even to a UTF8 client, so text that
+-- isn't UTF-8 reaches the connector (connectors.md §3.2, "Strings"). It needs template0 and the C
+-- locale. The bytes are written as escapes, so this file stays UTF-8.
+CREATE DATABASE flux_ascii ENCODING 'SQL_ASCII' LC_COLLATE 'C' LC_CTYPE 'C' TEMPLATE template0;
+GRANT CONNECT ON DATABASE flux_ascii TO flux_reader;
+\connect flux_ascii
+SET client_encoding = 'SQL_ASCII';
+CREATE TABLE strings (
+	id int PRIMARY KEY,
+	s text
+);
+INSERT INTO strings VALUES
+(1, E'\x74\xc3\xaa\x74\x65'),
+(2, E'\xc3\x28'),
+(3, E'\xef\xbf\xbd');
+GRANT SELECT ON strings TO flux_reader;

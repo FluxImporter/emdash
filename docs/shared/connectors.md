@@ -569,8 +569,8 @@ additions apply on both platforms:
   Cloudflare replaces with its own page. On EmDash the route is a state-changing request (`X-EmDash-Request: 1`),
   `readPickerInput` and `providerRouteError` give these statuses; on WordPress it needs `manage_options` and the REST
   nonce.
-- **`format`** on the form: the format the provider's output always has (`"jsonl"` for API records and for SQL
-  Server). The wizard proposes it before every other rule of section 1. The core's `row.kind === "sqlserver"` rule
+- **`format`** on the form: the format the provider's output always has (`"jsonl"` for API records and for the SQL
+  kinds). The wizard proposes it before every other rule of section 1. The core's `row.kind === "sqlserver"` rule
   stays for a Pro plugin older than this release.
 - **`suggest`** on the form: `{ "key": "<path>", "referenceMatch": "id" | "slug" | "key" }`. The deterministic
   suggester proposes `key` as the import key when the sample has it, and writes `referenceMatch` into each
@@ -1175,8 +1175,8 @@ Times finer than a millisecond are truncated. Example output:
 
 **Running the query: MySQL and MariaDB.** After the login, on one connection:
 
-1. `SET NAMES utf8mb4`, then `SET SESSION time_zone = '+00:00'`. MariaDB is recognised by `SELECT VERSION()`
-   containing `MariaDB`.
+1. `SET NAMES utf8mb4`, then `SET SESSION time_zone = '+00:00'`, then `SELECT VERSION(), UTC_TIMESTAMP(6)`: MariaDB
+   is recognised by the version containing `MariaDB`, and the time is the watermark check's `before` (section 4).
 2. `SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ`, then
    `START TRANSACTION READ ONLY, WITH CONSISTENT SNAPSHOT`.
 3. The watermark check, when `watermark` is set (section 4).
@@ -1206,7 +1206,7 @@ adds a status result after its rows, is `QUERY_FAILED`, "returned more than one 
    `pg_query_params`; a PDO prepared statement with emulation off). The extended protocol refuses a second statement
    ("cannot insert multiple commands into a prepared statement"), so the query can't end the read-only transaction.
 5. `FETCH FORWARD <pageSize> FROM flux_rows`, repeated until a fetch returns fewer rows.
-6. `ROLLBACK`, then close.
+6. `SHOW client_encoding`, which must still be `UTF8` ("Text that isn't UTF-8" below), then `ROLLBACK`, then close.
 
 Right before the check, the `DECLARE` and each `FETCH`, `SET LOCAL statement_timeout = <milliseconds left>` sets the
 server's limit to the time left (section 6). The rows are computed during the `FETCH`es, so each one gets only what is
@@ -1237,7 +1237,7 @@ gets back to the same value:
 
 | Driver | Set up with | Hands over |
 | --- | --- | --- |
-| mysql2 (EmDash, Relay) | `connection.query()` (the text protocol) and a `typeCast` that returns `field.string()`, `field.buffer()` for the types read as bytes, and `field.string("utf8")` for MySQL's `JSON`, whose character set is binary (63) though its text is UTF-8 (plain `field.string()` garbles `"tête"`) | the server's text; bytes for `bit`, `binary`, `varbinary`, `blob` and `geometry` |
+| mysql2 (EmDash, Relay) | `connection.query()` (the text protocol) and a `typeCast` that returns `field.buffer()` for every column; the connector decodes the types read as text with `new TextDecoder("utf-8", { fatal: true })`, MySQL's `JSON` included, whose character set is binary (63) though its text is UTF-8 (`field.string()` garbles `"tête"` there, and elsewhere turns bytes that aren't UTF-8 into U+FFFD without a word) | the server's text; bytes for `bit`, `binary`, `varbinary`, `blob` and `geometry` |
 | `mysqli` (WordPress, mysqlnd) | `MYSQLI_USE_RESULT`, without `MYSQLI_OPT_INT_AND_FLOAT_NATIVE` | the server's text, and bytes for `binary`, `varbinary`, `blob` and `geometry`, except `BIT`: mysqlnd hands it over as the unsigned integer's decimal digits (`BIT(1)` as `"0"` or `"1"`, `BIT(8)` holding 5 as `"5"`, `BIT(64)` all ones as `"18446744073709551615"`), not as bytes |
 | pg (EmDash, Relay) | per-query `types` whose parsers return the text | the server's text (`bool` as `t` or `f`, `bytea` as `\x00ff`) |
 | `pgsql` (WordPress) | `pg_query_params`, `pg_fetch_row` | the server's text, as pg |
@@ -1344,9 +1344,36 @@ first; the docs say so.
   WordPress validates with `json_validate` (PHP 8.3) or `json_decode` in array mode, each given a depth larger than
   the text's length.
 - **Strings.** Every string is the server's UTF-8 text. The session's character set is UTF-8: `utf8mb4` on MySQL and
-  MariaDB, `client_encoding = 'UTF8'` on PostgreSQL (step 2). A string value whose bytes still aren't valid UTF-8 (a
-  `SQL_ASCII` database converts nothing) is `QUERY_FAILED` naming the column, "isn't valid UTF-8", on every platform:
-  never replaced with U+FFFD or passed through.
+  MariaDB, `client_encoding = 'UTF8'` on PostgreSQL (step 2). A real U+FFFD is ordinary text. Text that isn't UTF-8
+  is never replaced with U+FFFD or passed through; below is how each driver makes sure of it.
+
+**Text that isn't UTF-8.**
+
+- **PostgreSQL (pg, `pgsql`, `pdo_pgsql`).** With `client_encoding = 'UTF8'` the server never sends text that isn't
+  UTF-8: a `UTF8` database holds none, another encoding is converted, and a `SQL_ASCII` database, which stores bytes
+  unchecked, has its text checked on the way out. Bytes that aren't UTF-8 fail the `FETCH` with SQLSTATE `22021`
+  ("invalid byte sequence for encoding "UTF8""), which is `QUERY_FAILED` with the server's message on every platform
+  (checked with pg, `pgsql` and `pdo_pgsql` against PostgreSQL 16, and with psql against PostgreSQL 12). So the
+  connector needn't know `server_encoding`. pg couldn't check by itself: pg-protocol decodes every field with
+  replacement before any type parser runs. That is also why this rests on `client_encoding` staying `UTF8`: a query
+  can change it (`set_config('client_encoding', 'SQL_ASCII', true)`), and then the server sends raw bytes, which pg
+  turns into U+FFFD and PHP passes through. So after the last `FETCH` the connector reads `SHOW client_encoding`, and
+  anything but `UTF8` is `QUERY_FAILED`: "The query changed client_encoding. Remove the set_config call." (A query that
+  changes it and back within one fetch isn't caught; it can only make its own output differ between platforms.)
+- **MySQL and MariaDB (mysql2, `mysqli`).** With `SET NAMES utf8mb4` the server sends `utf8mb4`: it converts other
+  character sets and refuses invalid `utf8mb4` literals (error 1300). Each driver still checks every string, because
+  nothing in the protocol guarantees it: mysql2 through the fatal `TextDecoder` above, `mysqli` with
+  `preg_match('//u', $value)`. A failure is `QUERY_FAILED` naming the column: "Column c isn't valid UTF-8."
+- **SQL Server (tedious, on EmDash and Relay).** tedious decodes text from the column's code page or UTF-16 itself;
+  nothing changes.
+- **Relay** runs the same connector code as EmDash (mysql2, pg, tedious), so the mysql2 and pg rules are Relay's too.
+
+The unit tests feed it as `values.json` gives it: the MySQL `varchar` case with `base64` `/w==` (the byte `FF`) is
+handed, on EmDash and Relay, as `Buffer.from("/w==", "base64")` to the code that decodes what `field.buffer()`
+returns, and on WordPress as `base64_decode("/w==")` to the code that reads a `mysqli` string; both expect
+`QUERY_FAILED` with "isn't valid UTF-8". PostgreSQL has no such `values.json` case, because no driver can receive those
+bytes: `cases.json`'s "postgres: a SQL_ASCII database: bytes that aren't UTF-8" runs against a `SQL_ASCII` database in
+the fixture server, and expects the server's error.
 
 ### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion)
 
@@ -1554,56 +1581,96 @@ Then, for Google Sheets, Airtable and GraphQL as for SQL Server, a fetch that re
 output with the last fetch's: equal is unchanged, with the new `state`. Notion compares `stableHash` instead.
 
 **The watermark check (SQL kinds).** With `watermark` set, before the query, the connector runs one aggregate over the
-query:
+query, which also reads the server's clock:
 
 | Engine | Check |
 | --- | --- |
-| MySQL, MariaDB | ``SELECT COUNT(*), MAX(`<watermark>`) FROM (\n<query>\n) AS flux_watermark`` |
-| PostgreSQL | `SELECT count(*), max("<watermark>") FROM (\n<query>\n) AS flux_watermark` (extended protocol) |
-| SQL Server | `SELECT COUNT_BIG(*), MAX([<watermark>]) FROM (\n<query>\n) AS flux_watermark` |
+| MySQL, MariaDB | ``SELECT COUNT(*), MAX(`<watermark>`), UTC_TIMESTAMP(6) FROM (\n<query>\n) AS flux_watermark`` |
+| PostgreSQL | `SELECT count(*), max("<watermark>"), now(), clock_timestamp() FROM (\n<query>\n) AS flux_watermark` (extended protocol) |
+| SQL Server | `SELECT COUNT_BIG(*), MAX([<watermark>]), SYSUTCDATETIME() FROM (\n<query>\n) AS flux_watermark`, then `SELECT SYSUTCDATETIME()` |
 
 - The name is quoted the engine's way, a quote character in it doubled (`` ` `` to ` `` `` `, `"` to `""`, `]` to
   `]]`).
 - The query is wrapped between line breaks (`\n`), so a trailing `--` comment can't swallow the closing bracket.
 
 The check gives `rows` (the count) and `watermark`: the maximum at its full precision, absent when it is `NULL`. It
-is never mapped by section 3.2, whose times stop at the millisecond: two updates in one millisecond, or a
-`DATETIME(6)` or `timestamptz` that moves by microseconds, must still change it. It is a string:
+is never truncated to the millisecond as section 3.2's times are: two updates in one millisecond, or a `DATETIME(6)`
+or `timestamptz` that moves by microseconds, must still change it. It is a string:
 
 - **MySQL, MariaDB, PostgreSQL:** the maximum as the driver hands it over (the table under "Reading values" in section
   3.2), so the server's text for a time (`"2026-03-01 09:30:00.123456"`, or `"2026-03-01 08:30:00.123456+00"` for a
   `timestamptz`); bytes as base64; a `pdo_pgsql` `float` in its shortest round-trip digits and an `int` as its digits;
   a `mysqli` `BIT` as its digits.
-- **SQL Server:** the maximum mapped by section 3.2, except that `datetime2`, `datetimeoffset` and `time` keep seven
+- **SQL Server:** the value section 3.2 writes, except that `datetime2`, `datetimeoffset` and `time` keep seven
   fractional digits: tedious gives a `Date` (milliseconds) plus `nanosecondsDelta`, the seconds below the millisecond
   (`0.0001234`), so `2026-03-01T09:00:00.000` with `0.0001234` is `"2026-03-01T09:00:00.0001234"`.
 
-The form is internal: each platform compares only the `state` it stored, so it needn't match across platforms. Both
-values go into the fetch's `state` with `configHash`, the SHA-256 (lowercase hex) of the parsed configuration with its
-defaults filled in and without `credentials`, as compact JSON in the field order of section 2:
+The form is internal: each platform compares only the `state` it stored, so it needn't match across platforms.
 
-```json
-{ "configHash": "<64 hex>", "rows": 1342, "watermark": "2026-11-29 18:02:11.123456" }
-```
+**The server's clock.** A write can land in the same tick of the column as the maximum the last fetch saw: with a
+`DATETIME` (whole seconds), a write at 12:00:00.2 and a fetch at 12:00:00.5 store `12:00:00`, and an update to another
+row at 12:00:00.8 stores `12:00:00` too. The count and the maximum stay equal, so a skip on those values alone would
+miss that update until a write lands in a later second. So each check reads the server's clock in UTC twice:
 
-- When `previous.state` has the same `configHash`, the same `rows` and the same `watermark` (both absent counts as the
-  same), the fetch is unchanged: the query doesn't run, nothing is staged, and the last staged file stays.
-- Otherwise the query runs, and the SHA-256 rule decides as before. A changed fetch, or a same-bytes one, stores the
-  new `state`.
-- A forced fetch never skips: the check still runs, so the new `state` can be stored, but the query always runs. On
-  EmDash and Relay a forced fetch has no `previous`. On WordPress `force` is explicit.
+| Engine | `before`: at or before the moment the query's rows are fixed | `after`: at or after the moment the check's rows are fixed |
+| --- | --- | --- |
+| MySQL, MariaDB | `UTC_TIMESTAMP(6)` from step 1 of section 3.2, before the snapshot | the check's `UTC_TIMESTAMP(6)`, after it |
+| PostgreSQL | the check's `now()`, the transaction's start | the check's `clock_timestamp()` |
+| SQL Server | the check's `SYSUTCDATETIME()`, read as the check starts, before the query runs | `SELECT SYSUTCDATETIME()` right after the check |
+
+The `state` keeps, besides `rows` and `watermark`, `seenAt`: the `after` of the fetch that first saw this `rows` and
+`watermark`; and `queriedAt`: the `before` of the last fetch that ran the query while they held. Both are ISO 8601 in
+UTC with the server's digits (`"2026-11-29T18:02:11.123456Z"`; SQL Server seven). The `tick` is one minute when the
+watermark column is SQL Server's `smalldatetime`, and one second for every other type, numbers included.
+
+- **Unchanged** when `previous.state` has the same `configHash`, `rows` and `watermark` (both absent counts as the
+  same) and `queriedAt` is at least `seenAt` plus one tick: the query doesn't run, nothing is staged, the last staged
+  file and the `state` stay.
+- **Otherwise the query runs**, and the SHA-256 rule decides as before (changed, or same bytes). The new `state` has
+  the check's `rows` and `watermark`; `seenAt` is this fetch's `after` when they differ from `previous.state`'s (or
+  there is none), else `previous.state`'s; `queriedAt` is this fetch's `before`.
+- **A forced fetch** never skips, and stores its `state` as a first fetch does (`seenAt` its own `after`), on every
+  platform: on EmDash and Relay it has no `previous`, and WordPress, where `force` is explicit, does the same.
 - Without `watermark` there is no check and no `state`, as before.
 
-It catches an insert or an update that raises the watermark (the maximum changes), a delete (the count changes), and
-a delete plus an update (the maximum rises). It misses an update that doesn't touch the watermark column, and a delete
-plus an insert that leaves both values equal. The docs say to use a column that every write sets, such as an
-`updated_at` with `ON UPDATE CURRENT_TIMESTAMP` or a trigger, or an increasing version number, and that a forced run
-reads everything.
+Why this is enough: the writes that give a column one value (one second, or one minute) happen within one tick of each
+other, whether the column truncates (`CURRENT_TIMESTAMP`) or rounds (a `DATETIME(0)` given `12:00:00.7` stores
+`12:00:01`; `smalldatetime` rounds to the minute). `seenAt` comes after one of them, so by `seenAt` plus one tick all
+of them have happened, and a fetch whose rows were fixed after that (`queriedAt`) has read them. The clock is compared
+only with itself, never with the maximum: a `DATETIME` or `timestamp` column holds whatever zone the application writes
+(WordPress's `post_modified` is the site's local time), so the maximum can't be compared with the server's clock. The
+cost is one more run of the query after each change, at least a tick later, before fetches skip again.
 
-The watermark is the time (or number) a write *set*, not the time it committed. A transaction that sets `updated_at =
-now()` and commits after a fetch, while that fetch already saw a larger maximum from a later statement, raises
-nothing: the next fetch finds the same count and maximum and skips it. Long write transactions make this likelier.
-The docs say so next to the advice above, and that a regular forced run closes the gap.
+```json
+{
+  "configHash": "<64 hex>",
+  "rows": 1342,
+  "watermark": "2026-11-29 18:02:11.123456",
+  "seenAt": "2026-11-29T18:02:14.204511Z",
+  "queriedAt": "2026-11-29T18:17:14.004398Z"
+}
+```
+
+`configHash` is the SHA-256 (lowercase hex) of the parsed configuration with its defaults filled in and without
+`credentials`, as compact JSON in the field order of section 2.
+
+It catches an insert or an update that raises the watermark (the maximum changes), a delete (the count changes), a
+delete plus an update (the maximum rises), and, through the clock, a write in the same tick of the column as the last
+fetch's maximum. It misses:
+
+- an update that doesn't touch the watermark column;
+- a delete plus an insert that leaves both values equal;
+- a write that commits late: the watermark is the time (or number) a write *set*, not the time it committed, so a
+  transaction that sets `updated_at = now()` and commits after a fetch that already ran the query a tick later raises
+  nothing, and long write transactions make this likelier;
+- a column set from a clock other than the database server's (the application's) that runs behind it, or a server
+  clock that jumps by more than a tick between two fetches.
+
+The docs say to use a column that every write sets from the database's clock, at a fine precision: MySQL
+`DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)` (plain `ON UPDATE CURRENT_TIMESTAMP` keeps
+whole seconds), a PostgreSQL `timestamptz` set by a trigger to `clock_timestamp()`, a SQL Server `datetime2(7)` set to
+`SYSUTCDATETIME()`; or a version number taken from a sequence. They say what it misses, next to that advice, and that
+a regular forced run reads everything.
 
 - **Consistency.** MySQL and PostgreSQL run the check and the query in one repeatable-read snapshot, so they describe
   the same rows. SQL Server has no such transaction here, so the check runs first: a write between the check and the
@@ -1616,13 +1683,20 @@ The docs say so next to the advice above, and that a regular forced run closes t
   when it can name the cause:
   - **A final `;`** can't be wrapped on any engine: the hint names the semicolon when the query, with trailing
     whitespace removed, ends in `;`. A `;` followed by a comment (`SELECT 1; -- note`) gets the server's message only.
-  - **SQL Server** can't put these inside `FROM ( … ) AS flux_watermark`, though it runs them as a query: a final
-    `ORDER BY` without `TOP` or `OFFSET` (error 1033); a CTE (`WITH x AS (…) SELECT …`); `EXEC`; a batch (`SET NOCOUNT
-    ON; SELECT …`); a final `OPTION (…)`; and `FOR JSON` or `FOR XML`, whose result column has no name (error 8155).
-    The hint names a final `ORDER BY` for error 1033, and a CTE when the query starts with `WITH` (after whitespace
-    and comments); for the others it lists them. Each hint suggests putting the query in a view and reading the view.
-    Task 3 tests each of these. MySQL 8 and later, MariaDB 10.2 and later, and PostgreSQL accept a CTE in a derived
-    table, so only SQL Server is affected.
+  - **SQL Server** can't put these inside `FROM ( … ) AS flux_watermark`, though it runs them as a query, and the
+    hint names the cause:
+    - a final `ORDER BY` without `TOP` or `OFFSET` (error 1033): "remove the ORDER BY, or end it with OFFSET 0 ROWS";
+    - a CTE, a query starting with `WITH` or `;WITH` (after whitespace and comments): "put the query in a view and
+      read the view";
+    - a final `OPTION (…)`: "remove the OPTION hint";
+    - `EXEC`, or a batch (`SET NOCOUNT ON; SELECT …`): "rewrite it as one SELECT, or remove the watermark";
+    - `FOR JSON` or `FOR XML`, whose result column has no name (error 8155): "a watermark doesn't apply to a FOR JSON
+      or FOR XML query; remove the watermark".
+
+    Only the CTE can move into a view: SQL Server refuses the others in a view too. The hint is chosen from the
+    query's text (its first keyword, a final `ORDER BY`, `OPTION` or `FOR`) and the error number; otherwise the
+    message is the server's alone. Task 3 tests each of these. MySQL 8 and later, MariaDB 10.2 and later, and
+    PostgreSQL accept a CTE in a derived table, so only SQL Server is affected.
   - **Two columns with one name** fail in the check, before section 3.2's own rule, with the server's message: MySQL
     and MariaDB error 1060 ("Duplicate column name"), SQL Server error 8156. PostgreSQL wraps them, and fails the
     check ("column reference … is ambiguous") only when the watermark is the duplicated name; otherwise the query
@@ -1644,7 +1718,7 @@ the provider gets back as `previous` (absent with `force`, or once its staged fi
 | `at` | the fetch time (`now()`) |
 | `status` | `200`, always (it is the HTTP status for URL sources) |
 | `sha256`, `bytes`, `uploadId` | from `stage`'s result for a changed fetch; `previous`'s for an unchanged one |
-| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"? }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). |
+| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"?, "seenAt", "queriedAt" }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). |
 | `etag`, `lastModified`, `records` | not set by connectors (`records` is the core's, kept from `previous`) |
 
 `state` is an optional object of strings and finite numbers; the core stores it, hands it back as `previous.state`,
@@ -1654,8 +1728,9 @@ refuses any other shape (`PROVIDER_BAD_RESULT`), and never shows it in a tool or
 SHA-256 with `previous.sha256`: equal returns `changed: false` with `previous`'s file and the new `state`; different
 returns `changed: true` with the new file and `state`.
 
-A SQL kind with `watermark` compares `previous.state` with its check's result the same way: equal (and the same
-`configHash`) is unchanged, `{ changed: false, fetch: { ...previous, at } }`, without running the query. Otherwise it
+A SQL kind with `watermark` compares `previous.state` with its check's result the same way: equal (the same
+`configHash`, `rows` and `watermark`, with `queriedAt` at least a tick after `seenAt`, section 4) is unchanged,
+`{ changed: false, fetch: { ...previous, at } }`, without running the query. Otherwise it
 runs the query, stages, and compares the SHA-256 with `previous.sha256` as a file connector does, with the new `state`
 either way.
 

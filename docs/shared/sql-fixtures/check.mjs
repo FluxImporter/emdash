@@ -27,6 +27,12 @@ const ERROR_CODES = [
 
 const ENGINES = ["mysql", "postgres"];
 
+/** The databases a case can name (`database`, default `flux`): `flux_ascii` is PostgreSQL's SQL_ASCII one. */
+const DATABASES = ["flux_ascii"];
+
+/** The watermark's tick in seconds for the fixtures' columns (connectors.md §4): 1 s, all but smalldatetime. */
+const TICK = 1;
+
 /** MySQL and MariaDB canonical type names (connectors.md §3.2). */
 const MYSQL_TYPES = [
 	"tinyint",
@@ -258,6 +264,7 @@ const SERVER_RUNS = new Set([
 	"postgres: timestamp -infinity",
 	"postgres: timestamp after 9999",
 	"postgres: timestamptz infinity",
+	"postgres: a query that changes client_encoding",
 ]);
 
 function fail(path, message) {
@@ -380,6 +387,10 @@ function checkValues(values) {
 					`a ${v.column.type} value arrives as text: use text (base64 only for invalid UTF-8, an error)`,
 				);
 			}
+			// With client_encoding UTF8, PostgreSQL refuses such bytes itself (a cases.json case).
+			if (!bytes && v.engine === "postgres") {
+				fail(`${path}.base64`, "PostgreSQL never sends text that isn't UTF-8 to a UTF8 client");
+			}
 		}
 		const e = v.expected;
 		if (isObject(e) && "json" in e) {
@@ -430,7 +441,16 @@ function checkCases(cases) {
 	const names = new Set();
 	cases.forEach((c, i) => {
 		const path = `cases.json[${i}]`;
-		keys(path, c, ["engine", "name", "query", "expected"]);
+		keys(
+			path,
+			c,
+			["engine", "name", "database", "query", "expected"],
+			["engine", "name", "query", "expected"],
+		);
+		if ("database" in c) {
+			if (c.engine !== "postgres") fail(`${path}.database`, "only a postgres case names one");
+			oneOf(`${path}.database`, c.database, DATABASES);
+		}
 		oneOf(`${path}.engine`, c.engine, ENGINES);
 		string(`${path}.name`, c.name);
 		if (names.has(c.name)) fail(`${path}.name`, `"${c.name}" is used twice`);
@@ -490,7 +510,9 @@ function checkWatermark(scenarios) {
 			fail(`${path}.steps`, "must be a non-empty array");
 		s.steps.forEach((step, n) => {
 			const at = `${path}.steps[${n}]`;
-			keys(at, step, ["sql", "force", "expect"], ["sql", "expect"]);
+			keys(at, step, ["sql", "force", "wait", "expect"], ["sql", "expect"]);
+			if ("wait" in step && !(typeof step.wait === "number" && step.wait > 0 && step.wait <= 10))
+				fail(`${at}.wait`, "must be a number of seconds, above 0 and at most 10");
 			if (step.sql !== null) sql(`${at}.sql`, step.sql);
 			if ("force" in step && step.force !== true) fail(`${at}.force`, "must be true when present");
 			oneOf(`${at}.expect`, step.expect, ["changed", "unchanged", "same-bytes"]);
@@ -499,6 +521,25 @@ function checkWatermark(scenarios) {
 		});
 		if (s.steps[0].expect !== "changed")
 			fail(`${path}.steps[0]`, "a first fetch has no last fetch: changed");
+		// The clock rule (connectors.md §4): a fetch skips only once a fetch that ran the query started
+		// at least a tick after its check result was first seen. Fetches take no time here; the
+		// replay on the servers uses their clocks. A changed step, a forced one, or a statement whose
+		// fetch runs the query may change the check result, so they start the wait again.
+		let now = 0;
+		let seen = 0;
+		let settled = false;
+		s.steps.forEach((step, n) => {
+			now += step.wait ?? 0;
+			if (step.expect === "unchanged") {
+				if (!settled)
+					fail(`${path}.steps[${n}]`, "can't skip: no fetch ran the query a tick after the change");
+				return;
+			}
+			if (n === 0 || step.force || step.expect === "changed" || step.sql !== null) {
+				seen = now;
+				settled = false;
+			} else if (now - seen >= TICK) settled = true;
+		});
 		for (const expect of ["unchanged", "same-bytes"]) {
 			if (!s.steps.some((step) => step.expect === expect))
 				fail(`${path}.steps`, `no ${expect} step`);
@@ -572,8 +613,8 @@ const LOGINS = {
 	admin: { mysql: ["root", "flux-root-pass"], postgres: ["postgres", "flux-root-pass"] },
 };
 
-/** Runs `sql` on `server` with `login`: its exit status, stdout and stderr. */
-function run(server, sql, login = "reader") {
+/** Runs `sql` on `server` with `login`, in `database`: its exit status, stdout and stderr. */
+function run(server, sql, login = "reader", database = "flux") {
 	const [user, password] = LOGINS[login][server.engine];
 	const client =
 		server.engine === "mysql"
@@ -591,7 +632,7 @@ function run(server, sql, login = "reader") {
 					user,
 					"--batch",
 					"--skip-column-names",
-					"flux",
+					database,
 				]
 			: [
 					"-e",
@@ -612,7 +653,7 @@ function run(server, sql, login = "reader") {
 					"-U",
 					user,
 					"-d",
-					"flux",
+					database,
 				];
 	const r = spawnSync("docker", ["compose", "-f", COMPOSE, "exec", "-T", ...client], {
 		input: sql,
@@ -622,26 +663,49 @@ function run(server, sql, login = "reader") {
 	return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-/** The watermark check of connectors.md §4, with the name quoted the engine's way. */
+/**
+ * The watermark check of connectors.md §4, with the name quoted the engine's way. Its first two
+ * columns are the count and the maximum; then MySQL's clock after the snapshot, or PostgreSQL's
+ * transaction start and clock.
+ */
 function watermarkCheck(engine, query, name) {
 	return engine === "mysql"
-		? `SELECT COUNT(*), MAX(\`${name.replaceAll("`", "``")}\`) FROM (\n${query}\n) AS flux_watermark`
-		: `SELECT count(*), max("${name.replaceAll('"', '""')}") FROM (\n${query}\n) AS flux_watermark`;
+		? `SELECT COUNT(*), MAX(\`${name.replaceAll("`", "``")}\`), UTC_TIMESTAMP(6) FROM (\n${query}\n) AS flux_watermark`
+		: `SELECT count(*), max("${name.replaceAll('"', '""')}"), now(), clock_timestamp() FROM (\n${query}\n) AS flux_watermark`;
+}
+
+/** A server's clock text, UTC, as milliseconds since the epoch. */
+function clock(text) {
+	const ms = Date.parse(`${text.trim().replace(" ", "T").replace(/\+00$/, "")}Z`);
+	if (Number.isNaN(ms)) fail("check.mjs", `can't read the server's clock: "${text}"`);
+	return ms;
 }
 
 /**
  * Replays a watermark scenario in one admin transaction, rolled back at the end: after each step's
- * statement, the check and the query. Then decides each fetch as connectors.md §4 does, from the
- * servers' text: the check's result equal to the last fetch's (and not forced) is unchanged;
- * otherwise the query's output equal to the last fetch's is same-bytes, else changed.
+ * statement and wait, the check and the query, with the server's clock read before and after the
+ * check. Then decides each fetch as connectors.md §4 does, from the servers' text: the check's count
+ * and maximum equal to the last fetch's, not forced, and a fetch that ran the query at least a tick
+ * after they were first seen (queriedAt ≥ seenAt + tick) is unchanged; otherwise the query's output
+ * equal to the last fetch's is same-bytes, else changed. One transaction can't take a snapshot per
+ * fetch, so `before` is a clock read just before the check, as the connector's is before its rows
+ * are fixed; PostgreSQL's now() is the transaction's start here, so the replay reads
+ * clock_timestamp() instead.
  */
 function replay(server, scenario) {
 	const marker = "flux-step";
+	const mysql = server.engine === "mysql";
 	const query = scenario.query[server.engine];
-	const lines = [server.engine === "mysql" ? "SET SESSION time_zone = '+00:00';" : "", "BEGIN;"];
+	const lines = [mysql ? "SET SESSION time_zone = '+00:00';" : "SET TimeZone = 'UTC';", "BEGIN;"];
 	for (const step of scenario.steps) {
 		if (step.sql) lines.push(`${step.sql[server.engine]};`);
+		if (step.wait) {
+			lines.push(
+				mysql ? `DO SLEEP(${step.wait});` : `DO $$ BEGIN PERFORM pg_sleep(${step.wait}); END $$;`,
+			);
+		}
 		lines.push(`SELECT '${marker}';`);
+		lines.push(mysql ? "SELECT UTC_TIMESTAMP(6);" : "SELECT clock_timestamp();");
 		lines.push(`${watermarkCheck(server.engine, query, scenario.watermark)};`);
 		lines.push(`${query}\n;`);
 	}
@@ -652,13 +716,26 @@ function replay(server, scenario) {
 	const fetches = stdout.split(`${marker}\n`).slice(1);
 	let last;
 	scenario.steps.forEach((step, n) => {
-		const [check, ...rows] = fetches[n].split("\n");
+		const [beforeText, checkLine, ...rows] = fetches[n].split("\n");
+		const fields = checkLine.split(mysql ? "\t" : "|");
+		const check = fields.slice(0, 2).join("|");
+		const before = clock(beforeText);
+		const after = clock(fields.at(-1));
 		const bytes = rows.join("\n");
 		let outcome;
-		if (last && !step.force && check === last.check) outcome = "unchanged";
-		else {
+		if (
+			last &&
+			!step.force &&
+			check === last.check &&
+			last.queriedAt >= last.seenAt + TICK * 1000
+		) {
+			outcome = "unchanged";
+		} else {
 			outcome = last && bytes === last.bytes ? "same-bytes" : "changed";
-			last = { check, bytes };
+			if (!last || step.force || check !== last.check)
+				last = { check, seenAt: after, queriedAt: before };
+			else last.queriedAt = before;
+			last.bytes = bytes;
 		}
 		if (outcome !== step.expect)
 			fail(`${path} steps[${n}]`, `is ${outcome}, expected ${step.expect}`);
@@ -681,7 +758,12 @@ for (const server of SERVERS) {
 		const count = `SELECT COUNT(*) FROM (\n${c.query}\n) AS flux_count;`;
 		const serverFails = "error" in c.expected && !SERVER_RUNS.has(c.name);
 		const jsonl = "jsonl" in c.expected;
-		const { status, stdout, stderr } = run(server, jsonl ? `${script}\n${count}\n` : script);
+		const { status, stdout, stderr } = run(
+			server,
+			jsonl ? `${script}\n${count}\n` : script,
+			"reader",
+			c.database,
+		);
 		const out = `${stdout}${stderr}`;
 		if (serverFails) {
 			if (status === 0) fail(path, "ran, but the server should refuse it");

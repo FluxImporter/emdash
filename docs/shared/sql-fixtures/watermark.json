@@ -18,6 +18,11 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
@@ -30,6 +35,11 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
@@ -39,6 +49,11 @@
 					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-0', 'Old lamp', '2026-03-01 08:00:00.000')"
 				},
 				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
 			},
 			{
 				"sql": null,
@@ -78,6 +93,11 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
@@ -114,6 +134,11 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
@@ -141,6 +166,11 @@
 				"expect": "changed"
 			},
 			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
 				"sql": {
 					"mysql": "UPDATE products SET name = 'Brass desk lamp' WHERE scenario = 'update-without-watermark' AND sku = 'M-1'",
 					"postgres": "UPDATE products SET name = 'Brass desk lamp' WHERE scenario = 'update-without-watermark' AND sku = 'M-1'",
@@ -152,6 +182,11 @@
 				"sql": null,
 				"force": true,
 				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
 			},
 			{
 				"sql": null,
@@ -183,6 +218,11 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
@@ -192,6 +232,11 @@
 					"sqlserver": "UPDATE products SET updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'null-watermark' AND sku = 'N-1'"
 				},
 				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
 			},
 			{
 				"sql": null,
@@ -219,6 +264,11 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
@@ -233,6 +283,11 @@
 					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('empty', 'E-1', 'Desk lamp', '2026-03-01 09:00:00.000')"
 				},
 				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
 			},
 			{
 				"sql": null,
@@ -259,6 +314,11 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
@@ -268,6 +328,11 @@
 					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', version = 3 WHERE scenario = 'version' AND sku = 'V-1'"
 				},
 				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
 			},
 			{
 				"sql": null,
@@ -299,6 +364,11 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
@@ -308,6 +378,11 @@
 					"sqlserver": "UPDATE products SET updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'quoted-name' AND sku = 'Q-1'"
 				},
 				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
 			},
 			{
 				"sql": null,
@@ -339,6 +414,11 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
@@ -348,6 +428,11 @@
 					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-2', 'Floor lamp', '2026-03-01 10:00:00.000')"
 				},
 				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
 			},
 			{
 				"sql": null,
@@ -379,6 +464,11 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
@@ -391,12 +481,66 @@
 			},
 			{
 				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
 				"expect": "unchanged"
 			},
 			{
 				"sql": null,
 				"force": true,
 				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "same-tick",
+		"watermark": "updated_at",
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'same-tick' ORDER BY sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'same-tick' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'same-tick' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', '2026-03-01 08:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'",
+					"postgres": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'",
+					"sqlserver": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'",
+					"postgres": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'",
+					"sqlserver": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'"
+				},
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "changed"
 			}
 		]
 	}

@@ -764,6 +764,68 @@
 		}
 	},
 	{
+		"engine": "mysql",
+		"name": "mysql: U+FFFD is text",
+		"query": "SELECT _utf8mb4 X'EFBFBD' AS s",
+		"expected": {
+			"jsonl": "{\"s\":\"�\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: U+FFFD in a UTF8 database is text",
+		"query": "SELECT U&'\\FFFD' AS s",
+		"expected": {
+			"jsonl": "{\"s\":\"�\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: a SQL_ASCII database: its server encoding",
+		"database": "flux_ascii",
+		"query": "SELECT current_setting('server_encoding') AS server_encoding",
+		"expected": {
+			"jsonl": "{\"server_encoding\":\"SQL_ASCII\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: a SQL_ASCII database: valid UTF-8",
+		"database": "flux_ascii",
+		"query": "SELECT s FROM strings WHERE id = 1",
+		"expected": {
+			"jsonl": "{\"s\":\"tête\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: a SQL_ASCII database: bytes that aren't UTF-8",
+		"database": "flux_ascii",
+		"query": "SELECT s FROM strings WHERE id = 2",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "invalid byte sequence for encoding \"UTF8\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: a SQL_ASCII database: U+FFFD is text",
+		"database": "flux_ascii",
+		"query": "SELECT s FROM strings WHERE id = 3",
+		"expected": {
+			"jsonl": "{\"s\":\"�\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: a query that changes client_encoding",
+		"query": "SELECT set_config('client_encoding', 'SQL_ASCII', true) AS e",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "client_encoding"
+		}
+	},
+	{
 		"engine": "postgres",
 		"name": "postgres: the session's client encoding is UTF8",
 		"query": "SELECT current_setting('client_encoding') AS client_encoding",

@@ -31,13 +31,15 @@ copy and the behaviour it asks for.
 Array<{
   engine: "mysql" | "postgres";
   name: string; // unique
+  database?: "flux_ascii"; // postgres only; default flux
   query: string;
   expected: { jsonl: string } | { error: ConnectorErrorCode; messageIncludes: string };
 }>
 ```
 
-- `query` is run as the `query` of a source, with the reader login, on the seeded database. On WordPress, through
-  every driver: `mysqli`, `pgsql` and `pdo_pgsql` (connectors.md §3.2).
+- `query` is run as the `query` of a source, with the reader login, on the seeded database (`flux`, or `database`
+  when given: `flux_ascii` is a `SQL_ASCII` PostgreSQL database for the "Text that isn't UTF-8" rules of connectors.md
+  §3.2). On WordPress, through every driver: `mysqli`, `pgsql` and `pdo_pgsql` (connectors.md §3.2).
 - `jsonl` is the staged file's exact content: an empty string for no rows, else lines that each end with `\n`.
 - `error` is the fetch's code (connectors.md §7), and the message includes `messageIncludes`. Where the server
   refuses the query, `messageIncludes` is part of the server's own message; where the connector refuses it, part of
@@ -54,7 +56,8 @@ Array<{
   column: { name: string; type: string; scale?: number; length?: number };
   text?: string;   // the server's text
   base64?: string; // the server's bytes, for the MySQL types read as bytes: bit, binary, varbinary, blob, geometry;
-                   // for a type read as text, bytes that aren't valid UTF-8 (always an error)
+                   // for a MySQL type read as text, bytes that aren't valid UTF-8 (always an error);
+                   // PostgreSQL never sends such bytes to a UTF8 client, so it has no such case
   null?: true;     // SQL NULL
   expected: { json: string } | { error: "QUERY_FAILED"; messageIncludes: string };
 }>
@@ -88,18 +91,27 @@ Array<{
   steps: Array<{
     sql: { mysql: string; postgres: string; sqlserver: string } | null;
     force?: true;
+    wait?: number; // seconds to wait before this fetch
     expect: "changed" | "unchanged" | "same-bytes";
   }>;
 }>
 ```
 
 A scenario is run on a freshly seeded server, as the source `{ query, watermark }` with the reader login. For each
-step, in order, the admin login runs the step's statement (`sql: null` changes nothing), then the source is fetched,
-forced when `force` is set. Each fetch's `previous` is the last fetch's result, as the platform keeps it. The outcome:
+step, in order, the admin login runs the step's statement (`sql: null` changes nothing), the test waits `wait`
+seconds when given (at least that long; real time, since the clock rule reads the server's clock), then the source is
+fetched, forced when `force` is set. Each fetch's `previous` is the last fetch's result, as the platform keeps it. The
+outcome:
 
-- `unchanged`: the watermark check matched the last fetch's `state`, and the query didn't run;
+- `unchanged`: the watermark check matched the last fetch's `state` (count, maximum, and a query run at least a tick
+  after they were first seen, connectors.md §4), and the query didn't run;
 - `same-bytes`: the query ran, and its file has the same SHA-256 as the last fetch's file;
 - `changed`: the query ran, and its file differs from the last fetch's (or there was no last fetch).
+
+A fetch less than a tick after a change runs the query again, so each `unchanged` step follows a step that waits 2.5 s
+and expects `same-bytes`. The wait is more than the 1 s tick because a server's clock can lag: SQL Server 2022 in
+Docker on WSL advanced only 0.75 s across a 1.5 s wait. The `same-tick` scenario writes, right after a fetch, a row
+whose watermark equals the maximum that fetch saw, and expects `changed`: only the clock rule catches it.
 
 These describe what happened, not the flag a platform returns: on EmDash and Relay a forced fetch has no `previous`,
 so the connector itself calls it changed, and the test compares its SHA-256 with the last file's.
@@ -131,7 +143,8 @@ Made-up credentials only:
 | PostgreSQL 16 | `postgres:16` | `127.0.0.1:15432` | `postgres` / `flux-root-pass` | `flux_reader` / `flux-reader-pass` |
 
 The database is `flux` everywhere. `mysql.sql` creates it; for PostgreSQL the image creates it from `POSTGRES_DB=flux`
-and runs `postgres.sql` in it. The seeds run once, from `/docker-entrypoint-initdb.d/`, on an empty server.
+and runs `postgres.sql` in it, which also creates `flux_ascii` (encoding `SQL_ASCII`, one `strings` table). The seeds
+run once, from `/docker-entrypoint-initdb.d/`, on an empty server.
 
 ## Checking the fixtures
 
@@ -145,7 +158,8 @@ checks the three JSON files: each entry's shape; unique case and scenario names;
 MySQL and PostgreSQL tables, and every canonical type, with a `values.json` case holding a value and one holding
 `null` (a domain, which `values.json` can't express, has its `cases.json` case); expected JSON that is compact and
 writes strings as `JSON.stringify` does; `base64` for a text type only for bytes that aren't UTF-8, with an error;
-and at least one `unchanged` and one `same-bytes` step in each scenario.
+at least one `unchanged` and one `same-bytes` step in each scenario; and no `unchanged` step before a fetch ran
+the query a tick after the last change.
 
 ```sh
 docker compose -f docs/shared/sql-fixtures/compose.yaml up -d --wait
@@ -155,8 +169,9 @@ docker compose -f docs/shared/sql-fixtures/compose.yaml down -v
 
 also runs, on the three servers:
 
-- every watermark scenario's MySQL or PostgreSQL statements, check and query, in one admin transaction it rolls back,
-  and decides each fetch from the servers' text: the outcomes must be the expected ones;
+- every watermark scenario's MySQL or PostgreSQL statements, waits, check and query, in one admin transaction it
+  rolls back, and decides each fetch from the servers' text and clocks, as connectors.md §4 says: the outcomes must
+  be the expected ones;
 - every case's query, with the reader login, in the session the connector sets up (connectors.md §3.2), through the
   server's command-line client, started in `latin1` (so the session's own `SET NAMES` and `client_encoding` are what
   make it UTF-8). A `jsonl` case must run and have as many rows as lines. An error case the server

@@ -859,6 +859,17 @@
 			"name": "c_varchar",
 			"type": "varchar"
 		},
+		"text": "�",
+		"expected": {
+			"json": "\"�\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
 		"null": true,
 		"expected": {
 			"json": "null"
@@ -2106,10 +2117,9 @@
 			"name": "c_text",
 			"type": "text"
 		},
-		"base64": "wyg=",
+		"text": "�",
 		"expected": {
-			"error": "QUERY_FAILED",
-			"messageIncludes": "UTF-8"
+			"json": "\"�\""
 		}
 	},
 	{
