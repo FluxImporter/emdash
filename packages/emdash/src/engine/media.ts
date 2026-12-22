@@ -294,7 +294,7 @@ export type MediaLookup = {
 	request: MediaRequest;
 	/** `request.key`. */
 	key: string;
-	/** The ready item the URL became, or null when the map has none (a miss). */
+	/** The ready item the URL or attachment became, or null when the map has none (a miss). */
 	item: MediaInfo | null;
 	/** The map row of a hit. */
 	row: MediaMapRow | null;

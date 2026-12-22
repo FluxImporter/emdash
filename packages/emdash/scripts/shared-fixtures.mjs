@@ -1207,6 +1207,12 @@ const MEDIA_INPUTS = [
 	{ id: "attFtp", url: "ftp://files.example.com/a.png" },
 	null,
 	42,
+	// The readings §12.2 states explicitly: a blank attachment URL fails (it is not empty), `id`
+	// length counts code points (200 emoji are 200 characters), and an optional key with the
+	// wrong type is ignored.
+	{ id: "attBlank", url: "  " },
+	{ id: "😀".repeat(200), url: "https://cdn.example.com/emoji.png" },
+	{ id: "attOdd", url: "https://cdn.example.com/odd.png", filename: 5, size: "3", type: null },
 ];
 
 const mediaConvert = engine.fieldConverter(
