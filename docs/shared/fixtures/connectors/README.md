@@ -135,11 +135,13 @@ Wave 3 adds:
 
 ## Cases
 
-Google Sheets (`connectors.md` §2.6), 16 cases: `typed-cells` (numbers, booleans, text, `DATE`, `DATE_TIME`, `TIME`, a
+Google Sheets (`connectors.md` §2.6), 17 cases: `typed-cells` (numbers, booleans, text, `DATE`, `DATE_TIME`, `TIME`, a
 percent, an error cell, an empty cell; an empty row and a row with only an error cell are skipped), `header-row-3`,
 `header-names` (blank, repeated and padded headers, a header named `_row`, a numeric header, a cell right of the
 header), `blocks` (18,278 columns: blocks of 2 rows), `renamed-tab` (found by `sheetId`; its title holds a `'`),
-`missing-tab`, `not-shared`, `excel-in-drive`, `api-not-enabled`, `rate-limited` (`429`, then `200`), `unchanged`
+`missing-tab`, `not-shared`, `excel-in-drive`, `api-not-enabled`, `api-key-restricted` (an API key whose API
+restrictions leave out the Sheets API: `403 API_KEY_SERVICE_BLOCKED`, `AUTH_FAILED` naming the restriction),
+`rate-limited` (`429`, then `200`), `unchanged`
 (Drive's `modifiedTime` equal: no Sheets request), `api-key` (no token request, `key=` on each request),
 `drive-unavailable` (Drive `403`: no early skip, the hash decides), `empty-sheet`, `dotted-header`,
 `token-invalid-grant` (the token request carries `expected.jwt`; the endpoint answers `400 invalid_grant`:

@@ -312,10 +312,11 @@ The Sheets cases: `typed-cells` (numbers, booleans, text, `DATE`, `DATE_TIME`, `
 a percent), `header-row-3`, `header-names` (blank, repeated and padded headers, a header named `_row`, a numeric
 header), `blocks` (more rows than one request reads), `renamed-tab` (found by `sheetId`), `missing-tab`, `not-shared`
 (`403`, message names the service account's email), `excel-in-drive` (`400 FAILED_PRECONDITION`), `api-not-enabled`
-(`403 SERVICE_DISABLED`), `rate-limited` (`429`, then `200`), `unchanged` (Drive's `modifiedTime` equal: no Sheets
+(`403 SERVICE_DISABLED`), `api-key-restricted` (`403 API_KEY_SERVICE_BLOCKED`: `AUTH_FAILED` naming the API key's
+restriction), `rate-limited` (`429`, then `200`), `unchanged` (Drive's `modifiedTime` equal: no Sheets
 request), `api-key` (no token request, `key=` on each request), `drive-unavailable` (Drive `403`: no early skip, the
 hash decides), `empty-sheet`, `dotted-header`, `token-invalid-grant` (the token endpoint's `400 invalid_grant`:
-`AUTH_FAILED`). Sixteen cases; the Airtable list below has sixteen too.
+`AUTH_FAILED`). Seventeen cases (`api-key-restricted` was added after Task 9); the Airtable list below has sixteen.
 
 The Airtable cases: `field-types` (every type of section 5.4's table, including a formula error), `empty-fields`
 (omitted by the API, `null` or `false` in the output), `paging` (three pages), `view`, `iterator-expired` (`422
@@ -513,6 +514,7 @@ is optional in `state`, and the next fetch then reads the sheet and the hash dec
 | `401` | `AUTH_FAILED`. |
 | `403 PERMISSION_DENIED` | `AUTH_FAILED`: "The spreadsheet isn't shared with <client_email>", or with an API key, "isn't shared with Anyone with the link". |
 | `403` with reason `SERVICE_DISABLED` or `accessNotConfigured` | `BAD_CONFIG`: "Enable the Google Sheets API in the Google Cloud project of this key". |
+| `403` with reason `API_KEY_SERVICE_BLOCKED`, `API_KEY_HTTP_REFERRER_BLOCKED` or `API_KEY_IP_ADDRESS_BLOCKED` | `AUTH_FAILED`, naming the API key's restriction (`connectors.md` §2.6). |
 | `404` | `NOT_FOUND`. |
 | `400 FAILED_PRECONDITION` ("This operation is not supported for this document") | `BAD_CONFIG`: "This is an Excel file stored in Google Drive, not a Google Sheet. Open it in Google Sheets and save it as a Google Sheet, or import the .xlsx file from a URL." |
 | `429`, `500`, `503` | Retried after `min(2^n s + up to 1 s, 32 s)`, n from 0, while the fetch's 120 s allow (the backoff the limits page describes). Then `RATE_LIMITED` for `429` or `CONNECT_FAILED` for `5xx`. |
