@@ -66,7 +66,7 @@ async function previousFetch(
 	extra: Partial<LastFetch> = {},
 ): Promise<LastFetch> {
 	const first = await downloadSource(
-		{ ...deps, net: { ...deps.net, fetch: async () => new Response(text) } },
+		{ ...deps, net: { ...deps.net, fetch: async () => csv(text) } },
 		{ url: URL_A, force: false },
 	);
 	return { ...first.fetch, ...extra };
@@ -142,6 +142,37 @@ describe("downloadSource", () => {
 		const { deps } = setup(() => new Response(null, { status: 304, headers: { etag: '"v2"' } }));
 		const previous = await previousFetch(deps, BODY, { etag: '"v1"' });
 		expect((await run(deps, { previous })).fetch.etag).toBe('"v2"');
+	});
+
+	it("saves the response's media type, lowercased and without parameters", async () => {
+		const { deps } = setup(() =>
+			csv('{"a":1}\n', { "content-type": "Application/JSONL ; charset=utf-8" }),
+		);
+		expect((await run(deps)).fetch.contentType).toBe("application/jsonl");
+	});
+
+	it("saves no media type when the server sends none, or a blank one", async () => {
+		const { deps } = setup(() => csv(BODY));
+		expect((await run(deps)).fetch).not.toHaveProperty("contentType");
+		const blank = setup(() => csv(BODY, { "content-type": " ; charset=utf-8" }));
+		expect((await run(blank.deps)).fetch).not.toHaveProperty("contentType");
+	});
+
+	it("keeps the previous media type through a 304, unless the 304 sends one", async () => {
+		const { deps } = setup(() => new Response(null, { status: 304 }));
+		const previous = await previousFetch(deps, BODY, {
+			etag: '"v1"',
+			contentType: "application/jsonl",
+		});
+		expect((await run(deps, { previous })).fetch.contentType).toBe("application/jsonl");
+		const sent = setup(
+			() => new Response(null, { status: 304, headers: { "content-type": "text/csv" } }),
+		);
+		const before = await previousFetch(sent.deps, BODY, {
+			etag: '"v1"',
+			contentType: "application/jsonl",
+		});
+		expect((await run(sent.deps, { previous: before })).fetch.contentType).toBe("text/csv");
 	});
 
 	it("reports the same body as unchanged and deletes the new copy", async () => {

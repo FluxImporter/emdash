@@ -6,7 +6,7 @@ import { ApiError } from "../../api-error.js";
 import { useT } from "../../i18n.js";
 import { queryKeys, useAllSources, useAllTemplates, useCredentials } from "../../queries.js";
 import { M } from "./messages.js";
-import { formatOfUrl, proposedFormat } from "./SourceSettings.js";
+import { formatOfFetchedUrl, proposedFormat } from "./SourceSettings.js";
 import type { TabProps } from "./SourceStep.js";
 
 /** `sources/create`'s longest name. */
@@ -90,10 +90,10 @@ function TakenOffer({
 					disabled={busy}
 					onClick={() =>
 						run(async () => {
-							const { uploadId, bytes } = await api.fetchSource({ id: row.id });
+							const { uploadId, bytes, contentType } = await api.fetchSource({ id: row.id });
 							await pick(
 								{ kind: "saved", uploadId, label: row.name, bytes, sourceId: row.id },
-								proposedFormat(row, templates.data),
+								proposedFormat(row, templates.data, contentType),
 							);
 						})
 					}
@@ -146,10 +146,10 @@ export function UrlTab(props: TabProps) {
 				throw e;
 			}
 			void queryClient.invalidateQueries({ queryKey: queryKeys.sources });
-			const { uploadId, bytes } = await api.fetchSource({ id: row.id });
+			const { uploadId, bytes, contentType } = await api.fetchSource({ id: row.id });
 			await pick(
 				{ kind: "url", uploadId, label: row.name, bytes, sourceId: row.id },
-				formatOfUrl(row.url ?? ""),
+				formatOfFetchedUrl(row.url ?? "", contentType),
 			);
 		});
 

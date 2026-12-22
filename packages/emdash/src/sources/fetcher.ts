@@ -74,6 +74,19 @@ export interface LastFetch {
 	 * file is page 1 (Ruling 34 I6).
 	 */
 	paged?: string;
+	/**
+	 * The response's media type (its `Content-Type`, lowercased, without parameters), when it sent
+	 * one; a 304 without one keeps the previous fetch's. The wizard proposes a format from it when
+	 * the URL's path has no extension. Absent on a paged fetch, on a source provider's and on
+	 * fetches saved before 0.11.2.
+	 */
+	contentType?: string;
+}
+
+/** A `Content-Type`'s media type, lowercased and without parameters; undefined when blank. */
+export function mediaTypeOf(header: string | null): string | undefined {
+	const type = header?.split(";")[0]?.trim().toLowerCase();
+	return type ? type : undefined;
 }
 
 export interface Credential {
@@ -281,6 +294,7 @@ export async function downloadSource(
 		clearTimeout(headersTimer);
 		const at = new Date(deps.now()).toISOString();
 
+		const contentType = mediaTypeOf(response.headers.get("content-type"));
 		if (response.status === 304 && previous && conditional) {
 			await response.body?.cancel().catch(() => {});
 			return {
@@ -291,6 +305,7 @@ export async function downloadSource(
 					status: 304,
 					...validators(response.headers, previous),
 					pages: 1,
+					...(contentType === undefined ? {} : { contentType }),
 				},
 			};
 		}
@@ -324,6 +339,7 @@ export async function downloadSource(
 			bytes: staged.bytes,
 			uploadId: staged.uploadId,
 			pages: 1,
+			...(contentType === undefined ? {} : { contentType }),
 		};
 		return await sameAsPrevious(uploads, fetched, previous);
 	} finally {

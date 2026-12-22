@@ -55,6 +55,39 @@ export function formatOfUrl(url: string): SourceFormat | null {
 	return formatOf(path);
 }
 
+/** The formats a response's media type names (docs/shared/connectors.md §1). */
+const CONTENT_TYPES: Readonly<Record<string, SourceFormat>> = {
+	"application/jsonl": "jsonl",
+	"application/x-ndjson": "jsonl",
+	"application/json-seq": "jsonl",
+	"application/jsonlines": "jsonl",
+	"application/x-jsonlines": "jsonl",
+	"application/json": "json",
+	"text/csv": "csv",
+	"application/csv": "csv",
+	"application/xml": "xml",
+	"text/xml": "xml",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+};
+
+/**
+ * The format a URL source's response's `Content-Type` names (`sources/fetch`'s `contentType`),
+ * parameters and case ignored; null when it names none. A `+json` or `+xml` type
+ * (`application/feed+json`, `application/rss+xml`) is JSON or XML. Relay answers
+ * `application/jsonl`, at an address with no extension.
+ */
+export function formatOfContentType(contentType: string | undefined): SourceFormat | null {
+	const type = contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
+	if (Object.hasOwn(CONTENT_TYPES, type)) return CONTENT_TYPES[type] ?? null;
+	if (type.endsWith("+json")) return "json";
+	return type.endsWith("+xml") ? "xml" : null;
+}
+
+/** A fetched URL's format: its path's extension, else its response's `Content-Type`. */
+export function formatOfFetchedUrl(url: string, contentType: string | undefined) {
+	return formatOfUrl(url) ?? formatOfContentType(contentType);
+}
+
 /**
  * The format a saved source's file is read in, when its address names one: a URL's path, a file
  * connector's `config.path`. SQL Server's output is always JSON Lines (connectors.md §1).
@@ -68,15 +101,17 @@ function formatOfSource(row: SourceRow): SourceFormat | null {
 
 /**
  * The format a saved source is proposed in: the one its last import read it in (`format`), else
- * the one its address names, else its last import's saved template's (from the templates list,
- * for sources last imported before 0.11.0). Null when none says: CSV is then assumed.
+ * the one its address names, else the one its fetch's `Content-Type` names (`contentType`), else
+ * its last import's saved template's (from the templates list, for sources last imported before
+ * 0.11.0). Null when none says: CSV is then assumed.
  */
 export function proposedFormat(
 	row: SourceRow,
 	templates: readonly TemplateSummary[] | undefined,
+	contentType?: string,
 ): SourceFormat | null {
 	if (row.format !== undefined) return row.format;
-	const named = formatOfSource(row);
+	const named = formatOfSource(row) ?? formatOfContentType(contentType);
 	if (named !== null) return named;
 	const last = row.lastImport?.template;
 	if (last === undefined || !("id" in last)) return null;
@@ -175,7 +210,7 @@ export function TextSetting(props: {
 export function SourceSettings(props: {
 	choice: SourceChoice;
 	block: SourceBlock;
-	/** The address named no format, so CSV was assumed. */
+	/** Neither the address nor the server's `Content-Type` named a format, so CSV was assumed. */
 	assumed: boolean;
 	/**
 	 * A request is running: nothing can change until it answers, so no sample starts that could

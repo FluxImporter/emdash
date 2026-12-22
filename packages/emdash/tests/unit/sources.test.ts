@@ -238,6 +238,8 @@ describe("fetchSource", () => {
 			bytes: BODY.length,
 			sha256: sha(BODY),
 			pagesRead: 1,
+			// A string body's default type.
+			contentType: "text/plain",
 		});
 		expect(sent[0]?.headers).toEqual({ authorization: "Bearer t" });
 		expect((await getSource(deps, "S1")).lastFetch).toEqual({
@@ -248,6 +250,7 @@ describe("fetchSource", () => {
 			bytes: BODY.length,
 			uploadId: result.uploadId,
 			pages: 1,
+			contentType: "text/plain",
 		});
 		expect(files()).toEqual([uploadKey(result.uploadId)]);
 	});
@@ -278,6 +281,23 @@ describe("fetchSource", () => {
 		expect(changed.changed).toBe(true);
 		// The replaced file is deleted: no job reads it.
 		expect(await new EmDashUploads(deps.storage).exists(first.uploadId)).toBe(false);
+	});
+
+	it("answers with the response's media type, also when unchanged through a 304", async () => {
+		const { deps, routes } = setup();
+		const api = "https://relay.example.com/sources/stock";
+		routes.set(api, (headers) =>
+			headers.get("if-none-match") === '"1"'
+				? new Response(null, { status: 304 })
+				: new Response('{"sku":"A"}\n', {
+						headers: { etag: '"1"', "content-type": "application/jsonl" },
+					}),
+		);
+		await createSource(deps, { name: "A", url: api });
+		expect((await fetchSource(deps, "S1")).contentType).toBe("application/jsonl");
+		const again = await fetchSource(deps, "S1");
+		expect(again).toMatchObject({ changed: false, contentType: "application/jsonl" });
+		expect((await getSource(deps, "S1")).lastFetch?.contentType).toBe("application/jsonl");
 	});
 
 	it("keeps the replaced file while a job still reads it", async () => {

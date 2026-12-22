@@ -57,7 +57,7 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 						aria-label={t(M.useSource, { name: row.name })}
 						onClick={() =>
 							run(async () => {
-								const { uploadId, bytes } = await api.fetchSource({ id: row.id });
+								const { uploadId, bytes, contentType } = await api.fetchSource({ id: row.id });
 								await pick(
 									{
 										kind: "saved",
@@ -66,7 +66,7 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 										bytes,
 										...(isUrlKind(row.kind) ? { sourceId: row.id } : {}),
 									},
-									proposedFormat(row, templates.data),
+									proposedFormat(row, templates.data, contentType),
 								);
 							})
 						}

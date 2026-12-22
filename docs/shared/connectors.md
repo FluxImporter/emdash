@@ -18,6 +18,23 @@ used with a connector always sets `source.format` explicitly: the wizard writes 
 output is always JSON Lines (named `query.jsonl`), and for a file connector the format the admin confirms when setting
 up the source (the wizard proposes it from the file's extension).
 
+The wizards on both platforms propose a URL source's format the same way: from its path's extension when it has one
+(`.csv`, `.json`, `.jsonl`, `.ndjson`, `.xml`, `.xlsx`), else from the media type of its fetch's response (its
+`Content-Type`, lower-cased, without parameters), else CSV, which the wizard says it assumed. The extension wins over
+the media type. The media types are:
+
+| Media type | Format |
+| --- | --- |
+| `application/jsonl`, `application/x-ndjson`, `application/json-seq`, `application/jsonlines`, `application/x-jsonlines` | `jsonl` |
+| `application/json`, any `+json` type | `json` |
+| `text/csv`, `application/csv` | `csv` |
+| `application/xml`, `text/xml`, any `+xml` type | `xml` |
+| `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` | `xlsx` |
+
+So a Relay address (`/v1/sources/<name>`, no extension) is proposed as JSON Lines for SQL Server, from Relay's
+`application/jsonl` (section 8.4). A proposal only fills the wizard's Format select; the template's `source.format`
+still decides how the file is read.
+
 Where each connector runs:
 
 | Connector | `kind` | EmDash on Node | EmDash on Workers, sandboxed sites | WordPress |

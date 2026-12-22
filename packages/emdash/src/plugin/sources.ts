@@ -169,6 +169,11 @@ export interface FetchOutcome {
 	 * provider's fetch.
 	 */
 	pagesRead?: number;
+	/**
+	 * A URL source's response's media type (`LastFetch.contentType`), when the server sent one.
+	 * The wizard reads the format from it when the URL's path has no extension.
+	 */
+	contentType?: string;
 }
 
 export interface SkippedJob {
@@ -992,13 +997,14 @@ export async function fetchSource(
 	if (result.changed && previous !== undefined && previous !== result.fetch.uploadId) {
 		await deleteUploadIfUnused(deps, previous).catch(() => {});
 	}
-	const { uploadId, bytes, sha256, pages } = result.fetch;
+	const { uploadId, bytes, sha256, pages, contentType } = result.fetch;
 	return {
 		changed: result.changed,
 		uploadId,
 		bytes,
 		sha256,
 		...(pages === undefined ? {} : { pagesRead: pages }),
+		...(contentType === undefined ? {} : { contentType }),
 	};
 }
 
