@@ -1,8 +1,8 @@
 # Schedule push trigger
 
-Date: 2026-12-02, tightened 2026-12-08 for WordPress. Applies to the EmDash plugin (0.10.0, Task 33) and its
-WordPress counterpart (WordPress Task 29). Both platforms answer the same statuses and codes, so one webhook set-up
-works with either.
+Date: 2026-12-02, tightened 2026-12-08 for WordPress; WordPress's refusal of user schedules added 2026-12-22. Applies
+to the EmDash plugin (0.10.0, Task 33) and its WordPress counterpart (WordPress Task 29). Both platforms answer the same
+statuses and codes, apart from that WordPress-only refusal, so one webhook set-up works with either.
 
 ## Request
 
@@ -32,12 +32,13 @@ CSRF header. The schedule's id comes from the URL's `id` query parameter only, n
 
 ## Answers
 
-This table is the contract, and binds both platforms:
+This table is the contract. Every row binds both platforms, except the one marked WordPress only:
 
 | Status | Code | When |
 | --- | --- | --- |
 | 202 | (none) | Accepted: the schedule is marked due, as Run now marks it. The body carries `due` (ISO time). |
 | 401 | `UNAUTHORIZED` | A wrong token, no token, an unknown schedule or one with no trigger: one answer for all. |
+| 403 | `TRIGGER_USERS_REFUSED` | WordPress only. The schedule's template imports users (`target.entity` `"user"`), and a webhook never starts a user import. Checked after the token. |
 | 409 | `SCHEDULE_PAUSED` | The schedule is paused or turned off. |
 | 409 | `SCHEDULE_BUSY` | A run of the schedule is in progress, or another import that would make its launch busy: of its source on EmDash, of its template on WordPress. |
 | 409 | `CONFLICT` | The schedule kept changing while the trigger was being recorded. |
@@ -45,13 +46,23 @@ This table is the contract, and binds both platforms:
 | 429 | `TOO_MANY_TRIGGERS` | Within 60 s of the schedule's last accepted trigger. `Retry-After` gives the seconds left, as a whole number from 1 to 60. |
 
 **Codes on WordPress.** WordPress writes each code in lower case, as its REST errors do: `unauthorized`,
-`schedule_paused`, `schedule_busy`, `conflict` and `too_many_triggers`. The 413's code is `body_too_large`. Upper-casing
-the WordPress code gives the code above.
+`schedule_paused`, `schedule_busy`, `conflict`, `too_many_triggers` and `trigger_users_refused`. The 413's code is
+`body_too_large`. Upper-casing the WordPress code gives the code above.
 
-The checks run in this order: body size, token, interval, then Run now's own checks (pause, then busy). A wrong token
-is always 401, even inside the 60 s interval or on a paused schedule, so a 429 or 409 tells the caller nothing without
-the token. Only a 202 starts the 60 s interval, and of two simultaneous triggers only one gets it. Refusals carry a fixed
-message, never a job ID or other detail.
+**User schedules (WordPress only).** EmDash imports into collections and has no user imports, so it never answers
+`TRIGGER_USERS_REFUSED`: its answers are the other rows. On WordPress:
+
+- a schedule whose template imports users gets no token: creating one answers 403 `trigger_users_refused` from the
+  schedule's own token route;
+- a token made before the schedule moved to a user template is refused by the trigger with 403
+  `trigger_users_refused`, after the token check and before the interval;
+- a run a webhook queued before that move is refused when it would start. This is no trigger answer: the schedule's
+  last launch records `TRIGGER_USERS_REFUSED`, and Run now still starts the import.
+
+The checks run in this order: body size, token, the user check (WordPress only), interval, then Run now's own checks
+(pause, then busy). A wrong token is always 401, even inside the 60 s interval or on a paused schedule, so a 403, 429
+or 409 tells the caller nothing without the token. Only a 202 starts the 60 s interval, and of two simultaneous
+triggers only one gets it. Refusals carry a fixed message, never a job ID or other detail.
 
 Each platform's own framework also answers some requests before the trigger runs. These answers are not part of the
 contract, and they differ between the platforms.
@@ -78,6 +89,7 @@ contract, and they differ between the platforms.
 - 409 `CONFLICT`: retry after a few seconds.
 - 429: retry after `Retry-After` seconds.
 - 401 and 409 `SCHEDULE_PAUSED`: don't retry; fix the token or resume the schedule.
+- 403 `TRIGGER_USERS_REFUSED` (WordPress only): don't retry; an administrator starts a user import with Run now.
 
 ## Envelopes
 
