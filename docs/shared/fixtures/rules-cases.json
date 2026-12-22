@@ -2647,6 +2647,30 @@
 			"limit": {
 				"maxPercent": 25
 			},
+			"unkeyed": 1,
+			"counters": {
+				"created": 0,
+				"updated": 0,
+				"unchanged": 9,
+				"locked": 0,
+				"conflict": 0,
+				"failed": 1,
+				"filtered": 0
+			},
+			"seq": 10,
+			"result": {
+				"done": true,
+				"verdict": "skipped",
+				"stage": "done",
+				"warnings": [
+					"Missing entries were not checked: 1 record had no readable key (or was skipped by the reader), so its entry may be in the feed"
+				]
+			}
+		},
+		{
+			"limit": {
+				"maxPercent": 25
+			},
 			"unkeyed": 0,
 			"counters": {
 				"created": 1,

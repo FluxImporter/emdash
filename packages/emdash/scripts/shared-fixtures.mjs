@@ -2806,6 +2806,7 @@ const ENTERS = [
 	{ limit: { maxPercent: 25 }, unkeyed: 0, counters: {}, seq: 0 },
 	{ limit: { maxPercent: 25 }, unkeyed: 0, counters: { filtered: 5 }, seq: 5 },
 	{ limit: { maxPercent: 25 }, unkeyed: 2, counters: { unchanged: 8, failed: 2 }, seq: 10 },
+	{ limit: { maxPercent: 25 }, unkeyed: 1, counters: { unchanged: 9, failed: 1 }, seq: 10 },
 	{ limit: { maxPercent: 25 }, unkeyed: 0, counters: { failed: 3, created: 1 }, seq: 4 },
 	{ limit: false, unkeyed: 0, counters: { unchanged: 10 }, seq: 10 },
 	{ limit: undefined, unkeyed: 0, counters: { unchanged: 10 }, seq: 10 },

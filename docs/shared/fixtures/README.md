@@ -233,7 +233,8 @@ their field names, which the functions take as written.
   (`null` when the template has no `rules.missing`, `false` when the option turns the phase off; 25 by default).
 - `enterMissing`: `{ limit, unkeyed, counters, seq, result }`: after a completed first pass, whether the phase is
   entered (`done` false) or skipped with its warning. An empty feed, or one whose every record was filtered out, read
-  no record with a key and is skipped.
+  no record with a key and is skipped. The warning for records with no readable key is singular for 1 record ("1
+  record had no readable key (or was skipped by the reader), so its entry may be in the feed").
 - `count`: `{ maxPercent, owned, found, created, dryRun, foreign, result }`: the count stage over `owned` candidates of
   owner `shop-feed`, none in the feed, of which the first `found` still exist; the job created `created` entries;
   `foreign` gives one candidate another saved source. `result` holds the verdict (`act` or `refused`), the stage
