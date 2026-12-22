@@ -4,7 +4,10 @@ Expected outputs of the EmDash engine that the WordPress plugin is tested agains
 P10). Both platforms implement `docs/shared/template-format.md`; these files pin the behaviour that document leaves to
 the EmDash engine, so the two platforms are tested against the same outputs rather than two readings of the docs.
 
-Every file here except this README is generated. Don't edit them by hand.
+Every file here is generated, except these, which are **hand-written** and normative: this README, everything in
+`connectors/` (recorded API exchanges, `connectors/README.md`) and the sample feeds `presets/*.xml`. Don't edit the
+generated files by hand. The script neither checks nor removes the hand-written ones. The preset files themselves are
+in `docs/shared/presets/` (its README), and the script checks them before it writes anything.
 
 ## Regenerating
 
@@ -22,7 +25,9 @@ when an engine change alters a fixture and the fixtures weren't regenerated.
 **A changed fixture is a contract change.** The WordPress repo keeps a pinned copy in `tests/Fixtures/shared/`, with the
 emdash commit it came from in `tests/Fixtures/shared/SOURCE`, and its CI fails on any difference. A pull request that
 changes a file here needs a matching change in the WordPress repo: the new copy, the new commit in `SOURCE`, and the
-behaviour change the new outputs ask for.
+behaviour change the new outputs ask for. The same holds for `docs/shared/presets/`, and for the Pro repo, which pins
+`connectors/` and the presets in `packages/connectors/test/fixtures/shared/` with its own `SOURCE`; WordPress Pro
+pins the connector fixtures and the presets as well.
 
 ## Files
 
@@ -43,6 +48,15 @@ behaviour change the new outputs ask for.
 | `ai-suggest-cases.json` | What a mapping suggestion sends an AI provider and how its answer is read (`plugin/ai/*`): the prompt, the reply schema, the payload with its cuts and size cap, the reply validation, and each provider's request and envelope. |
 | `agent-tools.json` | The MCP tools an AI agent calls (`plugin/mcp.ts`): each tool's name, route, whether it is destructive, and its input schema. |
 | `published-at-cases.json` | The top-level `publishedAt` (`template-format.md` §11) read from one value: the UTC instant written (to the whole second), empty, or the record's error code, and whether the value named no timezone. |
+| `presets/<feed>.xml` | **Hand-written.** Sample feeds for the shared presets (`docs/shared/presets/`): `rss2-basic`, `rss2-no-guid`, `rss2-dates`, `rss2-podcast`, `rss1-rdf`, `atom-basic`, `atom-xhtml` and `not-a-feed` for `rss`; `merchant-rss`, `merchant-atom` and `merchant-prices` for `google-merchant`. |
+| `presets/<feed>.expected.json` | Generated: for each feed and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target) or error code, and each taxonomy role's terms. |
+| `preset-cases.json` | Generated: `applyPreset` (`engine/presets.ts`) on a preset, a variant and a collection's fields and taxonomies, and the template and `unmatched` roles it gives. |
+| `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`), empty, or the error code. |
+| `connectors/` | **Hand-written.** Recorded API exchanges for the Google Sheets and Airtable connectors, what each fetch gives, and the Google auth test key and JWT (`connectors/README.md`). |
+
+The generated preset and media files, and the `"rfc2822"` cases of `value-cases.json` and `published-at-cases.json`
+(`template-format.md` §12.1), arrive with the engine code that produces them; until then the script doesn't write
+them.
 
 ### `jsonata-cases.json`
 

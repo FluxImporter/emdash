@@ -1,5 +1,14 @@
 import { execFile } from "node:child_process";
-import { readFileSync } from "node:fs";
+import {
+	copyFileSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
@@ -20,6 +29,7 @@ import type { SourceFormat } from "../../src/sources/reader.js";
 
 const script = fileURLToPath(new URL("../../scripts/shared-fixtures.mjs", import.meta.url));
 const fixtures = new URL("../../../../docs/shared/fixtures/", import.meta.url);
+const presets = new URL("../../../../docs/shared/presets/", import.meta.url);
 
 describe("shared fixtures (docs/shared/fixtures)", () => {
 	it("match what the engine produces today", async () => {
@@ -28,6 +38,34 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 		);
 		expect(run.stderr).toBe("");
 		expect(run.stdout).toMatch(/shared fixtures are up to date/);
+	}, 60_000);
+
+	it("fail --check naming the preset file when a role in fields isn't in roles", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "presets-"));
+		try {
+			for (const name of readdirSync(presets)) {
+				copyFileSync(new URL(name, presets), join(dir, name));
+			}
+			const rss = JSON.parse(readFileSync(join(dir, "rss.json"), "utf8"));
+			rss.variants[0].template.fields.teaser = { type: "text", from: "description" };
+			writeFileSync(join(dir, "rss.json"), JSON.stringify(rss));
+			const run = await promisify(execFile)(process.execPath, [
+				script,
+				"--check",
+				"--presets",
+				dir,
+			]).then(
+				() => ({ code: 0, stderr: "" }),
+				(e: { code: number; stderr: string }) => e,
+			);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain("rss.json");
+			expect(run.stderr).toContain(
+				'variants[0].template.fields.teaser: "teaser" is not a role in roles',
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	}, 60_000);
 
 	it("keep the 512 JSONata cases of the spike, plus 81 added since", () => {

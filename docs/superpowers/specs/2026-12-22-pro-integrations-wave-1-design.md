@@ -204,9 +204,12 @@ names, one-digit days, no weekday, or a weekday that doesn't match the date. A L
 these, so `format` gains a third named value next to `"unix"` and `"unixMs"`. It reads text as follows, defined here so
 the two platforms don't depend on one library's parser:
 
-1. Comments in parentheses are removed, runs of whitespace (space, tab, CR, LF) become one space, and the text is
-   trimmed.
-2. Then it must be `[day-name ","] day month year time [zone]`:
+1. Comments in parentheses are replaced by a space, runs of whitespace (space, tab, CR, LF) become one space, and the
+   text is trimmed. A comment runs from `(` to its matching `)`, and comments nest (`(a (b) c)` is one comment); an
+   unmatched `(` or `)` makes the text `invalid_date`.
+2. Then it must be `[day-name ","] day month year time [zone]`, the parts separated by one space, except that the space
+   after the comma may be missing (`Mon,20 Nov 2026 09:30:00 GMT`). A zone needs its space (`09:30:00+0200` is
+   `invalid_date`):
    - `day-name` is `Mon` to `Sun` (any case). It is ignored, even when it doesn't match the date.
    - `day` is 1 or 2 digits.
    - `month` is `Jan` to `Dec` (any case).
@@ -221,8 +224,9 @@ the two platforms don't depend on one library's parser:
 
 Errors, whole-second truncation, the future rule and the year range work as for any `publishedAt` or `date` value. The
 fixture cases: `value-cases.json` gets `date` cases with `"format": "rfc2822"` (each zone form, a one-digit day, no
-day-name, a wrong day-name, two-digit years `49` and `50`, a comment, extra spaces, no zone with `tz`, `31 Feb`,
-`24:00`, an ISO string, a number, `null`). `published-at-cases.json` gets four cases (`GMT`, `+0200`, no zone, no zone
+day-name, a wrong day-name, no space after the comma, a zone without its space, two-digit years `49` and `50`, a
+comment, a nested comment, an unmatched `(`, extra spaces, no zone with `tz`, `31 Feb`, `24:00`, an ISO string, a
+number, `null`). `published-at-cases.json` gets four cases (`GMT`, `+0200`, no zone, no zone
 with `tz: "UTC"`) with the `noTimezone` mark.
 
 **B. Attachment objects in `image` and `file`** (new section 12.2). Today these mappings take text only, and an object
@@ -310,7 +314,8 @@ header), `blocks` (more rows than one request reads), `renamed-tab` (found by `s
 (`403`, message names the service account's email), `excel-in-drive` (`400 FAILED_PRECONDITION`), `api-not-enabled`
 (`403 SERVICE_DISABLED`), `rate-limited` (`429`, then `200`), `unchanged` (Drive's `modifiedTime` equal: no Sheets
 request), `api-key` (no token request, `key=` on each request), `drive-unavailable` (Drive `403`: no early skip, the
-hash decides), `empty-sheet`, `dotted-header`.
+hash decides), `empty-sheet`, `dotted-header`, `token-invalid-grant` (the token endpoint's `400 invalid_grant`:
+`AUTH_FAILED`). Sixteen cases; the Airtable list below has sixteen too.
 
 The Airtable cases: `field-types` (every type of section 5.4's table, including a formula error), `empty-fields`
 (omitted by the API, `null` or `false` in the output), `paging` (three pages), `view`, `iterator-expired` (`422
@@ -392,13 +397,17 @@ Reads RSS 2.0 and Atom product feeds in the `g:` namespace
 | `condition` | `text` (`select` into a select field) | `g:condition` | `meta:condition` |
 | `product_type` | `text` | the first `g:product_type` | `meta:product_type` |
 | `item_group_id` | `text` | `g:item_group_id` | `meta:item_group_id` |
-| `product_categories` (taxonomy) | `create: true`, `separator: ">"` | the first `g:product_type` (`Home > Lighting > Lamps` gives three terms) | none |
+| `product_categories` (taxonomy) | `create: true`, `hierarchy: ">"`, `separator: "\|"` | the first `g:product_type`: in a hierarchical taxonomy `Home > Lighting > Lamps` is one nested term path (Home, then Lighting under it, then Lamps); a flat taxonomy ignores `hierarchy` (with the usual warning) and takes the whole text as one term | none |
 
-**Prices.** Merchant prices are a number, a space and an ISO 4217 code (`15.00 USD`). The amount is the text before the
-last space. If it holds both `,` and `.`, the `,` are dropped; if it holds only `,`, the `,` is the decimal point. The
-currency is the text after the last space, upper-cased, and must be three letters; anything else gives an empty
-currency. So `15.00 USD` gives 15 and `USD`; `1,299.00 USD` gives 1299; `15,99 EUR` gives 15.99; `1299 EUR` gives
-1299; `abc` fails the record with the number mapping's error. The `merchant-prices` fixture pins each.
+**Prices.** Merchant prices are a number, a space and an ISO 4217 code (`15.00 USD`), and Google's Merchant spec
+writes the number with `.` as its decimal point and no thousands separator. The amount is the text before the last
+space, passed as it is to the `number` mapping (default options), so an amount holding a `,` is never read as a number:
+it fails the record with the number mapping's existing error, `invalid_number`, as any unreadable number does, and is
+never silently misread. The currency is the text after the last space, upper-cased, and must be three letters;
+anything else gives an empty currency. So `15.00 USD` gives 15 and `USD`; `1299 EUR` gives 1299; `1,299.00 USD`,
+`15,99 EUR`, `1.299,00 EUR` and `abc` fail the record with `invalid_number`. The `merchant-prices` fixture pins each.
+(Settled in the Wave 1 contract PR, emdash #169: an earlier draft read `,` as a separator, which misread
+`1.299,00 EUR` as 1.299.)
 
 **Variants.** `item_group_id` variants come in as separate products, each with its `item_group_id`, until Wave 4's
 child records (programme design). The docs and the article say so.
@@ -491,7 +500,10 @@ as "the last time the file was modified by anyone"
 (<https://developers.google.com/workspace/drive/api/reference/rest/v3/files>). Formula results that change without an
 edit (`NOW()`, `IMPORTRANGE`, `GOOGLEFINANCE`) don't move it. The docs say so, and `force` reads the sheet anyway. When
 Drive answers `403` or `404` (the Drive API isn't enabled for the key's project, or an API key can't read the file's
-metadata), there is no early skip: the sheet is read, and the output's SHA-256 decides.
+metadata), there is no early skip: the sheet is read, and the output's SHA-256 decides. A fetch that read the sheet records `state` with the `modifiedTime` Drive gave it, or
+without `modifiedTime` when it didn't ask Drive (the first fetch, `force`) or Drive gave no usable answer: `modifiedTime`
+is optional in `state`, and the next fetch then reads the sheet and the hash decides. Drive answers other than `200`
+(a `401`, `429` or `5xx` too) only turn the early skip off; they are not retried and don't fail the fetch.
 
 **Errors.**
 
@@ -584,10 +596,17 @@ is set or there is no previous fetch:
 1. A full fetch is due when `base`, `table` or `view` differ from `previous.state`, or when 24 hours or more have passed
    since `fullAt`.
 2. Otherwise one request,
-   `GET /v0/{base}/{table}?pageSize=1&fields[]=<primary field ID>&filterByFormula=IS_AFTER(LAST_MODIFIED_TIME(),'<since>')`
+   `GET /v0/{base}/{table}?pageSize=1&filterByFormula=IS_AFTER(LAST_MODIFIED_TIME(),'<since>')`
    (with `view`), decides. No record means unchanged, and the state stays as it was. A record means a full fetch.
-3. A full fetch records `since` as the `Date` header of its first records response minus 60 s, using Airtable's clock
-   rather than the site's, and `fullAt` as the site's `now()`.
+3. A full fetch records `since` as the `Date` header of its first records page answered `200` minus 60 s (the first
+   one of the fetch, even when the listing restarts after `LIST_RECORDS_ITERATOR_NOT_AVAILABLE`), using Airtable's
+   clock rather than the site's, and `fullAt` as the site's `now()`, both ISO 8601 UTC instants with milliseconds. A
+   page without a `Date` header that parses falls back to the site's `now()` minus 60 s.
+
+The check asks for no field (no `fields[]`): the state holds no field ID, and the primary field's ID would need the
+schema call, so naming it would make the check two requests, or break it with `422 UNKNOWN_FIELD_NAME` once that field
+is deleted. `pageSize=1` still caps the answer at one record. (Settled in the Wave 1 contract PR, emdash #169;
+`docs/shared/connectors.md` §4.)
 
 `LAST_MODIFIED_TIME()` "returns the date and time of the most recent modification made by a user in a non-computed
 field in the table" (<https://support.airtable.com/docs/formula-field-reference>). So a deleted record, a change that

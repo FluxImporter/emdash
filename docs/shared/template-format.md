@@ -57,8 +57,10 @@ What this document adds:
 | `source.paging`, paged API sources | `source` | [10](#10-api-paging-sourcepaging) |
 | `allowedTags`, an option of the `portableText` mapping | a value in `fields` | [5](#5-keys-a-platform-doesnt-support) |
 | `publishedAt`, the entry's original published date | top level | [11](#11-the-published-date-publishedat) |
+| `"format": "rfc2822"`, RSS dates | `format` of a `date` mapping, `publishAt` and `publishedAt` | [12.1](#121-the-date-format-rfc2822) |
+| Attachment objects, from API sources | the values `image` and `file` mappings read | [12.2](#122-attachment-objects-in-image-and-file) |
 
-The EmDash changes these additions need are listed in [8](#8-required-work), except `source.paging`, `allowedTags`, `post_thumbnail` and `publishedAt`, which the EmDash/Pro track and the generic gaps plan own (section 5 gives the release).
+The EmDash changes these additions need are listed in [8](#8-required-work), except `source.paging`, `allowedTags`, `post_thumbnail` and `publishedAt`, which the EmDash/Pro track and the generic gaps plan own, and `"rfc2822"` and attachment objects, which the Wave 1 integrations plan owns (section 5 gives the release).
 
 ## 2. The `target` block
 
@@ -402,7 +404,8 @@ letter, when the template is validated, with the problem `unsupported_date_forma
 | `X`, `x` | In `output` only: Unix time in seconds; in milliseconds. In `format` Luxon reads them as the literal letter, case-insensitively, on both platforms (`yyyy-MM-dd X` reads `2024-01-02 x`): use `"unix"` or `"unixMs"` to read Unix times |
 | `'…'` | Literal text; `''` is a quote |
 
-The other characters are literal on both platforms. `"unix"` and `"unixMs"` work on both.
+The other characters are literal on both platforms. `"unix"`, `"unixMs"` and `"rfc2822"` (section 12.1) work on
+both; they are named formats, not Luxon tokens.
 
 **`allowedTags`.** An optional option of the `portableText` mapping, valid with `format` `"html"` or `"markdown"` (a
 problem at `fields.<name>.allowedTags` with `"text"` and for a value that isn't a list, and at
@@ -458,6 +461,13 @@ before 0.9.0:
 | `source.paging` | 0.10.0 | As above. |
 | `allowedTags` | 0.10.0 | As above. |
 | `publishedAt` | 0.11.0 | As above. |
+| `"format": "rfc2822"` (section 12.1) | 0.12.0 | 1.1.0 |
+| Attachment objects in `image` and `file` (section 12.2) | 0.12.0 | 1.1.0 |
+
+Two of these aren't keys. An older plugin doesn't refuse `"format": "rfc2822"` as a key: EmDash reads it as a Luxon
+format, which no date matches, so every value fails `invalid_date`, and WordPress refuses its letters with
+`unsupported_date_format`. Attachment objects are values, not template keys: an older plugin fails such a record with
+`not_scalar`, as it always did.
 
 ## 6. Moving a template between platforms
 
@@ -903,7 +913,7 @@ decides that as before, and `publishAt` schedules (section 11.3).
 | Key | Required | What it holds |
 | --- | --- | --- |
 | `from` or `expr` | exactly one | Where the value is read, as for any value. |
-| `format` | no | As `publishAt.format`: a Luxon format, `"unix"` or `"unixMs"`; ISO 8601 when absent. WordPress refuses the tokens it doesn't implement (section 5) with `unsupported_date_format` at `publishedAt.format`. |
+| `format` | no | As `publishAt.format`: a Luxon format, `"unix"`, `"unixMs"` or `"rfc2822"` (section 12.1); ISO 8601 when absent. WordPress refuses the tokens it doesn't implement (section 5) with `unsupported_date_format` at `publishedAt.format`. |
 | `tz` | no | As `publishAt.tz`: an IANA timezone or `"site"`, `"UTC"` when absent. `"site"` is the site the import writes to, not the source's. |
 
 Any other key is refused. These are `publishAt`'s keys, so the two are validated alike.
@@ -1042,3 +1052,75 @@ the dry run does.
   (`get_date_from_gmt()`), and `edit_date`, as a `date` mapping into `post_date` does today. A mapped `post_date` keeps
   WordPress's own meaning (a future date schedules the post) and is not carried to EmDash (section 6); `publishedAt` is
   the portable form.
+
+## 12. Wave 1 additions
+
+Two additions for the Wave 1 integrations of Flux Importer Pro (design appendix
+`docs/superpowers/specs/2026-12-22-pro-integrations-wave-1-design.md` §4.1): a date format RSS feeds need, and the
+attachment objects the API connectors write (`docs/shared/connectors.md` §3.3). Both are generic: free imports use
+them too. Section 5 gives their first release.
+
+### 12.1 The date format `"rfc2822"`
+
+`format` takes a third named value next to `"unix"` and `"unixMs"`: `"rfc2822"`, wherever it takes a Luxon format: a
+`date` mapping's `format`, `publishAt.format` and `publishedAt.format` (not `output`). RSS 2.0 dates (`pubDate`) are
+RFC 822 dates as RFC 5322 §3.3 updates them, and real feeds write them with `GMT`, `UT`, the US zone names, one-digit
+days, no weekday, or a weekday that doesn't match the date. A Luxon token format can't read all of these, so the
+format is defined here, and neither platform depends on one library's parser (on WordPress, not `DATE_RFC2822`, which
+refuses `EST`, a missing weekday and two-digit years). It reads text as follows:
+
+1. Comments in parentheses are replaced by a space, runs of whitespace (space, tab, CR, LF) become one space, and the
+   text is trimmed. A comment runs from `(` to its matching `)`, and comments nest (`(a (b) c)` is one comment); an
+   unmatched `(` or `)` makes the text `invalid_date`.
+2. Then it must be `[day-name ","] day month year time [zone]`, the parts separated by one space, except that the space
+   after the comma may be missing (`Mon,20 Nov 2026 09:30:00 GMT`). A zone needs its space (`09:30:00+0200` is
+   `invalid_date`):
+   - `day-name` is `Mon` to `Sun` (any case). It is ignored, even when it doesn't match the date.
+   - `day` is 1 or 2 digits.
+   - `month` is `Jan` to `Dec` (any case).
+   - `year` is 4 digits, or 2 digits read as RFC 5322 §4.3 says: `00` to `49` as 2000 to 2049, `50` to `99` as 1950 to
+     1999.
+   - `time` is `HH:mm` or `HH:mm:ss`, 24-hour.
+   - `zone` is `+hhmm` or `-hhmm`; `UT`, `GMT` or `Z` (UTC); `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` or `PDT`
+     (RFC 5322 §4.3 offsets: `-0500`, `-0400`, `-0600`, `-0500`, `-0700`, `-0600`, `-0800`, `-0700`; any case).
+     `-0000` is UTC.
+3. A text without `zone` is read in `tz` and counts as "named no timezone" for `published_date_no_timezone`
+   (section 11.1). Any other text, an impossible date (`31 Feb`) or a time past `23:59:59` is `invalid_date`. A
+   number is `invalid_date`, as for any `format` but `"unix"` and `"unixMs"`.
+
+Errors, whole-second truncation, the future rule and the year range work as for any `publishedAt` or `date` value.
+`value-cases.json` pins the reading with `date` cases using `"format": "rfc2822"` (each zone form, a one-digit day, no
+day-name, a wrong day-name, no space after the comma, a zone without its space, two-digit years `49` and `50`, a
+comment, a nested comment, an unmatched `(`, extra spaces, no zone with `tz`, `31 Feb`, `24:00`, an ISO string, a
+number, `null`), and `published-at-cases.json` with four cases (`GMT`, `+0200`, no zone, no
+zone with `tz: "UTC"`) and their `noTimezone` mark.
+
+`"rfc2822"` is a named format, not Luxon tokens, so WordPress's token check (section 5) doesn't apply to it.
+
+### 12.2 Attachment objects in `image` and `file`
+
+Until this release an `image` or `file` mapping takes text only, and an object or a list fails `not_scalar`. From this
+release:
+
+- They take text (unchanged), an **attachment** (an object with a string `url` and a string `id` of 1 to 200
+  characters; `filename`, `type` and `size` optional; other keys ignored), or a list whose first item is an attachment.
+  The rest of the list is ignored; an `expr` such as `Photos[1]` picks another item. An empty list is empty. Any other
+  object or list still fails `not_scalar`, so records that failed before fail the same way unless their value is an
+  attachment.
+- `url` is checked and normalised as a media URL is today (`invalid_media_url`).
+- **Identity.** With an attachment, the media map is keyed by its `id`: on EmDash `a` plus the SHA-256 of `id` in hex
+  (URL keys are `u` plus the SHA-256 of the URL, so they can't collide); on WordPress the same string in the
+  attachment's meta `_flux_importer_media_key`. A hit reuses the media item without downloading, even when `url` has
+  changed since. A miss downloads `url`. `refresh: true` downloads again, as for a URL.
+- The file name comes from `filename` when it is set, and otherwise from the URL as today. The type rules apply to the
+  downloaded file as today.
+- A download refused with `403`, `404` or `410` adds to its message: "The attachment link may have expired: fetch the
+  source again."
+- Portable Text images and `alt` don't change.
+
+Airtable's attachment URLs expire two hours after the API returns them, and every fetch returns new ones; keyed by
+`id`, a re-run reuses the media item instead of downloading a duplicate.
+
+`media-cases.json` pins it: one mapping value each, with the media request it gives (`url`, `key`), empty, or the
+error code. The cases: text; an attachment; a list of two attachments; an empty list; a list of strings; an object
+without `id`; an `id` of 201 characters; an attachment with an `ftp:` URL; `null`; a number.

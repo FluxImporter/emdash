@@ -1,0 +1,4 @@
+{
+	"error": "BAD_CONFIG",
+	"message": "This is an Excel file stored in Google Drive, not a Google Sheet."
+}

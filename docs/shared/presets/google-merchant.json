@@ -1,0 +1,209 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "google-merchant",
+	"label": "Google Merchant feed",
+	"description": "Products from a Google Merchant Center feed in RSS 2.0 or Atom: titles, descriptions, images, prices, availability and product identifiers.",
+	"variants": [
+		{
+			"id": "rss2",
+			"label": "RSS 2.0",
+			"requires": ["g:id"],
+			"template": {
+				"version": 1,
+				"source": { "format": "xml", "records": "rss/channel/item" },
+				"key": { "from": "g:id" },
+				"slug": { "expr": "title ? title : `g:title`" },
+				"fields": {
+					"title": { "type": "text", "expr": "title ? title : `g:title`" },
+					"description": {
+						"type": "portableText",
+						"format": "html",
+						"expr": "description ? description : `g:description`"
+					},
+					"link": { "type": "text", "expr": "link ? link : `g:link`" },
+					"image": { "type": "image", "from": "g:image_link" },
+					"gallery": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"expr": "$join(`g:additional_image_link`[[0..9]].('<p><img src=\"' & $replace($replace($, '&', '&amp;'), '\"', '%22') & '\"></p>'))"
+					},
+					"price": {
+						"type": "number",
+						"expr": "($p := $trim(`g:price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))))"
+					},
+					"currency": {
+						"type": "text",
+						"expr": "($n := $split($trim(`g:price`), ' '); $c := $count($n) > 1 ? $uppercase($n[-1]) : ''; $L := 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'; $length($c) = 3 and $contains($L, $substring($c, 0, 1)) and $contains($L, $substring($c, 1, 1)) and $contains($L, $substring($c, 2, 1)) ? $c : null)"
+					},
+					"sale_price": {
+						"type": "number",
+						"expr": "($p := $trim(`g:sale_price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))))"
+					},
+					"availability": {
+						"type": "text",
+						"expr": "$replace($lowercase($trim(`g:availability`)), ' ', '_')"
+					},
+					"brand": { "type": "text", "from": "g:brand" },
+					"gtin": { "type": "text", "from": "g:gtin" },
+					"mpn": { "type": "text", "from": "g:mpn" },
+					"condition": { "type": "text", "from": "g:condition" },
+					"product_type": { "type": "text", "expr": "`g:product_type`[0]" },
+					"item_group_id": { "type": "text", "from": "g:item_group_id" }
+				},
+				"taxonomies": {
+					"product_categories": {
+						"expr": "`g:product_type`[0]",
+						"separator": "|",
+						"hierarchy": ">",
+						"create": true
+					}
+				},
+				"rules": { "mode": "upsert" }
+			}
+		},
+		{
+			"id": "atom",
+			"label": "Atom",
+			"requires": ["g:id"],
+			"template": {
+				"version": 1,
+				"source": { "format": "xml", "records": "feed/entry" },
+				"key": { "from": "g:id" },
+				"slug": {
+					"expr": "($t := $type(title) = 'object' ? title.`#text` : title; $t ? $t : `g:title`)"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"expr": "($t := $type(title) = 'object' ? title.`#text` : title; $t ? $t : `g:title`)"
+					},
+					"description": {
+						"type": "portableText",
+						"format": "html",
+						"expr": "($s := $type(summary) = 'object' ? summary.`#text` : summary; $s ? $s : `g:description`)"
+					},
+					"link": {
+						"type": "text",
+						"expr": "($l := link[$not($exists(`@rel`)) or `@rel` = 'alternate'][0].`@href`; $l ? $l : `g:link`)"
+					},
+					"image": { "type": "image", "from": "g:image_link" },
+					"gallery": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"expr": "$join(`g:additional_image_link`[[0..9]].('<p><img src=\"' & $replace($replace($, '&', '&amp;'), '\"', '%22') & '\"></p>'))"
+					},
+					"price": {
+						"type": "number",
+						"expr": "($p := $trim(`g:price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))))"
+					},
+					"currency": {
+						"type": "text",
+						"expr": "($n := $split($trim(`g:price`), ' '); $c := $count($n) > 1 ? $uppercase($n[-1]) : ''; $L := 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'; $length($c) = 3 and $contains($L, $substring($c, 0, 1)) and $contains($L, $substring($c, 1, 1)) and $contains($L, $substring($c, 2, 1)) ? $c : null)"
+					},
+					"sale_price": {
+						"type": "number",
+						"expr": "($p := $trim(`g:sale_price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))))"
+					},
+					"availability": {
+						"type": "text",
+						"expr": "$replace($lowercase($trim(`g:availability`)), ' ', '_')"
+					},
+					"brand": { "type": "text", "from": "g:brand" },
+					"gtin": { "type": "text", "from": "g:gtin" },
+					"mpn": { "type": "text", "from": "g:mpn" },
+					"condition": { "type": "text", "from": "g:condition" },
+					"product_type": { "type": "text", "expr": "`g:product_type`[0]" },
+					"item_group_id": { "type": "text", "from": "g:item_group_id" }
+				},
+				"taxonomies": {
+					"product_categories": {
+						"expr": "`g:product_type`[0]",
+						"separator": "|",
+						"hierarchy": ">",
+						"create": true
+					}
+				},
+				"rules": { "mode": "upsert" }
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": ["title", "name", "product name"],
+			"wordpress": "post_title"
+		},
+		"description": {
+			"label": "Description",
+			"match": ["description", "body", "content", "details"],
+			"wordpress": "post_content"
+		},
+		"link": { "label": "Link", "match": ["link", "url", "product url"], "wordpress": "meta:link" },
+		"image": {
+			"label": "Image",
+			"match": ["image", "photo", "picture", "main image", "featured image"],
+			"wordpress": "post_thumbnail"
+		},
+		"gallery": {
+			"label": "Additional images",
+			"match": ["gallery", "images", "additional images", "photos"]
+		},
+		"price": {
+			"label": "Price",
+			"match": ["price", "regular price", "amount"],
+			"wordpress": "meta:price"
+		},
+		"currency": {
+			"label": "Currency",
+			"match": ["currency", "price currency"],
+			"wordpress": "meta:currency"
+		},
+		"sale_price": {
+			"label": "Sale price",
+			"match": ["sale price", "offer price", "discount price"],
+			"wordpress": "meta:sale_price"
+		},
+		"availability": {
+			"label": "Availability",
+			"match": ["availability", "stock status", "stock"],
+			"wordpress": "meta:availability"
+		},
+		"brand": {
+			"label": "Brand",
+			"match": ["brand", "manufacturer", "make"],
+			"wordpress": "meta:brand"
+		},
+		"gtin": {
+			"label": "GTIN",
+			"match": ["gtin", "ean", "upc", "isbn", "barcode"],
+			"wordpress": "meta:gtin"
+		},
+		"mpn": {
+			"label": "MPN",
+			"match": ["mpn", "part number", "manufacturer part number"],
+			"wordpress": "meta:mpn"
+		},
+		"condition": { "label": "Condition", "match": ["condition"], "wordpress": "meta:condition" },
+		"product_type": {
+			"label": "Product type",
+			"match": ["product type", "type"],
+			"wordpress": "meta:product_type"
+		},
+		"item_group_id": {
+			"label": "Item group ID",
+			"match": ["item group id", "group id", "parent sku", "variant group"],
+			"wordpress": "meta:item_group_id"
+		}
+	},
+	"taxonomies": {
+		"product_categories": {
+			"label": "Product categories",
+			"match": ["product category", "categories", "category", "product type"]
+		}
+	}
+}

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Atom quirks</title>
+  <id>urn:uuid:6f1c2a4e-1d2b-4c3d-9e8f-0a1b2c3d4e5f</id>
+  <updated>2026-11-20T10:00:00Z</updated>
+  <entry>
+    <title>Inline XHTML content</title>
+    <id>urn:uuid:0d6e5f4a-3b2c-4d1e-8f9a-1b2c3d4e5f60</id>
+    <link href="https://quirks.example.com/xhtml"/>
+    <updated>2026-11-20T10:00:00Z</updated>
+    <author><name>Edsger Dijkstra</name></author>
+    <summary type="html">&lt;p&gt;Summary as escaped HTML.&lt;/p&gt;</summary>
+    <content type="xhtml">
+      <div xmlns="http://www.w3.org/1999/xhtml"><p>Inline <strong>XHTML</strong> content.</p></div>
+    </content>
+  </entry>
+  <entry>
+    <title type="text">Only updated, content elsewhere</title>
+    <id>urn:uuid:1e7f6a5b-4c3d-4e2f-9a0b-2c3d4e5f6a71</id>
+    <link rel="alternate" href="https://quirks.example.com/out-of-line"/>
+    <updated>2026-11-19T08:15:00-05:00</updated>
+    <content type="text/plain" src="https://quirks.example.com/out-of-line.txt"/>
+  </entry>
+  <entry>
+    <title>Text content</title>
+    <id>urn:uuid:2f8a7b6c-5d4e-4f3a-8b1c-3d4e5f6a7b82</id>
+    <link rel="related" href="https://quirks.example.com/related"/>
+    <published>2026-11-18T07:00:00Z</published>
+    <updated>2026-11-18T07:00:00Z</updated>
+    <content type="text">Plain text content.</content>
+  </entry>
+</feed>

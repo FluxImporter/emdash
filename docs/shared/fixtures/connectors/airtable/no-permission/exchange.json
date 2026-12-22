@@ -1,0 +1,31 @@
+{
+	"config": {
+		"base": "appFluxImporter01",
+		"table": "tblProducts000001"
+	},
+	"secrets": {
+		"token": "test-airtable-token-not-real"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.airtable.com",
+			"path": "/v0/meta/bases/appFluxImporter01/tables",
+			"query": [],
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"date": "Fri, 01 Jan 2027 00:00:01 GMT"
+				},
+				"body": {
+					"error": {
+						"type": "INVALID_PERMISSIONS_OR_MODEL_NOT_FOUND",
+						"message": "Invalid permissions, or the requested model was not found. Check that both your user and your token have the required permissions, and that the model names and/or ids are correct."
+					}
+				}
+			}
+		}
+	]
+}

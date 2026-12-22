@@ -1,0 +1,107 @@
+{
+	"config": {
+		"base": "appFluxImporter01",
+		"table": "tblProducts000001",
+		"view": "viwInStockOnly001"
+	},
+	"secrets": {
+		"token": "test-airtable-token-not-real"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.airtable.com",
+			"path": "/v0/meta/bases/appFluxImporter01/tables",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"date": "Fri, 01 Jan 2027 00:00:01 GMT"
+				},
+				"body": {
+					"tables": [
+						{
+							"id": "tblProducts000001",
+							"name": "Products",
+							"primaryFieldId": "fldName0000000000",
+							"fields": [
+								{
+									"id": "fldName0000000000",
+									"name": "Name",
+									"type": "singleLineText"
+								},
+								{
+									"id": "fldPrice000000000",
+									"name": "Price",
+									"type": "currency",
+									"options": {
+										"precision": 2,
+										"symbol": "€"
+									}
+								},
+								{
+									"id": "fldInstock0000000",
+									"name": "In stock",
+									"type": "checkbox"
+								}
+							],
+							"views": [
+								{
+									"id": "viwGrid0000000001",
+									"name": "Grid view",
+									"type": "grid"
+								},
+								{
+									"id": "viwInStockOnly001",
+									"name": "In stock only",
+									"type": "grid"
+								}
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.airtable.com",
+			"path": "/v0/appFluxImporter01/tblProducts000001",
+			"query": [
+				["pageSize", "100"],
+				["returnFieldsByFieldId", "true"],
+				["view", "viwInStockOnly001"]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"date": "Fri, 01 Jan 2027 00:00:01 GMT"
+				},
+				"body": {
+					"records": [
+						{
+							"id": "recLamp3000000000",
+							"createdTime": "2026-12-01T10:00:00.000Z",
+							"fields": {
+								"fldName0000000000": "Lamp3",
+								"fldPrice000000000": 12,
+								"fldInstock0000000": true
+							}
+						},
+						{
+							"id": "recLamp1000000000",
+							"createdTime": "2026-12-01T10:00:00.000Z",
+							"fields": {
+								"fldName0000000000": "Lamp1",
+								"fldPrice000000000": 39.5,
+								"fldInstock0000000": true
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}

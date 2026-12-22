@@ -1,0 +1,397 @@
+{
+	"config": {
+		"base": "appFluxImporter01",
+		"table": "tblProducts000001"
+	},
+	"secrets": {
+		"token": "test-airtable-token-not-real"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.airtable.com",
+			"path": "/v0/meta/bases/appFluxImporter01/tables",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"date": "Fri, 01 Jan 2027 00:00:01 GMT"
+				},
+				"body": {
+					"tables": [
+						{
+							"id": "tblProducts000001",
+							"name": "Products",
+							"primaryFieldId": "fldName0000000000",
+							"fields": [
+								{
+									"id": "fldName0000000000",
+									"name": "Name",
+									"type": "singleLineText"
+								},
+								{
+									"id": "fldNotes000000000",
+									"name": "Notes",
+									"type": "multilineText"
+								},
+								{
+									"id": "fldStory000000000",
+									"name": "Story",
+									"type": "richText"
+								},
+								{
+									"id": "fldEmail000000000",
+									"name": "Email",
+									"type": "email"
+								},
+								{
+									"id": "fldWebsite0000000",
+									"name": "Website",
+									"type": "url"
+								},
+								{
+									"id": "fldPhone000000000",
+									"name": "Phone",
+									"type": "phoneNumber"
+								},
+								{
+									"id": "fldStatus00000000",
+									"name": "Status",
+									"type": "singleSelect",
+									"options": {
+										"choices": [
+											{
+												"id": "selInStock000001",
+												"name": "In stock"
+											}
+										]
+									}
+								},
+								{
+									"id": "fldPrice000000000",
+									"name": "Price",
+									"type": "currency",
+									"options": {
+										"precision": 2,
+										"symbol": "$"
+									}
+								},
+								{
+									"id": "fldWeight00000000",
+									"name": "Weight",
+									"type": "number",
+									"options": {
+										"precision": 2
+									}
+								},
+								{
+									"id": "fldMargin00000000",
+									"name": "Margin",
+									"type": "percent",
+									"options": {
+										"precision": 1
+									}
+								},
+								{
+									"id": "fldBurntime000000",
+									"name": "Burn time",
+									"type": "duration",
+									"options": {
+										"durationFormat": "h:mm"
+									}
+								},
+								{
+									"id": "fldStars000000000",
+									"name": "Stars",
+									"type": "rating",
+									"options": {
+										"max": 5
+									}
+								},
+								{
+									"id": "fldNumber00000000",
+									"name": "Number",
+									"type": "autoNumber"
+								},
+								{
+									"id": "fldSuppliercount0",
+									"name": "Supplier count",
+									"type": "count"
+								},
+								{
+									"id": "fldActive00000000",
+									"name": "Active",
+									"type": "checkbox"
+								},
+								{
+									"id": "fldLaunched000000",
+									"name": "Launched",
+									"type": "date"
+								},
+								{
+									"id": "fldRestockat00000",
+									"name": "Restock at",
+									"type": "dateTime"
+								},
+								{
+									"id": "fldCreated0000000",
+									"name": "Created",
+									"type": "createdTime"
+								},
+								{
+									"id": "fldModified000000",
+									"name": "Modified",
+									"type": "lastModifiedTime"
+								},
+								{
+									"id": "fldColours0000000",
+									"name": "Colours",
+									"type": "multipleSelects"
+								},
+								{
+									"id": "fldSuppliers00000",
+									"name": "Suppliers",
+									"type": "multipleRecordLinks"
+								},
+								{
+									"id": "fldPhotos00000000",
+									"name": "Photos",
+									"type": "multipleAttachments"
+								},
+								{
+									"id": "fldOwner000000000",
+									"name": "Owner",
+									"type": "singleCollaborator"
+								},
+								{
+									"id": "fldCreatedby00000",
+									"name": "Created by",
+									"type": "createdBy"
+								},
+								{
+									"id": "fldModifiedby0000",
+									"name": "Modified by",
+									"type": "lastModifiedBy"
+								},
+								{
+									"id": "fldReviewers00000",
+									"name": "Reviewers",
+									"type": "multipleCollaborators"
+								},
+								{
+									"id": "fldBarcode0000000",
+									"name": "Barcode",
+									"type": "barcode"
+								},
+								{
+									"id": "fldShop0000000000",
+									"name": "Shop",
+									"type": "button"
+								},
+								{
+									"id": "fldSummary0000000",
+									"name": "Summary",
+									"type": "aiText"
+								},
+								{
+									"id": "fldTotal000000000",
+									"name": "Total",
+									"type": "formula"
+								},
+								{
+									"id": "fldSuppliercountr",
+									"name": "Supplier countries",
+									"type": "rollup"
+								},
+								{
+									"id": "fldSuppliernames0",
+									"name": "Supplier names",
+									"type": "multipleLookupValues"
+								},
+								{
+									"id": "fldSyncsource0000",
+									"name": "Sync source",
+									"type": "externalSyncSource"
+								}
+							],
+							"views": [
+								{
+									"id": "viwGrid0000000001",
+									"name": "Grid view",
+									"type": "grid"
+								}
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.airtable.com",
+			"path": "/v0/appFluxImporter01/tblProducts000001",
+			"query": [["pageSize", "100"], ["returnFieldsByFieldId", "true"]],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"date": "Fri, 01 Jan 2027 00:00:01 GMT"
+				},
+				"body": {
+					"records": [
+						{
+							"id": "recLamp1000000000",
+							"createdTime": "2026-11-30T08:15:00.000Z",
+							"fields": {
+								"fldName0000000000": "Desk lamp",
+								"fldNotes000000000": "Line 1\nLine 2",
+								"fldStory000000000": "**Brass** and linen\n",
+								"fldEmail000000000": "shop@example.com",
+								"fldWebsite0000000": "https://shop.example.com/lamp",
+								"fldPhone000000000": "+44 20 7946 0000",
+								"fldStatus00000000": "In stock",
+								"fldPrice000000000": 39.5,
+								"fldWeight00000000": 1.25,
+								"fldMargin00000000": 0.125,
+								"fldBurntime000000": 5400,
+								"fldStars000000000": 4,
+								"fldNumber00000000": 1,
+								"fldSuppliercount0": 2,
+								"fldActive00000000": true,
+								"fldLaunched000000": "2026-01-01",
+								"fldRestockat00000": "2026-12-01T09:30:00.000Z",
+								"fldCreated0000000": "2026-11-30T08:15:00.000Z",
+								"fldModified000000": "2026-12-30T17:45:12.000Z",
+								"fldColours0000000": ["Brass", "Black"],
+								"fldSuppliers00000": ["recAcme0000000000", "recBrightco000000"],
+								"fldPhotos00000000": [
+									{
+										"id": "attLampPhoto00001",
+										"width": 1600,
+										"height": 1200,
+										"url": "https://v5.airtableusercontent.com/v3/u/48/48/1798768800000/lamp-photo",
+										"filename": "lamp.jpg",
+										"size": 204800,
+										"type": "image/jpeg",
+										"thumbnails": {
+											"small": {
+												"url": "https://v5.airtableusercontent.com/v3/u/48/48/1798768800000/lamp-s",
+												"width": 48,
+												"height": 36
+											},
+											"large": {
+												"url": "https://v5.airtableusercontent.com/v3/u/48/48/1798768800000/lamp-l",
+												"width": 683,
+												"height": 512
+											},
+											"full": {
+												"url": "https://v5.airtableusercontent.com/v3/u/48/48/1798768800000/lamp-f",
+												"width": 3000,
+												"height": 3000
+											}
+										}
+									},
+									{
+										"id": "attLampManual0001",
+										"url": "https://v5.airtableusercontent.com/v3/u/48/48/1798768800000/lamp-manual",
+										"filename": "Lamp manual.pdf",
+										"size": 1048576,
+										"type": "application/pdf"
+									}
+								],
+								"fldOwner000000000": {
+									"id": "usrAdaLovelace001",
+									"email": "ada@example.com",
+									"name": "Ada Lovelace"
+								},
+								"fldCreatedby00000": {
+									"id": "usrAdaLovelace001",
+									"email": "ada@example.com",
+									"name": "Ada Lovelace"
+								},
+								"fldModifiedby0000": {
+									"id": "usrGraceHopper001",
+									"email": "grace@example.com",
+									"name": "Grace Hopper"
+								},
+								"fldReviewers00000": [
+									{
+										"id": "usrAdaLovelace001",
+										"email": "ada@example.com",
+										"name": "Ada Lovelace"
+									},
+									{
+										"id": "usrGraceHopper001",
+										"email": "grace@example.com",
+										"name": "Grace Hopper"
+									}
+								],
+								"fldBarcode0000000": {
+									"type": "ean13",
+									"text": "4006381333931"
+								},
+								"fldShop0000000000": {
+									"label": "Open",
+									"url": "https://shop.example.com/lamp"
+								},
+								"fldSummary0000000": {
+									"state": "generated",
+									"isStale": false,
+									"value": "A brass desk lamp."
+								},
+								"fldTotal000000000": 79,
+								"fldSuppliercountr": "DE, FR",
+								"fldSuppliernames0": ["Acme", "Brightco"],
+								"fldSyncsource0000": "Shop sync"
+							}
+						},
+						{
+							"id": "recLamp2000000000",
+							"createdTime": "2026-12-01T10:00:00.000Z",
+							"fields": {
+								"fldName0000000000": "Floor lamp",
+								"fldStatus00000000": {
+									"id": "selSoldOut0000001",
+									"name": "Sold out",
+									"color": "redLight2"
+								},
+								"fldNumber00000000": 2,
+								"fldSuppliercount0": 0,
+								"fldCreated0000000": "2026-12-01T10:00:00.000Z",
+								"fldModified000000": "2026-12-01T10:00:00.000Z",
+								"fldCreatedby00000": {
+									"id": "usrGraceHopper001",
+									"email": "grace@example.com",
+									"name": "Grace Hopper"
+								},
+								"fldModifiedby0000": {
+									"id": "usrGraceHopper001",
+									"email": "grace@example.com",
+									"name": "Grace Hopper"
+								},
+								"fldShop0000000000": {
+									"label": "Open",
+									"url": null
+								},
+								"fldSummary0000000": {
+									"state": "error",
+									"errorType": "emptyDependency",
+									"isStale": false,
+									"value": null
+								},
+								"fldTotal000000000": {
+									"error": "#ERROR!"
+								},
+								"fldSuppliercountr": {
+									"specialValue": "NaN"
+								}
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}

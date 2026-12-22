@@ -1,0 +1,126 @@
+# Shared presets
+
+A preset is a Flux Importer Pro mapping for a well-known feed shape: the user picks a URL source and a preset, and gets
+a template already mapped onto their collection (EmDash) or post type (WordPress). Once saved it is an ordinary
+template. These files are normative for both platforms (Wave 1 design appendix,
+`docs/superpowers/specs/2026-12-22-pro-integrations-wave-1-design.md` §2).
+
+| File | Preset |
+| --- | --- |
+| `rss.json` | RSS 2.0, RSS 1.0 (RDF) and Atom 1.0 feeds (appendix §5.1). |
+| `google-merchant.json` | Google Merchant product feeds in RSS 2.0 or Atom (appendix §5.2). |
+
+The files are written by hand. Each Pro plugin ships a byte-for-byte copy, pinned to the emdash commit it came from
+(`packages/emdash-pro/src/presets/` in the Pro repo, `presets/` in WordPress Pro), and a test there compares the copy
+with its pinned shared copy. **A changed preset is a contract change**, as a changed fixture is
+(`docs/shared/fixtures/README.md`): it needs the matching WordPress and Pro pull requests.
+
+`node packages/emdash/scripts/shared-fixtures.mjs --check` checks every file here against the rules below and against
+EmDash's template validation, and exits 1 naming the file and the problem (`invalid preset: docs/shared/presets/rss.json:
+variants[0].template.fields.teaser: "teaser" is not a role in roles`). CI runs it through
+`packages/emdash/tests/unit/shared-fixtures.test.ts`.
+
+The files are formatted as Biome formats JSON (tabs, lines up to 100 characters), so a copy in a package that Biome
+formats stays byte for byte the same.
+
+## The preset file
+
+```json
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "rss",
+	"label": "RSS or Atom feed",
+	"description": "Blog posts, news and podcasts from an RSS 2.0, RSS 1.0 (RDF) or Atom 1.0 feed.",
+	"variants": [
+		{
+			"id": "rss2",
+			"label": "RSS 2.0",
+			"requires": [],
+			"template": {
+				"version": 1,
+				"source": { "format": "xml", "records": "rss/channel/item" },
+				"key": { "from": "guid" },
+				"slug": { "from": "title" },
+				"fields": { "title": { "type": "text", "from": "title" } },
+				"taxonomies": { "categories": { "from": "category", "create": true } },
+				"publishedAt": { "from": "pubDate", "format": "rfc2822" },
+				"rules": { "mode": "upsert" }
+			}
+		}
+	],
+	"roles": {
+		"title": { "label": "Title", "match": ["title", "name", "headline"], "wordpress": "post_title" }
+	},
+	"taxonomies": {
+		"categories": {
+			"label": "Categories",
+			"match": ["category", "categories", "tags", "topics"],
+			"wordpress": "category"
+		}
+	}
+}
+```
+
+(Cut to one role; the files hold every role.)
+
+| Key | Type | Rule |
+| --- | --- | --- |
+| `format`, `formatVersion` | `"fluximporter.preset"`, `1` | Required. |
+| `id` | string | Required: 1 to 64 characters of `a-z`, `0-9` and `-`. Unique among the presets a plugin ships. The file is named `<id>.json`. |
+| `label`, `description` | string | Required: 1 to 100 and 1 to 300 characters, plain text. |
+| `variants` | array, 1 to 8 items | Required. Tried in order (below). |
+| `variants[].id` | string | Required: as `id`, unique within the preset. |
+| `variants[].label` | string | Required: 1 to 100 characters. |
+| `variants[].requires` | array of paths | Optional, default `[]`: paths (as `from` reads them) of which each must have a value in at least one sampled record for the variant to match. |
+| `variants[].template` | object | Required: a template v1 as `docs/shared/template-format.md` defines it, with no `collection`, `locale`, `target`, `bylines`, `translationOf` or `publishAt`. Each key of `fields` is a role named in `roles`; each key of `taxonomies` is a taxonomy role named in `taxonomies`. A variant may leave a role out. |
+| `roles` | object | Required: each role's name (the syntax of an EmDash field slug, `^[a-z][a-z0-9_]{0,62}$`) to `{ label, match, wordpress? }`. Key order is priority order. |
+| `roles.<role>.label` | string | Required: 1 to 100 characters. |
+| `roles.<role>.match` | array of strings, 1 to 12 | Names a field may have for the role to match it (EmDash only). |
+| `roles.<role>.wordpress` | string | Optional: the WordPress field target the role maps to (`post_title`, `post_content`, `post_excerpt`, `post_thumbnail` or a `meta:<key>`). Without it the role isn't mapped on WordPress unless the user maps it. |
+| `taxonomies` | object | Optional: each taxonomy role to `{ label, match, wordpress? }`, as for roles; `wordpress` names a taxonomy (1 to 32 characters of `a-z`, `0-9`, `_` and `-`). |
+
+Any other key is refused. Both plugins check a preset file when they load it, against these rules and against their
+template validation: every variant's template is a valid template once a collection (EmDash) or a target (WordPress)
+is added, its expressions included. An invalid preset is a bug in the Pro plugin, so the Pro plugins' unit tests load
+every shipped file. At runtime an invalid preset is left out of the list and logged, rather than failing the plugin.
+
+## Choosing the variant
+
+Presets are applied to a source the wizard has already fetched and staged. Each variant's `source` block is tried, in
+order, on the staged file's first 20 records, read as a job would read them. The first variant that reads at least one
+record, and finds a value for each of its `requires` paths in at least one of them, wins. If none matches, the answer
+is `PRESET_NO_MATCH` (HTTP 400, "This feed doesn't look like <preset label>: none of <variant labels> found records").
+
+## Applying a preset
+
+Appendix §2.4 gives the rules: on EmDash each role is matched to a field of the collection by name (`match` and the
+role's own name, scored by the suggester's name score) and type, with one retype (a `text` mapping into a `select`
+field becomes `{ "type": "select", "ignoreCase": true }`); on WordPress each role with a `wordpress` target valid for
+the post type maps to it. `key`, `slug`, `publishedAt`, `source` and `rules` are copied from the variant. `rules` is
+always `{ "mode": "upsert" }`: presets never set `rules.missing`, so items that leave a feed are left alone.
+
+## How the shipped presets read their feeds
+
+Namespaced names are read as written, so the presets use the conventional prefixes `content:`, `dc:`, `media:`,
+`atom:` and `g:`; a feed that binds the namespaces to other prefixes leaves those roles empty. A few roles need an
+expression rather than a `from` path, because of how the XML reader gives records (Source formats, "XML"):
+
+- An element with attributes is an object with its text under `#text`, and a repeated element is a list. A `from` path
+  stops at a list (a text mapping then fails `not_scalar`), and an expression sees the object: so the RSS `guid` (often
+  `<guid isPermaLink="false">`), the RSS `category` (`<category domain="…">`) and the Atom Merchant `title` and
+  `summary` take `#text` when they are objects.
+- "The first one that …" is a filter and `[0]`: the Atom `link` whose `rel` is `alternate` or absent, the RSS
+  `enclosure` whose `@type` is an image, and so on.
+- Merchant prices (`15.00 USD`) are split by an expression that gives the `number` mapping the amount as written and
+  the currency only when it is three letters. Google's Merchant spec writes the amount with `.` as its decimal point
+  and no thousands separator, so an amount with a `,` (`1,299.00 USD`, `15,99 EUR`, `1.299,00 EUR`) fails the record
+  with `invalid_number` instead of being misread.
+- `product_categories` reads the first `g:product_type` as one term path split on `>` (`hierarchy: ">"`, with `|` as
+  the separator between terms): in a hierarchical taxonomy `Home > Lighting > Lamps` is Lamps under Lighting under
+  Home. A flat taxonomy ignores `hierarchy` and keeps the whole text as one term.
+- The Merchant gallery is built as `<p><img src="…"></p>` per `g:additional_image_link`, at most 10, with `"`
+  written as `%22` and `&` as `&amp;` in each URL, and imported as Portable Text images.
+
+`docs/shared/fixtures/presets/` holds sample feeds for both presets, and `<feed>.expected.json` what each preset gives
+for them on EmDash.

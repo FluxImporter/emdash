@@ -1,8 +1,10 @@
 // Writes the shared fixtures in docs/shared/fixtures/ from the EmDash engine, for the WordPress
-// plugin's tests (docs/shared/fixtures/README.md). From the repository root:
+// plugin's tests (docs/shared/fixtures/README.md), after checking the preset files in
+// docs/shared/presets/. From the repository root:
 //
 //   node packages/emdash/scripts/shared-fixtures.mjs           writes the fixtures
 //   node packages/emdash/scripts/shared-fixtures.mjs --check   exits 1 if a fixture is stale
+//                                                              or a preset file is invalid
 //
 // The engine's TypeScript is bundled with the workspace's esbuild (Astro's dependency); its npm
 // dependencies stay external and resolve from packages/emdash/node_modules.
@@ -23,7 +25,12 @@ const FIXED_GENERATOR_VERSION = "0.0.0-fixture";
 
 const ENTRY = `
 export { compileExpression, EXPRESSION_LIMITS } from "./src/engine/expressions.ts";
-export { fieldConverter, templatePaths, templateSchema } from "./src/engine/template.ts";
+export {
+	compileTemplate,
+	fieldConverter,
+	templatePaths,
+	templateSchema,
+} from "./src/engine/template.ts";
 export { checkSource, readerFor } from "./src/sources/readers.ts";
 export { openXlsx } from "./src/sources/xlsx.ts";
 export { dropBytes } from "./src/sources/csv.ts";
@@ -83,6 +90,180 @@ async function loadEngine() {
 }
 
 const engine = await loadEngine();
+
+// ---------------------------------------------------------------------------------------------
+// docs/shared/presets/*.json: hand-written and normative (design appendix §2.2, the presets
+// README). Each is checked against the preset file rules and the template validation; an invalid
+// one fails the run, with --check too, naming the file. `--presets <dir>` checks another folder
+// (the unit test's broken copy).
+// ---------------------------------------------------------------------------------------------
+
+const presetsAt = process.argv.indexOf("--presets");
+const presetsDir =
+	presetsAt === -1 ? join(repo, "docs", "shared", "presets") : process.argv[presetsAt + 1];
+
+const PRESET_ID = /^[a-z0-9-]{1,64}$/;
+const ROLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;
+const WORDPRESS_FIELD = /^(post_title|post_content|post_excerpt|post_thumbnail|meta:.+)$/;
+const WORDPRESS_TAXONOMY = /^[a-z0-9_-]{1,32}$/;
+/** Template keys a preset variant leaves to the wizard or doesn't take (§2.2). */
+const PRESET_LEFT_OUT = ["collection", "locale", "target", "bylines", "translationOf", "publishAt"];
+
+const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+const isText = (v, max) => typeof v === "string" && v.length >= 1 && v.length <= max;
+
+/** The keys of `value` that `allowed` doesn't name, as problems at `at`. */
+function unknownKeys(value, allowed, at) {
+	return Object.keys(value)
+		.filter((k) => !allowed.includes(k))
+		.map((k) => `${at}: unknown key "${k}"`);
+}
+
+/** The problems of a role list (`roles` or `taxonomies`); `wordpress` is checked with `target`. */
+function roleProblems(roles, at, target) {
+	if (!isObject(roles) || Object.keys(roles).length === 0) {
+		return [`${at}: must be an object with at least one role`];
+	}
+	const problems = [];
+	for (const [name, role] of Object.entries(roles)) {
+		const here = `${at}.${name}`;
+		if (!ROLE_NAME.test(name)) problems.push(`${here}: a role name is ${ROLE_NAME}`);
+		if (!isObject(role)) {
+			problems.push(`${here}: must be an object`);
+			continue;
+		}
+		problems.push(...unknownKeys(role, ["label", "match", "wordpress"], here));
+		if (!isText(role.label, 100)) problems.push(`${here}.label: 1 to 100 characters`);
+		if (
+			!Array.isArray(role.match) ||
+			role.match.length < 1 ||
+			role.match.length > 12 ||
+			!role.match.every((m) => isText(m, 100))
+		) {
+			problems.push(`${here}.match: 1 to 12 names of 1 to 100 characters`);
+		}
+		if (
+			role.wordpress !== undefined &&
+			!(typeof role.wordpress === "string" && target.test(role.wordpress))
+		) {
+			problems.push(`${here}.wordpress: not a WordPress target (${target})`);
+		}
+	}
+	return problems;
+}
+
+/** Every problem of one preset file (§2.2): the file rules, then each variant's template. */
+function presetProblems(preset, fileName) {
+	if (!isObject(preset)) return ["the file must hold a JSON object"];
+	const problems = unknownKeys(
+		preset,
+		["format", "formatVersion", "id", "label", "description", "variants", "roles", "taxonomies"],
+		"preset",
+	);
+	if (preset.format !== "fluximporter.preset")
+		problems.push('format: must be "fluximporter.preset"');
+	if (preset.formatVersion !== 1) problems.push("formatVersion: must be 1");
+	if (typeof preset.id !== "string" || !PRESET_ID.test(preset.id)) {
+		problems.push(`id: 1 to 64 characters of a-z, 0-9 and -`);
+	} else if (`${preset.id}.json` !== fileName) {
+		problems.push(`id: "${preset.id}" must match the file name`);
+	}
+	if (!isText(preset.label, 100)) problems.push("label: 1 to 100 characters");
+	if (!isText(preset.description, 300)) problems.push("description: 1 to 300 characters");
+	problems.push(...roleProblems(preset.roles, "roles", WORDPRESS_FIELD));
+	if (preset.taxonomies !== undefined) {
+		problems.push(...roleProblems(preset.taxonomies, "taxonomies", WORDPRESS_TAXONOMY));
+	}
+	const roles = isObject(preset.roles) ? preset.roles : {};
+	const taxonomyRoles = isObject(preset.taxonomies) ? preset.taxonomies : {};
+	if (!Array.isArray(preset.variants) || preset.variants.length < 1 || preset.variants.length > 8) {
+		problems.push("variants: 1 to 8 variants");
+		return problems;
+	}
+	const ids = new Set();
+	for (const [i, variant] of preset.variants.entries()) {
+		const at = `variants[${i}]`;
+		if (!isObject(variant)) {
+			problems.push(`${at}: must be an object`);
+			continue;
+		}
+		problems.push(...unknownKeys(variant, ["id", "label", "requires", "template"], at));
+		if (typeof variant.id !== "string" || !PRESET_ID.test(variant.id)) {
+			problems.push(`${at}.id: 1 to 64 characters of a-z, 0-9 and -`);
+		} else if (ids.has(variant.id)) {
+			problems.push(`${at}.id: "${variant.id}" repeats`);
+		}
+		ids.add(variant.id);
+		if (!isText(variant.label, 100)) problems.push(`${at}.label: 1 to 100 characters`);
+		if (
+			variant.requires !== undefined &&
+			!(Array.isArray(variant.requires) && variant.requires.every((p) => isText(p, 1000)))
+		) {
+			problems.push(`${at}.requires: a list of paths`);
+		}
+		const template = variant.template;
+		if (!isObject(template)) {
+			problems.push(`${at}.template: must be an object`);
+			continue;
+		}
+		for (const key of PRESET_LEFT_OUT) {
+			if (Object.hasOwn(template, key))
+				problems.push(`${at}.template.${key}: a preset leaves it out`);
+		}
+		for (const name of Object.keys(isObject(template.fields) ? template.fields : {})) {
+			if (!Object.hasOwn(roles, name)) {
+				problems.push(`${at}.template.fields.${name}: "${name}" is not a role in roles`);
+			}
+		}
+		for (const name of Object.keys(isObject(template.taxonomies) ? template.taxonomies : {})) {
+			if (!Object.hasOwn(taxonomyRoles, name)) {
+				problems.push(`${at}.template.taxonomies.${name}: "${name}" is not a role in taxonomies`);
+			}
+		}
+		// A valid template once a collection is added: the schema, then every expression.
+		const parsed = engine.templateSchema.safeParse({
+			...template,
+			collection: "posts",
+			locale: "en",
+		});
+		if (!parsed.success) {
+			for (const issue of parsed.error.issues) {
+				problems.push(`${[`${at}.template`, ...issue.path].join(".")}: ${issue.message}`);
+			}
+			continue;
+		}
+		const compiled = engine.compileTemplate(parsed.data);
+		if (!compiled.ok) problems.push(...compiled.problems.map((p) => `${at}.template.${p}`));
+	}
+	return problems;
+}
+
+const presetFiles = readdirSync(presetsDir)
+	.filter((name) => name.endsWith(".json"))
+	.sort();
+const presetIds = new Map();
+let presetsInvalid = false;
+for (const name of presetFiles) {
+	const shown = relative(repo, join(presetsDir, name)).split(sep).join("/");
+	let problems;
+	try {
+		const preset = JSON.parse(readFileSync(join(presetsDir, name), "utf8"));
+		problems = presetProblems(preset, name);
+		if (typeof preset?.id === "string") {
+			if (presetIds.has(preset.id))
+				problems.push(`id: "${preset.id}" is also ${presetIds.get(preset.id)}'s`);
+			presetIds.set(preset.id, name);
+		}
+	} catch (e) {
+		problems = [`not valid JSON: ${e.message}`];
+	}
+	for (const p of problems) console.error(`invalid preset: ${shown}: ${p}`);
+	if (problems.length > 0) presetsInvalid = true;
+}
+if (presetsInvalid) {
+	console.error("Fix the preset files: the presets README gives the rules");
+	process.exit(1);
+}
 
 /** Every fixture, by its path under docs/shared/fixtures/. */
 const files = new Map();
@@ -4000,8 +4181,12 @@ const agentTools = Object.entries(engine.MCP_TOOLS)
 files.set("agent-tools.json", json({ tools: agentTools }));
 
 // ---------------------------------------------------------------------------------------------
-// Write the fixtures, or with --check compare them. README.md is written by hand.
+// Write the fixtures, or with --check compare them. README.md, connectors/ and the sample feeds
+// presets/*.xml are written by hand (the fixtures README), so they are neither checked nor removed.
 // ---------------------------------------------------------------------------------------------
+
+const handWritten = (p) =>
+	p === "README.md" || p.startsWith("connectors/") || /^presets\/[^/]+\.xml$/.test(p);
 
 function existing(dir) {
 	let entries;
@@ -4017,7 +4202,7 @@ function existing(dir) {
 	);
 }
 
-const stale = existing(outDir).filter((p) => p !== "README.md" && !files.has(p));
+const stale = existing(outDir).filter((p) => !handWritten(p) && !files.has(p));
 const changed = [...files].filter(([p, content]) => {
 	try {
 		return !readFileSync(join(outDir, p)).equals(Buffer.from(content));

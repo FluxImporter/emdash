@@ -11,12 +11,15 @@ A connector produces one staged file that the existing readers parse. The import
 
 - **FTP, FTPS, SFTP** download the newest file matching a path or glob, byte for byte.
 - **SQL Server** runs a query and writes its rows as JSON Lines.
+- **Google Sheets, Airtable** (HTTPS API connectors) read every record of a sheet or table through the service's API
+  and write them as JSON Lines: the API records output (section 3.3).
 
 The file is read in the format the template's `source.format` names, which defaults to `"csv"` as in template v1
 (`docs/shared/template-format.md` §1). Neither platform reads the format from a file name or extension. So a template
 used with a connector always sets `source.format` explicitly: the wizard writes `"jsonl"` for SQL Server, whose
-output is always JSON Lines (named `query.jsonl`), and for a file connector the format the admin confirms when setting
-up the source (the wizard proposes it from the file's extension).
+output is always JSON Lines (named `query.jsonl`), and for Google Sheets and Airtable, whose provider forms name it
+(section 2.8), and for a file connector the format the admin confirms when setting up the source (the wizard proposes
+it from the file's extension).
 
 Both wizards propose a new URL source's format the same way: from its path's extension when it has one (`.csv`,
 `.json`, `.jsonl`, `.ndjson`, `.xml`, `.xlsx`), else from the media type of its fetch's response (its `Content-Type`,
@@ -57,9 +60,13 @@ Where each connector runs:
 | FTPS (explicit) | `ftps` | direct | Relay | direct (cURL, the same client as FTP, verifying certificates, section 2.2) |
 | SFTP | `sftp` | direct | Relay | direct (phpseclib, bundled) |
 | SQL Server | `sqlserver` | direct | Relay | Relay |
+| Google Sheets | `google-sheets` | direct | direct | direct |
+| Airtable | `airtable` | direct | direct | direct |
 
 "Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
 with a credential, on WordPress as the staged-file URL source of parity slice 3 with a credential header (section 8.7).
+The HTTPS API connectors never go through Relay: they need only `fetch()` and WebCrypto on EmDash, so they run on
+Node, on Workers and on sandboxed sites alike, from the Node-free entry `@fluximporter/connectors/api`.
 
 ## 2. Configuration
 
@@ -252,15 +259,287 @@ connector's kind. A source row (`packages/emdash/src/plugin/sources.ts`) stores:
 - `kind` on the row itself, not in `config`;
 - `config`, the provider's `parseConfig` result: the non-secret fields of the tables above, with their defaults, plus
   `credentials`;
-- `config.credentials`, an object mapping each secret's name (`password`, `privateKey`, `passphrase`) to the name of a
-  stored credential. The core checks that the map is well formed and that each credential exists (`BAD_CONFIG`
-  otherwise). A secret value is never in `config`; `parseConfig` refuses one (`BAD_CONFIG`).
+- `config.credentials`, an object mapping each secret's name (`password`, `privateKey`, `passphrase`,
+  `serviceAccountKey`, `apiKey`, `token`) to the name of a stored credential. The core checks that the map is well
+  formed and that each credential exists (`BAD_CONFIG` otherwise). A secret value is never in `config`;
+  `parseConfig` refuses one (`BAD_CONFIG`).
 
 At fetch time the provider gets `config` and `secrets`, where `secrets[name]` is the stored credential's value for each
 entry of `config.credentials` (`secrets.password`, `secrets.privateKey`, …). A credential deleted since is
 `CREDENTIAL_MISSING`. The "exactly one of `password` and `privateKey`" and "`passphrase` only with `privateKey`" rules
-of section 2.3 apply to the keys of `config.credentials`. `list_sources` and the other read tools show the kind and
+of section 2.3, and the "exactly one of `serviceAccountKey` and `apiKey`" rule of section 2.6, apply to the keys of
+`config.credentials`. `list_sources` and the other read tools show the kind and
 whether a credential is set, never `config` or a credential's name.
+
+### 2.6 Google Sheets
+
+Reads one tab of a Google Sheets spreadsheet through the Sheets API and writes its rows as API records (section 3.3).
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"google-sheets"` | yes | |
+| `spreadsheet` | string | yes | A spreadsheet ID (`^[A-Za-z0-9_-]{20,128}$`), or a Sheets URL, from which `parseConfig` keeps the ID (`/spreadsheets/d/<id>/`). |
+| `sheetId` | integer, 0 to 2^31 - 1 | yes | The tab's `sheetId` (the URL's `gid`), which stays the same when the tab is renamed. |
+| `headerRow` | integer, 1 to 1,000 | no, default `1` | The row that holds the column names. Rows above it are ignored. |
+| `serviceAccountKey` | string, secret | one of the two | A Google service account key, as the JSON file Google gives. |
+| `apiKey` | string, secret | one of the two | An API key, for a sheet shared with "Anyone with the link". |
+
+Exactly one of `serviceAccountKey` and `apiKey` is set.
+
+```json
+{
+  "kind": "google-sheets",
+  "config": {
+    "spreadsheet": "1FluxImporterFixtureSheet_0123456789abcdefg",
+    "sheetId": 0,
+    "headerRow": 1,
+    "credentials": { "serviceAccountKey": "sheets-reader-key" }
+  }
+}
+```
+
+**Auth.**
+
+- *Service account.* The key is a stored secret credential: a multi-line value up to 16,384 characters, as the core's
+  credential store already takes for SFTP keys (`SECRET_VALUE`, `plugin/credentials.ts`). A key is about 2.4 KB. At
+  fetch time the connector reads it as JSON. It must have `type: "service_account"`, a `client_email`, a
+  `private_key` in PEM PKCS#8 and `token_uri` equal to `https://oauth2.googleapis.com/token`. Anything else is
+  `BAD_CONFIG`, and in particular a `token_uri` naming another host, so a crafted key can't send a signed assertion
+  elsewhere.
+- The connector signs a JWT with RS256 (header `alg: "RS256"`, `typ: "JWT"`, `kid` set to `private_key_id`; claims
+  `iss` the `client_email`, `scope` `https://www.googleapis.com/auth/spreadsheets.readonly
+  https://www.googleapis.com/auth/drive.metadata.readonly`, `aud` the token URI, `iat` now, `exp` now + 3,600 s; header
+  and claims in that key order, JSON without spaces, each part base64url without padding). It posts it to the token
+  URI with `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` and `assertion=<the JWT>`. EmDash signs with
+  WebCrypto (`RSASSA-PKCS1-v1_5`, `SHA-256`), which Node and workerd both have. WordPress uses `openssl_sign()`, or
+  the bundled phpseclib when OpenSSL is missing. RS256 is deterministic, so both give the same bytes
+  (`docs/shared/fixtures/connectors/google-auth/`). The access token is never stored in plain text: EmDash caches it
+  in memory, WordPress in a non-autoloaded transient encrypted with `SecretBox`, until 60 s before `expires_in` runs
+  out, keyed by the SHA-256 of `client_email` and `private_key_id`.
+- The user shares the sheet with the service account's email, as with a person
+  (<https://developers.google.com/workspace/guides/create-credentials>). The form's notice says so and names the email
+  once a key is stored (the `tabs` picker answers it as its `notice`).
+- *API key.* Sent as `key=` on each Sheets and Drive request, never in a header the core might log. It reads only
+  files shared with "Anyone on the Internet with this link" (same page).
+- OAuth for a person's own Google account isn't offered yet.
+
+**Hosts.** The connector sends requests to `oauth2.googleapis.com` (the token exchange, service account only),
+`sheets.googleapis.com` (the pickers, the metadata and the cells) and `www.googleapis.com` (Drive `files.get`, the
+skip check), and refuses any other host before sending anything. Redirects are refused too (`redirect: "manual"` on
+EmDash, redirects off on WordPress): a `3xx` is `CONNECT_FAILED`. IDs from the configuration are checked against
+their patterns and percent-encoded before they go in a path.
+
+**Pickers** (section 2.8).
+
+| Field | Route (EmDash; WordPress adds `flux-importer-pro/v1/`) | `after` | Items |
+| --- | --- | --- | --- |
+| `spreadsheet` | (text) | | |
+| `sheetId` | `pro/google-sheets/tabs` | `spreadsheet` and a secret | Each grid tab: `sheetId`, labelled with its title. The `notice` names the service account's email, or the spreadsheet's title. |
+| `headerRow` | `pro/google-sheets/rows` | `spreadsheet`, `sheetId` and a secret | Rows 1 to 10 of the tab, each labelled `Row <n>: <its first 6 non-empty cells, joined with ", ">`, with `valueType: "number"`. |
+
+**Reading the sheet.**
+
+1. Metadata: `GET https://sheets.googleapis.com/v4/spreadsheets/{id}` with
+   `fields=properties.title,sheets.properties(sheetId,title,sheetType,gridProperties(rowCount,columnCount))`. The tab is
+   found by `sheetId`: missing is `NOT_FOUND`, a non-`GRID` tab (a chart sheet) `BAD_CONFIG`. A `sheetId` or
+   `startRow` the API leaves out is `0`.
+2. Cells: blocks of rows from `headerRow` to `rowCount`, each `GET …/spreadsheets/{id}` with `ranges='<title>'!A<r1>:<last
+   column><r2>` (the title quoted, `'` doubled; the last column is the letter of `columnCount`) and
+   `fields=sheets.data(startRow,rowData.values(effectiveValue,effectiveFormat.numberFormat.type))`
+   (<https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/get>: a field mask returns grid
+   data). A block holds at most 50,000 cells: `max(1, floor(50000 / columnCount))` rows. That keeps each answer far
+   under the 2 MB payload Google recommends (<https://developers.google.com/workspace/sheets/api/limits>).
+3. Records follow the XLSX reader's rules exactly (Source formats, "XLSX"), using the core's header and row rules:
+   - header names are trimmed; an empty one becomes `column_<letter>` and a repeated one gets `_2`, `_3` and so on;
+     the header ends at its last named column;
+   - `_row` holds the sheet's row number, unless a header is named `_row`;
+   - rows without values are skipped, and cells right of the last header are ignored.
+
+   The renames aren't reported as warnings (a connector's output carries none). The sample shows them. A sheet whose
+   header row is empty, or that has no rows, gives an empty output. A `headerRow` past the tab's `rowCount` gives an
+   empty output without a cells request.
+4. Cell values (<https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/cells>):
+   `effectiveValue.stringValue` is text and `boolValue` a boolean. `numberValue` is a number, or a date when
+   `effectiveFormat.numberFormat.type` is `DATE`, `TIME` or `DATE_TIME`. An `errorValue` or no value is `null`. Dates
+   are serial numbers counted from 30 December 1899
+   (<https://developers.google.com/workspace/sheets/api/reference/rest/v4/DateTimeRenderOption>). They are written as
+   the XLSX reader writes dates: `YYYY-MM-DD` at midnight, else `YYYY-MM-DDTHH:mm:ss`, no zone, null outside the years
+   0000 to 9999 (a `TIME` cell of 0.375 is `1899-12-30T09:00:00`). Percentages stay fractions (`0.125`), as in XLSX. A
+   header cell is named by the text of its value, as the XLSX reader names it: a number as JavaScript writes it
+   (`2026`), a boolean `true` or `false`, a date-formatted cell its date text (`2026-01-01`); an error cell counts as
+   empty.
+
+**Mapping defaults.** None beyond the deterministic suggester. A sheet without an identifier column is keyed by `_row`
+at best, and inserting a row then re-keys every row below it. The source dialog's help and the docs say to add an ID
+column.
+
+**Incremental runs:** section 4.
+
+**Errors.**
+
+| Answer | Code and message |
+| --- | --- |
+| Token endpoint `400 invalid_grant` (OAuth's flat body, `{"error":"invalid_grant","error_description":…}`) | `AUTH_FAILED`: "Google refused the service account key: the key was deleted or disabled, or the server's clock is off". |
+| `401` | `AUTH_FAILED`. |
+| `403 PERMISSION_DENIED` | `AUTH_FAILED`: "The spreadsheet isn't shared with <client_email>", or with an API key, "isn't shared with Anyone with the link". |
+| `403` with reason `SERVICE_DISABLED` or `accessNotConfigured` | `BAD_CONFIG`: "Enable the Google Sheets API in the Google Cloud project of this key". |
+| `404` | `NOT_FOUND`. |
+| `400 FAILED_PRECONDITION` ("This operation is not supported for this document") | `BAD_CONFIG`: "This is an Excel file stored in Google Drive, not a Google Sheet. Open it in Google Sheets and save it as a Google Sheet, or import the .xlsx file from a URL." |
+| `429`, `500`, `503` | Retried after `min(2^n s + up to 1 s, 32 s)`, n from 0, while the fetch's 120 s allow (the backoff the limits page describes). Then `RATE_LIMITED` for `429` or `CONNECT_FAILED` for `5xx`. |
+
+A `403` is matched by its reason first, then by its status: the reason is `reason` of the `error.details[]` item whose
+`@type` is `type.googleapis.com/google.rpc.ErrorInfo`, or the legacy `error.errors[].reason`. `SERVICE_DISABLED` and
+`accessNotConfigured` give the "Enable the Google Sheets API" row, even though such a body also carries
+`status: "PERMISSION_DENIED"`; any other `403` gives the `PERMISSION_DENIED` row.
+
+Drive's answers to the skip check are the exception: any answer but `200` only turns the early skip off (section 4).
+
+**Limits.** The site's size limit applies to the output (section 5). Google's quotas are 300 read requests a minute per
+project and 60 a minute per user per project (<https://developers.google.com/workspace/sheets/api/limits>); with a
+service account the "user" is the account. A fetch makes 2 requests plus one per block (a 100,000-row, 10-column sheet
+takes 22), so within the 120 s it reads several million cells. Past that it is `TIMEOUT`.
+
+**Tests.** `docs/shared/fixtures/connectors/google-sheets/` holds recorded exchanges both platforms replay. The test
+key in `google-auth/` is committed without its PEM header lines and without a service-account JSON around it, because
+GitHub's secret scanning refuses either in a push to this repository and the bypass isn't used (controller ruling,
+2026-12-22): each test suite (EmDash core, Pro, WordPress) builds the PEM and the JSON key at test time, as the
+fixtures README says. The key is unchanged, so the expected JWT is byte for byte the same on every platform.
+
+### 2.7 Airtable
+
+Reads one table of an Airtable base, or one view of it, through the Web API and writes its records as API records
+(section 3.3).
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"airtable"` | yes | |
+| `base` | string | yes | `^app[A-Za-z0-9]{14}$`. |
+| `table` | string | yes | `^tbl[A-Za-z0-9]{14}$`: the table ID, which stays the same when the table is renamed. |
+| `view` | string | no | `^viw[A-Za-z0-9]{14}$`: only that view's records, in its order. |
+| `token` | string, secret | yes | A personal access token with the scopes `data.records:read` and `schema.bases:read`, with the base added to it (<https://airtable.com/developers/web/api/scopes>). |
+
+```json
+{
+  "kind": "airtable",
+  "config": {
+    "base": "appFluxImporter01",
+    "table": "tblProducts000001",
+    "view": "viwInStockOnly001",
+    "credentials": { "token": "airtable-shop-token" }
+  }
+}
+```
+
+**Auth.** `Authorization: Bearer <token>` on each request. The docs and the form's help ask for a token limited to
+the two read scopes and to the bases being imported.
+
+**Hosts.** The connector sends requests to `api.airtable.com` only (bases, schema, records and the incremental check),
+refuses any other host before sending anything, and refuses redirects (a `3xx` is `CONNECT_FAILED`). Attachment files
+on `*.airtableusercontent.com` are downloaded by the core's media fetch, not by the connector, with its existing SSRF
+guard. IDs from the configuration are checked against their patterns before they go in a path.
+
+**Pickers** (section 2.8).
+
+| Field | Route (EmDash; WordPress adds `flux-importer-pro/v1/`) | `after` | Items |
+| --- | --- | --- | --- |
+| `base` | `pro/airtable/bases` | `token` | `GET /v0/meta/bases`, every page (up to 1,000 bases a page; <https://airtable.com/developers/web/api/list-bases>), labelled with each base's name. |
+| `table` | `pro/airtable/tables` | `token`, `base` | `GET /v0/meta/bases/{base}/tables` (<https://airtable.com/developers/web/api/get-base-schema>), each table by name. |
+| `view` | `pro/airtable/views` | `token`, `base`, `table` | First `""` labelled "All records", then the table's views by name. |
+
+**Reading the table** (<https://airtable.com/developers/web/api/list-records>):
+
+1. Schema: `GET https://api.airtable.com/v0/meta/bases/{base}/tables`. The table must be there (`NOT_FOUND` otherwise),
+   and so must the view when one is set. This gives the fields in order, with their IDs, names and types.
+2. Records: `GET https://api.airtable.com/v0/{base}/{table}?pageSize=100&returnFieldsByFieldId=true` with `view` and
+   `offset` as needed, until a page has no `offset`. Field IDs are mapped to names from the schema of step 1, so a
+   field renamed during the fetch doesn't change keys half-way.
+3. A `422 LIST_RECORDS_ITERATOR_NOT_AVAILABLE` restarts the listing from the first page, once, as the docs advise.
+   The records of the abandoned listing are dropped. A second one is `CONNECT_FAILED`.
+
+**Output keys.** `_id` (the record ID), `_createdTime` (ISO 8601 with `Z`), then every field of the table in schema
+order, by name. A field named `_id` or `_createdTime` gets `_2` added, as repeated headers do. Airtable leaves empty
+fields out of a record ("Returned records do not include any fields with 'empty' values"), so the connector writes
+them as `null`, or `false` for a checkbox. A value the API does give (`""`, `0`, `[]`) is kept.
+
+**Values** (<https://airtable.com/developers/web/api/field-model>, `cellFormat=json`):
+
+| Field type | Output |
+| --- | --- |
+| `singleLineText`, `multilineText`, `richText` (Markdown), `email`, `url`, `phoneNumber`, `singleSelect` | string (a `singleSelect` given as `{ id, name }` gives `name`) |
+| `number`, `percent` (fraction), `currency`, `duration` (seconds), `rating`, `autoNumber`, `count` | number |
+| `checkbox` | `true`, or `false` when the API leaves it out |
+| `date` | `"YYYY-MM-DD"` |
+| `dateTime`, `createdTime`, `lastModifiedTime` | ISO 8601 with `Z` |
+| `multipleSelects` | list of strings |
+| `multipleRecordLinks` | list of record IDs |
+| `multipleAttachments` | list of attachment objects: `id`, `url`, `filename`, `type`, `size`, and `width` and `height` for images, in that order (thumbnails left out) |
+| `singleCollaborator`, `createdBy`, `lastModifiedBy` | `{ "id", "email", "name" }`, always those three keys in that order, a missing one `null` (deactivated users, groups) and any other key dropped; list of those for `multipleCollaborators` |
+| `barcode` | its `text` |
+| `button` | its `url`, or `null` |
+| `aiText` | its `value` |
+| `formula`, `rollup`, `lookup` (`multipleLookupValues`) | the value as the API gives it (a scalar or a list); an error value (`{ "error": … }`, `{ "specialValue": … }`) is `null`, and in a list each error item is `null` while the list stays |
+| any other type | the value as the API gives it |
+
+**Mapping defaults.** The form's `suggest` is `{ "key": "_id", "referenceMatch": "key" }` (section 2.8). So the wizard
+keys every Airtable table on its record ID, and a `reference` field reading a linked-record field links by those keys.
+A linked-record field links only to entries imported from the linked table with key `_id`; the docs say to import the
+linked table first. Attachment lists are suggested for `image` and `file` fields, multiple selects for `multiSelect`
+fields, checkboxes for `boolean` fields and dates for `datetime` fields, by the core suggester's existing type rules
+plus attachment objects (`docs/shared/template-format.md` §12.2).
+
+**Attachments.** Airtable's URLs expire two hours after the API returns them (field model page). Each fetch returns new
+ones. Because the media identity is the attachment's `id` (`template-format.md` §12.2), a re-run reuses the media item
+and never downloads or duplicates it. A real run made long after its dry run, whose new attachments' URLs have
+expired, fails those downloads with the "fetch the source again" message.
+
+**Incremental runs:** section 4.
+
+**Rate limits** (<https://airtable.com/developers/web/api/rate-limits>): 5 requests a second per base, and 50 a second
+per user across their tokens. A `429` asks the caller to wait 30 seconds.
+
+- The connector paces its own requests to at most 4 a second per base, within one fetch.
+- On `429` it waits 30 s and retries the same request, at most twice in a fetch while the 120 s allow. Then it is
+  `RATE_LIMITED`, with Airtable's message.
+- `502` and `503` are retried once after 2 s. Then they are `CONNECT_FAILED`.
+- Airtable also caps API calls a month per workspace by plan: 1,000 on Free, 100,000 on Team
+  (<https://support.airtable.com/docs/managing-api-call-limits-in-airtable>). The incremental check costs one call. An
+  hourly schedule costs about 744 calls a month in checks, plus `ceil(records / 100) + 1` calls a full fetch (a schema
+  call and the record pages). The schedule dialog's help and the docs give this arithmetic, and the docs recommend
+  every 2 hours or more on the Free plan.
+
+**Errors.** `401` is `AUTH_FAILED`. `403` (`INVALID_PERMISSIONS`, `INVALID_PERMISSIONS_OR_MODEL_NOT_FOUND`) is
+`AUTH_FAILED`: "The token can't read this base or table: add the base to the token and give it data.records:read and
+schema.bases:read, or check the table still exists". `404` is `NOT_FOUND`. Any other `422` is `BAD_CONFIG` with
+Airtable's message (<https://airtable.com/developers/web/api/errors>).
+
+**Limits.** At 4 requests a second, the 120 s total reads about 45,000 records in one fetch, less any waits. A bigger
+table needs a view that filters it. The docs say so (section 9, D14 and the Wave 1 design appendix's D6).
+
+**Tests.** `docs/shared/fixtures/connectors/airtable/` holds recorded exchanges both platforms replay.
+
+### 2.8 Provider forms
+
+A provider describes its source dialog with a form (EmDash `ProviderForm`; WordPress `ProviderForm::of()`). These
+additions apply on both platforms:
+
+- **Choice fields.** `type: "choice"` with `choices: { "route": "<route>", "after": ["<field>", …],
+  "valueType": "text" | "number" }`. The source dialog asks `route` for the items once every field named in `after`
+  has a value: a typed or stored secret counts. It shows them in a select. `route` is an extension route: on EmDash a
+  plugin route name (`pro/airtable/bases`), on WordPress a REST route (`flux-importer-pro/v1/airtable/bases`, matching
+  `^[a-z0-9-]+/v[0-9]+(/[a-z0-9-]+)+$`). `valueType` (default `"text"`) is how the value is stored in `config`.
+- **The picker request** (a POST): `{ "config": { …the non-secret fields so far… }, "credentials": { "<secret>":
+  "<credential name>" }, "secrets": { "<secret>": "<typed value>" } }`. A typed value wins over a stored credential.
+  The route resolves names with the core's credential store (`CREDENTIAL_MISSING` for a deleted one) and never
+  returns a secret. The answer: `{ "items": [{ "value": "<text or number>", "label": "<text>" }], "notice": "<text>" }`,
+  at most 1,000 items, `notice` optional. Failures use the connector's codes (section 7) with its message. On EmDash
+  the route is a state-changing request (`X-EmDash-Request: 1`); on WordPress it needs `manage_options` and the REST
+  nonce.
+- **`format`** on the form: the format the provider's output always has (`"jsonl"` for API records and for SQL
+  Server). The wizard proposes it before every other rule of section 1. The core's `row.kind === "sqlserver"` rule
+  stays for a Pro plugin older than this release.
+- **`suggest`** on the form: `{ "key": "<path>", "referenceMatch": "id" | "slug" | "key" }`. The deterministic
+  suggester proposes `key` as the import key when the sample has it, and writes `referenceMatch` into each
+  `reference` mapping it suggests.
 
 ## 3. Output
 
@@ -309,6 +588,41 @@ Times finer than a millisecond are truncated. Example output:
 {"sku":"A-100","name":"Desk lamp","price":"24.90","updated_at":"2026-11-29T18:02:11.000"}
 ```
 
+### 3.3 API records (Google Sheets, Airtable)
+
+Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
+`source.format: "jsonl"`, which the provider form names (section 4.2), so the wizard proposes it.
+
+- **Encoding.** UTF-8, one JSON object per record, each followed by `\n` (the last one too). An empty table or sheet
+  stages an empty file (0 bytes): a valid source with no records.
+- **The whole table.** The connector reads every page before staging anything. A failure on any page fails the fetch,
+  and nothing is staged, so no import ever sees part of a table (section 5 of `connectors.md` applies as for the other
+  connectors).
+- **Keys.** Each connector defines its keys (sections 5.3 and 5.4), in a fixed order. Every record has every key: an
+  empty value is `null`, never a missing key, so a path the template reads is never "not found in the first 20
+  records" because the first rows happen to be empty. A name containing `.` is kept as written. It can't be named by a
+  `from` path, so the wizards offer it as an expression with the name in backticks (`` `No. of units` ``; section 4.3).
+- **Values.** JSON `null`, booleans, numbers, strings, lists and objects as each connector's table says. Numbers are
+  finite JSON numbers. Date-only values are `"YYYY-MM-DD"`. Date-times are ISO 8601: with `Z` when the API gives an
+  instant (Airtable), without a zone when it gives a wall-clock value (Sheets, as the XLSX reader writes it).
+- **Attachments.** A list of *attachment objects*:
+  `{ "id": "<stable id>", "url": "<download URL>", "filename": "<name>", "type": "<MIME type>", "size": <bytes> }`, plus
+  `width` and `height` for images when the API gives them. `id` is stable for the same file across fetches and unique
+  across the site's sources. `url` may be temporary. The `image` and `file` mappings read attachment objects (section
+  4.1), and the media identity is `id`, not `url`.
+- **Linked records.** A list of the linked records' IDs (strings), in the API's order. A `reference` mapping with
+  `match: "key"` links them to entries imported from the linked table with its record ID as their key.
+- **Size.** The connector counts the bytes it writes against the site's limit (`maxSourceBytes` on EmDash,
+  `wp_max_upload_size()` on WordPress) and stops with `TOO_LARGE` past it.
+
+The text above is the Wave 1 design appendix's section 3, word for word, so its references are the appendix's: its
+sections 5.3 and 5.4 are this document's 2.6 and 2.7, its 4.1 is `docs/shared/template-format.md` §12.2, its 4.2 is
+section 2.8 here, and its 4.3 is the Source formats rule for keys containing `.`. The bytes of each line are
+`JSON.stringify`'s, keys in the connector's order, even for a name that is an array index (`2026`), and numbers as
+JavaScript writes them (`1e+25`, not PHP's `1.0e+25`); WordPress writes them with `JSON_UNESCAPED_SLASHES |
+JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS` (U+2028 and U+2029 unescaped) and writes floats in exponent
+form as JavaScript does. The connector fixtures compare the files byte for byte.
+
 ## 4. Change detection
 
 A schedule skips an unchanged source, as URL sources do with `ETag`. A run with `force` skips the checks and always
@@ -325,6 +639,44 @@ fetches.
   SHA-256 of the merged staged file equals the last fetch's. Every run fetches all pages, with no early skip.
   `ETag` and `Last-Modified` aren't used for a paged fetch: no validator is sent and none is stored. Switching a
   source to or from `paging` is a changed fetch, since no stored validator is compared.
+- **Google Sheets.** Before reading, unless `force` is set or there is no previous fetch:
+  `GET https://www.googleapis.com/drive/v3/files/{id}?fields=modifiedTime&supportsAllDrives=true`
+  (<https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get>). The fetch is unchanged, with no
+  Sheets request, when `previous.state` equals `{ spreadsheet, sheetId, headerRow, modifiedTime }`. Drive defines
+  `modifiedTime` as "the last time the file was modified by anyone"
+  (<https://developers.google.com/workspace/drive/api/reference/rest/v3/files>). Formula results that change without
+  an edit (`NOW()`, `IMPORTRANGE`, `GOOGLEFINANCE`) don't move it. The docs say so, and `force` reads the sheet
+  anyway. When Drive answers `403` or `404` (the Drive API isn't enabled for the key's project, or an API key can't
+  read the file's metadata), there is no early skip: the sheet is read, and the output's SHA-256 decides. Any other
+  answer but `200` (a `401`, `429` or `5xx`) does the same: it isn't retried and doesn't fail the fetch. A fetch
+  that read the sheet records `{ spreadsheet, sheetId, headerRow, modifiedTime }` with the `modifiedTime` Drive gave
+  it, or without `modifiedTime` when it didn't ask Drive (the first fetch, `force`) or Drive refused, so the next
+  fetch reads the sheet and the hash decides.
+- **Airtable.** `state` is `{ base, table, view, since, fullAt }`, with `view` `""` when none is set. Unless `force`
+  is set or there is no previous fetch:
+
+  1. A full fetch is due when `base`, `table` or `view` differ from `previous.state`, or when 24 hours or more have
+     passed since `fullAt`.
+  2. Otherwise one request,
+     `GET /v0/{base}/{table}?pageSize=1&filterByFormula=IS_AFTER(LAST_MODIFIED_TIME(),'<since>')` (with `view`),
+     decides. No record means unchanged, and the state stays as it was. A record means a full fetch.
+  3. A full fetch records `since` as the `Date` header of its first records page answered `200` (the first one of
+     the fetch, even when the listing restarts) minus 60 s, using Airtable's clock rather than the site's, and
+     `fullAt` as the site's `now()`. Both are ISO 8601 UTC instants with milliseconds
+     (`2026-12-31T23:59:01.000Z`). A page without a `Date` header that parses (RFC 9110's date) falls back to the
+     site's `now()` minus 60 s.
+
+  The check asks for no field and makes no schema call, so it costs exactly one request; it returns at most one
+  record. (The design appendix also names the primary field with `fields[]`; that needs the field's ID, which only the
+  schema call gives, so the check leaves it out.) `LAST_MODIFIED_TIME()` "returns the date and time of the most
+  recent modification made by a user in a non-computed field in the table"
+  (<https://support.airtable.com/docs/formula-field-reference>). So a deleted record, a change that reaches a record
+  only through a lookup or rollup, and a renamed field don't trigger a full fetch. The 24-hour full fetch catches
+  them, and so does any run with `force`. The docs say so. With the default "Missing entries" setting (leave them
+  alone) a deletion changes nothing anyway.
+
+Then, for Google Sheets and Airtable as for SQL Server, a fetch that read the data compares the SHA-256 of its output
+with the last fetch's: equal is unchanged, with the new `state`.
 
 ### 4.1 On EmDash
 
@@ -336,7 +688,7 @@ the provider gets back as `previous` (absent with `force`, or once its staged fi
 | `at` | the fetch time (`now()`) |
 | `status` | `200`, always (it is the HTTP status for URL sources) |
 | `sha256`, `bytes`, `uploadId` | from `stage`'s result for a changed fetch; `previous`'s for an unchanged one |
-| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL Server: none. |
+| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL Server: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }` (section 4). |
 | `etag`, `lastModified`, `records` | not set by connectors (`records` is the core's, kept from `previous`) |
 
 `state` is an optional object of strings and finite numbers; the core stores it, hands it back as `previous.state`,
@@ -357,6 +709,10 @@ returns `changed: true` with the new file and `state`.
   each page and not to the merged file, whose size can differ. Over it is `TOO_LARGE` for the whole fetch.
 - A failed fetch leaves no staged file and doesn't change the last successful fetch, so nothing is imported from a
   partial file.
+- **API connectors** (Google Sheets, Airtable) count the bytes they write against the site's limit and stop with
+  `TOO_LARGE` past it (section 3.3). Their other budgets: Sheets reads blocks of at most 50,000 cells
+  (section 2.6), Airtable pages of 100 records at most 4 requests a second (section 2.7). Waits for rate limits count
+  against the 120 s total of section 6.
 
 ## 6. Timeouts
 
@@ -369,6 +725,10 @@ Either one running out is `TIMEOUT`, and the connection is closed.
 
 A paged URL source (`source.paging`) applies the 15 s connect timeout to each page request, and the 120 s total to all
 of its requests together. Any failure on any page fails the whole fetch, and nothing is staged.
+
+The API connectors (Google Sheets, Airtable) apply both per request and per fetch: 15 s to connect to each request,
+until its response headers arrive, and 120 s for the whole fetch, every request and every wait for a rate limit
+included. On WordPress the 120 s are summed over the fetch's steps (D8).
 
 ## 7. Errors
 
@@ -383,9 +743,18 @@ query") and the server's own message where there is one. Messages never contain 
 | `TOO_LARGE` | The file or result is over the limit (section 5). |
 | `QUERY_FAILED` | SQL Server reports an error for the query, the query returns no result set or more than one, or a column is unnamed, duplicated or of an unsupported type. |
 | `TIMEOUT` | A timeout in section 6 ran out. |
+| `RATE_LIMITED` | (API connectors) The API kept refusing for its rate limit, or the account's monthly allowance is used up, past the waits section 2.6 or 2.7 allows. The message quotes the API's own. |
+
+For the API connectors, `CONNECT_FAILED` also covers a `5xx` answer that a retry didn't cure, a redirect (refused,
+sections 2.6 and 2.7), and a second `LIST_RECORDS_ITERATOR_NOT_AVAILABLE` from Airtable; `AUTH_FAILED` a token or key
+the service refuses, or a sheet or base the credential can't read; `NOT_FOUND` a tab, table or view that isn't there.
+Sections 2.6 and 2.7 map each answer, and their messages say what to do. Upstream text in a message goes through
+`quoteSafely`, and no message holds a secret.
 
 On EmDash these are the source's `lastError` codes (`ProviderError` codes). Configuration problems are refused before
-any connection with `BAD_CONFIG`, an SFTP private key that can't be read or decrypted included (section 2.3).
+any connection with `BAD_CONFIG`, an SFTP private key that can't be read or decrypted included (section 2.3), and so
+is a Google service-account key that isn't one (section 2.6), a Google API that isn't enabled, and an Excel file
+stored in Drive. Relay doesn't serve the API connectors, so section 8 doesn't change for them.
 
 ## 8. Flux Relay
 
@@ -549,3 +918,10 @@ Settled:
   unauthenticated and returns the version (section 8.2); Relay's `maxBytes` defaults to 50 MiB (section 8.6).
 - **D12 (settled).** FTPS always verifies the server certificate, on both platforms. WordPress needs a verifying
   client instead of `ftp_ssl_connect`: cURL, one client for FTP and FTPS (section 2.2).
+- **D13 (Wave 1, settled).** Presets are shared files (`docs/shared/presets/`) of ordinary templates keyed by roles,
+  plus each role's match names and WordPress target; applying one gives an ordinary template, and no template key
+  records the preset. The HTTPS API connectors write one new output kind, API records (section 3.3), which the import
+  engines read with the existing JSON Lines reader. (Wave 1 design appendix §2 and §3.)
+- **D14 (Wave 1, settled).** Airtable's incremental check can't be exact: `LAST_MODIFIED_TIME()` ignores deletions and
+  computed fields, and Airtable has no cheap "table changed" call. So a one-request check skips an unchanged table,
+  and a full fetch runs at least every 24 hours and with every `force` (section 4).

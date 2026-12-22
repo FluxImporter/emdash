@@ -1,0 +1,7 @@
+{
+	"base": "appFluxImporter01",
+	"table": "tblProducts000001",
+	"view": "viwInStockOnly001",
+	"since": "2026-12-31T23:59:01.000Z",
+	"fullAt": "2027-01-01T00:00:00.000Z"
+}

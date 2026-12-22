@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+  <channel>
+    <title>Price forms</title>
+    <link>https://prices.example.com/</link>
+    <description>Each item holds one g:price form.</description>
+    <item>
+      <g:id>P-1</g:id>
+      <title>Point decimal</title>
+      <g:price>15.00 USD</g:price>
+    </item>
+    <item>
+      <g:id>P-2</g:id>
+      <title>Comma thousands, point decimal</title>
+      <g:price>1,299.00 USD</g:price>
+    </item>
+    <item>
+      <g:id>P-3</g:id>
+      <title>Comma decimal</title>
+      <g:price>15,99 EUR</g:price>
+    </item>
+    <item>
+      <g:id>P-4</g:id>
+      <title>Whole number</title>
+      <g:price>1299 EUR</g:price>
+    </item>
+    <item>
+      <g:id>P-5</g:id>
+      <title>Not a price</title>
+      <g:price>abc</g:price>
+    </item>
+    <item>
+      <g:id>P-6</g:id>
+      <title>No price</title>
+    </item>
+    <item>
+      <g:id>P-7</g:id>
+      <title>Point thousands, comma decimal</title>
+      <g:price>1.299,00 EUR</g:price>
+    </item>
+  </channel>
+</rss>

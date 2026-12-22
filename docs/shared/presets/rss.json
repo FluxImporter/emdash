@@ -1,0 +1,162 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "rss",
+	"label": "RSS or Atom feed",
+	"description": "Blog posts, news and podcasts from an RSS 2.0, RSS 1.0 (RDF) or Atom 1.0 feed.",
+	"variants": [
+		{
+			"id": "rss2",
+			"label": "RSS 2.0",
+			"requires": [],
+			"template": {
+				"version": 1,
+				"source": { "format": "xml", "records": "rss/channel/item" },
+				"key": { "expr": "($g := $type(guid) = 'object' ? guid.`#text` : guid; $g ? $g : link)" },
+				"slug": { "from": "title" },
+				"fields": {
+					"title": { "type": "text", "from": "title" },
+					"link": { "type": "text", "from": "link" },
+					"summary": { "type": "text", "from": "description" },
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"expr": "`content:encoded` ? `content:encoded` : description"
+					},
+					"author": { "type": "text", "expr": "($c := `dc:creator`[0]; $c ? $c : author[0])" },
+					"updated": { "type": "date", "from": "atom:updated" },
+					"image": {
+						"type": "image",
+						"expr": "($e := enclosure[$substring(`@type`, 0, 6) = 'image/'][0].`@url`; $m := `media:content`[`@medium` = 'image' or $substring(`@type`, 0, 6) = 'image/'][0].`@url`; $e ? $e : ($m ? $m : `media:thumbnail`[0].`@url`))"
+					},
+					"enclosure": {
+						"type": "file",
+						"expr": "enclosure[$not($substring(`@type`, 0, 6) = 'image/')][0].`@url`"
+					}
+				},
+				"taxonomies": {
+					"categories": { "expr": "category.($type($) = 'object' ? `#text` : $)", "create": true }
+				},
+				"publishedAt": { "from": "pubDate", "format": "rfc2822" },
+				"rules": { "mode": "upsert" }
+			}
+		},
+		{
+			"id": "rss1",
+			"label": "RSS 1.0 (RDF)",
+			"requires": [],
+			"template": {
+				"version": 1,
+				"source": { "format": "xml", "records": "rdf:RDF/item" },
+				"key": { "expr": "`@rdf:about` ? `@rdf:about` : link" },
+				"slug": { "from": "title" },
+				"fields": {
+					"title": { "type": "text", "from": "title" },
+					"link": { "type": "text", "from": "link" },
+					"summary": { "type": "text", "from": "description" },
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"expr": "`content:encoded` ? `content:encoded` : description"
+					},
+					"author": { "type": "text", "expr": "`dc:creator`[0]" },
+					"updated": { "type": "date", "from": "dc:date" }
+				},
+				"taxonomies": {
+					"categories": { "from": "dc:subject", "create": true }
+				},
+				"publishedAt": { "from": "dc:date" },
+				"rules": { "mode": "upsert" }
+			}
+		},
+		{
+			"id": "atom",
+			"label": "Atom 1.0",
+			"requires": [],
+			"template": {
+				"version": 1,
+				"source": { "format": "xml", "records": "feed/entry" },
+				"key": { "from": "id" },
+				"slug": { "from": "title" },
+				"fields": {
+					"title": { "type": "text", "from": "title" },
+					"link": {
+						"type": "text",
+						"expr": "link[$not($exists(`@rel`)) or `@rel` = 'alternate'][0].`@href`"
+					},
+					"summary": { "type": "text", "from": "summary" },
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"expr": "($c := content[$not($exists(`@type`)) or `@type` = 'html' or `@type` = 'text'][0]; $type($c) = 'object' ? $c.`#text` : $c)"
+					},
+					"author": { "type": "text", "expr": "author[0].name" },
+					"updated": { "type": "date", "from": "updated" },
+					"image": {
+						"type": "image",
+						"expr": "($l := link[`@rel` = 'enclosure' and $substring(`@type`, 0, 6) = 'image/'][0].`@href`; $l ? $l : `media:thumbnail`[0].`@url`)"
+					},
+					"enclosure": {
+						"type": "file",
+						"expr": "link[`@rel` = 'enclosure' and $not($substring(`@type`, 0, 6) = 'image/')][0].`@href`"
+					}
+				},
+				"taxonomies": {
+					"categories": { "expr": "category.`@term`", "create": true }
+				},
+				"publishedAt": { "expr": "published ? published : updated" },
+				"rules": { "mode": "upsert" }
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": ["title", "name", "headline"],
+			"wordpress": "post_title"
+		},
+		"link": {
+			"label": "Link",
+			"match": ["link", "url", "source url", "permalink", "canonical"],
+			"wordpress": "meta:source_url"
+		},
+		"summary": {
+			"label": "Summary",
+			"match": ["summary", "excerpt", "description", "teaser", "dek"],
+			"wordpress": "post_excerpt"
+		},
+		"content": {
+			"label": "Content",
+			"match": ["content", "body", "text", "article"],
+			"wordpress": "post_content"
+		},
+		"author": { "label": "Author", "match": ["author", "byline", "creator", "writer"] },
+		"updated": {
+			"label": "Updated",
+			"match": ["updated", "modified", "last updated", "updated at"],
+			"wordpress": "meta:updated"
+		},
+		"image": {
+			"label": "Image",
+			"match": ["image", "featured image", "cover", "thumbnail", "picture", "photo", "hero"],
+			"wordpress": "post_thumbnail"
+		},
+		"enclosure": {
+			"label": "Enclosure",
+			"match": ["enclosure", "audio", "podcast", "attachment", "file", "media"]
+		}
+	},
+	"taxonomies": {
+		"categories": {
+			"label": "Categories",
+			"match": ["category", "categories", "tags", "topics", "subjects"],
+			"wordpress": "category"
+		}
+	}
+}

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+  xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+  xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>The Workshop Podcast</title>
+    <link>https://podcast.example.com/</link>
+    <description>Conversations about making things.</description>
+    <itunes:author>Example Studio</itunes:author>
+    <item>
+      <title>Episode 12: Brass and glass</title>
+      <link>https://podcast.example.com/episodes/12</link>
+      <guid isPermaLink="false">podcast-example-ep-12</guid>
+      <pubDate>Tue, 24 Nov 2026 06:00:00 +0000</pubDate>
+      <author>hosts@podcast.example.com (Sam and Kim)</author>
+      <itunes:duration>00:42:10</itunes:duration>
+      <description><![CDATA[<p>We talk about <em>brass</em> fittings.</p>]]></description>
+      <enclosure url="https://cdn.podcast.example.com/ep12.mp3" length="40478312" type="audio/mpeg"/>
+      <media:content url="https://cdn.podcast.example.com/ep12-cover.jpg" type="image/jpeg"/>
+    </item>
+    <item>
+      <title>Episode 11: Wiring safely</title>
+      <link>https://podcast.example.com/episodes/11</link>
+      <guid isPermaLink="false">podcast-example-ep-11</guid>
+      <pubDate>Tue, 17 Nov 2026 06:00:00 +0000</pubDate>
+      <description>Earth, fuses and testers.</description>
+      <enclosure url="https://cdn.podcast.example.com/ep11-cover.png" length="81234" type="image/png"/>
+      <enclosure url="https://cdn.podcast.example.com/ep11.m4a" length="38001200" type="audio/x-m4a"/>
+    </item>
+  </channel>
+</rss>

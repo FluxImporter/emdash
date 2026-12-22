@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "the key was deleted or disabled, or the server's clock is off"
+}

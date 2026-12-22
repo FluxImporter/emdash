@@ -1,0 +1,5 @@
+{"_id":"recLamp1000000000","_createdTime":"2026-12-01T10:00:00.000Z","Name":"Lamp1","Price":39.5,"In stock":true}
+{"_id":"recLamp2000000000","_createdTime":"2026-12-01T10:00:00.000Z","Name":"Lamp2","Price":89,"In stock":false}
+{"_id":"recLamp3000000000","_createdTime":"2026-12-01T10:00:00.000Z","Name":"Lamp3","Price":12,"In stock":true}
+{"_id":"recLamp4000000000","_createdTime":"2026-12-01T10:00:00.000Z","Name":"Lamp4","Price":4.99,"In stock":true}
+{"_id":"recLamp5000000000","_createdTime":"2026-12-01T10:00:00.000Z","Name":"Lamp5","Price":0.5,"In stock":false}

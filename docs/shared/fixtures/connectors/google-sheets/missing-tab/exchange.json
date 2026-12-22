@@ -1,0 +1,85 @@
+{
+	"config": {
+		"spreadsheet": "1FluxImporterFixtureSheet_0123456789abcdefg",
+		"sheetId": 5,
+		"headerRow": 1
+	},
+	"secrets": {
+		"serviceAccountKey": {
+			"fixture": "google-auth/service-account.json"
+		}
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "oauth2.googleapis.com",
+			"path": "/token",
+			"query": [],
+			"form": [
+				["grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"],
+				[
+					"assertion",
+					"eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjY2ZGE0ZjJmOGQ2Njk3OTIzYWE0NjEyYzNlZDEyNDM1NjBjM2NlYjUifQ.eyJpc3MiOiJmaXh0dXJlLXJlYWRlckBmbHV4LWltcG9ydGVyLXRlc3QuaWFtLmdzZXJ2aWNlYWNjb3VudC5jb20iLCJzY29wZSI6Imh0dHBzOi8vd3d3Lmdvb2dsZWFwaXMuY29tL2F1dGgvc3ByZWFkc2hlZXRzLnJlYWRvbmx5IGh0dHBzOi8vd3d3Lmdvb2dsZWFwaXMuY29tL2F1dGgvZHJpdmUubWV0YWRhdGEucmVhZG9ubHkiLCJhdWQiOiJodHRwczovL29hdXRoMi5nb29nbGVhcGlzLmNvbS90b2tlbiIsImlhdCI6MTc5ODc2MTYwMCwiZXhwIjoxNzk4NzY1MjAwfQ.NJaDfAgyudRI6qOWATVaUWNmIed5Jrvvw_dbqv3Cbt9K8dRi2YitaF4aWugLXr6gIjlJYwvznQTxmSj6iWJIxpgRL5AG4uH9-AuZHgPPcq85Vd6ymvS6Ea_lczrXpjYVDpD4nwaRhbQVyRkJOcL3k5AsrI24DMFCi9WwNpDnXxW_pfht7ndhylfEdiH7EgwReHvnH6bZSmEFBmzonDdYTQos4uEEnCTdgvPuaUGV4OB43k9f0ghL9IAVTKFuWISrdBeORAOwSi3gAc5wAZAU_Vh7aBb27E8u_PYU8-xKSRcdyiaf2GJ9HXcOACpNWswVHwY372E-HfFcnIoGoEpQMg"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"access_token": "ya29.test-access-token",
+					"expires_in": 3599,
+					"token_type": "Bearer"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "sheets.googleapis.com",
+			"path": "/v4/spreadsheets/1FluxImporterFixtureSheet_0123456789abcdefg",
+			"query": [
+				[
+					"fields",
+					"properties.title,sheets.properties(sheetId,title,sheetType,gridProperties(rowCount,columnCount))"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"properties": {
+						"title": "Flux fixture stock"
+					},
+					"sheets": [
+						{
+							"properties": {
+								"sheetId": 0,
+								"title": "Sheet1",
+								"sheetType": "GRID",
+								"gridProperties": {
+									"rowCount": 1000,
+									"columnCount": 26
+								}
+							}
+						},
+						{
+							"properties": {
+								"sheetId": 6,
+								"title": "Sheet7",
+								"sheetType": "GRID",
+								"gridProperties": {
+									"rowCount": 1000,
+									"columnCount": 26
+								}
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}
