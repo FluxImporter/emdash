@@ -224,8 +224,27 @@ describe("originMsg and countsOf", () => {
 			failed: 4,
 			conflict: 5,
 			locked: 6,
+			removedAny: 8,
 		});
 		const r = counters({ reverted: 7, conflict: 1, failed: 1, locked: 1, unchanged: 9 });
 		expect(countsOf(rb("completed", { counters: r }))).toEqual({ reverted: 7, kept: 3 });
+	});
+
+	it("counts the missing phase's removals under its action's word, as the run page does", () => {
+		const c = counters({ updated: 1, removed: 2 });
+		expect(countsOf(imp("completed", { counters: c, missingAction: "unpublish" }))).toMatchObject({
+			updated: 1,
+			unpublished: 2,
+		});
+		expect(countsOf(imp("completed", { counters: c, missingAction: "trash" }))).toMatchObject({
+			updated: 1,
+			removed: 2,
+		});
+		// The action unknown: "removed", true of both.
+		expect(countsOf(imp("completed", { counters: c }))).toMatchObject({ removedAny: 2 });
+		// None removed: no removal count at all.
+		expect(
+			countsOf(imp("completed", { counters: counters({ updated: 1 }), missingAction: "trash" })),
+		).toEqual({ created: 0, updated: 1, unchanged: 0, conflict: 0, locked: 0, failed: 0 });
 	});
 });

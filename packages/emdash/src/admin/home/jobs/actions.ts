@@ -2,7 +2,7 @@ import type { Job, JobStatus } from "../../../engine/types.js";
 import type { JobListItem } from "../../../plugin/summaries.js";
 import type { Msg, Values } from "../../i18n.js";
 import type { RerunJobInput } from "../../types.js";
-import type { CountKey } from "../../ui/messages.js";
+import { type CountKey, removedCounts } from "../../ui/messages.js";
 import { M } from "./messages.js";
 import { STATUS_MESSAGES } from "./status.js";
 
@@ -126,9 +126,9 @@ export function originMsg(i: JobListItem): Msg | null {
 }
 
 /**
- * A row's counts for `RecordCounts`: an import's created, updated, unchanged and the records to
- * retry (failed, conflict, locked); a rollback's restored and kept (as the rollback dialog counts
- * them).
+ * A row's counts for `RecordCounts`: an import's created, updated, unchanged, the records to
+ * retry (failed, conflict, locked) and the entries its missing phase unpublished or deleted; a
+ * rollback's restored and kept (as the rollback dialog counts them).
  */
 export function countsOf(i: JobListItem): Partial<Record<CountKey, number>> {
 	const c = i.counters;
@@ -142,6 +142,8 @@ export function countsOf(i: JobListItem): Partial<Record<CountKey, number>> {
 		conflict: c.conflict,
 		locked: c.locked,
 		failed: c.failed,
+		// The missing phase's removals, worded by its action as on the Run step.
+		...removedCounts(c.removed > 0 ? c.removed : undefined, i.missingAction),
 	};
 }
 

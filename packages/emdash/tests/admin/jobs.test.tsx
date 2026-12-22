@@ -270,6 +270,30 @@ describe("JobsTab", () => {
 		expect(screen.getByText("1–1 of 2")).toBeVisible();
 	});
 
+	it("shows a run's unpublished, deleted and removed entries beside its other counts", async () => {
+		mockRoutes(
+			routes([
+				row({
+					id: "J1",
+					missingAction: "unpublish",
+					counters: counters({ created: 0, updated: 1, removed: 1 }),
+				}),
+				row({
+					id: "J2",
+					missingAction: "trash",
+					counters: counters({ created: 0, updated: 0, removed: 3 }),
+				}),
+				row({ id: "J3", counters: counters({ created: 0, updated: 0, removed: 2 }) }),
+			]),
+		);
+		show();
+		const table = await screen.findByRole("table");
+		const records = (n: number) => within(bodyRows(table)[n]!).getAllByRole("cell")[3]!;
+		expect(records(0)).toHaveTextContent(/^1 updated1 unpublished$/);
+		expect(records(1)).toHaveTextContent(/^3 deleted$/);
+		expect(records(2)).toHaveTextContent(/^2 removed$/);
+	});
+
 	it("shows a running row's records read as a Meter when its total is known, and a stopped row's as a line", async () => {
 		mockRoutes(
 			routes([
