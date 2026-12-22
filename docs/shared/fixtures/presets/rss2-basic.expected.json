@@ -1,0 +1,152 @@
+{
+	"preset": "rss",
+	"variant": "rss2",
+	"records": [
+		{
+			"key": "https://blog.example.com/?p=101",
+			"slug": {
+				"output": "choosing-a-desk-lamp"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Choosing a desk lamp"
+				},
+				"link": {
+					"output": "https://blog.example.com/choosing-a-desk-lamp/"
+				},
+				"summary": {
+					"output": "Three things to check before you buy."
+				},
+				"content": {
+					"output": "<p>Three things to check: <strong>height</strong>, colour and glare.</p><p><img src=\"https://blog.example.com/media/desk-lamp.jpg\" alt=\"A desk lamp\"></p>"
+				},
+				"author": {
+					"output": "Ada Lovelace"
+				},
+				"updated": {
+					"output": "2026-11-21T08:00:00.000Z"
+				},
+				"image": {
+					"output": {
+						"url": "https://blog.example.com/media/desk-lamp-cover.jpg",
+						"key": "ub14e3c0d2d9b5485c44cf75b72cd514dc39301c2363d3e254fcda9797d74af03"
+					}
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": [
+						{
+							"path": [
+								"Guides"
+							]
+						},
+						{
+							"path": [
+								"Desk lamps"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "https://blog.example.com/workshop-news/",
+			"slug": {
+				"output": "workshop-news-dates"
+			},
+			"publishedAt": {
+				"output": "2026-11-19T17:05:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Workshop news & dates"
+				},
+				"link": {
+					"output": "https://blog.example.com/workshop-news/"
+				},
+				"summary": {
+					"output": "Our next open day is in December."
+				},
+				"content": {
+					"output": "Our next open day is in December."
+				},
+				"author": {
+					"output": "editor@example.com (The Editor)"
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": {
+						"url": "https://blog.example.com/media/workshop.jpg",
+						"key": "u9c60644e9e8fc3927943adf20ab0cbfc7d3e91f40c62d2265dbc1e4d92c25927"
+					}
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": [
+						{
+							"path": [
+								"News"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "https://blog.example.com/a-short-note/",
+			"slug": {
+				"output": "a-short-note"
+			},
+			"publishedAt": {
+				"output": "2026-11-18T07:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "A short note"
+				},
+				"link": {
+					"output": "https://blog.example.com/a-short-note/"
+				},
+				"summary": {
+					"output": "Nothing more than this."
+				},
+				"content": {
+					"output": "Nothing more than this."
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": {
+						"url": "https://blog.example.com/media/note-thumb.png",
+						"key": "uc8fa1dad37bdef2cf8f1bf1df74cb8a60f30942faeea0e56e39807a661483391"
+					}
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		}
+	]
+}

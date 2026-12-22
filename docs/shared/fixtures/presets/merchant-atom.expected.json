@@ -1,0 +1,136 @@
+{
+	"preset": "google-merchant",
+	"variant": "atom",
+	"records": [
+		{
+			"key": "BULB-20",
+			"slug": {
+				"output": "led-bulb-warm-white"
+			},
+			"fields": {
+				"title": {
+					"output": "LED bulb, warm white"
+				},
+				"description": {
+					"output": "<p>2700 K, 806 lumens.</p>"
+				},
+				"link": {
+					"output": "https://shop.example.com/products/led-bulb-warm"
+				},
+				"image": {
+					"output": {
+						"url": "https://shop.example.com/images/bulb-20.jpg",
+						"key": "ua6a6dfbf27e97ad293167d0814987a123d0289de228e62b859d2496591caa9e3"
+					}
+				},
+				"gallery": {
+					"output": "<p><img src=\"https://shop.example.com/images/bulb-20-box.jpg\"></p>"
+				},
+				"price": {
+					"output": 4.99
+				},
+				"currency": {
+					"output": "EUR"
+				},
+				"sale_price": {
+					"output": null
+				},
+				"availability": {
+					"output": "in_stock"
+				},
+				"brand": {
+					"output": "Example Lighting"
+				},
+				"gtin": {
+					"output": "4006381333948"
+				},
+				"mpn": {
+					"output": null
+				},
+				"condition": {
+					"output": "new"
+				},
+				"product_type": {
+					"output": "Home > Lighting > Bulbs"
+				},
+				"item_group_id": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": [
+						{
+							"path": [
+								"Home",
+								"Lighting",
+								"Bulbs"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "BULB-21",
+			"slug": {
+				"output": "led-bulb-cool-white"
+			},
+			"fields": {
+				"title": {
+					"output": "LED bulb, cool white"
+				},
+				"description": {
+					"output": "4000 K, 806 lumens."
+				},
+				"link": {
+					"output": "https://shop.example.com/products/led-bulb-cool"
+				},
+				"image": {
+					"output": {
+						"url": "https://shop.example.com/images/bulb-21.jpg",
+						"key": "ua5beb0c8183c3070379d98a815e6a2bf113a163c57a92d4bbeac73dc9f0e31be"
+					}
+				},
+				"gallery": {
+					"output": "<p><img src=\"\"></p>"
+				},
+				"price": {
+					"output": 4.99
+				},
+				"currency": {
+					"output": "EUR"
+				},
+				"sale_price": {
+					"output": 3.99
+				},
+				"availability": {
+					"output": "backorder"
+				},
+				"brand": {
+					"output": null
+				},
+				"gtin": {
+					"output": null
+				},
+				"mpn": {
+					"output": "EL-BULB-21"
+				},
+				"condition": {
+					"output": "new"
+				},
+				"product_type": {
+					"output": null
+				},
+				"item_group_id": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": null
+				}
+			}
+		}
+	]
+}

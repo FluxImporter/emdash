@@ -64,6 +64,15 @@ export {
 	unwrapTags,
 } from "./src/engine/portable-text.ts";
 export { MCP_TOOLS } from "./src/plugin/mcp.ts";
+export {
+	applyPreset,
+	chooseVariant,
+	PRESET_ID,
+	presetProblems,
+	variantSource,
+} from "./src/engine/presets.ts";
+export { recordKeyOf, slugify } from "./src/engine/template.ts";
+export { resolvePath } from "./src/sources/paths.ts";
 export { z as zod } from "astro/zod";
 `;
 
@@ -103,138 +112,12 @@ const presetsAt = process.argv.indexOf("--presets");
 const presetsDir =
 	presetsAt === -1 ? join(repo, "docs", "shared", "presets") : process.argv[presetsAt + 1];
 
-const PRESET_ID = /^[a-z0-9-]{1,64}$/;
-const ROLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;
-const WORDPRESS_FIELD = /^(post_title|post_content|post_excerpt|post_thumbnail|meta:.+)$/;
-const WORDPRESS_TAXONOMY = /^[a-z0-9_-]{1,32}$/;
-/** Template keys a preset variant leaves to the wizard or doesn't take (§2.2). */
-const PRESET_LEFT_OUT = ["collection", "locale", "target", "bylines", "translationOf", "publishAt"];
-
-const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-const isText = (v, max) => typeof v === "string" && v.length >= 1 && v.length <= max;
-
-/** The keys of `value` that `allowed` doesn't name, as problems at `at`. */
-function unknownKeys(value, allowed, at) {
-	return Object.keys(value)
-		.filter((k) => !allowed.includes(k))
-		.map((k) => `${at}: unknown key "${k}"`);
-}
-
-/** The problems of a role list (`roles` or `taxonomies`); `wordpress` is checked with `target`. */
-function roleProblems(roles, at, target) {
-	if (!isObject(roles) || Object.keys(roles).length === 0) {
-		return [`${at}: must be an object with at least one role`];
-	}
-	const problems = [];
-	for (const [name, role] of Object.entries(roles)) {
-		const here = `${at}.${name}`;
-		if (!ROLE_NAME.test(name)) problems.push(`${here}: a role name is ${ROLE_NAME}`);
-		if (!isObject(role)) {
-			problems.push(`${here}: must be an object`);
-			continue;
-		}
-		problems.push(...unknownKeys(role, ["label", "match", "wordpress"], here));
-		if (!isText(role.label, 100)) problems.push(`${here}.label: 1 to 100 characters`);
-		if (
-			!Array.isArray(role.match) ||
-			role.match.length < 1 ||
-			role.match.length > 12 ||
-			!role.match.every((m) => isText(m, 100))
-		) {
-			problems.push(`${here}.match: 1 to 12 names of 1 to 100 characters`);
-		}
-		if (
-			role.wordpress !== undefined &&
-			!(typeof role.wordpress === "string" && target.test(role.wordpress))
-		) {
-			problems.push(`${here}.wordpress: not a WordPress target (${target})`);
-		}
-	}
-	return problems;
-}
-
-/** Every problem of one preset file (§2.2): the file rules, then each variant's template. */
+/** Every problem of one preset file (§2.2): the engine's rules, then the file name. */
 function presetProblems(preset, fileName) {
-	if (!isObject(preset)) return ["the file must hold a JSON object"];
-	const problems = unknownKeys(
-		preset,
-		["format", "formatVersion", "id", "label", "description", "variants", "roles", "taxonomies"],
-		"preset",
-	);
-	if (preset.format !== "fluximporter.preset")
-		problems.push('format: must be "fluximporter.preset"');
-	if (preset.formatVersion !== 1) problems.push("formatVersion: must be 1");
-	if (typeof preset.id !== "string" || !PRESET_ID.test(preset.id)) {
-		problems.push(`id: 1 to 64 characters of a-z, 0-9 and -`);
-	} else if (`${preset.id}.json` !== fileName) {
-		problems.push(`id: "${preset.id}" must match the file name`);
-	}
-	if (!isText(preset.label, 100)) problems.push("label: 1 to 100 characters");
-	if (!isText(preset.description, 300)) problems.push("description: 1 to 300 characters");
-	problems.push(...roleProblems(preset.roles, "roles", WORDPRESS_FIELD));
-	if (preset.taxonomies !== undefined) {
-		problems.push(...roleProblems(preset.taxonomies, "taxonomies", WORDPRESS_TAXONOMY));
-	}
-	const roles = isObject(preset.roles) ? preset.roles : {};
-	const taxonomyRoles = isObject(preset.taxonomies) ? preset.taxonomies : {};
-	if (!Array.isArray(preset.variants) || preset.variants.length < 1 || preset.variants.length > 8) {
-		problems.push("variants: 1 to 8 variants");
-		return problems;
-	}
-	const ids = new Set();
-	for (const [i, variant] of preset.variants.entries()) {
-		const at = `variants[${i}]`;
-		if (!isObject(variant)) {
-			problems.push(`${at}: must be an object`);
-			continue;
-		}
-		problems.push(...unknownKeys(variant, ["id", "label", "requires", "template"], at));
-		if (typeof variant.id !== "string" || !PRESET_ID.test(variant.id)) {
-			problems.push(`${at}.id: 1 to 64 characters of a-z, 0-9 and -`);
-		} else if (ids.has(variant.id)) {
-			problems.push(`${at}.id: "${variant.id}" repeats`);
-		}
-		ids.add(variant.id);
-		if (!isText(variant.label, 100)) problems.push(`${at}.label: 1 to 100 characters`);
-		if (
-			variant.requires !== undefined &&
-			!(Array.isArray(variant.requires) && variant.requires.every((p) => isText(p, 1000)))
-		) {
-			problems.push(`${at}.requires: a list of paths`);
-		}
-		const template = variant.template;
-		if (!isObject(template)) {
-			problems.push(`${at}.template: must be an object`);
-			continue;
-		}
-		for (const key of PRESET_LEFT_OUT) {
-			if (Object.hasOwn(template, key))
-				problems.push(`${at}.template.${key}: a preset leaves it out`);
-		}
-		for (const name of Object.keys(isObject(template.fields) ? template.fields : {})) {
-			if (!Object.hasOwn(roles, name)) {
-				problems.push(`${at}.template.fields.${name}: "${name}" is not a role in roles`);
-			}
-		}
-		for (const name of Object.keys(isObject(template.taxonomies) ? template.taxonomies : {})) {
-			if (!Object.hasOwn(taxonomyRoles, name)) {
-				problems.push(`${at}.template.taxonomies.${name}: "${name}" is not a role in taxonomies`);
-			}
-		}
-		// A valid template once a collection is added: the schema, then every expression.
-		const parsed = engine.templateSchema.safeParse({
-			...template,
-			collection: "posts",
-			locale: "en",
-		});
-		if (!parsed.success) {
-			for (const issue of parsed.error.issues) {
-				problems.push(`${[`${at}.template`, ...issue.path].join(".")}: ${issue.message}`);
-			}
-			continue;
-		}
-		const compiled = engine.compileTemplate(parsed.data);
-		if (!compiled.ok) problems.push(...compiled.problems.map((p) => `${at}.template.${p}`));
+	const problems = engine.presetProblems(preset);
+	if (typeof preset?.id === "string" && engine.PRESET_ID.test(preset.id)) {
+		if (`${preset.id}.json` !== fileName)
+			problems.push(`id: "${preset.id}" must match the file name`);
 	}
 	return problems;
 }
@@ -243,6 +126,8 @@ const presetFiles = readdirSync(presetsDir)
 	.filter((name) => name.endsWith(".json"))
 	.sort();
 const presetIds = new Map();
+/** The checked presets by ID, for the preset fixtures below. */
+const presets = new Map();
 let presetsInvalid = false;
 for (const name of presetFiles) {
 	const shown = relative(repo, join(presetsDir, name)).split(sep).join("/");
@@ -254,6 +139,7 @@ for (const name of presetFiles) {
 			if (presetIds.has(preset.id))
 				problems.push(`id: "${preset.id}" is also ${presetIds.get(preset.id)}'s`);
 			presetIds.set(preset.id, name);
+			presets.set(preset.id, preset);
 		}
 	} catch (e) {
 		problems = [`not valid JSON: ${e.message}`];
@@ -4397,6 +4283,189 @@ const agentTools = Object.entries(engine.MCP_TOOLS)
 	.sort((a, b) => a.name.localeCompare(b.name));
 
 files.set("agent-tools.json", json({ tools: agentTools }));
+
+// ---------------------------------------------------------------------------------------------
+// presets/<feed>.expected.json: each hand-written sample feed (presets/<feed>.xml) under its
+// preset (merchant-* under google-merchant, the rest under rss): the variant chooseVariant picks
+// from each variant's first 20 records, read as a job reads them (engine/presets.ts, §2.3), or
+// PRESET_NO_MATCH; then, for every record of the feed, read with that variant's template:
+// - `key`: the record's key as recordKeyOf reads it, null when it can't be read;
+// - `slug`: the slug as applyTemplate reads it (slugify; empty_slug when nothing is left);
+// - `publishedAt`: the UTC instant, empty, or the record's error code, and `noTimezone`;
+// - `fields`: each role's value as fieldConverter converts it with no target (value-cases.json;
+//   Portable Text is the text before its conversion, media the request's URL and key);
+// - `taxonomies`: each taxonomy role's terms, as term paths: split on `hierarchy` when the
+//   mapping sets one (as in a hierarchical taxonomy), else whole (as in a flat one).
+// Each value is `{ output }` or `{ error: { code } }`, as in value-cases.json.
+// ---------------------------------------------------------------------------------------------
+
+const feedsDir = join(outDir, "presets");
+const feeds = readdirSync(feedsDir)
+	.filter((name) => name.endsWith(".xml"))
+	.sort();
+
+/** A `from` path or a compiled expression read from one record: `{ raw }` or `{ error }`. */
+async function readValue(record, from, expr, format) {
+	if (expr === null || expr === undefined)
+		return { raw: engine.resolvePath(record, from ?? "", format) };
+	const result = await expr.evaluate(record);
+	if (result.ok) return { raw: result.value };
+	return { error: { code: result.limit ? "expr_limit" : "expr_error" } };
+}
+
+const outcome = (r) => (r.ok ? { output: r.value } : { error: { code: r.code } });
+
+/** The slug as applyTemplate reads it. */
+function slugOutcome(raw) {
+	if (raw !== undefined && raw !== null && typeof raw === "object") {
+		return { error: { code: "not_scalar" } };
+	}
+	const slug = engine.slugify(raw === undefined || raw === null ? "" : String(raw));
+	return slug === "" ? { error: { code: "empty_slug" } } : { output: slug };
+}
+
+async function presetFeed(feed) {
+	const preset = presets.get(feed.startsWith("merchant-") ? "google-merchant" : "rss");
+	const bytes = readFileSync(join(feedsDir, feed));
+	const stream = () => new Blob([bytes]).stream();
+	const sampled = new Map();
+	for (const variant of preset.variants) {
+		const source = engine.variantSource(variant);
+		const sample = await engine
+			.readerFor(source)
+			.sample(stream(), 20)
+			.catch(() => ({ records: [] }));
+		sampled.set(variant.id, sample.records);
+	}
+	const variant = engine.chooseVariant(preset, sampled);
+	if (variant === null) return { preset: preset.id, error: "PRESET_NO_MATCH" };
+	const template = engine.templateSchema.parse({
+		...variant.template,
+		collection: "posts",
+		locale: "en",
+	});
+	const hierarchical = Object.fromEntries(
+		Object.entries(template.taxonomies ?? {}).map(([name, m]) => [
+			name,
+			{ hierarchical: m.hierarchy !== undefined },
+		]),
+	);
+	const compiled = engine.compileTemplate(template, { taxonomies: hierarchical });
+	if (!compiled.ok) throw new Error(`${feed}: ${compiled.problems.join("; ")}`);
+	const c = compiled.compiled;
+	const { format } = template.source;
+	const records = [];
+	const reader = engine.readerFor(template.source);
+	for await (const { value } of reader.read(stream(), { startOffset: 0, startSeq: 0 })) {
+		const out = { key: await engine.recordKeyOf(c, value) };
+		if (template.slug !== undefined) {
+			const read = await readValue(value, template.slug.from, c.slug, format);
+			out.slug = "error" in read ? read : slugOutcome(read.raw);
+		}
+		if (c.publishedAt !== null) {
+			const read = await readValue(value, template.publishedAt.from, c.publishedAt.expr, format);
+			if ("error" in read) out.publishedAt = read;
+			else {
+				const r = c.publishedAt.read(read.raw);
+				out.publishedAt = { ...outcome(r), ...(r.noTimezone ? { noTimezone: true } : {}) };
+			}
+		}
+		out.fields = {};
+		for (const [role, mapping] of Object.entries(template.fields)) {
+			const read = await readValue(value, mapping.from, c.fields.get(role), format);
+			out.fields[role] = "error" in read ? read : outcome(c.converters.get(role)(read.raw));
+		}
+		if (c.taxonomies.size > 0) out.taxonomies = {};
+		for (const [role, taxonomy] of c.taxonomies) {
+			const read = await readValue(value, taxonomy.from, taxonomy.expr, format);
+			out.taxonomies[role] = "error" in read ? read : outcome(taxonomy.convert(read.raw));
+		}
+		records.push(out);
+	}
+	return { preset: preset.id, variant: variant.id, records };
+}
+
+for (const feed of feeds) {
+	files.set(`presets/${feed.replace(/\.xml$/, ".expected.json")}`, json(await presetFeed(feed)));
+}
+
+// ---------------------------------------------------------------------------------------------
+// preset-cases.json: applyPreset (engine/presets.ts, §2.4) on a preset, a variant and a
+// collection's fields and taxonomies: the template and the unmatched roles it gives. The
+// collections of the appendix §4.4: a blog, a shop, one with only a title, and one where two
+// fields tie (the first in the collection wins).
+// ---------------------------------------------------------------------------------------------
+
+const BLOG_COLLECTION = {
+	collection: "posts",
+	locale: "en",
+	fields: [
+		{ slug: "title", label: "Title", type: "string", required: true },
+		{ slug: "excerpt", label: "Excerpt", type: "text" },
+		{ slug: "body", label: "Body", type: "portableText" },
+		{ slug: "featured_image", label: "Featured image", type: "image" },
+		{ slug: "source_url", label: "Source URL", type: "url" },
+		{ slug: "flux_source_id", label: "Source ID", type: "string" },
+	],
+	taxonomies: [{ name: "tags", label: "Tags" }],
+};
+const SHOP_COLLECTION = {
+	collection: "products",
+	locale: "en",
+	fields: [
+		{ slug: "name", label: "Name", type: "string", required: true },
+		{ slug: "price", label: "Price", type: "number" },
+		{ slug: "currency", label: "Currency", type: "string" },
+		{ slug: "photo", label: "Photo", type: "image" },
+		{ slug: "brand", label: "Brand", type: "string" },
+		{
+			slug: "availability",
+			label: "Availability",
+			type: "select",
+			validation: { options: ["in_stock", "out_of_stock", "preorder", "backorder"] },
+		},
+		{ slug: "gtin", label: "GTIN", type: "string" },
+	],
+	taxonomies: [],
+};
+const TITLE_ONLY_COLLECTION = {
+	collection: "notes",
+	locale: "en",
+	fields: [{ slug: "title", label: "Title", type: "string", required: true }],
+	taxonomies: [],
+};
+const TIE_COLLECTION = {
+	collection: "news",
+	locale: "fr",
+	fields: [
+		{ slug: "headline", label: "Headline", type: "string" },
+		{ slug: "name", label: "Name", type: "string" },
+		{ slug: "summary", label: "Summary", type: "text" },
+		{ slug: "teaser", label: "Teaser", type: "text" },
+	],
+	taxonomies: [
+		{ name: "topics", label: "Topics" },
+		{ name: "categories", label: "Categories" },
+	],
+};
+
+const presetCases = [
+	["rss", "rss2", BLOG_COLLECTION],
+	["rss", "atom", BLOG_COLLECTION],
+	["google-merchant", "rss2", SHOP_COLLECTION],
+	["rss", "rss2", TITLE_ONLY_COLLECTION],
+	["rss", "rss1", TIE_COLLECTION],
+].map(([id, variantId, target]) => {
+	const preset = presets.get(id);
+	const variant = preset.variants.find((v) => v.id === variantId);
+	return {
+		preset: id,
+		variant: variantId,
+		target,
+		expected: engine.applyPreset(preset, variant, target),
+	};
+});
+files.set("preset-cases.json", json(presetCases));
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md, connectors/ and the sample feeds

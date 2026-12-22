@@ -1,0 +1,112 @@
+{
+	"preset": "rss",
+	"variant": "atom",
+	"records": [
+		{
+			"key": "tag:studio.example.com,2026:entry-7",
+			"slug": {
+				"output": "lamps-shades"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T08:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Lamps & shades"
+				},
+				"link": {
+					"output": "https://studio.example.com/lamps-and-shades/"
+				},
+				"summary": {
+					"output": "How we pair lamps with shades."
+				},
+				"content": {
+					"output": "<p>We start with the <strong>bulb</strong>.</p>"
+				},
+				"author": {
+					"output": "Ada Lovelace"
+				},
+				"updated": {
+					"output": "2026-11-21T08:00:00.000Z"
+				},
+				"image": {
+					"output": {
+						"url": "https://studio.example.com/media/lamps.jpg",
+						"key": "u3a7e023f22aa7a8829d5b28114e7ecbf96df01ebb1ab84637a1c04b8c87f5df1"
+					}
+				},
+				"enclosure": {
+					"output": {
+						"url": "https://studio.example.com/media/lamps.mp3",
+						"key": "ufaaaefb0f862d20a7c6005e76dbda04d7f941d1b2ffaba255929c4f3f6d3d725"
+					}
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": [
+						{
+							"path": [
+								"Design"
+							]
+						},
+						{
+							"path": [
+								"Lighting"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "tag:studio.example.com,2026:entry-6",
+			"slug": {
+				"output": "opening-hours"
+			},
+			"publishedAt": {
+				"output": "2026-11-18T12:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Opening hours"
+				},
+				"link": {
+					"output": "https://studio.example.com/opening-hours/"
+				},
+				"summary": {
+					"output": "Open Tuesday to Saturday."
+				},
+				"content": {
+					"output": "Open Tuesday to Saturday, 10 to 6."
+				},
+				"author": {
+					"output": "Studio"
+				},
+				"updated": {
+					"output": "2026-11-18T12:00:00.000Z"
+				},
+				"image": {
+					"output": {
+						"url": "https://studio.example.com/media/door.jpg",
+						"key": "ub621ff0616e758ba3309f40e682e9cfed931c157df8f718f0c8d6da372248020"
+					}
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": [
+						{
+							"path": [
+								"News"
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

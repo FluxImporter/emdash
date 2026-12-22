@@ -139,12 +139,28 @@ export const HOME_ROUTES: Readonly<Record<string, RouteHandler>> = {
 };
 
 /**
- * Stubs `fetch` and `XMLHttpRequest` with `table`. Keys: a plugin route name (`"jobs/next"`),
+ * What every table answers unless it says otherwise: the free plugin's `presets/list` (no
+ * extension, so `404 NO_PRESETS`), which the Source step asks once the data is sampled.
+ */
+export const DEFAULT_ROUTES: Readonly<Record<string, RouteHandler>> = {
+	"presets/list": () =>
+		json(
+			{
+				success: false,
+				error: { code: "NO_PRESETS", message: "No presets are available on this site" },
+			},
+			404,
+		),
+};
+
+/**
+ * Stubs `fetch` and `XMLHttpRequest` with `table`, over `DEFAULT_ROUTES`. Keys: a plugin route name (`"jobs/next"`),
  * `"upload"`, `"GET manifest"`, `"GET collection:<slug>"` and `"GET log.csv"`. Any other request,
  * and any request without `X-EmDash-Request: 1`, is refused: thrown, and recorded for `setup.ts`.
  * Both honour aborts. `setup.ts` unstubs both after each test.
  */
-export function mockRoutes(table: Record<string, RouteHandler>): { calls: RouteCall[] } {
+export function mockRoutes(own: Record<string, RouteHandler>): { calls: RouteCall[] } {
+	const table: Record<string, RouteHandler> = { ...DEFAULT_ROUTES, ...own };
 	const calls: RouteCall[] = [];
 
 	/** The handler for a request, after the checks every request must pass. */

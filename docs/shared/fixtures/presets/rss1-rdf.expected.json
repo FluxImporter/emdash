@@ -1,0 +1,92 @@
+{
+	"preset": "rss",
+	"variant": "rss1",
+	"records": [
+		{
+			"key": "https://science.example.edu/notes/lumens",
+			"slug": {
+				"output": "lumens-not-watts"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T08:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Lumens, not watts"
+				},
+				"link": {
+					"output": "https://science.example.edu/notes/lumens"
+				},
+				"summary": {
+					"output": "Why brightness is measured in lumens."
+				},
+				"content": {
+					"output": "<p>Watts measure power; <strong>lumens</strong> measure light.</p>"
+				},
+				"author": {
+					"output": "Grace Hopper"
+				},
+				"updated": {
+					"output": "2026-11-20T08:30:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": [
+						{
+							"path": [
+								"Physics"
+							]
+						},
+						{
+							"path": [
+								"Lighting"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "https://science.example.edu/notes/kelvin",
+			"slug": {
+				"output": "colour-temperature"
+			},
+			"publishedAt": {
+				"output": "2026-11-19T00:00:00.000Z",
+				"noTimezone": true
+			},
+			"fields": {
+				"title": {
+					"output": "Colour temperature"
+				},
+				"link": {
+					"output": "https://science.example.edu/notes/kelvin"
+				},
+				"summary": {
+					"output": "Warm and cool white, in kelvin."
+				},
+				"content": {
+					"output": "Warm and cool white, in kelvin."
+				},
+				"author": {
+					"output": "Grace Hopper"
+				},
+				"updated": {
+					"output": "2026-11-19T00:00:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": [
+						{
+							"path": [
+								"Lighting"
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

@@ -156,6 +156,18 @@ export const M = {
 		message: "Wait for the suggestions to finish",
 	},
 	waitFields: { id: "fluximporter.map.wait-fields", message: "Wait for the fields to load" },
+
+	presetRolesHeading: {
+		id: "fluximporter.map.preset-roles-heading",
+		message: "Not mapped from the {preset} preset",
+	},
+	presetRolesIntro: {
+		id: "fluximporter.map.preset-roles-intro",
+		message:
+			"No field of this collection matched these parts of the feed. Add a field and map it with the path or expression shown, or leave them out.",
+	},
+	presetRolesPath: { id: "fluximporter.map.preset-roles-path", message: "Path" },
+	presetRolesExpression: { id: "fluximporter.map.preset-roles-expression", message: "Expression" },
 } satisfies Record<string, Msg | Record<string, Msg>>;
 
 /** The Map step's counts: the summary bar's mapped fields and checks. */

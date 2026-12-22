@@ -47,6 +47,14 @@ import { ENTRY_INFO_MAX_IDS, entriesInfo } from "./entry-info.js";
 import { resolveJobTemplate } from "./job-templates.js";
 import { NOTIFY_MAX_RECIPIENTS, recipientsProblem } from "./notify.js";
 import { schedulesOverview, sourcesOverview } from "./overviews.js";
+import {
+	type ApplyPresetDeps,
+	applyPresetRequest,
+	available as availablePresets,
+	boundPresetsOf,
+	listPresets,
+	type Presets,
+} from "./presets.js";
 import { withRuntime } from "./runtime.js";
 import {
 	armPump,
@@ -103,6 +111,7 @@ import {
 	listSources,
 	noteFetchRecords,
 	pagedSourceOf,
+	providerContext,
 	stagedFileOf,
 	updateSource,
 } from "./sources.js";
@@ -321,6 +330,19 @@ function suggestDeps(ctx: RouteContext<unknown>, services: RouteServices): Sugge
 		callProvider,
 		log: ctx.log,
 		now: Date.now,
+	};
+}
+
+/** `presets/apply`'s dependencies for one request (Wave 1 §2.3-§2.6). */
+function presetDeps(services: RouteServices, presets: Presets): ApplyPresetDeps {
+	return {
+		presets,
+		context: () => providerContext(services.sources.context),
+		sample: (uploadId, source) =>
+			sampleImport(services.deps, services.xlsx, uploadId, SAMPLE_MAX, source),
+		readCollection: (collection) =>
+			readSuggestCollection(services.runtime.schemaRegistry, collection),
+		taxonomies: () => services.deps.lookups.taxonomyDefs(),
 	};
 }
 
@@ -596,6 +618,22 @@ const suggestHints = z
 	.strict();
 
 /** `templates/suggest`'s input (M6d spec "Input"). REST only: no tool shares it (spec Ruling 2). */
+/** `presets/apply`'s input: a collection comes with its locale (Wave 1 §2.5). */
+export const PRESET_APPLY_INPUT = z
+	.object({
+		presetId: z.string().regex(/^[a-z0-9-]{1,64}$/, "Invalid preset ID"),
+		uploadId,
+		collection: z
+			.string()
+			.regex(/^[a-z][a-z0-9_]{0,62}$/)
+			.optional(),
+		locale: z.string().min(1).max(35).optional(),
+	})
+	.strict()
+	.refine((i) => (i.collection === undefined) === (i.locale === undefined), {
+		message: "Set both collection and locale, or neither",
+	});
+
 export const SUGGEST_INPUT = z
 	.object({
 		collection: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
@@ -1511,6 +1549,27 @@ export const routes: Record<string, PluginRoute> = {
 		),
 		request: { body: "json", maxBytes: PLAN_BODY_MAX_BYTES },
 	},
+
+	// Wave 1 §2.5: presets, dormant until an extension supplies them (404 NO_PRESETS).
+	"presets/list": route(z.object({}).strict(), async (ctx) => {
+		try {
+			return listPresets(boundPresetsOf(ctx));
+		} catch (e) {
+			throw toRouteError(e);
+		}
+	}),
+
+	"presets/apply": route(PRESET_APPLY_INPUT, async (ctx) => {
+		let presets: Presets;
+		try {
+			presets = availablePresets(boundPresetsOf(ctx));
+		} catch (e) {
+			throw toRouteError(e);
+		}
+		return withServices(ctx, (services) =>
+			applyPresetRequest(presetDeps(services, presets), ctx.input),
+		);
+	}),
 
 	// Schedules (M6b). Admin routes only: no schedule route is an MCP tool (spec Ruling 50), but
 	// for M6d's read-only schedules/overview.

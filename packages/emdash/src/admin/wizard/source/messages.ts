@@ -248,6 +248,18 @@ export const M = {
 		id: "fluximporter.source.wordpress-link",
 		message: "Use EmDash's WordPress importer",
 	},
+	preset: { id: "fluximporter.source.preset", message: "Start from a preset" },
+	presetLabel: { id: "fluximporter.source.preset-label", message: "Preset" },
+	presetPlaceholder: { id: "fluximporter.source.preset-placeholder", message: "Choose a preset" },
+	usePreset: { id: "fluximporter.source.use-preset", message: "Use preset" },
+	presetChosen: {
+		id: "fluximporter.source.preset-chosen",
+		message: "Using the {preset} preset ({variant}). Map loads its mapping for your collection.",
+	},
+	presetLocked: {
+		id: "fluximporter.source.preset-locked",
+		message: "This preset is not available on this site.",
+	},
 } satisfies Record<string, Msg>;
 
 /** The counts the Source step shows: the sample's records and keys. */

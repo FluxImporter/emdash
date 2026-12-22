@@ -1,0 +1,328 @@
+{
+	"preset": "rss",
+	"variant": "rss2",
+	"records": [
+		{
+			"key": "gmt",
+			"slug": {
+				"output": "gmt"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "GMT"
+				},
+				"link": {
+					"output": null
+				},
+				"summary": {
+					"output": null
+				},
+				"content": {
+					"output": null
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "offset",
+			"slug": {
+				"output": "numeric-offset"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Numeric offset"
+				},
+				"link": {
+					"output": null
+				},
+				"summary": {
+					"output": null
+				},
+				"content": {
+					"output": null
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "est",
+			"slug": {
+				"output": "us-zone-name"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "US zone name"
+				},
+				"link": {
+					"output": null
+				},
+				"summary": {
+					"output": null
+				},
+				"content": {
+					"output": null
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "one-digit-day",
+			"slug": {
+				"output": "one-digit-day"
+			},
+			"publishedAt": {
+				"output": "2026-11-06T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "One-digit day"
+				},
+				"link": {
+					"output": null
+				},
+				"summary": {
+					"output": null
+				},
+				"content": {
+					"output": null
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "no-weekday",
+			"slug": {
+				"output": "no-weekday"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "No weekday"
+				},
+				"link": {
+					"output": null
+				},
+				"summary": {
+					"output": null
+				},
+				"content": {
+					"output": null
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "wrong-weekday",
+			"slug": {
+				"output": "wrong-weekday"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Wrong weekday"
+				},
+				"link": {
+					"output": null
+				},
+				"summary": {
+					"output": null
+				},
+				"content": {
+					"output": null
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "two-digit-year",
+			"slug": {
+				"output": "two-digit-year"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Two-digit year"
+				},
+				"link": {
+					"output": null
+				},
+				"summary": {
+					"output": null
+				},
+				"content": {
+					"output": null
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "not-a-date",
+			"slug": {
+				"output": "not-a-date"
+			},
+			"publishedAt": {
+				"error": {
+					"code": "invalid_date"
+				}
+			},
+			"fields": {
+				"title": {
+					"output": "Not a date"
+				},
+				"link": {
+					"output": null
+				},
+				"summary": {
+					"output": null
+				},
+				"content": {
+					"output": null
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		}
+	]
+}

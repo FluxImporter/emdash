@@ -78,6 +78,12 @@ const ROUTE_INPUTS: Record<string, [method: keyof typeof api, call: () => Promis
 	"sources/kinds": ["sourceKinds", () => api.sourceKinds()],
 	"sources/fetch": ["fetchSource", () => api.fetchSource({ id: "S1", force: true })],
 	"sources/list": ["listSources", () => api.listSources({ cursor: "c1" })],
+	"presets/list": ["presets", () => api.presets()],
+	"presets/apply": [
+		"applyPreset",
+		() =>
+			api.applyPreset({ presetId: "rss", uploadId: UPLOAD_ID, collection: "posts", locale: "en" }),
+	],
 	"templates/list": [
 		"listTemplates",
 		() => api.listTemplates({ collection: "posts", cursor: "c1" }),

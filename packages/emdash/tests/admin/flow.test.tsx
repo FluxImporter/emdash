@@ -372,6 +372,8 @@ describe("the import wizard, end to end", () => {
 		expect(actions(calls)).toEqual([
 			"upload",
 			"sources/sample",
+			// The free plugin has no presets (404 NO_PRESETS): Source shows no preset group.
+			"presets/list",
 			"templates/suggest",
 			"schema/apply dryRun:true",
 			"schema/apply dryRun:false",
@@ -558,6 +560,7 @@ describe("the import wizard, end to end", () => {
 		expect(actions(calls)).toEqual([
 			"upload",
 			"sources/sample",
+			"presets/list",
 			"templates/get",
 			"sources/sample",
 			"jobs/create dryRun:true",

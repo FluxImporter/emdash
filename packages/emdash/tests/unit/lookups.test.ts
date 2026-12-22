@@ -98,7 +98,13 @@ describe("EmDashLookups", () => {
 			new Reader(() => found("x", "x")),
 		);
 		expect(await lookups.taxonomyDefs()).toEqual([
-			{ name: "category", hierarchical: true, collections: ["posts"], locale: "en" },
+			{
+				name: "category",
+				label: "Categories",
+				hierarchical: true,
+				collections: ["posts"],
+				locale: "en",
+			},
 		]);
 		expect(await lookups.terms("category", "en")).toEqual([
 			{ id: "t1", slug: "news", label: "News", parentId: null, group: "g1" },

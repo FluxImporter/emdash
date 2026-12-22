@@ -256,6 +256,8 @@ export interface ContentPort {
 /** A taxonomy definition (`TaxonomyDefInfo`, one per locale). */
 export interface TaxonomyDef {
 	name: string;
+	/** The taxonomy's label in `locale`, which presets match roles against. */
+	label?: string;
 	hierarchical: boolean;
 	/** The collections the taxonomy is attached to. */
 	collections: string[];

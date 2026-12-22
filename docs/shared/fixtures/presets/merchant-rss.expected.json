@@ -1,0 +1,205 @@
+{
+	"preset": "google-merchant",
+	"variant": "rss2",
+	"records": [
+		{
+			"key": "LAMP-100",
+			"slug": {
+				"output": "brass-desk-lamp"
+			},
+			"fields": {
+				"title": {
+					"output": "Brass desk lamp"
+				},
+				"description": {
+					"output": "<p>A <strong>brass</strong> desk lamp with a linen shade.</p>"
+				},
+				"link": {
+					"output": "https://shop.example.com/products/brass-desk-lamp"
+				},
+				"image": {
+					"output": {
+						"url": "https://shop.example.com/images/lamp-100.jpg",
+						"key": "ue55edeb03ad17605eb9bdbb91a7a9198ff289d55dfe7331e4f713d09cb431afb"
+					}
+				},
+				"gallery": {
+					"output": "<p><img src=\"https://shop.example.com/images/lamp-100-side.jpg\"></p><p><img src=\"https://shop.example.com/images/lamp-100.jpg?size=large&amp;q=%2280%22\"></p>"
+				},
+				"price": {
+					"output": 39.5
+				},
+				"currency": {
+					"output": "USD"
+				},
+				"sale_price": {
+					"output": 29.5
+				},
+				"availability": {
+					"output": "in_stock"
+				},
+				"brand": {
+					"output": "Example Lighting"
+				},
+				"gtin": {
+					"output": "4006381333931"
+				},
+				"mpn": {
+					"output": "EL-LAMP-100"
+				},
+				"condition": {
+					"output": "new"
+				},
+				"product_type": {
+					"output": "Home > Lighting > Lamps"
+				},
+				"item_group_id": {
+					"output": "LAMP-1"
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": [
+						{
+							"path": [
+								"Home",
+								"Lighting",
+								"Lamps"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "LAMP-101",
+			"slug": {
+				"output": "brass-desk-lamp-black-shade"
+			},
+			"fields": {
+				"title": {
+					"output": "Brass desk lamp, black shade"
+				},
+				"description": {
+					"output": "The same lamp with a black shade."
+				},
+				"link": {
+					"output": "https://shop.example.com/products/brass-desk-lamp?variant=black"
+				},
+				"image": {
+					"output": {
+						"url": "https://shop.example.com/images/lamp-101.jpg",
+						"key": "u1adfd570a27ade25f185c3b443aefcbb9c55e167cd9c4d1872f44d7d98a6850b"
+					}
+				},
+				"gallery": {
+					"output": "<p><img src=\"\"></p>"
+				},
+				"price": {
+					"output": 39.5
+				},
+				"currency": {
+					"output": "USD"
+				},
+				"sale_price": {
+					"output": null
+				},
+				"availability": {
+					"output": "out_of_stock"
+				},
+				"brand": {
+					"output": "Example Lighting"
+				},
+				"gtin": {
+					"output": null
+				},
+				"mpn": {
+					"output": null
+				},
+				"condition": {
+					"output": "new"
+				},
+				"product_type": {
+					"output": "Home > Lighting > Lamps"
+				},
+				"item_group_id": {
+					"output": "LAMP-1"
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": [
+						{
+							"path": [
+								"Home",
+								"Lighting",
+								"Lamps"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "SHADE-7",
+			"slug": {
+				"output": "linen-shade"
+			},
+			"fields": {
+				"title": {
+					"output": "Linen shade"
+				},
+				"description": {
+					"output": "A spare shade."
+				},
+				"link": {
+					"output": "https://shop.example.com/products/linen-shade"
+				},
+				"image": {
+					"output": {
+						"url": "https://shop.example.com/images/shade-7.jpg",
+						"key": "ufc00ea467ec3514166bb9394afcc617d07e908dbe6b56e3a6c675f30b6664bf0"
+					}
+				},
+				"gallery": {
+					"output": "<p><img src=\"https://shop.example.com/images/shade-7-a.jpg\"></p><p><img src=\"https://shop.example.com/images/shade-7-b.jpg\"></p><p><img src=\"https://shop.example.com/images/shade-7-c.jpg\"></p><p><img src=\"https://shop.example.com/images/shade-7-d.jpg\"></p><p><img src=\"https://shop.example.com/images/shade-7-e.jpg\"></p><p><img src=\"https://shop.example.com/images/shade-7-f.jpg\"></p><p><img src=\"https://shop.example.com/images/shade-7-g.jpg\"></p><p><img src=\"https://shop.example.com/images/shade-7-h.jpg\"></p><p><img src=\"https://shop.example.com/images/shade-7-i.jpg\"></p><p><img src=\"https://shop.example.com/images/shade-7-j.jpg\"></p>"
+				},
+				"price": {
+					"output": 12
+				},
+				"currency": {
+					"output": "USD"
+				},
+				"sale_price": {
+					"output": null
+				},
+				"availability": {
+					"output": "preorder"
+				},
+				"brand": {
+					"output": null
+				},
+				"gtin": {
+					"output": null
+				},
+				"mpn": {
+					"output": null
+				},
+				"condition": {
+					"output": "refurbished"
+				},
+				"product_type": {
+					"output": null
+				},
+				"item_group_id": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": null
+				}
+			}
+		}
+	]
+}

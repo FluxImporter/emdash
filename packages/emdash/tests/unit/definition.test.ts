@@ -34,6 +34,8 @@ const ROUTES = [
 	"jobs/get",
 	"jobs/list",
 	"jobs/summaries",
+	"presets/apply",
+	"presets/list",
 	"jobs/clear-dry-runs",
 	"jobs/pause",
 	"jobs/resume",
