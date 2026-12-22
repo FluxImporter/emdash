@@ -1347,6 +1347,45 @@ describe("the Source step", () => {
 		});
 	});
 
+	it("keeps a provider form's suggest hints with the saved source it picks (connectors.md §2.8)", async () => {
+		const airtable = {
+			id: "01JZ00000000000000000SRC05",
+			name: "Products base",
+			kind: "airtable",
+			config: { base: "appX", table: "tblY" },
+			createdAt: "2026-11-23T12:00:00.000Z",
+			updatedAt: "2026-11-23T12:00:00.000Z",
+		};
+		const suggest = { key: "_id", referenceMatch: "key" };
+		routes({
+			"sources/list": () => ({ items: [airtable], hasMore: false }),
+			"sources/kinds": () => ({
+				kinds: [
+					{
+						kind: "airtable",
+						label: "Airtable",
+						form: { label: "Airtable", format: "jsonl", suggest, fields: [] },
+					},
+				],
+			}),
+			"sources/fetch": () => ({ changed: true, uploadId: FETCHED_ID, bytes: 10, sha256: "x" }),
+			"sources/sample": () => ({ records: [{ _id: "rec1" }], paths: ["_id"] }),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "Saved source" }));
+		const option = (await screen.findByText(/^Products base/)).closest("li")!;
+		await waitFor(() => expect(option).toHaveTextContent("Products base (Airtable)"));
+		await user.click(within(option).getByRole("button", { name: "Use Products base" }));
+		await waitFor(() => expect(readState().keys).toEqual(["_id"]));
+		expect(readState().source).toEqual({
+			kind: "saved",
+			uploadId: FETCHED_ID,
+			label: "Products base",
+			bytes: 10,
+			suggest,
+		});
+	});
+
 	it("reads a SQL Server source as JSON Lines", async () => {
 		const db = {
 			id: "01JZ00000000000000000SRC04",

@@ -200,6 +200,44 @@ describe("MapStep", () => {
 		expect(probe.state.rows.key).toEqual({ from: "SKU" });
 	});
 
+	it("sends the saved source's provider hints with the ask (connectors.md §2.8)", async () => {
+		const { calls } = routes();
+		const suggest = { key: "_id", referenceMatch: "key" } as const;
+		renderMap({
+			...DRAFT,
+			source: { kind: "saved", uploadId: UPLOAD_ID, label: "Airtable", suggest },
+		});
+		await waitFor(() => expect(probe.state.suggestion.status).toBe("done"));
+		expect(calls.filter((c) => c.route === "templates/suggest").map((c) => c.body)).toEqual([
+			{
+				collection: "posts",
+				locale: "en",
+				uploadId: UPLOAD_ID,
+				source: { format: "csv" },
+				hints: suggest,
+			},
+		]);
+	});
+
+	it("maps a dropped dotted JSON key with expr, and a CSV header with backticks with from", async () => {
+		routes();
+		const columns: SampleColumn[] = [
+			...COLUMNS,
+			{ key: "`No. of units`", values: [3], expr: true },
+			{ key: "`Unit.price`", values: ["2"] },
+		];
+		const { user } = renderMap({ ...MAPPED, columns });
+		await fieldsLoaded();
+		await dropOn(user, "`No. of units`", "field:price");
+		expect(probe.state.rows["field:price"]).toEqual({ type: "number", expr: "`No. of units`" });
+		// The keys pane counts it as used.
+		expect(
+			within(keysPane()).getByRole("button", { name: /^`No\. of units`/ }),
+		).toHaveAccessibleName(/Price/);
+		await dropOn(user, "`Unit.price`", "key");
+		expect(probe.state.rows.key).toEqual({ from: "`Unit.price`" });
+	});
+
 	it("asks once on entry under StrictMode's double effects", async () => {
 		const { calls } = routes();
 		renderMap(DRAFT, { strict: true });

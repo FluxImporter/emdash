@@ -13,6 +13,7 @@ import {
 	createMapper,
 	eligibleFields,
 	fieldWarning,
+	keyOf,
 	type Mapper,
 	matchedKeys,
 	type NameSuggestion,
@@ -24,7 +25,8 @@ import {
 import { type Template, templatePaths } from "../engine/template.js";
 import type { CsvSample } from "../sources/csv.js";
 import { hostOf, type NetOptions } from "../sources/net.js";
-import { resolvePath } from "../sources/paths.js";
+import { resolveOfferedPath } from "../sources/paths.js";
+import type { ProviderSuggest } from "../sources/provider.js";
 import {
 	CSV_SOURCE,
 	type SourceFormat,
@@ -96,6 +98,13 @@ export interface SuggestInput {
 	templateRevision?: number | undefined;
 	template?: unknown;
 	ai?: boolean | undefined;
+	/** The source's provider form's `suggest` (connectors.md §2.8), as the wizard sends it. */
+	hints?:
+		| {
+				key?: string | undefined;
+				referenceMatch?: ProviderSuggest["referenceMatch"] | undefined;
+		  }
+		| undefined;
 }
 
 /** Spec "Output". */
@@ -117,7 +126,8 @@ export interface SuggestReply {
 /**
  * The records read, as the suggester sees them (spec step 4): CSV keys are the headers as
  * `normalizeHeaders` names them (plan Ruling 7), each row holding the cells it has; other formats
- * key by path, each record holding the paths that resolve.
+ * key by path as `collectPaths` offers it (a dotted JSON key in backticks), each record holding
+ * the paths that resolve.
  */
 export function toSample(read: CsvSample | ValueSample, format: SourceFormat): Sample {
 	if ("headers" in read) {
@@ -133,7 +143,7 @@ export function toSample(read: CsvSample | ValueSample, format: SourceFormat): S
 		(record) =>
 			new Map(
 				keys.flatMap((path): [string, unknown][] => {
-					const value = resolvePath(record, path, format);
+					const value = resolveOfferedPath(record, path, format);
 					return value === undefined ? [] : [[path, value]];
 				}),
 			),
@@ -141,15 +151,35 @@ export function toSample(read: CsvSample | ValueSample, format: SourceFormat): S
 	return { format, keys, rows };
 }
 
-/** The keys the template's field mappings (image `alt` included) and its slug read. */
+/**
+ * The keys the template's field mappings (image `alt` included) and its slug read: their `from`s,
+ * and their expressions that are quoted JSON paths (`keyOf`).
+ */
 function fieldAndSlugPaths(t: Template): string[] {
+	const format = t.source.format;
 	const froms = [
-		t.slug?.from,
+		keyOf(t.slug, format),
 		...Object.values(t.fields).flatMap((m) =>
-			m.type === "image" ? [m.from, m.alt?.from] : [m.from],
+			m.type === "image" ? [keyOf(m, format), keyOf(m.alt, format)] : [keyOf(m, format)],
 		),
 	];
 	return froms.filter((path): path is string => path !== undefined);
+}
+
+/** The quoted JSON paths the template's other mappings read with `expr` (`keyOf`). */
+function otherQuotedPaths(t: Template): string[] {
+	const format = t.source.format;
+	const others = [
+		t.key,
+		t.translationOf,
+		t.publishAt,
+		t.publishedAt,
+		...Object.values(t.taxonomies ?? {}),
+		t.bylines,
+	];
+	return others
+		.map((m) => (m?.expr === undefined ? undefined : keyOf({ expr: m.expr }, format)))
+		.filter((path): path is string => path !== undefined);
 }
 
 /**
@@ -159,8 +189,12 @@ function fieldAndSlugPaths(t: Template): string[] {
  * base field already maps is never offered to another field.
  */
 function baseKeysOf(base: Template): Set<string> {
-	const keys = new Set(templatePaths(base));
-	const keyFrom = base.key.from;
+	const keys = new Set([
+		...templatePaths(base),
+		...fieldAndSlugPaths(base),
+		...otherQuotedPaths(base),
+	]);
+	const keyFrom = keyOf(base.key, base.source.format);
 	if (keyFrom !== undefined && !fieldAndSlugPaths(base).includes(keyFrom)) keys.delete(keyFrom);
 	return keys;
 }
@@ -274,6 +308,8 @@ interface ConsultInput {
 	keys: string[];
 	keyColumn: string | null;
 	base: Template | null;
+	/** The key column is the provider form's hinted key: the reply's key is not taken. */
+	keyHinted: boolean;
 }
 
 /** Spec step 6: the payload, the rate limit, one call and the reply's validation. */
@@ -348,7 +384,7 @@ async function consult(
 		sample: c.sample,
 		mapper: c.mapper,
 		keyColumn: c.keyColumn,
-		keepKey: c.base !== null,
+		keepKey: c.base !== null || c.keyHinted,
 		keepSlug: c.base?.slug !== undefined,
 	});
 	if (reply === null) return stop("ai_invalid_output", answered);
@@ -368,7 +404,8 @@ function unmappedKeys(
 	},
 ): string[] {
 	const used = new Set<string>(template === null ? [] : fieldAndSlugPaths(template));
-	if (template?.key.from !== undefined) used.add(template.key.from);
+	const keyFrom = template === null ? undefined : keyOf(template.key, template.source.format);
+	if (keyFrom !== undefined) used.add(keyFrom);
 	for (const s of [merged.key, merged.slug, merged.publishedAt, ...merged.fields]) {
 		if (s?.from != null) used.add(s.from);
 	}
@@ -415,7 +452,12 @@ export async function suggestMapping(
 			404,
 		);
 	}
-	const { eligible, warnings: eligibility } = eligibleFields(collection.fields);
+	const { key: hintedKey, referenceMatch } = input.hints ?? {};
+	const hints: ProviderSuggest = {
+		...(hintedKey === undefined ? {} : { key: hintedKey }),
+		...(referenceMatch === undefined ? {} : { referenceMatch }),
+	};
+	const { eligible, warnings: eligibility } = eligibleFields(collection.fields, hints);
 	const warnings: SuggestWarning[] = [...eligibility];
 
 	// 4. The sample.
@@ -432,6 +474,7 @@ export async function suggestMapping(
 	const baseKeys = base === null ? new Set<string>() : baseKeysOf(base);
 	const names: NameSuggestion = suggestByName(open, sample, {
 		mapper,
+		hints,
 		...(base === null
 			? {}
 			: {
@@ -442,12 +485,17 @@ export async function suggestMapping(
 					},
 				}),
 	});
-	const keyColumn = base === null ? (names.key?.from ?? null) : (base.key.from ?? null);
+	const keyColumn =
+		base === null ? (names.key?.from ?? null) : (keyOf(base.key, base.source.format) ?? null);
+	const keyHinted = base === null && hints.key !== undefined && keyColumn === hints.key;
 	warnings.push(...names.warnings);
 
-	// 6. The provider, only for fields name matching did not settle (Ruling 51).
+	// 6. The provider, only for fields name matching did not settle (Ruling 51). Reference fields
+	// are matched by name only, with the provider form's `referenceMatch`.
 	let consulted: Consulted | null = null;
-	const unsettled = open.filter((f) => names.fields.get(f.slug)?.settled !== true);
+	const unsettled = open.filter(
+		(f) => f.type !== "reference" && names.fields.get(f.slug)?.settled !== true,
+	);
 	if (settings !== null && unsettled.length > 0) {
 		const settled = new Set<string>();
 		for (const pick of names.fields.values()) {
@@ -466,6 +514,7 @@ export async function suggestMapping(
 			keys,
 			keyColumn,
 			base,
+			keyHinted,
 		});
 		warnings.push(...consulted.warnings);
 		if (consulted.model !== undefined) ai.model = consulted.model;

@@ -1042,3 +1042,141 @@ describe("readSuggestCollection (spec step 3)", () => {
 		expect(reads).toBe(2);
 	});
 });
+
+describe("templates/suggest's provider hints and dotted keys (connectors.md §2.8, Source formats)", () => {
+	/** Airtable-like API records: `_id`, a linked-record list and a name with a dot. */
+	const RECORDS = [
+		{ id: "1", _id: "rec1", Name: "Lamp", "No. of units": 3, Author: ["recA"] },
+		{ id: "2", _id: "rec2", Name: "Clock", "No. of units": 5, Author: ["recB"] },
+	];
+	const JSONL = `${RECORDS.map((r) => JSON.stringify(r)).join("\n")}\n`;
+	const UNITS: SuggestCollection = {
+		label: "Products",
+		fields: [
+			{ slug: "title", label: "Name", type: "string", required: true },
+			{ slug: "units", label: "No. of units", type: "number" },
+			{ slug: "author", label: "Author", type: "reference" },
+		],
+	};
+	const JSONL_INPUT: SuggestInput = {
+		collection: "products",
+		locale: "en",
+		text: JSONL,
+		source: { format: "jsonl" },
+	};
+
+	it("keys on the hinted key, links references with the hinted match and reads a dotted key with expr", async () => {
+		const h = harness();
+		h.deps.readCollection = async () => UNITS;
+		const out = await suggestMapping(h.deps, {
+			...JSONL_INPUT,
+			hints: { key: "_id", referenceMatch: "key" },
+			ai: false,
+		});
+		expect(out.key).toMatchObject({ from: "_id", confidence: 1, origin: "fallback" });
+		expect(out.fields.map((f) => [f.field, f.from, f.mapping])).toEqual([
+			["title", "Name", "text"],
+			["units", "`No. of units`", "number"],
+			["author", "Author", "reference"],
+		]);
+		expect(out.template).toMatchObject({
+			key: { from: "_id" },
+			fields: {
+				title: { type: "text", from: "Name" },
+				units: { type: "number", expr: "`No. of units`" },
+				author: { type: "reference", from: "Author", match: "key" },
+			},
+		});
+		expect(out.template?.fields.units).not.toHaveProperty("from");
+		expect(out.warnings.map((w) => w.code)).not.toContain("reference_not_suggested");
+		expect(out.unmapped.keys).toEqual(["id"]);
+	});
+
+	it("suggests as before without hints", async () => {
+		const h = harness();
+		h.deps.readCollection = async () => UNITS;
+		const out = await suggestMapping(h.deps, { ...JSONL_INPUT, ai: false });
+		expect(out.key).toMatchObject({ from: "id" });
+		expect(out.fields.map((f) => f.field)).toEqual(["title", "units"]);
+		expect(out.warnings).toContainEqual({ code: "reference_not_suggested", fields: ["author"] });
+	});
+
+	it("writes a dotted key column with expr", async () => {
+		const h = harness();
+		h.deps.readCollection = async () => UNITS;
+		const text = `${JSON.stringify({ "Item.id": "A1", Name: "Lamp" })}\n`;
+		const out = await suggestMapping(h.deps, { ...JSONL_INPUT, text, ai: false });
+		expect(out.key.from).toBe("`Item.id`");
+		expect(out.template?.key).toEqual({ expr: "`Item.id`" });
+	});
+
+	it("maps a CSV header holding a backtick and a dot with from, as before", async () => {
+		const h = harness();
+		h.deps.readCollection = async () => ({
+			label: "P",
+			fields: [{ slug: "unit_price", label: "Unit price", type: "number" }],
+		});
+		const out = await suggestMapping(h.deps, {
+			...TEXT,
+			text: "sku,`Unit.price`\r\nA,3\r\nB,4\r\n",
+			ai: false,
+		});
+		expect(out.template).toMatchObject({
+			key: { from: "sku" },
+			fields: { unit_price: { type: "number", from: "`Unit.price`" } },
+		});
+		expect(out.template?.fields.unit_price).not.toHaveProperty("expr");
+	});
+
+	it("keeps the hinted key from the provider and never sends it reference fields", async () => {
+		const h = harness({
+			outcome: {
+				...VALID,
+				value: { key: "id", slug: null, fields: [item("title", "Name")] },
+			},
+		});
+		// "Title" only shares a synonym with "Name": unsettled, so the provider is asked.
+		h.deps.readCollection = async () => ({
+			...UNITS,
+			fields: UNITS.fields.map((f) => (f.slug === "title" ? { ...f, label: "Title" } : f)),
+		});
+		const out = await suggestMapping(h.deps, {
+			...JSONL_INPUT,
+			hints: { key: "_id", referenceMatch: "key" },
+		});
+		expect(h.requests).toHaveLength(1);
+		const payload = payloadOf(h.requests[0] as ProviderRequest);
+		expect(payload.fields.map((f) => f.slug)).toEqual(["title"]);
+		expect(out.key).toMatchObject({ from: "_id", origin: "fallback" });
+		expect(out.template).toMatchObject({
+			key: { from: "_id" },
+			fields: { author: { type: "reference", from: "Author", match: "key" } },
+		});
+	});
+
+	it("counts a base template's expression on a dotted key as using that key", async () => {
+		const h = harness();
+		h.deps.readCollection = async () => UNITS;
+		const base = {
+			version: 1,
+			source: { format: "jsonl" },
+			collection: "products",
+			locale: "en",
+			key: { expr: "`Item.id`" },
+			fields: { units: { type: "number", expr: "`No. of units`" } },
+		};
+		const text = `${JSON.stringify({ "Item.id": "A1", "No. of units": 3, Count: 4 })}\n`;
+		const out = await suggestMapping(h.deps, {
+			collection: "products",
+			text,
+			template: base,
+			ai: false,
+		});
+		expect(out.key).toMatchObject({ from: "`Item.id`", origin: "template" });
+		expect(out.fields.find((f) => f.field === "units")).toMatchObject({
+			from: "`No. of units`",
+			origin: "template",
+		});
+		expect(out.unmapped.keys).toEqual(["Count"]);
+	});
+});

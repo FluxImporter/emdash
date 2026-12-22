@@ -1,10 +1,12 @@
 import type { Template } from "../../engine/template.js";
 import type { SuggestReply } from "../../plugin/suggest.js";
+import type { ProviderSuggest } from "../../sources/provider.js";
 import type { Msg, Values } from "../i18n.js";
 import { COMPATIBLE, MAX_UPDATE_FIELDS, TEMPLATE_NAME_MAX } from "../limits.js";
 import type { CreateJobInput, SampleColumn, SchemaField, SourceBlock } from "../types.js";
 import { M } from "./messages.js";
 import { M as OPTIONS } from "./options/messages.js";
+import { sourceOfKey } from "./sample.js";
 
 /**
  * The wizard's state: a pure reducer over the draft, and the pure helpers several steps share
@@ -40,6 +42,8 @@ export interface SourceChoice {
 	bytes?: number;
 	/** A URL source's ID (Task 32): only a URL source pages, and it can be fetched again. */
 	sourceId?: string;
+	/** A saved source's provider form's `suggest` (connectors.md §2.8), sent with each ask. */
+	suggest?: ProviderSuggest;
 	/**
 	 * The format, records path and `source.paging` the upload was fetched with (Ruling 34: a
 	 * change to any of them fetches again); absent when it is page 1 only.
@@ -285,10 +289,11 @@ function applySuggestion(state: WizardState, reply: SuggestReply, overwrite: boo
 		}
 	};
 	const draft = reply.template;
-	// The draft's own mapping, else the suggested key alone.
+	const columns = state.columns ?? [];
+	// The draft's own mapping, else the suggested key alone (a quoted JSON path with `expr`).
 	const rowOf = (drafted: object | undefined, from: string | null): RowMapping | null => {
 		if (drafted !== undefined) return { ...drafted } as RowMapping;
-		return from === null ? null : { from };
+		return from === null ? null : sourceOfKey(from, columns);
 	};
 	fill("key", rowOf(draft?.key, reply.key.from), metaOf(reply.key, false));
 	if (reply.slug !== undefined) {
@@ -304,7 +309,7 @@ function applySuggestion(state: WizardState, reply: SuggestReply, overwrite: boo
 		let mapping: RowMapping | null = null;
 		if (fromDraft) mapping = { ...draft.fields[f.field] } as RowMapping;
 		else if (f.from !== null && f.mapping !== undefined) {
-			mapping = { from: f.from, type: f.mapping };
+			mapping = { ...sourceOfKey(f.from, columns), type: f.mapping };
 		}
 		fill(`field:${f.field}`, mapping, metaOf(f, flagged.has(f.field)));
 	}

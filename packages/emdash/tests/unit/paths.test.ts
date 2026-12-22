@@ -5,6 +5,7 @@ import {
 	PATHS_MAX_DEPTH,
 	pathProblem,
 	recordsPathProblem,
+	resolveOfferedPath,
 	resolvePath,
 } from "../../src/sources/paths.js";
 
@@ -72,16 +73,64 @@ describe("resolvePath", () => {
 	});
 });
 
+describe("resolveOfferedPath", () => {
+	const record = {
+		"No. of units": 3,
+		meta: { "a.b": { c: "deep" }, list: [{ "x.y": 1 }] },
+		plain: { key: "v" },
+	};
+
+	it("reads a JSON or JSON Lines path that quotes a key with a dot", () => {
+		expect(resolveOfferedPath(record, "`No. of units`", "jsonl")).toBe(3);
+		expect(resolveOfferedPath(record, "meta.`a.b`", "json")).toEqual({ c: "deep" });
+		expect(resolveOfferedPath(record, "meta.`a.b`.c", "json")).toBe("deep");
+		expect(resolveOfferedPath(record, "meta.list.`x.y`", "json")).toEqual([{ "x.y": 1 }]);
+		expect(resolveOfferedPath(record, "meta.`b.a`", "json")).toBeUndefined();
+	});
+
+	it("reads any other path as resolvePath does", () => {
+		expect(resolveOfferedPath(record, "plain.key", "json")).toBe("v");
+		expect(resolveOfferedPath({ "`a.b`": 1 }, "`a.b`", "csv")).toBe(1);
+		expect(resolveOfferedPath({ "`a.b`": 1 }, "`a.b`", "xlsx")).toBe(1);
+		expect(resolveOfferedPath({ title: "Desk" }, "title", "xml")).toBe("Desk");
+	});
+
+	it("reads nothing for a malformed quoted path", () => {
+		for (const path of ["`No. of units", "``", "a.`b`c", "`a.b`.", "a`b"]) {
+			expect(resolveOfferedPath({ a: { b: 1 }, "No. of units": 1 }, path, "json"), path).toBe(
+				undefined,
+			);
+		}
+	});
+});
+
 describe("collectPaths", () => {
-	it("lists JSON leaf paths in first-seen order, skipping keys with dots", () => {
+	it("lists JSON leaf paths in first-seen order, a key with a dot in backticks", () => {
 		expect(collectPaths([json, { sku: "B2", extra: true }, 42], "json")).toEqual([
 			"sku",
 			"price.amount",
 			"price.tax",
 			"tags",
+			"`a.b`",
 			"nested.list",
 			"extra",
 		]);
+	});
+
+	it("lists a dotted key as an expression path, quoting only its segment, and skips a key with a backtick", () => {
+		const record = {
+			"No. of units": 3,
+			meta: { "a.b": "x", "c`d": 1, deep: { "e.f": { g: true } } },
+			"it`s": { inner: 1 },
+			"v1.2`x": 2,
+		};
+		expect(collectPaths([record], "json")).toEqual([
+			"`No. of units`",
+			"meta.`a.b`",
+			"meta.deep.`e.f`.g",
+		]);
+		// XML names its elements with `/`: a dot in a name needs no quoting.
+		expect(collectPaths([{ "a.b": "x" }], "xml")).toEqual(["a.b"]);
 	});
 
 	it("lists XML attributes, text elements and their attributes", () => {

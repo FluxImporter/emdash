@@ -79,6 +79,70 @@ export function resolvePath(value: unknown, path: string, format: SourceFormat):
 	return current;
 }
 
+/**
+ * A JSON key as `collectPaths` offers it (the Source formats page): in backticks when it holds a
+ * dot, which no `from` path can name, so a mapping reads it as an expression; null when it holds a
+ * backtick, which no path can name.
+ */
+function offeredKey(key: string): string | null {
+	if (key.includes("`")) return null;
+	return key.includes(".") ? `\`${key}\`` : key;
+}
+
+/**
+ * Whether an offered path quotes a key: a JSON or JSON Lines path holding a backtick, which a
+ * mapping reads with `expr`. A CSV or XLSX header is a column name as typed, backticks and all.
+ */
+export function isQuotedPath(path: string, format: SourceFormat): boolean {
+	return (format === "json" || format === "jsonl") && path.includes("`");
+}
+
+/**
+ * The keys of a quoted path, record first: each one in backticks or without a dot or backtick,
+ * joined by dots (``meta.`a.b` `` is `meta`, then `a.b`). Null for any other text.
+ */
+export function quotedPathKeys(path: string): string[] | null {
+	const keys: string[] = [];
+	let i = 0;
+	for (;;) {
+		let key: string;
+		if (path[i] === "`") {
+			const end = path.indexOf("`", i + 1);
+			if (end <= i + 1) return null;
+			key = path.slice(i + 1, end);
+			i = end + 1;
+		} else {
+			const dot = path.indexOf(".", i);
+			const end = dot < 0 ? path.length : dot;
+			key = path.slice(i, end);
+			if (key === "" || key.includes("`")) return null;
+			i = end;
+		}
+		keys.push(key);
+		if (i === path.length) return keys;
+		if (path[i] !== "." || i + 1 === path.length) return null;
+		i++;
+	}
+}
+
+/**
+ * Reads a path the mapper offers (`collectPaths`): a quoted JSON path key by key, stopping at an
+ * array as `resolvePath` does, and any other path with `resolvePath`. `undefined` when it isn't
+ * there or isn't a path.
+ */
+export function resolveOfferedPath(value: unknown, path: string, format: SourceFormat): unknown {
+	if (!isQuotedPath(path, format)) return resolvePath(value, path, format);
+	const keys = quotedPathKeys(path);
+	if (keys === null) return undefined;
+	let current: unknown = value;
+	for (const key of keys) {
+		if (Array.isArray(current)) return current;
+		if (!isPlainObject(current) || !Object.hasOwn(current, key)) return undefined;
+		current = current[key];
+	}
+	return current;
+}
+
 /** Deepest segment count `collectPaths` descends to; a path at this depth is a leaf. */
 export const PATHS_MAX_DEPTH = 32;
 /** Most distinct paths `collectPaths` returns. */
@@ -86,8 +150,9 @@ export const PATHS_MAX_COUNT = 1000;
 
 /**
  * The distinct field paths in sampled records, in first-seen order, for the mapper. Nested
- * objects are walked; arrays and scalars are leaves. JSON keys containing "." cannot be
- * addressed and are left out. XML lists `@attributes`, text elements, and `#text` is implied.
+ * objects are walked; arrays and scalars are leaves. A JSON key containing "." is written in
+ * backticks (`offeredKey`), and one containing a backtick is left out with what it holds. XML
+ * lists `@attributes`, text elements, and `#text` is implied.
  * The walk stops descending at `PATHS_MAX_DEPTH` segments and stops at `PATHS_MAX_COUNT` paths.
  */
 export function collectPaths(records: unknown[], format: "json" | "xml"): string[] {
@@ -96,8 +161,10 @@ export function collectPaths(records: unknown[], format: "json" | "xml"): string
 	const walk = (obj: Record<string, unknown>, prefix: string, depth: number) => {
 		for (const [key, v] of Object.entries(obj)) {
 			if (found.size >= PATHS_MAX_COUNT) return;
-			if (key === "#text" || (format === "json" && key.includes("."))) continue;
-			const path = prefix === "" ? key : `${prefix}${sep}${key}`;
+			if (key === "#text") continue;
+			const name = format === "json" ? offeredKey(key) : key;
+			if (name === null) continue;
+			const path = prefix === "" ? name : `${prefix}${sep}${name}`;
 			if (!isPlainObject(v) || depth + 1 >= PATHS_MAX_DEPTH) {
 				found.add(path);
 				continue;

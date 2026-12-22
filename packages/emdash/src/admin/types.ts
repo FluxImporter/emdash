@@ -43,6 +43,11 @@ export interface SiteInfo {
 export interface SampleColumn {
 	key: string;
 	values: unknown[];
+	/**
+	 * The key is a JSON path quoting a key with a dot (`` `No. of units` ``, the Source formats
+	 * page): a mapping reads it with `expr`, since no `from` path can name it.
+	 */
+	expr?: true;
 }
 
 /** A template's `source` block (preflight F5). */

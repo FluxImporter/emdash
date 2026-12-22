@@ -4,6 +4,7 @@ import { useId } from "react";
 import { type Msg, useT, type Values } from "../../../i18n.js";
 import { COMPATIBLE, type MappingType } from "../../../limits.js";
 import type { SampleColumn, SchemaField, TaxonomyInfo } from "../../../types.js";
+import { keyOfSource } from "../../sample.js";
 import type { RowId, RowMapping, RowMeta, ValueSource } from "../../state.js";
 import { M } from "./messages.js";
 import {
@@ -105,8 +106,9 @@ function Panel({
 		typeof mapping?.type === "string" && types.includes(mapping.type as MappingType)
 			? (mapping.type as MappingType)
 			: types[0];
-	const column =
-		source !== null && "from" in source ? columns.find((c) => c.key === source.from) : undefined;
+	// The key the source reads: its `from`, or a quoted JSON path read with `expr`.
+	const key = keyOfSource(source, columns);
+	const column = key === null ? undefined : columns.find((c) => c.key === key);
 
 	// A pick or an expression replaces the other and keeps the settings (a field's type too).
 	const setSource = (next: ValueSource | null) => {
@@ -148,9 +150,9 @@ function Panel({
 					onChange={setSource}
 				/>
 			)}
-			{meta?.check === true && source !== null && "from" in source ? (
+			{meta?.check === true && key !== null ? (
 				<Review
-					from={source.from}
+					from={key}
 					meta={meta}
 					column={column}
 					onKeep={onKeep}

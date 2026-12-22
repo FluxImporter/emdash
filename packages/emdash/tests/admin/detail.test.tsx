@@ -170,6 +170,25 @@ describe("DetailPanel", () => {
 		expect(last(onChange)).toStrictEqual({ type: "number", from: "Price", decimal: "," });
 	});
 
+	it("reads a picked dotted JSON key with expr and keeps showing it as the source key", async () => {
+		const columns: SampleColumn[] = [
+			{ key: "`No. of units`", values: [3, 5], expr: true },
+			{ key: "`Unit.price`", values: ["12"] },
+		];
+		const { user, onChange } = setup(fieldRow("number"), undefined, { columns });
+		await user.click(screen.getByRole("combobox", { name: "Source key" }));
+		await user.click(screen.getByRole("option", { name: "`No. of units`" }));
+		expect(last(onChange)).toStrictEqual({ type: "number", expr: "`No. of units`" });
+		// Still the key, not a hand-written expression.
+		expect(screen.getByRole("radio", { name: "Source key" })).toBeChecked();
+		expect(screen.getByRole("combobox", { name: "Source key" })).toHaveValue("`No. of units`");
+		expect(screen.queryByRole("textbox", { name: "Expression" })).toBeNull();
+		// A CSV-style column named with backticks is a column name: read with from.
+		await user.click(screen.getByRole("combobox", { name: "Source key" }));
+		await user.click(screen.getByRole("option", { name: "`Unit.price`" }));
+		expect(last(onChange)).toStrictEqual({ type: "number", from: "`Unit.price`" });
+	});
+
 	it("writes only from for the key row", async () => {
 		const { user, onChange } = setup({ id: "key", label: "Key", kind: "key" });
 		await user.click(screen.getByRole("combobox", { name: "Source key" }));

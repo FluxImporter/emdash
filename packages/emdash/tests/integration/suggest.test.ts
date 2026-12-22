@@ -413,6 +413,73 @@ describe("M6d templates/suggest on sites/dev", () => {
 });
 
 describe("M6d templates/suggest on the shared site, without allowPrivateNetwork (spec V7, plan Ruling 14)", () => {
+	it("keys on a provider's hinted key and imports a dotted JSON Lines key through expr (Task 6)", async () => {
+		await settings(admin, { aiProvider: "none" });
+		await admin.createCollection("it_suggest_units");
+		for (const field of [
+			{ slug: "title", label: "Name", type: "string" },
+			{ slug: "units", label: "No. of units", type: "number" },
+		]) {
+			await admin.api("POST", "/_emdash/api/schema/collections/it_suggest_units/fields", field);
+		}
+		const lines = [
+			{ id: "1", _id: "recA", Name: "Lamp", "No. of units": 3 },
+			{ id: "2", _id: "recB", Name: "Clock", "No. of units": 5 },
+		];
+		const { uploadId } = await admin.paste(
+			"jsonl",
+			`${lines.map((l) => JSON.stringify(l)).join("\n")}\n`,
+		);
+		const input = {
+			collection: "it_suggest_units",
+			locale: "en",
+			uploadId,
+			source: { format: "jsonl" },
+			hints: { key: "_id", referenceMatch: "key" },
+		};
+		const out = await suggest(input);
+		expect(out.key).toMatchObject({ from: "_id", confidence: 1 });
+		expect(out.template).toMatchObject({
+			key: { from: "_id" },
+			fields: {
+				title: { type: "text", from: "Name" },
+				units: { type: "number", expr: "`No. of units`" },
+			},
+		});
+		const saved = await admin.plugin<SavedResult>("templates/create", {
+			name: "Dotted",
+			template: out.template,
+		});
+		expect(saved.check.problems).toEqual([]);
+		const job = await admin.plugin("jobs/create", { uploadId, templateId: saved.template.id });
+		expect(await admin.runToEnd(job.id)).toMatchObject({
+			status: "completed",
+			counters: { failed: 0 },
+		});
+		const units = (await admin.listAll("it_suggest_units")).map((e) => [
+			e.data.title,
+			e.data.units,
+		]);
+		expect(units.sort()).toEqual([
+			["Clock", 5],
+			["Lamp", 3],
+		]);
+
+		for (const hints of [
+			{ referenceMatch: "name" },
+			{ key: "" },
+			{ key: "_id", other: 1 },
+			"_id",
+		]) {
+			const res = await admin.raw("POST", ROUTE, { ...input, hints });
+			expect(res.status, JSON.stringify(hints)).toBe(400);
+			expect(await res.json()).toMatchObject({
+				success: false,
+				error: { code: "VALIDATION_ERROR" },
+			});
+		}
+	});
+
 	it("refuses a private OpenAI-compatible base URL before any connection", async () => {
 		const shared = new Client(inject("baseUrl"), inject("token"));
 		await shared.createProducts("it_suggest_shared");

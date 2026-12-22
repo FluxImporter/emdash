@@ -62,6 +62,8 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 								const known = isUrlKind(row.kind)
 									? undefined
 									: (kinds.data ?? (await kinds.refetch()).data);
+								// And hints for the suggester (connectors.md §2.8), kept with the source.
+								const suggest = known?.find((k) => k.kind === row.kind)?.form?.suggest;
 								await pick(
 									{
 										kind: "saved",
@@ -69,6 +71,7 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 										label: row.name,
 										bytes,
 										...(isUrlKind(row.kind) ? { sourceId: row.id } : {}),
+										...(suggest === undefined ? {} : { suggest }),
 									},
 									proposedFormat(row, templates.data, contentType, known),
 								);

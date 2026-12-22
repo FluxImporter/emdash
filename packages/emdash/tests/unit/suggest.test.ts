@@ -49,6 +49,9 @@ describe("norm (spec step 1, Ruling 58)", () => {
 		["item/title/#text", "xml", ["title"]],
 		["a.b.c", "json", ["c"]],
 		["a.b.c", "jsonl", ["c"]],
+		["`No. of units`", "jsonl", ["no", "of", "unit"]],
+		["meta.`a.b`", "json", ["a", "b"]],
+		["`Unit.price`", "csv", ["unit", "price"]],
 		["Categories", "csv", ["category"]],
 		["address", "csv", ["address"]],
 		["", "csv", []],
@@ -626,5 +629,119 @@ describe("the published date (template-format.md section 11, D17)", () => {
 			base: { hasSlug: false, hasPublishedAt: true },
 		});
 		expect(out.publishedAt).toBeNull();
+	});
+});
+
+describe("provider hints and dotted keys (connectors.md §2.8, Source formats)", () => {
+	it("proposes the hinted key when the sample has it", () => {
+		// Not distinct in the sample, and an `id` column is there too: the provider's word wins.
+		const s = sample(
+			[
+				{ id: "1", _id: "rec1", name: "A" },
+				{ id: "2", _id: "rec1", name: "B" },
+			],
+			undefined,
+			"jsonl",
+		);
+		const out = suggestByName([field("name")], s, { hints: { key: "_id" } });
+		expect(out.key).toEqual({
+			from: "_id",
+			hundredths: 100,
+			rationale: "The source names it as its record identifier",
+		});
+		expect(out.warnings).toEqual([]);
+		// Without it in the sample, the key is chosen as before.
+		const without = suggestByName([field("name")], s, { hints: { key: "recordId" } });
+		expect(without.key).toMatchObject({ from: "id" });
+		// A base template keeps its own key.
+		expect(
+			suggestByName([field("name")], s, { hints: { key: "_id" }, base: { hasSlug: false } }).key,
+		).toBeNull();
+	});
+
+	it("writes the hinted match into suggested reference mappings", () => {
+		const s = sample([{ Supplier: ["rec1", "rec2"], Name: "Lamp" }], undefined, "jsonl");
+		const supplier = field("supplier", { label: "Supplier", type: "reference" });
+		const out = suggestByName([supplier, field("name")], s, { hints: { referenceMatch: "key" } });
+		expect(out.fields.get("supplier")).toMatchObject({
+			from: "Supplier",
+			mapping: { type: "reference", from: "Supplier", match: "key" },
+		});
+		// Without referenceMatch no reference field is suggested.
+		expect(suggestByName([supplier], s).fields.get("supplier")).toMatchObject({ from: null });
+		expect(
+			suggestByName([supplier], s, { hints: { key: "Name" } }).fields.get("supplier"),
+		).toMatchObject({ from: null });
+	});
+
+	it("halves a reference match whose values are not identifiers", () => {
+		const s = sample([{ Supplier: { name: "x" } }, { Supplier: true }], undefined, "jsonl");
+		const supplier = field("supplier", { type: "reference" });
+		const out = suggestByName([supplier], s, { hints: { referenceMatch: "id" } });
+		expect(out.fields.get("supplier")).toMatchObject({
+			from: "Supplier",
+			hundredths: 50,
+			mapping: { type: "reference", from: "Supplier", match: "id" },
+		});
+	});
+
+	it("makes reference fields eligible only with a referenceMatch hint", () => {
+		const fields = [
+			{ slug: "title", type: "string" },
+			{ slug: "author", type: "reference" },
+		];
+		expect(eligibleFields(fields).warnings).toEqual([
+			{ code: "reference_not_suggested", fields: ["author"] },
+		]);
+		const hinted = eligibleFields(fields, { referenceMatch: "key" });
+		expect(hinted.eligible.map((f) => [f.slug, f.type])).toEqual([
+			["title", "string"],
+			["author", "reference"],
+		]);
+		expect(hinted.warnings).toEqual([]);
+		expect(eligibleFields(fields, { key: "_id" }).warnings).toEqual([
+			{ code: "reference_not_suggested", fields: ["author"] },
+		]);
+	});
+
+	it("offers a dotted JSON Lines key as a backtick expression", () => {
+		// The sample names the record's `No. of units` key as collectPaths offers it.
+		const s = sample(
+			[
+				{ "`No. of units`": "3", "`Item.id`": "A1", "meta.`a.b`": "Lamp" },
+				{ "`No. of units`": "5", "`Item.id`": "A2", "meta.`a.b`": "Clock" },
+			],
+			undefined,
+			"jsonl",
+		);
+		const fields = [
+			field("units", { label: "No. of units", type: "number" }),
+			field("b", { label: "A B" }),
+		];
+		const out = suggestByName(fields, s);
+		expect(out.fields.get("units")).toMatchObject({
+			from: "`No. of units`",
+			mapping: { type: "number", expr: "`No. of units`" },
+		});
+		expect(out.fields.get("units")?.mapping).not.toHaveProperty("from");
+		expect(out.fields.get("b")?.mapping).toEqual({ type: "text", expr: "meta.`a.b`" });
+		expect(out.key).toMatchObject({ from: "`Item.id`" });
+	});
+
+	it("maps a CSV header holding a backtick and a dot with from, as a column name", () => {
+		const s = sample([{ "`Unit.price`": "3", sku: "A" }], undefined, "csv");
+		const out = suggestByName([field("unit_price", { type: "number" })], s);
+		expect(out.fields.get("unit_price")?.mapping).toEqual({ type: "number", from: "`Unit.price`" });
+		expect(createMapper(s)(field("unit_price", { type: "number" }), "`Unit.price`")).toMatchObject({
+			mapping: { type: "number", from: "`Unit.price`" },
+		});
+	});
+
+	it("reads a published date from a dotted key with expr", () => {
+		const s = sample([{ id: "1", "`published.at`": "2026-01-01 10:00:00" }], undefined, "json");
+		expect(suggestByName([], s).publishedAt?.mapping).toEqual({
+			expr: "`published.at`",
+			format: "yyyy-MM-dd HH:mm:ss",
+		});
 	});
 });

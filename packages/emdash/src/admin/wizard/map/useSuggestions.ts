@@ -11,6 +11,7 @@ let asks = 0;
  * Map's suggestions (spec "Suggestions"). On entry with nothing mapped and no suggestion yet, it
  * asks `templates/suggest` once, with no `ai` flag: the route then uses the configured provider,
  * if any. `ask(overwrite)` asks again; it never rejects, a failure becomes the suggestion's error.
+ * A saved source's provider hints (its form's `suggest`, connectors.md §2.8) go with each ask.
  */
 export function useSuggestions(): {
 	ask(overwrite: boolean): Promise<void>;
@@ -22,6 +23,7 @@ export function useSuggestions(): {
 	const collection = target?.collection ?? null;
 	const locale = target?.locale ?? null;
 	const uploadId = source?.uploadId ?? null;
+	const hints = source?.suggest;
 
 	const ask = useCallback(
 		async (overwrite: boolean) => {
@@ -30,13 +32,19 @@ export function useSuggestions(): {
 			const id = asks;
 			dispatch({ type: "suggestionStarted", ask: id });
 			try {
-				const reply = await api.suggest({ collection, locale, uploadId, source: sourceBlock });
+				const reply = await api.suggest({
+					collection,
+					locale,
+					uploadId,
+					source: sourceBlock,
+					hints,
+				});
 				dispatch({ type: "suggestionReceived", reply, overwriteUserRows: overwrite, ask: id });
 			} catch (error) {
 				dispatch({ type: "suggestionFailed", error, ask: id });
 			}
 		},
-		[collection, locale, uploadId, sourceBlock, dispatch],
+		[collection, locale, uploadId, sourceBlock, hints, dispatch],
 	);
 
 	const empty = Object.keys(state.rows).length === 0;
