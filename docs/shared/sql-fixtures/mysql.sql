@@ -4,7 +4,8 @@
 --
 -- Database flux, with:
 --   type_cases  one column per type of connectors.md §3.2 (MySQL table), rows 1 to 4, row 2 all NULL;
---   strings     Unicode text for the JSON Lines escaping case;
+--   strings     Unicode text and control characters for the JSON Lines escaping cases;
+--   numbers     doubles that JavaScript writes in its own form;
 --   products    empty, for the watermark scenarios (watermark.json), which fill it;
 --   writes      written only by flux_write, to show a write failing in the read-only transaction.
 -- Login flux_reader can SELECT, and EXECUTE the two fixture procedures. Nothing else.
@@ -86,14 +87,23 @@ CREATE TABLE strings (
 	s VARCHAR(100)
 );
 INSERT INTO strings VALUES
-(1, CONCAT('a/b é ', _utf8mb4 X'E280A8', ' 😀 "q" \\ ', _utf8mb4 X'01'));
+(1, CONCAT('a/b é ', _utf8mb4 X'E280A8', ' 😀 "q" \\ ', _utf8mb4 X'01')),
+(2, CHAR(8, 12, 13, 31, 127 USING utf8mb4));
+
+-- Numbers that JavaScript writes in its own form (1e+21, 1e-7), the smallest double, and one past
+-- 2^53 that JavaScript writes in full.
+CREATE TABLE numbers (
+	id INT PRIMARY KEY,
+	d DOUBLE
+);
+INSERT INTO numbers VALUES (1, 1e21), (2, 1e-7), (3, 5e-324), (4, 123456789012345680000);
 
 -- watermark.json fills it; each scenario reads only its own rows.
 CREATE TABLE products (
 	scenario VARCHAR(32) NOT NULL,
 	sku VARCHAR(32) NOT NULL,
 	name VARCHAR(100) NOT NULL,
-	updated_at DATETIME(3) NULL,
+	updated_at DATETIME(6) NULL,
 	version INT NULL,
 	PRIMARY KEY (scenario, sku)
 );

@@ -257,6 +257,38 @@
 		}
 	},
 	{
+		"engine": "mysql",
+		"name": "mysql: a NULL column (type NULL)",
+		"query": "SELECT id, NULL AS parent_id FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"parent_id\":null}\n{\"id\":2,\"parent_id\":null}\n{\"id\":3,\"parent_id\":null}\n{\"id\":4,\"parent_id\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: an untyped NULL is text",
+		"query": "SELECT id, NULL AS parent_id FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"parent_id\":null}\n{\"id\":2,\"parent_id\":null}\n{\"id\":3,\"parent_id\":null}\n{\"id\":4,\"parent_id\":null}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: numbers JavaScript writes in its own form",
+		"query": "SELECT id, d FROM numbers ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"d\":1e+21}\n{\"id\":2,\"d\":1e-7}\n{\"id\":3,\"d\":5e-324}\n{\"id\":4,\"d\":123456789012345680000}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: numbers JavaScript writes in its own form",
+		"query": "SELECT id, d FROM numbers ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"d\":1e+21}\n{\"id\":2,\"d\":1e-7}\n{\"id\":3,\"d\":5e-324}\n{\"id\":4,\"d\":123456789012345680000}\n"
+		}
+	},
+	{
 		"engine": "postgres",
 		"name": "postgres: bool",
 		"query": "SELECT id, c_bool FROM type_cases ORDER BY id",
@@ -705,6 +737,38 @@
 		"query": "SELECT s FROM strings WHERE id = 1",
 		"expected": {
 			"jsonl": "{\"s\":\"a/b é   😀 \\\"q\\\" \\\\ \\u0001\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: control characters",
+		"query": "SELECT s FROM strings WHERE id = 2",
+		"expected": {
+			"jsonl": "{\"s\":\"\\b\\f\\r\\u001f\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: control characters",
+		"query": "SELECT s FROM strings WHERE id = 2",
+		"expected": {
+			"jsonl": "{\"s\":\"\\b\\f\\r\\u001f\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: the session's character set is utf8mb4",
+		"query": "SELECT @@character_set_client AS client, @@character_set_results AS results",
+		"expected": {
+			"jsonl": "{\"client\":\"utf8mb4\",\"results\":\"utf8mb4\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: the session's client encoding is UTF8",
+		"query": "SELECT current_setting('client_encoding') AS client_encoding",
+		"expected": {
+			"jsonl": "{\"client_encoding\":\"UTF8\"}\n"
 		}
 	},
 	{

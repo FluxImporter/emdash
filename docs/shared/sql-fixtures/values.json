@@ -390,6 +390,17 @@
 			"name": "c_year",
 			"type": "year"
 		},
+		"text": "0000",
+		"expected": {
+			"json": "0"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_year",
+			"type": "year"
+		},
 		"null": true,
 		"expected": {
 			"json": "null"
@@ -644,6 +655,50 @@
 			"name": "c_double",
 			"type": "double"
 		},
+		"text": "1e21",
+		"expected": {
+			"json": "1e+21"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_double",
+			"type": "double"
+		},
+		"text": "0.0000001",
+		"expected": {
+			"json": "1e-7"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_double",
+			"type": "double"
+		},
+		"text": "5e-324",
+		"expected": {
+			"json": "5e-324"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_double",
+			"type": "double"
+		},
+		"text": "1.2345678901234568e20",
+		"expected": {
+			"json": "123456789012345680000"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_double",
+			"type": "double"
+		},
 		"null": true,
 		"expected": {
 			"json": "null"
@@ -773,6 +828,29 @@
 		"text": "😀",
 		"expected": {
 			"json": "\"😀\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
+		"text": "\b\f\r\u001f",
+		"expected": {
+			"json": "\"\\b\\f\\r\\u001f\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
+		"base64": "/w==",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "UTF-8"
 		}
 	},
 	{
@@ -1024,6 +1102,18 @@
 			"name": "c_date",
 			"type": "date"
 		},
+		"text": "0000-01-01",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
 		"null": true,
 		"expected": {
 			"json": "null"
@@ -1082,6 +1172,18 @@
 		"text": "0000-00-00 00:00:00",
 		"expected": {
 			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_datetime",
+			"type": "datetime"
+		},
+		"text": "0000-01-01 00:00:00.000000",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
 		}
 	},
 	{
@@ -1403,6 +1505,17 @@
 		"expected": {
 			"error": "QUERY_FAILED",
 			"messageIncludes": "ST_AsText"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "parent_id",
+			"type": "null"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
 		}
 	},
 	{
@@ -1732,6 +1845,50 @@
 			"name": "c_float8",
 			"type": "float8"
 		},
+		"text": "1e+21",
+		"expected": {
+			"json": "1e+21"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"text": "1e-07",
+		"expected": {
+			"json": "1e-7"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"text": "5e-324",
+		"expected": {
+			"json": "5e-324"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"text": "1.2345678901234568e+20",
+		"expected": {
+			"json": "123456789012345680000"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
 		"text": "NaN",
 		"expected": {
 			"error": "QUERY_FAILED",
@@ -1930,6 +2087,29 @@
 		"text": "",
 		"expected": {
 			"json": "\"\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_text",
+			"type": "text"
+		},
+		"text": "\b\f\r\u001f",
+		"expected": {
+			"json": "\"\\b\\f\\r\\u001f\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_text",
+			"type": "text"
+		},
+		"base64": "wyg=",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "UTF-8"
 		}
 	},
 	{
@@ -2636,6 +2816,17 @@
 			"name": "c_timetz",
 			"type": "timetz"
 		},
+		"text": "09:30:00-04:56:02",
+		"expected": {
+			"json": "\"09:30:00.000-04:56:02\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timetz",
+			"type": "timetz"
+		},
 		"null": true,
 		"expected": {
 			"json": "null"
@@ -2774,6 +2965,30 @@
 		"text": "9999-12-31 23:59:59.999999+00",
 		"expected": {
 			"json": "\"9999-12-31T23:59:59.999Z\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamptz",
+			"type": "timestamptz"
+		},
+		"text": "0001-12-31 23:30:00+00 BC",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamptz",
+			"type": "timestamptz"
+		},
+		"text": "10000-01-01 00:30:00+00",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
 		}
 	},
 	{

@@ -17,8 +17,8 @@ copy and the behaviour it asks for.
 | File | Holds |
 | --- | --- |
 | `README.md` | This file. |
-| `mysql.sql` | Seed for MySQL 8.4 and MariaDB 11.4: database `flux`, a reader login `flux_reader` with `SELECT` only (and `EXECUTE` on the two fixture procedures), table `type_cases` (one column per type of connectors.md §3.2, rows with edge values and `NULL`s), table `strings`, and table `products` for the watermark scenarios. |
-| `postgres.sql` | The same for PostgreSQL 16, with an enum, two domains, `citext` (a type in category `S`) and the types the connector refuses, plus table `bad_values` (values it refuses: `NaN`, infinities, dates outside years 1 to 9999). |
+| `mysql.sql` | Seed for MySQL 8.4 and MariaDB 11.4: database `flux`, a reader login `flux_reader` with `SELECT` only (and `EXECUTE` on the two fixture procedures), table `type_cases` (one column per type of connectors.md §3.2, rows with edge values and `NULL`s), tables `strings` (Unicode text and control characters) and `numbers` (doubles that JavaScript writes in its own form), and table `products` for the watermark scenarios. |
+| `postgres.sql` | The same for PostgreSQL 16, with an enum, two domains, `citext` (a type in category `S`) and the types the connector refuses, plus table `bad_values` (values it refuses: `NaN`, infinities, dates outside years 1 to 9999). `citext` is a contrib extension: the official `postgres` images (Debian and Alpine) ship it, and a server for the pinned copies must too. |
 | `cases.json` | Queries run on the seeded servers, each with its exact JSON Lines output or its error. |
 | `values.json` | One value of one column type, offline, for unit tests: the server's text or bytes, and its JSON value or its error. |
 | `watermark.json` | Watermark scenarios: steps that change the `products` table, each followed by a fetch whose outcome is given. |
@@ -36,7 +36,8 @@ Array<{
 }>
 ```
 
-- `query` is run as the `query` of a source, with the reader login, on the seeded database.
+- `query` is run as the `query` of a source, with the reader login, on the seeded database. On WordPress, through
+  every driver: `mysqli`, `pgsql` and `pdo_pgsql` (connectors.md §3.2).
 - `jsonl` is the staged file's exact content: an empty string for no rows, else lines that each end with `\n`.
 - `error` is the fetch's code (connectors.md §7), and the message includes `messageIncludes`. Where the server
   refuses the query, `messageIncludes` is part of the server's own message; where the connector refuses it, part of
@@ -52,21 +53,27 @@ Array<{
   engine: "mysql" | "postgres";
   column: { name: string; type: string; scale?: number; length?: number };
   text?: string;   // the server's text
-  base64?: string; // the server's bytes, for the MySQL types read as bytes: bit, binary, varbinary, blob, geometry
+  base64?: string; // the server's bytes, for the MySQL types read as bytes: bit, binary, varbinary, blob, geometry;
+                   // for a type read as text, bytes that aren't valid UTF-8 (always an error)
   null?: true;     // SQL NULL
   expected: { json: string } | { error: "QUERY_FAILED"; messageIncludes: string };
 }>
 ```
 
 - Each case has exactly one of `text`, `base64` and `null`.
+- `text` and `base64` are the server's form, as mysql2 and pg hand it over. `mysqli` and `pdo_pgsql` hand some types
+  over differently (a `BIT` as decimal digits, a `bool` as a PHP `bool`, a `bytea` as a stream of bytes, a PHP
+  `float`): connectors.md §3.2, "Reading values", says how, and a WordPress unit test turns its driver's form into
+  this one, or runs `cases.json` through the driver, which the WordPress tests do for every driver anyway.
 - `type` is the column's canonical name (connectors.md §3.2, "Reading values"): for MySQL and MariaDB `tinyint`,
   `smallint`, `mediumint`, `int`, `bigint` (each also with ` unsigned`), `year`, `bit`, `float`, `double`, `decimal`,
   `char`, `varchar`, `text`, `enum`, `set`, `json`, `date`, `datetime`, `timestamp`, `time`, `binary`, `varbinary`,
-  `blob`, `geometry`; for PostgreSQL the `pg_type.typname` (`bool`, `int2`, `int4`, `int8`, `oid`, `float4`,
-  `float8`, `numeric`, `money`, `text`, `varchar`, `bpchar`, `name`, `char`, `xml`, `inet`, `cidr`, `macaddr`,
-  `macaddr8`, `uuid`, `json`, `jsonb`, `date`, `time`, `timetz`, `timestamp`, `timestamptz`, `interval`, `bytea`),
-  `enum` and `string` (category `S`) after resolution, `array` for any array type, and a few other `typname`s as
-  examples of types the connector refuses (`bit`, `varbit`, `point`, `int4range`, `tsvector`).
+  `blob`, `geometry`, `null` (an untyped `NULL`'s column, whose cases are all `null`); for PostgreSQL the
+  `pg_type.typname` (`bool`, `int2`, `int4`, `int8`, `oid`, `float4`, `float8`, `numeric`, `money`, `text`, `varchar`,
+  `bpchar`, `name`, `char`, `xml`, `inet`, `cidr`, `macaddr`, `macaddr8`, `uuid`, `json`, `jsonb`, `date`, `time`,
+  `timetz`, `timestamp`, `timestamptz`, `interval`, `bytea`), `enum` and `string` (category `S`) after resolution,
+  `array` for any array type, and a few other `typname`s as examples of types the connector refuses (`bit`, `varbit`,
+  `point`, `int4range`, `tsvector`).
 - `length` is a `bit` column's number of bits, and `scale` a `decimal` column's scale.
 - `json` is the value's JSON text as it appears in the line: `"null"`, `"5"`, `"\"9.50\""`.
 - A type the connector refuses is refused for the column, so a `NULL` of that type is an error too.
@@ -98,14 +105,16 @@ These describe what happened, not the flag a platform returns: on EmDash and Rel
 so the connector itself calls it changed, and the test compares its SHA-256 with the last file's.
 
 Each scenario writes only rows whose `scenario` is its `name`, so all of them run, in order, on one freshly seeded
-server. The seeds create `products` empty. On SQL Server the tests create it as:
+server. The seeds create `products` empty, with `updated_at` holding microseconds (`DATETIME(6)`, `timestamp(6)`),
+so the `sub-millisecond` scenario checks that the stored watermark keeps its full precision (connectors.md §4). On SQL
+Server the tests create it as:
 
 ```sql
 CREATE TABLE products (
   scenario varchar(32) NOT NULL,
   sku varchar(32) NOT NULL,
   name varchar(100) NOT NULL,
-  updated_at datetime2(3) NULL,
+  updated_at datetime2(7) NULL,
   version int NULL,
   PRIMARY KEY (scenario, sku)
 );
@@ -135,7 +144,8 @@ node docs/shared/sql-fixtures/check.mjs
 checks the three JSON files: each entry's shape; unique case and scenario names; every row of connectors.md §3.2's
 MySQL and PostgreSQL tables, and every canonical type, with a `values.json` case holding a value and one holding
 `null` (a domain, which `values.json` can't express, has its `cases.json` case); expected JSON that is compact and
-writes strings as `JSON.stringify` does; and at least one `unchanged` and one `same-bytes` step in each scenario.
+writes strings as `JSON.stringify` does; `base64` for a text type only for bytes that aren't UTF-8, with an error;
+and at least one `unchanged` and one `same-bytes` step in each scenario.
 
 ```sh
 docker compose -f docs/shared/sql-fixtures/compose.yaml up -d --wait
@@ -148,7 +158,8 @@ also runs, on the three servers:
 - every watermark scenario's MySQL or PostgreSQL statements, check and query, in one admin transaction it rolls back,
   and decides each fetch from the servers' text: the outcomes must be the expected ones;
 - every case's query, with the reader login, in the session the connector sets up (connectors.md §3.2), through the
-  server's command-line client. A `jsonl` case must run and have as many rows as lines. An error case the server
+  server's command-line client, started in `latin1` (so the session's own `SET NAMES` and `client_encoding` are what
+  make it UTF-8). A `jsonl` case must run and have as many rows as lines. An error case the server
   refuses must fail with a message that includes `messageIncludes`; one the connector refuses must run
   (`SERVER_RUNS` in `check.mjs` lists them).
 

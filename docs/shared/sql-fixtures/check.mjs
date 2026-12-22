@@ -5,6 +5,7 @@
 //
 // It exits 1 on the first problem, naming its path. `--servers` needs the servers of compose.yaml
 // running (README.md, "Checking the fixtures").
+import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -57,7 +58,11 @@ const MYSQL_TYPES = [
 	"varbinary",
 	"blob",
 	"geometry",
+	"null",
 ];
+
+/** MySQL's NULL column type (an untyped `NULL`): it holds only NULLs, so it needs no case with a value. */
+const NULL_ONLY = ["null"];
 
 /** MySQL types whose values arrive as bytes (`base64` in values.json); the others arrive as text. */
 const MYSQL_BYTES = ["bit", "binary", "varbinary", "blob", "geometry"];
@@ -116,7 +121,8 @@ const ZERO_DATE = /^\d{4}-(00-\d{2}|\d{2}-00)/;
  * Every row of the type tables in connectors.md §3.2 (design §6.1 and §6.2). Each needs at least
  * one values.json case with a value and one with `null`: of one of `types`, with `column` true of
  * its column when given, and `value` true of the case when given (value cases only). A row that
- * values.json can't express names the cases.json case that covers it instead (`inCases`).
+ * values.json can't express names the cases.json case that covers it instead (`inCases`). A row
+ * whose type holds only NULLs needs only the case with `null` (`nullOnly`).
  */
 const ROWS = [
 	{ engine: "mysql", row: "NULL (any type)", types: TYPES.mysql },
@@ -166,6 +172,7 @@ const ROWS = [
 		row: "GEOMETRY and its subtypes, VECTOR, any other type",
 		types: ["geometry"],
 	},
+	{ engine: "mysql", row: "NULL (the column type)", types: ["null"], nullOnly: true },
 	{ engine: "postgres", row: "NULL (any type)", types: TYPES.postgres },
 	{ engine: "postgres", row: "bool", types: ["bool"] },
 	{ engine: "postgres", row: "int2, int4, oid", types: ["int2", "int4", "oid"] },
@@ -352,6 +359,9 @@ function checkValues(values) {
 		}
 		const inputs = ["text", "base64", "null"].filter((k) => k in v);
 		if (inputs.length !== 1) fail(path, "needs exactly one of text, base64 and null");
+		if (NULL_ONLY.includes(v.column.type) && !("null" in v)) {
+			fail(path, `a ${v.column.type} column holds only NULLs`);
+		}
 		const bytes = v.engine === "mysql" && MYSQL_BYTES.includes(v.column.type);
 		if ("null" in v && v.null !== true) fail(`${path}.null`, "must be true");
 		if ("text" in v) {
@@ -359,10 +369,16 @@ function checkValues(values) {
 			string(`${path}.text`, v.text, { min: 0 });
 		}
 		if ("base64" in v) {
-			if (!bytes) fail(`${path}.base64`, `a ${v.column.type} value arrives as text: use text`);
 			string(`${path}.base64`, v.base64, { min: 0 });
 			if (!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(v.base64)) {
 				fail(`${path}.base64`, "must be base64 with padding");
+			}
+			// A type read as text takes base64 only for bytes that aren't UTF-8, which it refuses.
+			if (!bytes && (isUtf8(Buffer.from(v.base64, "base64")) || !("error" in v.expected))) {
+				fail(
+					`${path}.base64`,
+					`a ${v.column.type} value arrives as text: use text (base64 only for invalid UTF-8, an error)`,
+				);
 			}
 		}
 		const e = v.expected;
@@ -380,7 +396,7 @@ function checkValues(values) {
 	for (const engine of ENGINES) {
 		for (const type of TYPES[engine]) {
 			const of = values.filter((v) => v.engine === engine && v.column.type === type);
-			if (!of.some((v) => !("null" in v)))
+			if (!NULL_ONLY.includes(type) && !of.some((v) => !("null" in v)))
 				fail("values.json", `no ${engine} ${type} case with a value`);
 			if (!of.some((v) => "null" in v)) fail("values.json", `no ${engine} ${type} case with null`);
 		}
@@ -403,7 +419,8 @@ function checkRows(values, cases) {
 				(row.column === undefined || row.column(v.column)),
 		);
 		const withValue = of.filter((v) => !("null" in v) && (row.value === undefined || row.value(v)));
-		if (withValue.length === 0) fail("values.json", `${what} has no case with a value`);
+		if (!row.nullOnly && withValue.length === 0)
+			fail("values.json", `${what} has no case with a value`);
 		if (!of.some((v) => "null" in v)) fail("values.json", `${what} has no case with null`);
 	}
 }
@@ -532,6 +549,7 @@ function mysqlScript(query) {
 function postgresScript(query) {
 	return [
 		"BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;",
+		"SET LOCAL client_encoding = 'UTF8';",
 		"SET LOCAL TimeZone = 'UTC';",
 		"SET LOCAL DateStyle = 'ISO, YMD';",
 		"SET LOCAL IntervalStyle = 'iso_8601';",
@@ -564,6 +582,8 @@ function run(server, sql, login = "reader") {
 					`MYSQL_PWD=${password}`,
 					server.service,
 					server.client,
+					// The client starts in latin1, so the session's own SET NAMES is what makes it UTF-8.
+					"--default-character-set=latin1",
 					"--protocol=TCP",
 					"-h",
 					"127.0.0.1",
@@ -576,6 +596,9 @@ function run(server, sql, login = "reader") {
 			: [
 					"-e",
 					`PGPASSWORD=${password}`,
+					// As a libpq whose environment names another encoding: the session must set UTF8.
+					"-e",
+					"PGCLIENTENCODING=LATIN1",
 					server.service,
 					"psql",
 					"-X",

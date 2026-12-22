@@ -6,7 +6,8 @@
 --   type_cases  one column per type of connectors.md §3.2 (PostgreSQL table), rows 1 to 4, row 2
 --               all NULL, every value one the connector can read or a type it refuses;
 --   bad_values  one row of values the connector refuses: NaN, infinities, dates outside 1 to 9999;
---   strings     Unicode text for the JSON Lines escaping case;
+--   strings     Unicode text and control characters for the JSON Lines escaping cases;
+--   numbers     doubles that JavaScript writes in its own form;
 --   products    empty, for the watermark scenarios (watermark.json), which fill it;
 --   writes      written only by flux_write(), to show a write failing in the read-only transaction.
 -- Login flux_reader can SELECT, and call flux_write() (functions are executable by anyone). Nothing
@@ -120,14 +121,24 @@ CREATE TABLE strings (
 	id int PRIMARY KEY,
 	s varchar(100)
 );
-INSERT INTO strings VALUES (1, E'a/b é \u2028 \U0001F600 "q" \\ \u0001');
+INSERT INTO strings VALUES
+(1, E'a/b é \u2028 \U0001F600 "q" \\ \u0001'),
+(2, E'\b\f\r\u001f\u007f');
+
+-- Numbers that JavaScript writes in its own form (1e+21, 1e-7), the smallest double, and one past
+-- 2^53 that JavaScript writes in full.
+CREATE TABLE numbers (
+	id int PRIMARY KEY,
+	d float8
+);
+INSERT INTO numbers VALUES (1, 1e21), (2, 1e-7), (3, 5e-324), (4, 123456789012345680000);
 
 -- watermark.json fills it; each scenario reads only its own rows.
 CREATE TABLE products (
 	scenario varchar(32) NOT NULL,
 	sku varchar(32) NOT NULL,
 	name varchar(100) NOT NULL,
-	updated_at timestamp(3) NULL,
+	updated_at timestamp(6) NULL,
 	version int NULL,
 	PRIMARY KEY (scenario, sku)
 );

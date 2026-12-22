@@ -359,5 +359,45 @@
 				"expect": "same-bytes"
 			}
 		]
+	},
+	{
+		"name": "sub-millisecond",
+		"watermark": "updated_at",
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', '2026-03-01 09:00:00.000100')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', '2026-03-01 09:00:00.000100')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', '2026-03-01 09:00:00.000100')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'",
+					"postgres": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'",
+					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
 	}
 ]

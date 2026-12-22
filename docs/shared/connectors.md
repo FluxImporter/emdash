@@ -69,7 +69,7 @@ Where each connector runs:
 | S3 and R2 | `s3` | direct | direct | direct |
 | GraphQL | `graphql` | direct | direct | direct |
 | Notion | `notion` | direct | direct | direct |
-| MySQL and MariaDB | `mysql` | direct (mysql2) | Relay | direct (`mysqli`) |
+| MySQL and MariaDB | `mysql` | direct (mysql2) | Relay | direct (`mysqli`), else Relay (section 8.7) |
 | PostgreSQL | `postgres` | direct (pg) | Relay | direct (`pgsql`, else `pdo_pgsql`), else Relay (section 8.7) |
 
 "Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
@@ -1057,7 +1057,7 @@ How each driver is set:
 | mysql2 | `ssl: { ca: [system CAs…, ca], rejectUnauthorized: true, verifyIdentity: true }` | `ssl: { rejectUnauthorized: false }` | no `ssl`, `allowPublicKeyRetrieval: true` |
 | pg | `ssl: { ca: [system CAs…, ca], rejectUnauthorized: true }` (Node checks the name against `servername`, or against the IP address) | `ssl: { rejectUnauthorized: false }` | `ssl: false` |
 | `mysqli` | `ssl_set(null, null, <CA file>, null, null)` and the flag `MYSQLI_CLIENT_SSL` | the flag `MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT` | no flag |
-| `pgsql` / `pdo_pgsql` | `sslmode=verify-full sslrootcert=<CA file>` | `sslmode=require` | `sslmode=disable` |
+| `pgsql` / `pdo_pgsql` | `sslmode=verify-full sslrootcert=<CA file>` | `sslmode=require sslrootcert=<a path that doesn't exist>` | `sslmode=disable` |
 
 - **System CAs on Node.** When `ca` is set, Node's `tls.rootCertificates` plus `ca` are passed, so `ca` adds to the
   system's CAs and doesn't replace them. Without `ca`, no `ca` is passed and Node's defaults apply.
@@ -1066,7 +1066,11 @@ How each driver is set:
   looks for `~/.postgresql/root.crt`, and `sslrootcert=system` needs libpq 16, which many hosts lack.
 - **Explicit settings.** pg reads `PG*` environment variables and `~/.pgpass` for any setting it isn't given, so the
   connector always passes `host`, `port`, `database`, `user`, `password` and `ssl`: a host's environment never changes
-  a connection.
+  a connection. libpq on WordPress reads more: `PG*` variables, `~/.pgpass`, `pg_service.conf` (through `PGSERVICE`),
+  and `~/.postgresql/root.crt`, which turns `sslmode=require` into `verify-ca` when it exists. So the conninfo (or the
+  PDO DSN) always sets `host`, `port`, `dbname`, `user`, `password`, `sslmode`, `sslrootcert` (a path that doesn't
+  exist for the trusted row, so `require` checks nothing, as the admin chose), `connect_timeout` and
+  `client_encoding=UTF8`. Task 8 tests with `PGSSLMODE`, `PGCLIENTENCODING` and a `root.crt` set in the environment.
 
 ```json
 {
@@ -1090,7 +1094,7 @@ How each driver is set:
 
 As MySQL and MariaDB (section 2.12), fields, rules and TLS, with `kind: "postgres"` and `port` defaulting to `5432`.
 On WordPress the connector uses the `pgsql` extension when it is loaded, else `pdo_pgsql` (`PDO::ATTR_EMULATE_PREPARES`
-off, `PDO::ATTR_STRINGIFY_FETCHES` on), else neither: section 7, `DRIVER_MISSING`.
+off, `PDO::ATTR_STRINGIFY_FETCHES` off, section 3.2), else neither: section 7, `DRIVER_MISSING`.
 
 ```json
 {
@@ -1171,17 +1175,20 @@ Times finer than a millisecond are truncated. Example output:
 
 **Running the query: MySQL and MariaDB.** After the login, on one connection:
 
-1. `SET NAMES utf8mb4`, then `SET SESSION time_zone = '+00:00'`.
-2. The server's time limit, set to the time left (section 6). MariaDB is recognised by `SELECT VERSION()` containing
-   `MariaDB`, and gets `SET SESSION max_statement_time = <seconds>`. MySQL gets
-   `SET SESSION max_execution_time = <milliseconds>`.
-3. `SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ`, then
+1. `SET NAMES utf8mb4`, then `SET SESSION time_zone = '+00:00'`. MariaDB is recognised by `SELECT VERSION()`
+   containing `MariaDB`.
+2. `SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ`, then
    `START TRANSACTION READ ONLY, WITH CONSISTENT SNAPSHOT`.
-4. The watermark check, when `watermark` is set (section 4).
-5. The query, as written, unbuffered: mysql2 streams with `connection.pause()` once `pageSize` rows wait and
-   `resume()` when they're read; `mysqli` uses `MYSQLI_USE_RESULT`. One statement only: mysql2 runs with
-   `multipleStatements: false`, and `mysqli::query` runs one statement, so a second one is the server's syntax error.
-6. `ROLLBACK`, then close.
+3. The watermark check, when `watermark` is set (section 4).
+4. The query, as written, unbuffered, through the text protocol: mysql2's `connection.query()`, never `execute()`,
+   whose binary protocol hands over `FLOAT`, `DATETIME` and others as binary values; mysql2 streams with
+   `connection.pause()` once `pageSize` rows wait and `resume()` when they're read; `mysqli` uses `MYSQLI_USE_RESULT`.
+   One statement only: mysql2 runs with `multipleStatements: false`, and `mysqli::query` runs one statement, so a
+   second one is the server's syntax error.
+5. `ROLLBACK`, then close.
+
+Right before each of steps 3 and 4, the server's time limit is set to the time left (section 6): MySQL
+`SET SESSION max_execution_time = <milliseconds>`, MariaDB `SET SESSION max_statement_time = <seconds>`.
 
 A statement that returns no result set (`DO 1`) is `QUERY_FAILED`, "The query returned no result set". A `CALL`, which
 adds a status result after its rows, is `QUERY_FAILED`, "returned more than one result set". Use a `SELECT` or a view.
@@ -1189,15 +1196,31 @@ adds a status result after its rows, is `QUERY_FAILED`, "returned more than one 
 **Running the query: PostgreSQL.** After the login, on one connection:
 
 1. `BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY`.
-2. `SET LOCAL` for each of `TimeZone = 'UTC'`, `DateStyle = 'ISO, YMD'`, `IntervalStyle = 'iso_8601'`,
-   `bytea_output = 'hex'`, `extra_float_digits = 1`, `statement_timeout = <milliseconds left>` and
-   `idle_in_transaction_session_timeout = 120000`.
+2. `SET LOCAL` for each of `client_encoding = 'UTF8'`, `TimeZone = 'UTC'`, `DateStyle = 'ISO, YMD'`,
+   `IntervalStyle = 'iso_8601'`, `bytea_output = 'hex'`, `extra_float_digits = 1` and
+   `idle_in_transaction_session_timeout = 120000`. pg sends `client_encoding=UTF8` at startup anyway; libpq sends
+   none unless the conninfo names it (section 2.12, "Explicit settings"), and `client_encoding` here sets it on every
+   platform.
 3. The watermark check, when `watermark` is set (section 4).
 4. `DECLARE flux_rows NO SCROLL CURSOR FOR <query>`, sent with the extended protocol (pg: a named query;
    `pg_query_params`; a PDO prepared statement with emulation off). The extended protocol refuses a second statement
    ("cannot insert multiple commands into a prepared statement"), so the query can't end the read-only transaction.
 5. `FETCH FORWARD <pageSize> FROM flux_rows`, repeated until a fetch returns fewer rows.
 6. `ROLLBACK`, then close.
+
+Right before the check, the `DECLARE` and each `FETCH`, `SET LOCAL statement_timeout = <milliseconds left>` sets the
+server's limit to the time left (section 6). The rows are computed during the `FETCH`es, so each one gets only what is
+left.
+
+**`pdo_pgsql` and placeholders.** PDO scans the query for `?` and `:name` placeholders, even with emulation off,
+outside quoted strings and comments, and sends `$1` in their place. So on a WordPress site that has only `pdo_pgsql`,
+the `jsonb` operators `?`, `?|` and `?&` and a `:name` fail with `QUERY_FAILED` (the server's syntax or "bind message
+supplies 0 parameters" error). The message adds: "This site reads PostgreSQL through pdo_pgsql, which takes ? and
+:name in a query for placeholders. Use jsonb_exists(), jsonb_exists_any() or jsonb_exists_all() for the ? operators,
+or ask the host for the pgsql extension." Those functions work on every platform. Before PHP 8.4, PDO also replaces a
+`?` inside a dollar-quoted string (`$$a?b$$` reads as `a$1b`) without an error, so on `pdo_pgsql` before PHP 8.4 a
+query that holds a dollar quote (`$$` or `$tag$`) and a `?` is refused with that message before it is sent. A slice
+such as `arr[1:2]` works.
 
 `DECLARE` takes a `SELECT`, `VALUES`, `TABLE …` or `WITH … SELECT`. Any other statement (`SHOW`, `UPDATE`,
 `INSERT … RETURNING`) is `QUERY_FAILED` with the server's message. The docs say the query is a `SELECT`. A column
@@ -1208,25 +1231,43 @@ execute … in a read-only transaction"), even through a function or procedure t
 snapshot also makes the watermark check and the rows agree (section 4). The docs still recommend a login that can only
 `SELECT`, as for SQL Server.
 
-**Reading values: MySQL, MariaDB, PostgreSQL.** The connectors read every value as the server's text, binary values
-as bytes, never as a driver's converted value: mysql2 through a `typeCast` that returns `field.string()`,
-`field.buffer()` for the types read as bytes, and `field.string("utf8")` for MySQL's `JSON`, whose character set is
-binary (63) though its text is UTF-8 (plain `field.string()` garbles `"tête"`); pg through per-query `types` that return the text; `mysqli` and `pgsql`
-return text anyway; PDO with `ATTR_STRINGIFY_FETCHES`. Each column's type comes from the result's metadata, and has a
-canonical name, which the tables below give and the shared fixtures use (`docs/shared/sql-fixtures/`):
+**Reading values: MySQL, MariaDB, PostgreSQL.** The tables below map the server's text (or bytes) of each value, which
+is what `values.json` holds. Not every driver hands that over, so each platform starts from what its driver gives and
+gets back to the same value:
+
+| Driver | Set up with | Hands over |
+| --- | --- | --- |
+| mysql2 (EmDash, Relay) | `connection.query()` (the text protocol) and a `typeCast` that returns `field.string()`, `field.buffer()` for the types read as bytes, and `field.string("utf8")` for MySQL's `JSON`, whose character set is binary (63) though its text is UTF-8 (plain `field.string()` garbles `"tête"`) | the server's text; bytes for `bit`, `binary`, `varbinary`, `blob` and `geometry` |
+| `mysqli` (WordPress, mysqlnd) | `MYSQLI_USE_RESULT`, without `MYSQLI_OPT_INT_AND_FLOAT_NATIVE` | the server's text, and bytes for `binary`, `varbinary`, `blob` and `geometry`, except `BIT`: mysqlnd hands it over as the unsigned integer's decimal digits (`BIT(1)` as `"0"` or `"1"`, `BIT(8)` holding 5 as `"5"`, `BIT(64)` all ones as `"18446744073709551615"`), not as bytes |
+| pg (EmDash, Relay) | per-query `types` whose parsers return the text | the server's text (`bool` as `t` or `f`, `bytea` as `\x00ff`) |
+| `pgsql` (WordPress) | `pg_query_params`, `pg_fetch_row` | the server's text, as pg |
+| `pdo_pgsql` (WordPress) | `ATTR_EMULATE_PREPARES` off, `ATTR_STRINGIFY_FETCHES` off | PHP values for some types: `bool` as a PHP `bool`; `int2`, `int4`, `int8` and `oid` as PHP `int`; `bytea` as a stream of the raw bytes (not the hex text); from PHP 8.4, `float4` and `float8` as PHP `float` (`NaN` and `±Infinity` as `NAN` and `±INF`). Everything else as the server's text |
+
+- **`pdo_pgsql` floats.** A PHP `float` is written as `JSON.stringify` writes the same double (shortest round-trip
+  digits), never through `(string)` or `ATTR_STRINGIFY_FETCHES`, which use PHP's `precision` (14 digits) and turn
+  `-1.7976931348623157e+308` into `-1.7976931348623E+308` on PHP 8.4. `NAN` and `±INF` are `QUERY_FAILED`, as their
+  text is. Stringify would also turn a `bool` into `"1"` or `"0"`, which is why it is off.
+- **Every WordPress path is tested.** The WordPress tests (Tasks 7 and 8) run every `cases.json` case through each
+  driver: `mysqli` on MySQL and MariaDB, and `pgsql` and `pdo_pgsql` on PostgreSQL, on the oldest and newest PHP the
+  plugin supports. The same rows give the same bytes on every path.
+
+Each column's type comes from the result's metadata, and has a canonical name, which the tables below give and the
+shared fixtures use (`docs/shared/sql-fixtures/`):
 
 - **MySQL and MariaDB:** from the column's type, its flags and its character set (63 is binary), never from MariaDB's
   extended metadata, which mysql2 reads and mysqli doesn't. `TINY`, `SHORT`, `INT24`, `LONG` and `LONGLONG` are
   `tinyint`, `smallint`, `mediumint`, `int` and `bigint`, with ` unsigned` when the column has the `UNSIGNED` flag.
   `STRING` with the `ENUM` or `SET` flag is `enum` or `set`. `STRING`, `VAR_STRING` and the `BLOB` types are `binary`,
   `varbinary` and `blob` with character set 63, else `char`, `varchar` and `text`. `NEWDECIMAL` is `decimal`.
-  `YEAR`, `BIT`, `FLOAT`, `DOUBLE`, `JSON`, `DATE`, `DATETIME`, `TIMESTAMP`, `TIME` and `GEOMETRY` are their own names
-  in lowercase. `bit`, `binary`, `varbinary`, `blob` and `geometry` values are read as bytes. A `BIT` column's length
-  is its number of bits.
+  `YEAR`, `BIT`, `FLOAT`, `DOUBLE`, `JSON`, `DATE`, `DATETIME`, `TIMESTAMP`, `TIME`, `GEOMETRY` and `NULL` (type 6,
+  the type of an untyped `NULL`, such as `SELECT NULL AS parent_id`) are their own names in lowercase. `bit`,
+  `binary`, `varbinary`, `blob` and `geometry` values are read as bytes. A `BIT` column's length is its number of
+  bits.
 - **PostgreSQL:** from the type OID. The types the table below names have fixed OIDs, and are their
   `pg_type.typname`. Any other OID is looked up once per fetch, with
   `SELECT oid, typname, typtype, typcategory, typbasetype FROM pg_catalog.pg_type WHERE oid = ANY($1)`. A domain
-  (`typtype` `d`) takes its base type's name, looked up the same way. Then an array (category `A`, such as `int4[]`) is
+  (`typtype` `d`) takes its base type's name, looked up the same way, repeatedly for a domain over a domain. An
+  untyped `NULL` (`SELECT NULL AS parent_id`) is `text` on PostgreSQL. Then an array (category `A`, such as `int4[]`) is
   `array`, an enum (`typtype` `e`) is `enum`, any other type in category `S` (string, such as `citext`) is `string`,
   and anything else keeps its `typname`.
 
@@ -1235,6 +1276,7 @@ canonical name, which the tables below give and the shared fixtures use (`docs/s
 | Type | Canonical name | JSON value |
 | --- | --- | --- |
 | `NULL` (any type) | | `null` |
+| `NULL` (the column type of an untyped `NULL`) | `null` | `null`, always |
 | `TINYINT`, `SMALLINT`, `MEDIUMINT`, `INT` (signed or unsigned), `YEAR` | `tinyint`, `smallint`, `mediumint`, `int`, each also with ` unsigned`; `year` | number |
 | `BIGINT`, `BIGINT UNSIGNED` | `bigint`, `bigint unsigned` | number between -(2^53 - 1) and 2^53 - 1, else a string of its digits |
 | `BIT(1)` | `bit` | `true` or `false` |
@@ -1248,14 +1290,18 @@ canonical name, which the tables below give and the shared fixtures use (`docs/s
 | `TIMESTAMP` | `timestamp` | UTC with `Z`: `"2026-03-01T08:30:00.000Z"` (the session is in UTC) |
 | `TIME` | `time` | `"09:30:00.000"`; a value outside one day keeps MySQL's form with milliseconds (`"-12:00:00.000"`, `"100:00:00.000"`) |
 | zero dates: a `DATE`, `DATETIME` or `TIMESTAMP` whose month or day is 0 (`0000-00-00`, `2026-00-00`, `0000-00-00 00:00:00`) | `date`, `datetime`, `timestamp` | `null`: MySQL's conventional "no date" |
+| any other date with year 0 (`0000-01-01`) | `date`, `datetime`, `timestamp` | `QUERY_FAILED` naming the column, as PostgreSQL's years before 1; the message suggests a `CASE` |
 | `BINARY`, `VARBINARY`, `TINYBLOB` … `LONGBLOB` (character set 63) | `binary`, `varbinary`, `blob` | string, base64 with padding |
 | `GEOMETRY` and its subtypes, `VECTOR`, any other type | `geometry`, or none | `QUERY_FAILED` naming the column and the type; the message suggests a cast such as `ST_AsText(col)` |
 
-`TINYINT(1)`, MySQL's usual "boolean", is a number (`0` or `1`). Its display width isn't reliable metadata (MySQL
-8.0.17 deprecated it). The template's `boolean` mapping reads `0` and `1`.
+A `YEAR` of 0 (`0000`) is the number `0`. `TINYINT(1)`, MySQL's usual "boolean", is a number (`0` or `1`). Its
+display width isn't reliable metadata (MySQL 8.0.17 deprecated it). The template's `boolean` mapping reads `0` and
+`1`.
 
 MariaDB has no JSON type: its `JSON` is an alias for `LONGTEXT` with a validity check, so a MariaDB `JSON` column is
 `text`, a string holding the JSON text as stored. `JSON_VALUE` and friends, or a template expression, read inside it.
+So a template written against MySQL reads a JSON column's fields by path, and one against MariaDB parses the string
+first; the docs say so.
 
 **PostgreSQL.**
 
@@ -1275,12 +1321,12 @@ MariaDB has no JSON type: its `JSON` is an alias for `LONGTEXT` with a validity 
 | `json`, `jsonb` | the same | the JSON value itself, embedded (below) |
 | `date` | `date` | `"2026-03-01"` |
 | `time` | `time` | `"09:30:00.000"` (`"24:00:00.000"` as written) |
-| `timetz` | `timetz` | `"09:30:00.000+01:00"` |
+| `timetz` | `timetz` | `"09:30:00.000+01:00"`; an offset with seconds keeps them (`"09:30:00.000-04:56:02"`) |
 | `timestamp` | `timestamp` | `"2026-03-01T09:30:00.000"`, without offset |
 | `timestamptz` | `timestamptz` | UTC with `Z`: `"2026-03-01T08:30:00.000Z"` |
 | `interval` | `interval` | string, ISO 8601 as the server writes it with `IntervalStyle = iso_8601` (`"P1DT2H"`) |
 | `bytea` | `bytea` | string, base64 with padding (decoded from the server's hex form) |
-| dates and timestamps with a year before 1 or after 9999, `BC`, `infinity`, `-infinity` | `date`, `timestamp`, `timestamptz` | `QUERY_FAILED` naming the column; the message suggests a `CASE` |
+| dates and timestamps with a year before 1 or after 9999, `BC`, `infinity`, `-infinity` | `date`, `timestamp`, `timestamptz` | `QUERY_FAILED` naming the column; the message suggests a `CASE`. A `timestamptz` is checked in UTC, as the session writes it, so `0001-01-01 00:30:00+01` (`0001-12-31 23:30:00+00 BC`) and `9999-12-31 23:30:00-01` (`10000-01-01 00:30:00+00`) are refused |
 | arrays, composite and range types, `bit`, `varbit`, geometric types, `tsvector`, any other type | `array`, or its `typname` | `QUERY_FAILED` naming the column and the type; the message suggests `to_jsonb(col)`, which embeds as JSON |
 
 **Shared rules** (MySQL, MariaDB, PostgreSQL):
@@ -1289,12 +1335,18 @@ MariaDB has no JSON type: its `JSON` is an alias for `LONGTEXT` with a validity 
 - **Numbers from text.** A `number` value is the server's text read as a JavaScript number and written by
   `JSON.stringify` (`1e300` is `1e+300`, `-0` is `0`). No float ever stands in for a decimal.
 - **Embedded JSON.** A JSON value is embedded as JSON, not as a string. Its text is copied with the whitespace outside
-  strings removed, so a line never breaks. It isn't parsed and written again, so numbers keep their exact digits
-  (`12345678901234567890` and `100.0` stay as they are), and key order and duplicate keys stay as the server sent them
-  (MySQL and `jsonb` sort keys; PostgreSQL's `json` keeps them as written, duplicates included). Text that isn't valid
-  JSON (impossible from the server, but checked) is `QUERY_FAILED`.
+  strings removed (space, tab, line feed and carriage return, JSON's whitespace), so a line never breaks. It isn't
+  parsed and written again, so numbers keep their exact digits (`12345678901234567890` and `100.0` stay as they are),
+  and key order and duplicate keys stay as the server sent them (MySQL and `jsonb` sort keys; PostgreSQL's `json`
+  keeps them as written, duplicates included). Text that isn't valid JSON by RFC 8259's grammar (impossible from the
+  server, but checked) is `QUERY_FAILED`. The check is the grammar, not one parser's limits: PHP's `json_decode` depth
+  of 512, or its object mode refusing a `"\u0000"` key, must not refuse what PostgreSQL's `json` accepts, so
+  WordPress validates with `json_validate` (PHP 8.3) or `json_decode` in array mode, each given a depth larger than
+  the text's length.
 - **Strings.** Every string is the server's UTF-8 text. The session's character set is UTF-8: `utf8mb4` on MySQL and
-  MariaDB, pg's and libpq's `client_encoding` on PostgreSQL.
+  MariaDB, `client_encoding = 'UTF8'` on PostgreSQL (step 2). A string value whose bytes still aren't valid UTF-8 (a
+  `SQL_ASCII` database converts nothing) is `QUERY_FAILED` naming the column, "isn't valid UTF-8", on every platform:
+  never replaced with U+FFFD or passed through.
 
 ### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion)
 
@@ -1421,7 +1473,7 @@ Rich text, in every block that has it:
 ## 4. Change detection
 
 A schedule skips an unchanged source, as URL sources do with `ETag`. A run with `force` skips the checks and always
-fetches.
+fetches (a SQL kind's watermark check still runs, only to store the new `state`; below).
 
 - **Files.** The connector records the chosen file's path, size and modification time. Before downloading, it compares
   them with the last successful fetch: all three equal means unchanged, and nothing is downloaded. After a download,
@@ -1514,13 +1566,24 @@ query:
   `]]`).
 - The query is wrapped between line breaks (`\n`), so a trailing `--` comment can't swallow the closing bracket.
 
-The check gives `rows` (the count) and `watermark`: the maximum, mapped by section 3.2 and written as its JSON text
-(for example `"\"2026-03-01T09:30:00.000\""`), absent when the maximum is `NULL`. Both go into the fetch's `state`
-with `configHash`, the SHA-256 (lowercase hex) of the parsed configuration without `credentials`, as compact JSON in
-the field order of section 2:
+The check gives `rows` (the count) and `watermark`: the maximum at its full precision, absent when it is `NULL`. It
+is never mapped by section 3.2, whose times stop at the millisecond: two updates in one millisecond, or a
+`DATETIME(6)` or `timestamptz` that moves by microseconds, must still change it. It is a string:
+
+- **MySQL, MariaDB, PostgreSQL:** the maximum as the driver hands it over (the table under "Reading values" in section
+  3.2), so the server's text for a time (`"2026-03-01 09:30:00.123456"`, or `"2026-03-01 08:30:00.123456+00"` for a
+  `timestamptz`); bytes as base64; a `pdo_pgsql` `float` in its shortest round-trip digits and an `int` as its digits;
+  a `mysqli` `BIT` as its digits.
+- **SQL Server:** the maximum mapped by section 3.2, except that `datetime2`, `datetimeoffset` and `time` keep seven
+  fractional digits: tedious gives a `Date` (milliseconds) plus `nanosecondsDelta`, the seconds below the millisecond
+  (`0.0001234`), so `2026-03-01T09:00:00.000` with `0.0001234` is `"2026-03-01T09:00:00.0001234"`.
+
+The form is internal: each platform compares only the `state` it stored, so it needn't match across platforms. Both
+values go into the fetch's `state` with `configHash`, the SHA-256 (lowercase hex) of the parsed configuration with its
+defaults filled in and without `credentials`, as compact JSON in the field order of section 2:
 
 ```json
-{ "configHash": "<64 hex>", "rows": 1342, "watermark": "\"2026-11-29T18:02:11.000\"" }
+{ "configHash": "<64 hex>", "rows": 1342, "watermark": "2026-11-29 18:02:11.123456" }
 ```
 
 - When `previous.state` has the same `configHash`, the same `rows` and the same `watermark` (both absent counts as the
@@ -1537,6 +1600,11 @@ plus an insert that leaves both values equal. The docs say to use a column that 
 `updated_at` with `ON UPDATE CURRENT_TIMESTAMP` or a trigger, or an increasing version number, and that a forced run
 reads everything.
 
+The watermark is the time (or number) a write *set*, not the time it committed. A transaction that sets `updated_at =
+now()` and commits after a fetch, while that fetch already saw a larger maximum from a later statement, raises
+nothing: the next fetch finds the same count and maximum and skips it. Long write transactions make this likelier.
+The docs say so next to the advice above, and that a regular forced run closes the gap.
+
 - **Consistency.** MySQL and PostgreSQL run the check and the query in one repeatable-read snapshot, so they describe
   the same rows. SQL Server has no such transaction here, so the check runs first: a write between the check and the
   query can only make the next fetch run the query again, never skip a change.
@@ -1544,9 +1612,21 @@ reads everything.
   but a complex query still costs about one run of itself. It never transfers rows, and it counts against the same
   120 s total (section 6). The docs say to set a watermark only when most runs find nothing new.
 - **Limits.** The watermark column's type must have `MAX`: a number, a date or time, or a string; not `json`, `bool`
-  or `uuid` on PostgreSQL. On SQL Server, a query with `ORDER BY` and no `TOP` or `OFFSET` can't be wrapped: the
-  server's error comes back as `QUERY_FAILED`, with a hint naming the cause, a final `ORDER BY`. A query ending in `;`
-  can't be wrapped on any engine, and its `QUERY_FAILED` message names the semicolon.
+  or `uuid` on PostgreSQL. A failed check is `QUERY_FAILED` with the server's message, and the connector adds a hint
+  when it can name the cause:
+  - **A final `;`** can't be wrapped on any engine: the hint names the semicolon when the query, with trailing
+    whitespace removed, ends in `;`. A `;` followed by a comment (`SELECT 1; -- note`) gets the server's message only.
+  - **SQL Server** can't put these inside `FROM ( … ) AS flux_watermark`, though it runs them as a query: a final
+    `ORDER BY` without `TOP` or `OFFSET` (error 1033); a CTE (`WITH x AS (…) SELECT …`); `EXEC`; a batch (`SET NOCOUNT
+    ON; SELECT …`); a final `OPTION (…)`; and `FOR JSON` or `FOR XML`, whose result column has no name (error 8155).
+    The hint names a final `ORDER BY` for error 1033, and a CTE when the query starts with `WITH` (after whitespace
+    and comments); for the others it lists them. Each hint suggests putting the query in a view and reading the view.
+    Task 3 tests each of these. MySQL 8 and later, MariaDB 10.2 and later, and PostgreSQL accept a CTE in a derived
+    table, so only SQL Server is affected.
+  - **Two columns with one name** fail in the check, before section 3.2's own rule, with the server's message: MySQL
+    and MariaDB error 1060 ("Duplicate column name"), SQL Server error 8156. PostgreSQL wraps them, and fails the
+    check ("column reference … is ambiguous") only when the watermark is the duplicated name; otherwise the query
+    fails as section 3.2 says. The hint names the duplicated column and says to use `AS`.
 - **Not an incremental fetch.** Only rows above the watermark would make the staged file hold some rows, and a source
   whose "Missing entries" setting trashes or deletes missing entries would remove every row not in it. A full file
   with a cheap skip keeps the import, missing-entries and rollback rules exactly as they are.
@@ -1605,7 +1685,11 @@ Importer Pro uses them; a site without Pro behaves as before.
   applies its own to what Relay returns.
 - A file whose listed size is over the limit is refused with `TOO_LARGE` before downloading. A download or a JSON Lines
   result that grows past the limit is stopped and refused with `TOO_LARGE`. A SQL kind counts the JSON Lines bytes as
-  it writes them; past the limit it cancels the query and closes the connection.
+  it writes them; past the limit it stops reading and closes the connection without reading the rest: mysql2
+  `connection.destroy()`; `mysqli::close()` without freeing the result first, since `mysqli_free_result` on an
+  unbuffered (`MYSQLI_USE_RESULT`) result reads every remaining row (`KILL QUERY <thread id>` from a second connection
+  also works, error 1317); PostgreSQL stops fetching and closes. The server then stops the query, or its own time
+  limit does (section 6).
 - A paged URL source (`source.paging`) applies the limit to the total of the bytes received over all pages, not to
   each page and not to the merged file, whose size can differ. Over it is `TOO_LARGE` for the whole fetch.
 - A failed fetch leaves no staged file and doesn't change the last successful fetch, so nothing is imported from a
@@ -1639,13 +1723,19 @@ Node's default `server.requestTimeout` of 300 s (<https://nodejs.org/api/http.ht
 fetches inside the admin's request. Notion declares 240 s (D17). Per-request limits don't change.
 
 **SQL kinds.** The connect limit covers session setup too (section 3.2). The watermark check counts against the total.
-MySQL, MariaDB and PostgreSQL also set the server's own limit to the time left before the query, so a query the client
-gave up on doesn't keep running on the server:
+MySQL, MariaDB and PostgreSQL also set the server's own limit, so a statement the client gave up on doesn't keep
+running on the server. These limits apply to each statement, so the connector sets them again right before every
+statement that can run long: the watermark check, the query (MySQL, MariaDB) or `DECLARE` (PostgreSQL), and each
+`FETCH`. Each time the limit is the time left of the total (on WordPress, of the step), so the check and the query
+together never run past it:
 
-- MySQL `max_execution_time` (milliseconds);
-- MariaDB `max_statement_time` (seconds, rounded up);
-- PostgreSQL `statement_timeout` (milliseconds), with `idle_in_transaction_session_timeout` at 120 s to close a session
-  whose reader stalls.
+- MySQL `max_execution_time` (milliseconds, at least 1);
+- MariaDB `max_statement_time` (seconds, rounded up, at least 1);
+- PostgreSQL `statement_timeout` (milliseconds, at least 1), with `idle_in_transaction_session_timeout` at 120 s to
+  close a session whose reader stalls.
+
+A limit of 0 means "no limit" on all three, so when no time is left the fetch fails with `TIMEOUT` without sending the
+statement.
 
 Driver settings: mysql2 `connectTimeout: 15000` and the query's `timeout` set to the time left; pg
 `connectionTimeoutMillis: 15000`; `mysqli` `MYSQLI_OPT_CONNECT_TIMEOUT` and `MYSQLI_OPT_READ_TIMEOUT`, each the smaller
@@ -1676,7 +1766,7 @@ query") and the server's own message where there is one. Messages never contain 
 | `TIMEOUT` | A timeout in section 6 ran out. |
 | `RATE_LIMITED` | (API connectors) The API kept refusing for its rate limit, or the account's monthly allowance is used up, past the waits section 2.6, 2.7, 2.10 or 2.11 allows. The message quotes the API's own. |
 | `TOO_MANY_PAGES` | (GraphQL) `maxPages` pages with records were fetched and the next page also has records, as `template-format.md` §10 defines it for URL paging. |
-| `DRIVER_MISSING` | (WordPress only, status 503) This site's PHP has no extension for the engine: PostgreSQL with neither `pgsql` nor `pdo_pgsql`. It can't happen for MySQL, whose `mysqli` WordPress requires. |
+| `DRIVER_MISSING` | (WordPress only, status 503) This site's PHP has no extension for the engine: PostgreSQL with neither `pgsql` nor `pdo_pgsql`, or MySQL without `mysqli`. WordPress itself needs `mysqli`, but a site on another database (the SQLite integration, as on Playground) may lack it. |
 
 For the API connectors, `CONNECT_FAILED` also covers a `5xx` answer that a retry didn't cure, a redirect (refused,
 sections 2.6 and 2.7), and a second `LIST_RECORDS_ITERATOR_NOT_AVAILABLE` from Airtable; `AUTH_FAILED` a token or key
@@ -1693,6 +1783,13 @@ How each engine's failures map:
 | `QUERY_FAILED` | any other server error for the query or the check, or the result rules of section 3.2 | any other SQLSTATE for the check, `DECLARE` or `FETCH`, or the result rules of section 3.2 |
 | `TIMEOUT` | the connect or total limit ran out, or the server's limit stopped the query (MySQL 3024, MariaDB 1969) | the connect or total limit ran out, or `statement_timeout` (SQLSTATE `57014`) |
 
+An error before the session is ready (the login, or a step of section 3.2 before the check or the query) that the
+table doesn't list is `CONNECT_FAILED`, with the server's text: for example MySQL 1130 (host not allowed), 1040 (too
+many connections) and 3159 (insecure transport refused), and PostgreSQL `53300` (too many connections) and `42501` at
+connect. PostgreSQL's refusal of a login that `pg_hba.conf` allows only over TLS is `28000`, so it is `AUTH_FAILED`;
+its message adds, when `encrypt` is `false`, that the server may require TLS. MySQL's equivalent (3159, or a server
+that requires TLS) stays `CONNECT_FAILED`, as the table says.
+
 The SQL kinds' messages name `host:port` and "the query", and quote the server's text masked by `quoteSafely` (EmDash,
 Relay) or `RemoteFiles::quote` (WordPress). A password never appears.
 
@@ -1700,7 +1797,9 @@ Relay) or `RemoteFiles::quote` (WordPress). A password never appears.
 and what to do: its form carries the notice "This site's PHP has no PostgreSQL extension (pgsql or pdo_pgsql). Ask
 your host to enable one, or read PostgreSQL through Flux Relay (Sources → Add → Database through Flux Relay)." Saving
 the source still works, so a host that adds the extension later needs no new setup. A fetch fails before any
-connection with `DRIVER_MISSING` and the same text, which the run's error shows.
+connection with `DRIVER_MISSING` and the same text, which the run's error shows. The MySQL kind does the same on a
+site without `mysqli`, with "This site's PHP has no mysqli extension. Ask your host to enable it, or read MySQL
+through Flux Relay (Sources → Add → Database through Flux Relay)."
 
 On EmDash these are the source's `lastError` codes (`ProviderError` codes). Configuration problems are refused before
 any connection with `BAD_CONFIG`, an SFTP private key that can't be read or decrypted included (section 2.3), and so
@@ -1850,9 +1949,10 @@ resumes serving and the schedule.
   the HTTP status. The rewrite's `api` source isn't used for Relay: it decodes only JSON, has its own 30 s timeout and
   returns no records on an error, which could start a missing-entries phase.
 - **WordPress and the SQL kinds:** WordPress reads SQL Server through Relay, and PostgreSQL through Relay when its PHP
-  has neither `pgsql` nor `pdo_pgsql` (section 7, `DRIVER_MISSING`). Relay also serves a database the web host can't
-  reach. Its Relay setup (`RelaySetup`, ID `relay-sqlserver`, behaviour unchanged) is labelled "Database through Flux
-  Relay (SQL Server, MySQL, PostgreSQL)". Relay serves every SQL kind as JSON Lines from the same URL shape.
+  has neither `pgsql` nor `pdo_pgsql`, and MySQL through Relay when it has no `mysqli` (section 7, `DRIVER_MISSING`).
+  Relay also serves a database the web host can't reach. Its Relay setup (`RelaySetup`, ID `relay-sqlserver`, behaviour
+  unchanged) is labelled "Database through Flux Relay (SQL Server, MySQL, PostgreSQL)". Relay serves every SQL kind as
+  JSON Lines from the same URL shape.
 - Neither plugin imports anything from a failed or incomplete response (a body shorter than `Content-Length` is a
   failure).
 
@@ -1910,5 +2010,5 @@ Settled:
   whole in one step of the host's time budget, not in resumable steps as D8 describes for files: a query can't resume
   in a new request. Running out is `TIMEOUT`, with a message that offers a watermark or Relay (section 6).
 - **D20 `DRIVER_MISSING` (Wave 2, owner, 2026-12-22).** A new error code, on WordPress only (status 503), for a PHP
-  without the engine's extension (PostgreSQL without `pgsql` or `pdo_pgsql`). `BAD_CONFIG` would wrongly tell the admin
-  their settings are wrong, and the fix (ask the host, or use Relay) is different (section 7).
+  without the engine's extension (PostgreSQL without `pgsql` or `pdo_pgsql`, MySQL without `mysqli`). `BAD_CONFIG` would
+  wrongly tell the admin their settings are wrong, and the fix (ask the host, or use Relay) is different (section 7).
