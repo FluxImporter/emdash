@@ -1,0 +1,91 @@
+{
+	"config": {
+		"base": "appFluxImporter01",
+		"table": "tblProducts000001"
+	},
+	"secrets": {
+		"token": "test-airtable-token-not-real"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.airtable.com",
+			"path": "/v0/meta/bases/appFluxImporter01/tables",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"date": "Fri, 01 Jan 2027 00:00:01 GMT"
+				},
+				"body": {
+					"tables": [
+						{
+							"id": "tblProducts000001",
+							"name": "Products",
+							"primaryFieldId": "fldName0000000000",
+							"fields": [
+								{
+									"id": "fldName0000000000",
+									"name": "Name",
+									"type": "singleLineText"
+								},
+								{
+									"id": "fldNoofunits00000",
+									"name": "No. of units",
+									"type": "number",
+									"options": {
+										"precision": 0
+									}
+								},
+								{
+									"id": "fldpriceeur000000",
+									"name": "price.eur",
+									"type": "currency",
+									"options": {
+										"precision": 2,
+										"symbol": "€"
+									}
+								}
+							],
+							"views": [
+								{
+									"id": "viwGrid0000000001",
+									"name": "Grid view",
+									"type": "grid"
+								}
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.airtable.com",
+			"path": "/v0/appFluxImporter01/tblProducts000001",
+			"query": [["pageSize", "100"], ["returnFieldsByFieldId", "true"]],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"date": "Fri, 01 Jan 2027 00:00:01 GMT"
+				},
+				"body": {
+					"records": [
+						{
+							"id": "recLamp1000000000",
+							"createdTime": "2026-12-01T10:00:00.000Z",
+							"fields": {
+								"fldName0000000000": "Lamp",
+								"fldNoofunits00000": 12,
+								"fldpriceeur000000": 39.5
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}

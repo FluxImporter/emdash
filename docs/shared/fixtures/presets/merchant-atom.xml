@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:g="http://base.google.com/ns/1.0">
+  <title>Example Lighting Shop</title>
+  <link rel="self" href="https://shop.example.com/feeds/products.atom"/>
+  <updated>2026-11-21T10:00:00Z</updated>
+  <entry>
+    <g:id>BULB-20</g:id>
+    <title type="text">LED bulb, warm white</title>
+    <link rel="alternate" href="https://shop.example.com/products/led-bulb-warm"/>
+    <summary type="html">&lt;p&gt;2700 K, 806 lumens.&lt;/p&gt;</summary>
+    <g:image_link>https://shop.example.com/images/bulb-20.jpg</g:image_link>
+    <g:additional_image_link>https://shop.example.com/images/bulb-20-box.jpg</g:additional_image_link>
+    <g:price>4.99 EUR</g:price>
+    <g:availability>in stock</g:availability>
+    <g:brand>Example Lighting</g:brand>
+    <g:gtin>4006381333948</g:gtin>
+    <g:condition>new</g:condition>
+    <g:product_type>Home &gt; Lighting &gt; Bulbs</g:product_type>
+  </entry>
+  <entry>
+    <g:id>BULB-21</g:id>
+    <g:title>LED bulb, cool white</g:title>
+    <g:link>https://shop.example.com/products/led-bulb-cool</g:link>
+    <g:description>4000 K, 806 lumens.</g:description>
+    <g:image_link>https://shop.example.com/images/bulb-21.jpg</g:image_link>
+    <g:price>4.99 EUR</g:price>
+    <g:sale_price>3.99 EUR</g:sale_price>
+    <g:availability>backorder</g:availability>
+    <g:mpn>EL-BULB-21</g:mpn>
+    <g:condition>new</g:condition>
+  </entry>
+</feed>

@@ -1,0 +1,3 @@
+{"SKU":"A-100","Name":"Desk lamp","Price":39.5,"In stock":true,"Launched":"2026-01-01","Updated":"2026-12-01T10:30:00","Opens":"1899-12-30T09:00:00","Margin":0.125,"Check":null,"Notes":null,"_row":2}
+{"SKU":"A-101","Name":"Floor lamp","Price":89,"In stock":false,"Launched":"2026-02-01","Updated":"2026-12-01","Opens":"1899-12-30T12:00:00","Margin":-0.05,"Check":12,"Notes":"Fragile","_row":3}
+{"SKU":"A-102","Name":"","Price":1234.5,"In stock":true,"Launched":null,"Updated":null,"Opens":null,"Margin":null,"Check":null,"Notes":null,"_row":6}

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Dates as real feeds write them</title>
+    <link>https://dates.example.net/</link>
+    <description>Each item holds one pubDate form.</description>
+    <item>
+      <title>GMT</title>
+      <guid>gmt</guid>
+      <pubDate>Fri, 20 Nov 2026 09:30:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Numeric offset</title>
+      <guid>offset</guid>
+      <pubDate>Fri, 20 Nov 2026 11:30:00 +0200</pubDate>
+    </item>
+    <item>
+      <title>US zone name</title>
+      <guid>est</guid>
+      <pubDate>Fri, 20 Nov 2026 04:30:00 EST</pubDate>
+    </item>
+    <item>
+      <title>One-digit day</title>
+      <guid>one-digit-day</guid>
+      <pubDate>Fri, 6 Nov 2026 09:30:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>No weekday</title>
+      <guid>no-weekday</guid>
+      <pubDate>20 Nov 2026 09:30:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Wrong weekday</title>
+      <guid>wrong-weekday</guid>
+      <pubDate>Mon, 20 Nov 2026 09:30:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Two-digit year</title>
+      <guid>two-digit-year</guid>
+      <pubDate>Fri, 20 Nov 26 09:30:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Not a date</title>
+      <guid>not-a-date</guid>
+      <pubDate>not a date</pubDate>
+    </item>
+  </channel>
+</rss>

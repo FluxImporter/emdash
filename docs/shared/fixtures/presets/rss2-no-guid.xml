@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Village notices</title>
+    <link>https://notices.example.org/</link>
+    <description>Items without a guid are keyed by their link.</description>
+    <item>
+      <title>Road closed on Monday</title>
+      <link>https://notices.example.org/road-closed</link>
+      <pubDate>Fri, 20 Nov 2026 12:00:00 GMT</pubDate>
+      <description>The high street is closed from 9 to 5.</description>
+    </item>
+    <item>
+      <title>Library hours</title>
+      <link>https://notices.example.org/library-hours</link>
+      <guid></guid>
+      <pubDate>Thu, 19 Nov 2026 12:00:00 GMT</pubDate>
+      <description>An empty guid falls back to the link too.</description>
+    </item>
+    <item>
+      <title>An item with neither</title>
+      <pubDate>Wed, 18 Nov 2026 12:00:00 GMT</pubDate>
+      <description>No guid and no link: the record has no key.</description>
+    </item>
+  </channel>
+</rss>

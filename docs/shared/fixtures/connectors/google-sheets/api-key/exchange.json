@@ -1,0 +1,151 @@
+{
+	"config": {
+		"spreadsheet": "1FluxImporterFixtureSheet_0123456789abcdefg",
+		"sheetId": 0,
+		"headerRow": 1
+	},
+	"secrets": {
+		"apiKey": "test-api-key-not-real"
+	},
+	"previous": {
+		"at": "2026-12-31T23:00:00.000Z",
+		"sha256": "694e65494f5f4e5cd509d8b04d6633dd674ad83d7c977d09959ccb6db06cfd4f",
+		"state": {
+			"spreadsheet": "1FluxImporterFixtureSheet_0123456789abcdefg",
+			"sheetId": 0,
+			"headerRow": 1,
+			"modifiedTime": "2026-12-31T16:04:05.123Z"
+		}
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "www.googleapis.com",
+			"path": "/drive/v3/files/1FluxImporterFixtureSheet_0123456789abcdefg",
+			"query": [
+				["fields", "modifiedTime"],
+				["supportsAllDrives", "true"],
+				["key", "test-api-key-not-real"]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"modifiedTime": "2026-12-31T23:30:00.000Z"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "sheets.googleapis.com",
+			"path": "/v4/spreadsheets/1FluxImporterFixtureSheet_0123456789abcdefg",
+			"query": [
+				[
+					"fields",
+					"properties.title,sheets.properties(sheetId,title,sheetType,gridProperties(rowCount,columnCount))"
+				],
+				["key", "test-api-key-not-real"]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"properties": {
+						"title": "Flux fixture stock"
+					},
+					"sheets": [
+						{
+							"properties": {
+								"sheetId": 0,
+								"title": "Stock",
+								"sheetType": "GRID",
+								"gridProperties": {
+									"rowCount": 1000,
+									"columnCount": 26
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "sheets.googleapis.com",
+			"path": "/v4/spreadsheets/1FluxImporterFixtureSheet_0123456789abcdefg",
+			"query": [
+				["ranges", "'Stock'!A1:Z1000"],
+				[
+					"fields",
+					"sheets.data(startRow,rowData.values(effectiveValue,effectiveFormat.numberFormat.type))"
+				],
+				["key", "test-api-key-not-real"]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"sheets": [
+						{
+							"data": [
+								{
+									"rowData": [
+										{
+											"values": [
+												{
+													"effectiveValue": {
+														"stringValue": "sku"
+													}
+												},
+												{
+													"effectiveValue": {
+														"stringValue": "qty"
+													}
+												}
+											]
+										},
+										{
+											"values": [
+												{
+													"effectiveValue": {
+														"stringValue": "A-1"
+													}
+												},
+												{
+													"effectiveValue": {
+														"numberValue": 2
+													}
+												}
+											]
+										},
+										{
+											"values": [
+												{
+													"effectiveValue": {
+														"stringValue": "A-2"
+													}
+												},
+												{
+													"effectiveValue": {
+														"numberValue": 0
+													}
+												}
+											]
+										}
+									]
+								}
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

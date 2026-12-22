@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:atom="http://www.w3.org/2005/Atom"
+  xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Example Lighting Journal</title>
+    <link>https://blog.example.com/</link>
+    <description>Notes from a lamp workshop.</description>
+    <atom:link href="https://blog.example.com/feed/" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>Choosing a desk lamp</title>
+      <link>https://blog.example.com/choosing-a-desk-lamp/</link>
+      <guid isPermaLink="false">https://blog.example.com/?p=101</guid>
+      <pubDate>Fri, 20 Nov 2026 09:30:00 GMT</pubDate>
+      <atom:updated>2026-11-21T08:00:00Z</atom:updated>
+      <dc:creator><![CDATA[Ada Lovelace]]></dc:creator>
+      <category>Guides</category>
+      <category domain="https://blog.example.com/tag/">Desk lamps</category>
+      <description><![CDATA[Three things to check before you buy.]]></description>
+      <content:encoded><![CDATA[<p>Three things to check: <strong>height</strong>, colour and glare.</p><p><img src="https://blog.example.com/media/desk-lamp.jpg" alt="A desk lamp"></p>]]></content:encoded>
+      <enclosure url="https://blog.example.com/media/desk-lamp-cover.jpg" length="48211" type="image/jpeg"/>
+    </item>
+    <item>
+      <title>Workshop news &amp; dates</title>
+      <link>https://blog.example.com/workshop-news/</link>
+      <guid>https://blog.example.com/workshop-news/</guid>
+      <pubDate>Thu, 19 Nov 2026 17:05:00 GMT</pubDate>
+      <author>editor@example.com (The Editor)</author>
+      <category>News</category>
+      <description>Our next open day is in December.</description>
+      <media:content url="https://blog.example.com/media/workshop.mp4" type="video/mp4" medium="video"/>
+      <media:content url="https://blog.example.com/media/workshop.jpg" medium="image"/>
+      <media:thumbnail url="https://blog.example.com/media/workshop-thumb.jpg"/>
+    </item>
+    <item>
+      <title>A short note</title>
+      <link>https://blog.example.com/a-short-note/</link>
+      <guid isPermaLink="true">https://blog.example.com/a-short-note/</guid>
+      <pubDate>Wed, 18 Nov 2026 07:00:00 GMT</pubDate>
+      <description>Nothing more than this.</description>
+      <media:thumbnail url="https://blog.example.com/media/note-thumb.png"/>
+    </item>
+  </channel>
+</rss>

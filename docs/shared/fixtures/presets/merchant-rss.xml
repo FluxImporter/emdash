@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+  <channel>
+    <title>Example Lighting Shop</title>
+    <link>https://shop.example.com/</link>
+    <description>Product feed for Google Merchant Center.</description>
+    <item>
+      <g:id>LAMP-100</g:id>
+      <title>Brass desk lamp</title>
+      <link>https://shop.example.com/products/brass-desk-lamp</link>
+      <description><![CDATA[<p>A <strong>brass</strong> desk lamp with a linen shade.</p>]]></description>
+      <g:image_link>https://shop.example.com/images/lamp-100.jpg</g:image_link>
+      <g:additional_image_link>https://shop.example.com/images/lamp-100-side.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/lamp-100.jpg?size=large&amp;q="80"</g:additional_image_link>
+      <g:price>39.50 USD</g:price>
+      <g:sale_price>29.50 USD</g:sale_price>
+      <g:availability>in stock</g:availability>
+      <g:brand>Example Lighting</g:brand>
+      <g:gtin>4006381333931</g:gtin>
+      <g:mpn>EL-LAMP-100</g:mpn>
+      <g:condition>new</g:condition>
+      <g:product_type>Home &gt; Lighting &gt; Lamps</g:product_type>
+      <g:product_type>Gifts &gt; For the desk</g:product_type>
+      <g:item_group_id>LAMP-1</g:item_group_id>
+    </item>
+    <item>
+      <g:id>LAMP-101</g:id>
+      <g:title>Brass desk lamp, black shade</g:title>
+      <g:link>https://shop.example.com/products/brass-desk-lamp?variant=black</g:link>
+      <g:description>The same lamp with a black shade.</g:description>
+      <g:image_link>https://shop.example.com/images/lamp-101.jpg</g:image_link>
+      <g:price>39.50 USD</g:price>
+      <g:availability>out of stock</g:availability>
+      <g:brand>Example Lighting</g:brand>
+      <g:condition>new</g:condition>
+      <g:product_type>Home &gt; Lighting &gt; Lamps</g:product_type>
+      <g:item_group_id>LAMP-1</g:item_group_id>
+    </item>
+    <item>
+      <g:id>SHADE-7</g:id>
+      <title>Linen shade</title>
+      <link>https://shop.example.com/products/linen-shade</link>
+      <description>A spare shade.</description>
+      <g:image_link>https://shop.example.com/images/shade-7.jpg</g:image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-a.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-b.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-c.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-d.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-e.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-f.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-g.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-h.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-i.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-j.jpg</g:additional_image_link>
+      <g:additional_image_link>https://shop.example.com/images/shade-7-k.jpg</g:additional_image_link>
+      <g:price>12.00 usd</g:price>
+      <g:availability>preorder</g:availability>
+      <g:condition>refurbished</g:condition>
+    </item>
+  </channel>
+</rss>

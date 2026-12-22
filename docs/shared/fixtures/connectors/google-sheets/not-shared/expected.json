@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "The spreadsheet isn't shared with fixture-reader@flux-importer-test.iam.gserviceaccount.com"
+}
