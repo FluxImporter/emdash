@@ -1,0 +1,682 @@
+// Checks the hand-written SQL fixtures (README.md in this directory). From the repository root:
+//
+//   node docs/shared/sql-fixtures/check.mjs            # the three JSON files' shapes and coverage
+//   node docs/shared/sql-fixtures/check.mjs --servers  # also runs every case on the Docker servers
+//
+// It exits 1 on the first problem, naming its path. `--servers` needs the servers of compose.yaml
+// running (README.md, "Checking the fixtures").
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+/** The codes of connectors.md §7, with BAD_CONFIG and WordPress's DRIVER_MISSING. */
+const ERROR_CODES = [
+	"BAD_CONFIG",
+	"CONNECT_FAILED",
+	"AUTH_FAILED",
+	"NOT_FOUND",
+	"TOO_LARGE",
+	"QUERY_FAILED",
+	"TIMEOUT",
+	"DRIVER_MISSING",
+];
+
+const ENGINES = ["mysql", "postgres"];
+
+/** MySQL and MariaDB canonical type names (connectors.md §3.2). */
+const MYSQL_TYPES = [
+	"tinyint",
+	"tinyint unsigned",
+	"smallint",
+	"smallint unsigned",
+	"mediumint",
+	"mediumint unsigned",
+	"int",
+	"int unsigned",
+	"bigint",
+	"bigint unsigned",
+	"year",
+	"bit",
+	"float",
+	"double",
+	"decimal",
+	"char",
+	"varchar",
+	"text",
+	"enum",
+	"set",
+	"json",
+	"date",
+	"datetime",
+	"timestamp",
+	"time",
+	"binary",
+	"varbinary",
+	"blob",
+	"geometry",
+];
+
+/** MySQL types whose values arrive as bytes (`base64` in values.json); the others arrive as text. */
+const MYSQL_BYTES = ["bit", "binary", "varbinary", "blob", "geometry"];
+
+/** PostgreSQL canonical type names that map to a value: `pg_type.typname`, `enum` and `string`. */
+const POSTGRES_TYPES = [
+	"bool",
+	"int2",
+	"int4",
+	"int8",
+	"oid",
+	"float4",
+	"float8",
+	"numeric",
+	"money",
+	"text",
+	"varchar",
+	"bpchar",
+	"name",
+	"char",
+	"xml",
+	"inet",
+	"cidr",
+	"macaddr",
+	"macaddr8",
+	"uuid",
+	"json",
+	"jsonb",
+	"date",
+	"time",
+	"timetz",
+	"timestamp",
+	"timestamptz",
+	"interval",
+	"bytea",
+	"enum",
+	"string",
+	"array",
+];
+
+/**
+ * PostgreSQL types the fixtures use as examples of "any other type" (`pg_type.typname`). Listed so
+ * that a misspelt name above isn't taken for one.
+ */
+const POSTGRES_OTHER_TYPES = ["bit", "varbit", "point", "int4range", "tsvector"];
+
+const TYPES = {
+	mysql: MYSQL_TYPES,
+	postgres: [...POSTGRES_TYPES, ...POSTGRES_OTHER_TYPES],
+};
+
+/** MySQL zero dates: a month or a day of 0 (connectors.md §3.2). */
+const ZERO_DATE = /^\d{4}-(00-\d{2}|\d{2}-00)/;
+
+/**
+ * Every row of the type tables in connectors.md §3.2 (design §6.1 and §6.2). Each needs at least
+ * one values.json case with a value and one with `null`: of one of `types`, with `column` true of
+ * its column when given, and `value` true of the case when given (value cases only). A row that
+ * values.json can't express names the cases.json case that covers it instead (`inCases`).
+ */
+const ROWS = [
+	{ engine: "mysql", row: "NULL (any type)", types: TYPES.mysql },
+	{
+		engine: "mysql",
+		row: "TINYINT, SMALLINT, MEDIUMINT, INT (signed or unsigned), YEAR",
+		types: [
+			"tinyint",
+			"tinyint unsigned",
+			"smallint",
+			"smallint unsigned",
+			"mediumint",
+			"mediumint unsigned",
+			"int",
+			"int unsigned",
+			"year",
+		],
+	},
+	{ engine: "mysql", row: "BIGINT, BIGINT UNSIGNED", types: ["bigint", "bigint unsigned"] },
+	{ engine: "mysql", row: "BIT(1)", types: ["bit"], column: (c) => c.length === 1 },
+	{ engine: "mysql", row: "BIT(2) to BIT(64)", types: ["bit"], column: (c) => c.length >= 2 },
+	{ engine: "mysql", row: "FLOAT, DOUBLE", types: ["float", "double"] },
+	{ engine: "mysql", row: "DECIMAL", types: ["decimal"] },
+	{
+		engine: "mysql",
+		row: "CHAR, VARCHAR, TINYTEXT … LONGTEXT, ENUM, SET",
+		types: ["char", "varchar", "text", "enum", "set"],
+	},
+	{ engine: "mysql", row: "JSON", types: ["json"] },
+	{ engine: "mysql", row: "DATE", types: ["date"] },
+	{ engine: "mysql", row: "DATETIME", types: ["datetime"] },
+	{ engine: "mysql", row: "TIMESTAMP", types: ["timestamp"] },
+	{ engine: "mysql", row: "TIME", types: ["time"] },
+	{
+		engine: "mysql",
+		row: "zero dates",
+		types: ["date", "datetime", "timestamp"],
+		value: (c) => ZERO_DATE.test(c.text ?? ""),
+	},
+	{
+		engine: "mysql",
+		row: "BINARY, VARBINARY, TINYBLOB … LONGBLOB",
+		types: ["binary", "varbinary", "blob"],
+	},
+	{
+		engine: "mysql",
+		row: "GEOMETRY and its subtypes, VECTOR, any other type",
+		types: ["geometry"],
+	},
+	{ engine: "postgres", row: "NULL (any type)", types: TYPES.postgres },
+	{ engine: "postgres", row: "bool", types: ["bool"] },
+	{ engine: "postgres", row: "int2, int4, oid", types: ["int2", "int4", "oid"] },
+	{ engine: "postgres", row: "int8", types: ["int8"] },
+	{ engine: "postgres", row: "float4, float8", types: ["float4", "float8"] },
+	{ engine: "postgres", row: "numeric", types: ["numeric"] },
+	{ engine: "postgres", row: "money", types: ["money"] },
+	{
+		engine: "postgres",
+		row: "text, varchar, bpchar, name, char, xml, inet, cidr, macaddr, macaddr8",
+		types: [
+			"text",
+			"varchar",
+			"bpchar",
+			"name",
+			"char",
+			"xml",
+			"inet",
+			"cidr",
+			"macaddr",
+			"macaddr8",
+		],
+	},
+	{ engine: "postgres", row: "uuid", types: ["uuid"] },
+	{ engine: "postgres", row: "an enum type, or any type in category S", types: ["enum", "string"] },
+	{ engine: "postgres", row: "a domain", inCases: "postgres: a domain reads as its base type" },
+	{ engine: "postgres", row: "json, jsonb", types: ["json", "jsonb"] },
+	{ engine: "postgres", row: "date", types: ["date"] },
+	{ engine: "postgres", row: "time", types: ["time"] },
+	{ engine: "postgres", row: "timetz", types: ["timetz"] },
+	{ engine: "postgres", row: "timestamp", types: ["timestamp"] },
+	{ engine: "postgres", row: "timestamptz", types: ["timestamptz"] },
+	{ engine: "postgres", row: "interval", types: ["interval"] },
+	{ engine: "postgres", row: "bytea", types: ["bytea"] },
+	{
+		engine: "postgres",
+		row: "dates and timestamps with a year before 1 or after 9999, BC, infinity, -infinity",
+		types: ["date", "timestamp", "timestamptz"],
+		value: (c) => "error" in c.expected,
+	},
+	{
+		engine: "postgres",
+		row: "arrays, composite and range types, bit, varbit, geometric types, tsvector, any other type",
+		types: ["array", ...POSTGRES_OTHER_TYPES],
+	},
+];
+
+/** A case that only one of the two `mysql` servers runs starts with one of these (README.md). */
+const ONLY = { mysql: "MySQL 8.4 only: ", mariadb: "MariaDB 11.4 only: " };
+
+/**
+ * Error cases whose query the server runs without an error: the connector or its driver refuses
+ * them (a result rule, a type or value it can't read, or a second statement, which mysql2, mysqli
+ * and the extended protocol refuse but the command-line clients send). `--servers` expects these
+ * to run; every other error case must fail on the server with a message that includes
+ * `messageIncludes`.
+ */
+const SERVER_RUNS = new Set([
+	"mysql: a column without a name",
+	"mysql: two columns with the same name",
+	"mysql: a statement with no result set",
+	"mysql: two statements",
+	"mysql: CALL returns more than one result set",
+	"mysql: GEOMETRY",
+	"postgres: two columns with the same name",
+	"postgres: two statements",
+	"postgres: money",
+	"postgres: money holding only NULL",
+	"postgres: an array",
+	"postgres: bit",
+	"postgres: varbit",
+	"postgres: point",
+	"postgres: int4range",
+	"postgres: tsvector",
+	"postgres: float8 NaN",
+	"postgres: float8 Infinity",
+	"postgres: float4 -Infinity",
+	"postgres: numeric NaN",
+	"postgres: numeric Infinity",
+	"postgres: date infinity",
+	"postgres: date BC",
+	"postgres: date after 9999",
+	"postgres: timestamp -infinity",
+	"postgres: timestamp after 9999",
+	"postgres: timestamptz infinity",
+]);
+
+function fail(path, message) {
+	console.error(`FAIL ${path}: ${message}`);
+	process.exit(1);
+}
+
+function load(file) {
+	const path = join(HERE, file);
+	if (!existsSync(path)) fail(file, `${file} is missing`);
+	try {
+		return JSON.parse(readFileSync(path, "utf8"));
+	} catch (e) {
+		fail(file, `not JSON: ${e.message}`);
+	}
+}
+
+const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function keys(path, value, allowed, required = allowed) {
+	if (!isObject(value)) fail(path, "must be an object");
+	for (const k of Object.keys(value)) {
+		if (!allowed.includes(k)) fail(`${path}.${k}`, "unknown key");
+	}
+	for (const k of required) {
+		if (!(k in value)) fail(`${path}.${k}`, "missing");
+	}
+}
+
+function string(path, value, { min = 1, max = Number.POSITIVE_INFINITY } = {}) {
+	if (typeof value !== "string") fail(path, "must be a string");
+	if (value.length < min || value.length > max) {
+		fail(path, `must be ${min} to ${max} characters`);
+	}
+}
+
+function oneOf(path, value, allowed) {
+	if (!allowed.includes(value)) fail(path, `must be one of ${allowed.join(", ")}`);
+}
+
+/**
+ * The problem with `text` as compact JSON, or undefined: it must parse, have no whitespace outside
+ * strings (so a line never breaks), and write every string as JSON.stringify writes it.
+ */
+function compactProblem(text) {
+	try {
+		JSON.parse(text);
+	} catch {
+		return "isn't JSON";
+	}
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (ch === '"') {
+			let j = i + 1;
+			while (text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+			const token = text.slice(i, j + 1);
+			if (JSON.stringify(JSON.parse(token)) !== token) {
+				return `writes the string ${token} other than as JSON.stringify writes it`;
+			}
+			i = j;
+		} else if (" \t\n\r".includes(ch)) {
+			return "has whitespace outside its strings";
+		}
+	}
+	return undefined;
+}
+
+function expectedError(path, expected, codes = ERROR_CODES) {
+	keys(path, expected, ["error", "messageIncludes"]);
+	oneOf(`${path}.error`, expected.error, codes);
+	string(`${path}.messageIncludes`, expected.messageIncludes);
+}
+
+function checkValues(values) {
+	if (!Array.isArray(values) || values.length === 0)
+		fail("values.json", "must be a non-empty array");
+	values.forEach((v, i) => {
+		const path = `values.json[${i}]`;
+		keys(
+			path,
+			v,
+			["engine", "column", "text", "base64", "null", "expected"],
+			["engine", "column", "expected"],
+		);
+		oneOf(`${path}.engine`, v.engine, ENGINES);
+		keys(`${path}.column`, v.column, ["name", "type", "scale", "length"], ["name", "type"]);
+		string(`${path}.column.name`, v.column.name);
+		oneOf(`${path}.column.type`, v.column.type, TYPES[v.engine]);
+		for (const k of ["scale", "length"]) {
+			if (k in v.column && !(Number.isInteger(v.column[k]) && v.column[k] >= 0)) {
+				fail(`${path}.column.${k}`, "must be a non-negative integer");
+			}
+		}
+		if (v.engine === "mysql" && v.column.type === "bit") {
+			const { length } = v.column;
+			if (!(Number.isInteger(length) && length >= 1 && length <= 64)) {
+				fail(`${path}.column.length`, "a bit column needs its length, 1 to 64");
+			}
+		}
+		const inputs = ["text", "base64", "null"].filter((k) => k in v);
+		if (inputs.length !== 1) fail(path, "needs exactly one of text, base64 and null");
+		const bytes = v.engine === "mysql" && MYSQL_BYTES.includes(v.column.type);
+		if ("null" in v && v.null !== true) fail(`${path}.null`, "must be true");
+		if ("text" in v) {
+			if (bytes) fail(`${path}.text`, `a ${v.column.type} value arrives as bytes: use base64`);
+			string(`${path}.text`, v.text, { min: 0 });
+		}
+		if ("base64" in v) {
+			if (!bytes) fail(`${path}.base64`, `a ${v.column.type} value arrives as text: use text`);
+			string(`${path}.base64`, v.base64, { min: 0 });
+			if (!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(v.base64)) {
+				fail(`${path}.base64`, "must be base64 with padding");
+			}
+		}
+		const e = v.expected;
+		if (isObject(e) && "json" in e) {
+			keys(`${path}.expected`, e, ["json"]);
+			string(`${path}.expected.json`, e.json);
+			const problem = compactProblem(e.json);
+			if (problem) fail(`${path}.expected.json`, problem);
+			if ("null" in v && e.json !== "null") fail(`${path}.expected.json`, "a NULL is null");
+		} else {
+			expectedError(`${path}.expected`, e, ["QUERY_FAILED"]);
+		}
+	});
+
+	for (const engine of ENGINES) {
+		for (const type of TYPES[engine]) {
+			const of = values.filter((v) => v.engine === engine && v.column.type === type);
+			if (!of.some((v) => !("null" in v)))
+				fail("values.json", `no ${engine} ${type} case with a value`);
+			if (!of.some((v) => "null" in v)) fail("values.json", `no ${engine} ${type} case with null`);
+		}
+	}
+}
+
+function checkRows(values, cases) {
+	for (const row of ROWS) {
+		const what = `${row.engine} row "${row.row}"`;
+		if (row.inCases) {
+			if (!cases.some((c) => c.engine === row.engine && c.name === row.inCases)) {
+				fail("cases.json", `${what} needs the case "${row.inCases}"`);
+			}
+			continue;
+		}
+		const of = values.filter(
+			(v) =>
+				v.engine === row.engine &&
+				row.types.includes(v.column.type) &&
+				(row.column === undefined || row.column(v.column)),
+		);
+		const withValue = of.filter((v) => !("null" in v) && (row.value === undefined || row.value(v)));
+		if (withValue.length === 0) fail("values.json", `${what} has no case with a value`);
+		if (!of.some((v) => "null" in v)) fail("values.json", `${what} has no case with null`);
+	}
+}
+
+function checkCases(cases) {
+	if (!Array.isArray(cases) || cases.length === 0) fail("cases.json", "must be a non-empty array");
+	const names = new Set();
+	cases.forEach((c, i) => {
+		const path = `cases.json[${i}]`;
+		keys(path, c, ["engine", "name", "query", "expected"]);
+		oneOf(`${path}.engine`, c.engine, ENGINES);
+		string(`${path}.name`, c.name);
+		if (names.has(c.name)) fail(`${path}.name`, `"${c.name}" is used twice`);
+		names.add(c.name);
+		if (Object.values(ONLY).some((p) => c.name.startsWith(p)) && c.engine !== "mysql") {
+			fail(`${path}.name`, "only a mysql case can be for one server");
+		}
+		string(`${path}.query`, c.query, { max: 65536 });
+		const e = c.expected;
+		if (isObject(e) && "jsonl" in e) {
+			keys(`${path}.expected`, e, ["jsonl"]);
+			string(`${path}.expected.jsonl`, e.jsonl, { min: 0 });
+			if (e.jsonl !== "" && !e.jsonl.endsWith("\n")) {
+				fail(`${path}.expected.jsonl`, "every line ends with \\n, the last one too");
+			}
+			e.jsonl
+				.split("\n")
+				.slice(0, -1)
+				.forEach((line, n) => {
+					const problem = compactProblem(line);
+					if (problem) fail(`${path}.expected.jsonl line ${n + 1}`, problem);
+					if (!line.startsWith("{"))
+						fail(`${path}.expected.jsonl line ${n + 1}`, "must be an object");
+				});
+			if (SERVER_RUNS.has(c.name))
+				fail(`${path}.name`, "is listed in SERVER_RUNS but isn't an error");
+		} else {
+			expectedError(`${path}.expected`, e);
+		}
+	});
+	for (const name of SERVER_RUNS) {
+		if (!names.has(name)) fail("check.mjs SERVER_RUNS", `names no case: "${name}"`);
+	}
+}
+
+function checkWatermark(scenarios) {
+	if (!Array.isArray(scenarios) || scenarios.length === 0) {
+		fail("watermark.json", "must be a non-empty array");
+	}
+	const names = new Set();
+	const sql = (path, value) => {
+		keys(path, value, ["mysql", "postgres", "sqlserver"]);
+		for (const k of ["mysql", "postgres", "sqlserver"]) string(`${path}.${k}`, value[k]);
+	};
+	scenarios.forEach((s, i) => {
+		const path = `watermark.json[${i}]`;
+		keys(path, s, ["name", "watermark", "query", "steps"]);
+		string(`${path}.name`, s.name);
+		if (names.has(s.name)) fail(`${path}.name`, `"${s.name}" is used twice`);
+		names.add(s.name);
+		string(`${path}.watermark`, s.watermark, { max: 128 });
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: the rule is about control characters
+		if (/[\u0000-\u001f\u007f]/.test(s.watermark))
+			fail(`${path}.watermark`, "has a control character");
+		sql(`${path}.query`, s.query);
+		if (!Array.isArray(s.steps) || s.steps.length === 0)
+			fail(`${path}.steps`, "must be a non-empty array");
+		s.steps.forEach((step, n) => {
+			const at = `${path}.steps[${n}]`;
+			keys(at, step, ["sql", "force", "expect"], ["sql", "expect"]);
+			if (step.sql !== null) sql(`${at}.sql`, step.sql);
+			if ("force" in step && step.force !== true) fail(`${at}.force`, "must be true when present");
+			oneOf(`${at}.expect`, step.expect, ["changed", "unchanged", "same-bytes"]);
+			if (step.force && step.expect === "unchanged")
+				fail(at, "a forced fetch never skips the query");
+		});
+		if (s.steps[0].expect !== "changed")
+			fail(`${path}.steps[0]`, "a first fetch has no last fetch: changed");
+		for (const expect of ["unchanged", "same-bytes"]) {
+			if (!s.steps.some((step) => step.expect === expect))
+				fail(`${path}.steps`, `no ${expect} step`);
+		}
+	});
+}
+
+const values = load("values.json");
+const cases = load("cases.json");
+const watermark = load("watermark.json");
+checkValues(values);
+checkCases(cases);
+checkRows(values, cases);
+checkWatermark(watermark);
+
+if (!process.argv.includes("--servers")) {
+	console.log(
+		`ok: ${values.length} values, ${cases.length} cases, ${watermark.length} watermark scenarios`,
+	);
+	process.exit(0);
+}
+
+// --servers: each case's query, run with the reader login in the session the connector sets up
+// (connectors.md §3.2), through the server's command-line client. The client prints the server's
+// text rather than JSON, so this checks that each query runs or fails as expected, and that a
+// jsonl case has as many lines as the query has rows; the platforms' tests check the bytes.
+
+const COMPOSE = join(HERE, "compose.yaml");
+
+const SERVERS = [
+	{ service: "mysql", engine: "mysql", client: "mysql", skip: ONLY.mariadb },
+	{ service: "mariadb", engine: "mysql", client: "mariadb", skip: ONLY.mysql },
+	{ service: "postgres", engine: "postgres" },
+];
+
+function mysqlScript(query) {
+	return [
+		"SET NAMES utf8mb4;",
+		"SET SESSION time_zone = '+00:00';",
+		"SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ;",
+		"START TRANSACTION READ ONLY, WITH CONSISTENT SNAPSHOT;",
+		query,
+		";",
+		"ROLLBACK;",
+	].join("\n");
+}
+
+function postgresScript(query) {
+	return [
+		"BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;",
+		"SET LOCAL TimeZone = 'UTC';",
+		"SET LOCAL DateStyle = 'ISO, YMD';",
+		"SET LOCAL IntervalStyle = 'iso_8601';",
+		"SET LOCAL bytea_output = 'hex';",
+		"SET LOCAL extra_float_digits = 1;",
+		"DECLARE flux_rows NO SCROLL CURSOR FOR",
+		query,
+		";",
+		"FETCH ALL FROM flux_rows;",
+		"ROLLBACK;",
+	].join("\n");
+}
+
+/** Made-up logins of the seeds: the reader, and the admin that writes the watermark scenarios. */
+const LOGINS = {
+	reader: {
+		mysql: ["flux_reader", "flux-reader-pass"],
+		postgres: ["flux_reader", "flux-reader-pass"],
+	},
+	admin: { mysql: ["root", "flux-root-pass"], postgres: ["postgres", "flux-root-pass"] },
+};
+
+/** Runs `sql` on `server` with `login`: its exit status, stdout and stderr. */
+function run(server, sql, login = "reader") {
+	const [user, password] = LOGINS[login][server.engine];
+	const client =
+		server.engine === "mysql"
+			? [
+					"-e",
+					`MYSQL_PWD=${password}`,
+					server.service,
+					server.client,
+					"--protocol=TCP",
+					"-h",
+					"127.0.0.1",
+					"-u",
+					user,
+					"--batch",
+					"--skip-column-names",
+					"flux",
+				]
+			: [
+					"-e",
+					`PGPASSWORD=${password}`,
+					server.service,
+					"psql",
+					"-X",
+					"-q",
+					"-A",
+					"-t",
+					"-v",
+					"ON_ERROR_STOP=1",
+					"-h",
+					"127.0.0.1",
+					"-U",
+					user,
+					"-d",
+					"flux",
+				];
+	const r = spawnSync("docker", ["compose", "-f", COMPOSE, "exec", "-T", ...client], {
+		input: sql,
+		encoding: "utf8",
+	});
+	if (r.error) fail(server.service, `docker didn't run: ${r.error.message}`);
+	return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+
+/** The watermark check of connectors.md §4, with the name quoted the engine's way. */
+function watermarkCheck(engine, query, name) {
+	return engine === "mysql"
+		? `SELECT COUNT(*), MAX(\`${name.replaceAll("`", "``")}\`) FROM (\n${query}\n) AS flux_watermark`
+		: `SELECT count(*), max("${name.replaceAll('"', '""')}") FROM (\n${query}\n) AS flux_watermark`;
+}
+
+/**
+ * Replays a watermark scenario in one admin transaction, rolled back at the end: after each step's
+ * statement, the check and the query. Then decides each fetch as connectors.md §4 does, from the
+ * servers' text: the check's result equal to the last fetch's (and not forced) is unchanged;
+ * otherwise the query's output equal to the last fetch's is same-bytes, else changed.
+ */
+function replay(server, scenario) {
+	const marker = "flux-step";
+	const query = scenario.query[server.engine];
+	const lines = [server.engine === "mysql" ? "SET SESSION time_zone = '+00:00';" : "", "BEGIN;"];
+	for (const step of scenario.steps) {
+		if (step.sql) lines.push(`${step.sql[server.engine]};`);
+		lines.push(`SELECT '${marker}';`);
+		lines.push(`${watermarkCheck(server.engine, query, scenario.watermark)};`);
+		lines.push(`${query}\n;`);
+	}
+	lines.push("ROLLBACK;");
+	const { status, stdout, stderr } = run(server, lines.join("\n"), "admin");
+	const path = `${server.service}: watermark.json "${scenario.name}"`;
+	if (status !== 0) fail(path, `failed: ${stdout}${stderr}`.trim());
+	const fetches = stdout.split(`${marker}\n`).slice(1);
+	let last;
+	scenario.steps.forEach((step, n) => {
+		const [check, ...rows] = fetches[n].split("\n");
+		const bytes = rows.join("\n");
+		let outcome;
+		if (last && !step.force && check === last.check) outcome = "unchanged";
+		else {
+			outcome = last && bytes === last.bytes ? "same-bytes" : "changed";
+			last = { check, bytes };
+		}
+		if (outcome !== step.expect)
+			fail(`${path} steps[${n}]`, `is ${outcome}, expected ${step.expect}`);
+	});
+}
+
+for (const server of SERVERS) {
+	for (const scenario of watermark) replay(server, scenario);
+}
+console.log(
+	`ok: ${SERVERS.length} servers, ${watermark.length} watermark scenarios replayed as expected`,
+);
+
+let ran = 0;
+for (const server of SERVERS) {
+	for (const c of cases) {
+		if (c.engine !== server.engine || (server.skip && c.name.startsWith(server.skip))) continue;
+		const path = `${server.service}: cases.json "${c.name}"`;
+		const script = server.engine === "mysql" ? mysqlScript(c.query) : postgresScript(c.query);
+		const count = `SELECT COUNT(*) FROM (\n${c.query}\n) AS flux_count;`;
+		const serverFails = "error" in c.expected && !SERVER_RUNS.has(c.name);
+		const jsonl = "jsonl" in c.expected;
+		const { status, stdout, stderr } = run(server, jsonl ? `${script}\n${count}\n` : script);
+		const out = `${stdout}${stderr}`;
+		if (serverFails) {
+			if (status === 0) fail(path, "ran, but the server should refuse it");
+			if (!out.includes(c.expected.messageIncludes)) {
+				fail(
+					path,
+					`the server's message doesn't include "${c.expected.messageIncludes}": ${out.trim()}`,
+				);
+			}
+		} else {
+			if (status !== 0) fail(path, `failed: ${out.trim()}`);
+			if (jsonl) {
+				const rows = Number(stdout.trim().split("\n").at(-1));
+				const lines = c.expected.jsonl.split("\n").length - 1;
+				if (rows !== lines) fail(path, `the query has ${rows} rows, expected.jsonl ${lines} lines`);
+			}
+		}
+		ran++;
+	}
+}
+console.log(`ok: ${SERVERS.length} servers, ${ran} cases ran as expected`);

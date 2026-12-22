@@ -1,0 +1,165 @@
+# Shared SQL fixtures
+
+Test inputs and expected outputs for the MySQL and MariaDB (`mysql`) and PostgreSQL (`postgres`) connectors, and for
+the watermark check of every SQL kind, SQL Server included (`docs/shared/connectors.md` §3.2 and §4). Both platforms
+test against these files: EmDash Pro and Flux Relay (`@fluximporter/connectors`) and WordPress Pro.
+
+The SQL engines are private code, so `packages/emdash/scripts/shared-fixtures.mjs` can't generate these files, and it
+calls any file it didn't write under `docs/shared/fixtures/` stale. So they are written by hand, as part of the
+contract, here.
+
+**A changed fixture is a contract change.** A pull request that changes a file here changes what both platforms must
+do: it needs the matching change in connectors.md, and in each repository that keeps a pinned copy (below), the new
+copy and the behaviour it asks for.
+
+## Files
+
+| File | Holds |
+| --- | --- |
+| `README.md` | This file. |
+| `mysql.sql` | Seed for MySQL 8.4 and MariaDB 11.4: database `flux`, a reader login `flux_reader` with `SELECT` only (and `EXECUTE` on the two fixture procedures), table `type_cases` (one column per type of connectors.md §3.2, rows with edge values and `NULL`s), table `strings`, and table `products` for the watermark scenarios. |
+| `postgres.sql` | The same for PostgreSQL 16, with an enum, two domains, `citext` (a type in category `S`) and the types the connector refuses, plus table `bad_values` (values it refuses: `NaN`, infinities, dates outside years 1 to 9999). |
+| `cases.json` | Queries run on the seeded servers, each with its exact JSON Lines output or its error. |
+| `values.json` | One value of one column type, offline, for unit tests: the server's text or bytes, and its JSON value or its error. |
+| `watermark.json` | Watermark scenarios: steps that change the `products` table, each followed by a fetch whose outcome is given. |
+| `compose.yaml` | The three servers, to check the fixtures here. Not used by the platforms. |
+| `check.mjs` | The checks below. |
+
+### `cases.json`
+
+```ts
+Array<{
+  engine: "mysql" | "postgres";
+  name: string; // unique
+  query: string;
+  expected: { jsonl: string } | { error: ConnectorErrorCode; messageIncludes: string };
+}>
+```
+
+- `query` is run as the `query` of a source, with the reader login, on the seeded database.
+- `jsonl` is the staged file's exact content: an empty string for no rows, else lines that each end with `\n`.
+- `error` is the fetch's code (connectors.md §7), and the message includes `messageIncludes`. Where the server
+  refuses the query, `messageIncludes` is part of the server's own message; where the connector refuses it, part of
+  the connector's (a column's hint, such as `to_jsonb` or `CASE`, or a result rule's words).
+- A `mysql` case runs on MySQL 8.4 and on MariaDB 11.4, and gives the same result on both, except a case whose name
+  starts with `MySQL 8.4 only: ` or `MariaDB 11.4 only: `, which runs on that server alone. The only such pair is a
+  `JSON` column: MySQL's is embedded JSON, MariaDB's is `LONGTEXT`, a string (connectors.md §3.2).
+
+### `values.json`
+
+```ts
+Array<{
+  engine: "mysql" | "postgres";
+  column: { name: string; type: string; scale?: number; length?: number };
+  text?: string;   // the server's text
+  base64?: string; // the server's bytes, for the MySQL types read as bytes: bit, binary, varbinary, blob, geometry
+  null?: true;     // SQL NULL
+  expected: { json: string } | { error: "QUERY_FAILED"; messageIncludes: string };
+}>
+```
+
+- Each case has exactly one of `text`, `base64` and `null`.
+- `type` is the column's canonical name (connectors.md §3.2, "Reading values"): for MySQL and MariaDB `tinyint`,
+  `smallint`, `mediumint`, `int`, `bigint` (each also with ` unsigned`), `year`, `bit`, `float`, `double`, `decimal`,
+  `char`, `varchar`, `text`, `enum`, `set`, `json`, `date`, `datetime`, `timestamp`, `time`, `binary`, `varbinary`,
+  `blob`, `geometry`; for PostgreSQL the `pg_type.typname` (`bool`, `int2`, `int4`, `int8`, `oid`, `float4`,
+  `float8`, `numeric`, `money`, `text`, `varchar`, `bpchar`, `name`, `char`, `xml`, `inet`, `cidr`, `macaddr`,
+  `macaddr8`, `uuid`, `json`, `jsonb`, `date`, `time`, `timetz`, `timestamp`, `timestamptz`, `interval`, `bytea`),
+  `enum` and `string` (category `S`) after resolution, `array` for any array type, and a few other `typname`s as
+  examples of types the connector refuses (`bit`, `varbit`, `point`, `int4range`, `tsvector`).
+- `length` is a `bit` column's number of bits, and `scale` a `decimal` column's scale.
+- `json` is the value's JSON text as it appears in the line: `"null"`, `"5"`, `"\"9.50\""`.
+- A type the connector refuses is refused for the column, so a `NULL` of that type is an error too.
+
+### `watermark.json`
+
+```ts
+Array<{
+  name: string; // unique; also the scenario's key in products.scenario
+  watermark: string;
+  query: { mysql: string; postgres: string; sqlserver: string };
+  steps: Array<{
+    sql: { mysql: string; postgres: string; sqlserver: string } | null;
+    force?: true;
+    expect: "changed" | "unchanged" | "same-bytes";
+  }>;
+}>
+```
+
+A scenario is run on a freshly seeded server, as the source `{ query, watermark }` with the reader login. For each
+step, in order, the admin login runs the step's statement (`sql: null` changes nothing), then the source is fetched,
+forced when `force` is set. Each fetch's `previous` is the last fetch's result, as the platform keeps it. The outcome:
+
+- `unchanged`: the watermark check matched the last fetch's `state`, and the query didn't run;
+- `same-bytes`: the query ran, and its file has the same SHA-256 as the last fetch's file;
+- `changed`: the query ran, and its file differs from the last fetch's (or there was no last fetch).
+
+These describe what happened, not the flag a platform returns: on EmDash and Relay a forced fetch has no `previous`,
+so the connector itself calls it changed, and the test compares its SHA-256 with the last file's.
+
+Each scenario writes only rows whose `scenario` is its `name`, so all of them run, in order, on one freshly seeded
+server. The seeds create `products` empty. On SQL Server the tests create it as:
+
+```sql
+CREATE TABLE products (
+  scenario varchar(32) NOT NULL,
+  sku varchar(32) NOT NULL,
+  name varchar(100) NOT NULL,
+  updated_at datetime2(3) NULL,
+  version int NULL,
+  PRIMARY KEY (scenario, sku)
+);
+```
+
+## Logins and servers
+
+Made-up credentials only:
+
+| Server | Image (pinned by digest in `compose.yaml`) | Address | Admin | Reader |
+| --- | --- | --- | --- | --- |
+| MySQL 8.4 | `mysql:8.4` | `127.0.0.1:13306` | `root` / `flux-root-pass` | `flux_reader` / `flux-reader-pass` |
+| MariaDB 11.4 | `mariadb:11.4` | `127.0.0.1:13307` | `root` / `flux-root-pass` | `flux_reader` / `flux-reader-pass` |
+| PostgreSQL 16 | `postgres:16` | `127.0.0.1:15432` | `postgres` / `flux-root-pass` | `flux_reader` / `flux-reader-pass` |
+
+The database is `flux` everywhere. `mysql.sql` creates it; for PostgreSQL the image creates it from `POSTGRES_DB=flux`
+and runs `postgres.sql` in it. The seeds run once, from `/docker-entrypoint-initdb.d/`, on an empty server.
+
+## Checking the fixtures
+
+From the repository root:
+
+```sh
+node docs/shared/sql-fixtures/check.mjs
+```
+
+checks the three JSON files: each entry's shape; unique case and scenario names; every row of connectors.md §3.2's
+MySQL and PostgreSQL tables, and every canonical type, with a `values.json` case holding a value and one holding
+`null` (a domain, which `values.json` can't express, has its `cases.json` case); expected JSON that is compact and
+writes strings as `JSON.stringify` does; and at least one `unchanged` and one `same-bytes` step in each scenario.
+
+```sh
+docker compose -f docs/shared/sql-fixtures/compose.yaml up -d --wait
+node docs/shared/sql-fixtures/check.mjs --servers
+docker compose -f docs/shared/sql-fixtures/compose.yaml down -v
+```
+
+also runs, on the three servers:
+
+- every watermark scenario's MySQL or PostgreSQL statements, check and query, in one admin transaction it rolls back,
+  and decides each fetch from the servers' text: the outcomes must be the expected ones;
+- every case's query, with the reader login, in the session the connector sets up (connectors.md §3.2), through the
+  server's command-line client. A `jsonl` case must run and have as many rows as lines. An error case the server
+  refuses must fail with a message that includes `messageIncludes`; one the connector refuses must run
+  (`SERVER_RUNS` in `check.mjs` lists them).
+
+The command-line clients print text, not JSON, so the exact bytes are checked by the platforms' tests, against these
+files.
+
+## Pinned copies
+
+- `packages/connectors/test/fixtures/sql/` in FluxImporter/pro (EmDash Pro and Relay);
+- `tests/Fixtures/sql/` in FluxImporter/wordpress-pro (WordPress Pro).
+
+Each copy holds these files, unchanged, and a `SOURCE` file with the emdash commit they come from (the merge commit
+of the pull request that last changed them). A test in each repository compares its copy with the files its `SOURCE`
+names, so a fixture change here can't go unnoticed there.

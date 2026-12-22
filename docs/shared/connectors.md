@@ -10,7 +10,7 @@ Relay) and to the WordPress Pro add-on (PHP). Implements "Connectors" and "Flux 
 A connector produces one staged file that the existing readers parse. The import engines don't change.
 
 - **FTP, FTPS, SFTP** download the newest file matching a path or glob, byte for byte.
-- **SQL Server** runs a query and writes its rows as JSON Lines.
+- **SQL Server, MySQL and MariaDB, PostgreSQL** (the SQL kinds) run a query and write its rows as JSON Lines.
 - **Google Sheets, Airtable** (HTTPS API connectors) read every record of a sheet or table through the service's API
   and write them as JSON Lines: the API records output (section 3.3).
 - **S3 and R2** download the newest object matching a key or glob from a bucket, byte for byte, as FTP and SFTP do
@@ -20,7 +20,7 @@ A connector produces one staged file that the existing readers parse. The import
 
 The file is read in the format the template's `source.format` names, which defaults to `"csv"` as in template v1
 (`docs/shared/template-format.md` §1). Neither platform reads the format from a file name or extension. So a template
-used with a connector always sets `source.format` explicitly: the wizard writes `"jsonl"` for SQL Server, whose
+used with a connector always sets `source.format` explicitly: the wizard writes `"jsonl"` for a SQL kind, whose
 output is always JSON Lines (named `query.jsonl`), and for Google Sheets, Airtable, GraphQL and Notion, whose provider
 forms name it (section 2.8), and for a file connector (S3 included) the format the admin confirms when setting up the source (the wizard proposes
 it from the file's extension).
@@ -52,7 +52,7 @@ The platforms differ for a saved source and for what they record:
 - **WordPress** proposes a saved URL source's format from its address, then the media type of the fetch just made (or
   its last fetch's), and records the type on stepped fetches too.
 
-So a Relay address (`/v1/sources/<name>`, no extension) is proposed as JSON Lines for SQL Server, from Relay's
+So a Relay address (`/v1/sources/<name>`, no extension) is proposed as JSON Lines for a SQL kind, from Relay's
 `application/jsonl` (section 8.4). A proposal only fills the wizard's Format select; the template's `source.format`
 still decides how the file is read.
 
@@ -69,12 +69,18 @@ Where each connector runs:
 | S3 and R2 | `s3` | direct | direct | direct |
 | GraphQL | `graphql` | direct | direct | direct |
 | Notion | `notion` | direct | direct | direct |
+| MySQL and MariaDB | `mysql` | direct (mysql2) | Relay | direct (`mysqli`) |
+| PostgreSQL | `postgres` | direct (pg) | Relay | direct (`pgsql`, else `pdo_pgsql`), else Relay (section 8.7) |
 
 "Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
 with a credential, on WordPress as the staged-file URL source of parity slice 3 with a credential header (section 8.7).
 The HTTPS API connectors never go through Relay: they need only `fetch()` and WebCrypto on EmDash, so they run on
 Node, on Workers and on sandboxed sites alike, from the Node-free entry `@fluximporter/connectors/api`. S3 is HTTPS as
 well and runs the same way, though it produces a file (section 3.1) rather than API records.
+
+The tested database versions are MySQL 8.4, MariaDB 11.4 and PostgreSQL 16, in Docker (`docs/shared/sql-fixtures/`).
+Nothing is promised for older ones. On WordPress, SQL Server stays on Relay: its PHP extension (`sqlsrv`) is rare on
+hosts.
 
 ## 2. Configuration
 
@@ -232,6 +238,7 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
 | `trustServerCertificate` | boolean | no | `false` |
 | `query` | string | yes | |
 | `pageSize` | integer | no | `1000` |
+| `watermark` | string | no | none |
 
 - `database` is 1 to 128 characters. Logins use SQL Server authentication.
 - `encrypt: true` requires TLS for the whole session. `false` sends the login, password included, in clear text, and
@@ -241,6 +248,9 @@ As FTP, over TLS started with `AUTH TLS` on the control connection; the data con
   doesn't parse or rewrite it; the docs recommend a login that can only `SELECT`.
 - `pageSize`, 1 to 10,000, is how many rows the connector reads from the server before writing them out and reading
   more. It bounds memory; it doesn't change the output.
+- `watermark` is the name of one of the query's columns, 1 to 128 characters without control characters: the
+  watermark check of section 4, which skips a query whose rows haven't changed. It is optional on every SQL kind. A
+  SQL Server source saved without it fetches exactly as before, with no check and no `state`.
 
 ```json
 {
@@ -990,6 +1000,116 @@ Notion's messages go through `quoteSafely`, cut to 500 characters.
 exchanges, block trees with their HTML, and property values, written from the API reference pages cited above
 (`2026-12-01` shapes). There is no Notion emulator.
 
+### 2.12 MySQL and MariaDB
+
+One kind reads both: MySQL and MariaDB speak the same protocol. Its fields have SQL Server's names, so the three SQL
+kinds read alike.
+
+| Field | Type | Required | Default |
+| --- | --- | --- | --- |
+| `kind` | `"mysql"` | yes | |
+| `host` | string | yes | |
+| `port` | integer | no | `3306` |
+| `database` | string | yes | |
+| `user` | string | yes | |
+| `password` | string, secret | yes | |
+| `encrypt` | boolean | no | `true` |
+| `trustServerCertificate` | boolean | no | `false` |
+| `ca` | string | no | none |
+| `query` | string | yes | |
+| `pageSize` | integer | no | `1000` |
+| `watermark` | string | no | none |
+
+These rules apply to `mysql` and `postgres` (section 2.13):
+
+- `database` is 1 to 128 characters without control characters. Logins use a user name and a password.
+- `query` is 1 to 65,536 characters, run as written, and must return exactly one result set (section 3.2). The
+  connector doesn't parse or rewrite it; the docs recommend a login that can only `SELECT`.
+- `pageSize`, 1 to 10,000, is how many rows are read from the server at a time. It bounds memory; it doesn't change
+  the output.
+- `ca` is one or more PEM certificates, at most 65,536 characters, trusted in addition to the system's CAs (on
+  WordPress, WordPress's bundle), as for FTPS (section 2.2). It has no effect without `encrypt`.
+- `watermark` is as for SQL Server (section 2.4): a column of the query, 1 to 128 characters without control
+  characters, for the watermark check of section 4.
+- The only secret is `password`.
+
+**TLS**, the same on both kinds and both platforms:
+
+| `encrypt` | `trustServerCertificate` | Behaviour |
+| --- | --- | --- |
+| `true` | `false` (default) | TLS is required. The certificate's chain must lead to a trusted CA (the system's or WordPress's, plus `ca`) and must name `host`. No TLS, or a failed check, is `CONNECT_FAILED`. |
+| `true` | `true` | TLS is required, but the certificate isn't checked (self-signed). The admin's help text says this protects against eavesdropping but not against impersonation. |
+| `false` | any | No TLS: the login, the password included, and the rows travel in clear text. The admin says so, as for SQL Server. |
+
+Known limits, which the docs state:
+
+- **mysql2 with an IP address as `host`.** mysql2 sends no server name and skips the name check for an IP address, so
+  it checks only the chain. The admin help says to use a host name for a full check. If WordPress's `mysqli`
+  (mysqlnd) turns out to check only the chain too, the WordPress help and docs say so; the rule above stays.
+- **MySQL without TLS and a `caching_sha2_password` login** (MySQL 8's default). The client must fetch the server's
+  RSA key to send the password. The connector allows this (mysql2 `allowPublicKeyRetrieval: true`; mysqlnd does it by
+  default) only when `encrypt` is `false`, a choice the admin has already made for clear text.
+
+How each driver is set:
+
+| | `encrypt: true`, verified | `encrypt: true`, trusted | `encrypt: false` |
+| --- | --- | --- | --- |
+| mysql2 | `ssl: { ca: [system CAs…, ca], rejectUnauthorized: true, verifyIdentity: true }` | `ssl: { rejectUnauthorized: false }` | no `ssl`, `allowPublicKeyRetrieval: true` |
+| pg | `ssl: { ca: [system CAs…, ca], rejectUnauthorized: true }` (Node checks the name against `servername`, or against the IP address) | `ssl: { rejectUnauthorized: false }` | `ssl: false` |
+| `mysqli` | `ssl_set(null, null, <CA file>, null, null)` and the flag `MYSQLI_CLIENT_SSL` | the flag `MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT` | no flag |
+| `pgsql` / `pdo_pgsql` | `sslmode=verify-full sslrootcert=<CA file>` | `sslmode=require` | `sslmode=disable` |
+
+- **System CAs on Node.** When `ca` is set, Node's `tls.rootCertificates` plus `ca` are passed, so `ca` adds to the
+  system's CAs and doesn't replace them. Without `ca`, no `ca` is passed and Node's defaults apply.
+- **The CA file on WordPress** is the FTPS connector's: WordPress's `wp-includes/certificates/ca-bundle.crt`, plus `ca`,
+  in a private temporary file in uploads, deleted when the step ends. libpq needs a file: without one, `verify-full`
+  looks for `~/.postgresql/root.crt`, and `sslrootcert=system` needs libpq 16, which many hosts lack.
+- **Explicit settings.** pg reads `PG*` environment variables and `~/.pgpass` for any setting it isn't given, so the
+  connector always passes `host`, `port`, `database`, `user`, `password` and `ssl`: a host's environment never changes
+  a connection.
+
+```json
+{
+  "kind": "mysql",
+  "config": {
+    "host": "db.example.com",
+    "port": 3306,
+    "database": "shop",
+    "user": "flux_reader",
+    "encrypt": true,
+    "trustServerCertificate": false,
+    "query": "SELECT sku, name, price, updated_at FROM products WHERE active = 1",
+    "pageSize": 1000,
+    "watermark": "updated_at",
+    "credentials": { "password": "shop-db-reader" }
+  }
+}
+```
+
+### 2.13 PostgreSQL
+
+As MySQL and MariaDB (section 2.12), fields, rules and TLS, with `kind: "postgres"` and `port` defaulting to `5432`.
+On WordPress the connector uses the `pgsql` extension when it is loaded, else `pdo_pgsql` (`PDO::ATTR_EMULATE_PREPARES`
+off, `PDO::ATTR_STRINGIFY_FETCHES` on), else neither: section 7, `DRIVER_MISSING`.
+
+```json
+{
+  "kind": "postgres",
+  "config": {
+    "host": "db.example.com",
+    "port": 5432,
+    "database": "shop",
+    "user": "flux_reader",
+    "encrypt": true,
+    "trustServerCertificate": false,
+    "query": "SELECT sku, name, price, updated_at FROM products WHERE active",
+    "pageSize": 1000,
+    "watermark": "updated_at",
+    "credentials": { "password": "shop-db-reader" }
+  }
+}
+```
+
 ## 3. Output
 
 ### 3.1 Files (FTP, FTPS, SFTP, S3)
@@ -1005,13 +1125,22 @@ end in `/`, and the modification time is the listing's `LastModified`.
   greatest name in code-point order. No match is `NOT_FOUND`, naming the directory and the pattern.
 - The file is staged byte for byte, under its own name.
 
-### 3.2 Query results (SQL Server)
+### 3.2 Query results (SQL kinds)
 
 The rows become JSON Lines in UTF-8: one JSON object per row, in the order the server returns them, each followed by
-`\n` (the last one too). Keys are the column names; their order is the column order.
+`\n` (the last one too). Keys are the column names; their order is the column order, even for a name that looks like
+an array index (`"2"`).
 
 - A column without a name, or two columns with the same name, fail with `QUERY_FAILED` naming them. Use `AS`.
+- A column of a type the connector can't read fails with `QUERY_FAILED` before any row is read, so also when it holds
+  only `NULL`s or the query returns no rows.
 - A query that returns no rows produces an empty file (0 bytes): a valid source with no records.
+- The file is named `query.jsonl`, of type `application/jsonl`.
+- Numbers and strings are written as JavaScript's `JSON.stringify` writes them, on every platform (WordPress: the free
+  plugin's `FluxImporter\Expressions\JsonValue::encode`). So the same rows give the same bytes, and the same SHA-256, on
+  EmDash, Relay and WordPress.
+
+**SQL Server.**
 
 | SQL Server type | JSON value |
 | --- | --- |
@@ -1039,6 +1168,133 @@ Times finer than a millisecond are truncated. Example output:
 ```json
 {"sku":"A-100","name":"Desk lamp","price":"24.90","updated_at":"2026-11-29T18:02:11.000"}
 ```
+
+**Running the query: MySQL and MariaDB.** After the login, on one connection:
+
+1. `SET NAMES utf8mb4`, then `SET SESSION time_zone = '+00:00'`.
+2. The server's time limit, set to the time left (section 6). MariaDB is recognised by `SELECT VERSION()` containing
+   `MariaDB`, and gets `SET SESSION max_statement_time = <seconds>`. MySQL gets
+   `SET SESSION max_execution_time = <milliseconds>`.
+3. `SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ`, then
+   `START TRANSACTION READ ONLY, WITH CONSISTENT SNAPSHOT`.
+4. The watermark check, when `watermark` is set (section 4).
+5. The query, as written, unbuffered: mysql2 streams with `connection.pause()` once `pageSize` rows wait and
+   `resume()` when they're read; `mysqli` uses `MYSQLI_USE_RESULT`. One statement only: mysql2 runs with
+   `multipleStatements: false`, and `mysqli::query` runs one statement, so a second one is the server's syntax error.
+6. `ROLLBACK`, then close.
+
+A statement that returns no result set (`DO 1`) is `QUERY_FAILED`, "The query returned no result set". A `CALL`, which
+adds a status result after its rows, is `QUERY_FAILED`, "returned more than one result set". Use a `SELECT` or a view.
+
+**Running the query: PostgreSQL.** After the login, on one connection:
+
+1. `BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY`.
+2. `SET LOCAL` for each of `TimeZone = 'UTC'`, `DateStyle = 'ISO, YMD'`, `IntervalStyle = 'iso_8601'`,
+   `bytea_output = 'hex'`, `extra_float_digits = 1`, `statement_timeout = <milliseconds left>` and
+   `idle_in_transaction_session_timeout = 120000`.
+3. The watermark check, when `watermark` is set (section 4).
+4. `DECLARE flux_rows NO SCROLL CURSOR FOR <query>`, sent with the extended protocol (pg: a named query;
+   `pg_query_params`; a PDO prepared statement with emulation off). The extended protocol refuses a second statement
+   ("cannot insert multiple commands into a prepared statement"), so the query can't end the read-only transaction.
+5. `FETCH FORWARD <pageSize> FROM flux_rows`, repeated until a fetch returns fewer rows.
+6. `ROLLBACK`, then close.
+
+`DECLARE` takes a `SELECT`, `VALUES`, `TABLE …` or `WITH … SELECT`. Any other statement (`SHOW`, `UPDATE`,
+`INSERT … RETURNING`) is `QUERY_FAILED` with the server's message. The docs say the query is a `SELECT`. A column
+PostgreSQL names itself (`?column?` for `SELECT 1`, `column1` for `VALUES`) keeps that name.
+
+**The read-only transaction** is defence in depth: a write fails inside it (MySQL error 1792, PostgreSQL "cannot
+execute … in a read-only transaction"), even through a function or procedure that could write. Its repeatable-read
+snapshot also makes the watermark check and the rows agree (section 4). The docs still recommend a login that can only
+`SELECT`, as for SQL Server.
+
+**Reading values: MySQL, MariaDB, PostgreSQL.** The connectors read every value as the server's text, binary values
+as bytes, never as a driver's converted value: mysql2 through a `typeCast` that returns `field.string()`,
+`field.buffer()` for the types read as bytes, and `field.string("utf8")` for MySQL's `JSON`, whose character set is
+binary (63) though its text is UTF-8 (plain `field.string()` garbles `"tête"`); pg through per-query `types` that return the text; `mysqli` and `pgsql`
+return text anyway; PDO with `ATTR_STRINGIFY_FETCHES`. Each column's type comes from the result's metadata, and has a
+canonical name, which the tables below give and the shared fixtures use (`docs/shared/sql-fixtures/`):
+
+- **MySQL and MariaDB:** from the column's type, its flags and its character set (63 is binary), never from MariaDB's
+  extended metadata, which mysql2 reads and mysqli doesn't. `TINY`, `SHORT`, `INT24`, `LONG` and `LONGLONG` are
+  `tinyint`, `smallint`, `mediumint`, `int` and `bigint`, with ` unsigned` when the column has the `UNSIGNED` flag.
+  `STRING` with the `ENUM` or `SET` flag is `enum` or `set`. `STRING`, `VAR_STRING` and the `BLOB` types are `binary`,
+  `varbinary` and `blob` with character set 63, else `char`, `varchar` and `text`. `NEWDECIMAL` is `decimal`.
+  `YEAR`, `BIT`, `FLOAT`, `DOUBLE`, `JSON`, `DATE`, `DATETIME`, `TIMESTAMP`, `TIME` and `GEOMETRY` are their own names
+  in lowercase. `bit`, `binary`, `varbinary`, `blob` and `geometry` values are read as bytes. A `BIT` column's length
+  is its number of bits.
+- **PostgreSQL:** from the type OID. The types the table below names have fixed OIDs, and are their
+  `pg_type.typname`. Any other OID is looked up once per fetch, with
+  `SELECT oid, typname, typtype, typcategory, typbasetype FROM pg_catalog.pg_type WHERE oid = ANY($1)`. A domain
+  (`typtype` `d`) takes its base type's name, looked up the same way. Then an array (category `A`, such as `int4[]`) is
+  `array`, an enum (`typtype` `e`) is `enum`, any other type in category `S` (string, such as `citext`) is `string`,
+  and anything else keeps its `typname`.
+
+**MySQL and MariaDB.**
+
+| Type | Canonical name | JSON value |
+| --- | --- | --- |
+| `NULL` (any type) | | `null` |
+| `TINYINT`, `SMALLINT`, `MEDIUMINT`, `INT` (signed or unsigned), `YEAR` | `tinyint`, `smallint`, `mediumint`, `int`, each also with ` unsigned`; `year` | number |
+| `BIGINT`, `BIGINT UNSIGNED` | `bigint`, `bigint unsigned` | number between -(2^53 - 1) and 2^53 - 1, else a string of its digits |
+| `BIT(1)` | `bit` | `true` or `false` |
+| `BIT(2)` to `BIT(64)` | `bit` | the bits as an unsigned integer, with the `BIGINT` rule |
+| `FLOAT`, `DOUBLE` | `float`, `double` | number, from the server's text |
+| `DECIMAL` | `decimal` | string, exactly as the server writes it, so with the column's scale (`"9.50"`) |
+| `CHAR`, `VARCHAR`, `TINYTEXT` … `LONGTEXT`, `ENUM`, `SET` | `char`, `varchar`, `text`, `enum`, `set` | string (`SET` as the server writes it, `"a,b"`) |
+| `JSON` (MySQL) | `json` | the JSON value itself, embedded (below) |
+| `DATE` | `date` | `"2026-03-01"` |
+| `DATETIME` | `datetime` | `"2026-03-01T09:30:00.000"`, without offset, as SQL Server's `datetime2`; the template's `date` mapping `tz` says which timezone it is in |
+| `TIMESTAMP` | `timestamp` | UTC with `Z`: `"2026-03-01T08:30:00.000Z"` (the session is in UTC) |
+| `TIME` | `time` | `"09:30:00.000"`; a value outside one day keeps MySQL's form with milliseconds (`"-12:00:00.000"`, `"100:00:00.000"`) |
+| zero dates: a `DATE`, `DATETIME` or `TIMESTAMP` whose month or day is 0 (`0000-00-00`, `2026-00-00`, `0000-00-00 00:00:00`) | `date`, `datetime`, `timestamp` | `null`: MySQL's conventional "no date" |
+| `BINARY`, `VARBINARY`, `TINYBLOB` … `LONGBLOB` (character set 63) | `binary`, `varbinary`, `blob` | string, base64 with padding |
+| `GEOMETRY` and its subtypes, `VECTOR`, any other type | `geometry`, or none | `QUERY_FAILED` naming the column and the type; the message suggests a cast such as `ST_AsText(col)` |
+
+`TINYINT(1)`, MySQL's usual "boolean", is a number (`0` or `1`). Its display width isn't reliable metadata (MySQL
+8.0.17 deprecated it). The template's `boolean` mapping reads `0` and `1`.
+
+MariaDB has no JSON type: its `JSON` is an alias for `LONGTEXT` with a validity check, so a MariaDB `JSON` column is
+`text`, a string holding the JSON text as stored. `JSON_VALUE` and friends, or a template expression, read inside it.
+
+**PostgreSQL.**
+
+| Type | Canonical name | JSON value |
+| --- | --- | --- |
+| `NULL` (any type) | | `null` |
+| `bool` | `bool` | `true` or `false` |
+| `int2`, `int4`, `oid` | the same | number |
+| `int8` | `int8` | number between -(2^53 - 1) and 2^53 - 1, else a string of its digits |
+| `float4`, `float8` | the same | number, from the server's text (shortest exact form); `NaN` and `±Infinity` are `QUERY_FAILED`, as SQL Server refuses non-finite values |
+| `numeric` | `numeric` | string, exactly as the server writes it (`"9.50"`); `NaN` and `±Infinity` are `QUERY_FAILED` |
+| `money` | `money` | `QUERY_FAILED`: its text depends on `lc_monetary` (`"$1,234.50"`); the message says to cast to `numeric` |
+| `text`, `varchar`, `bpchar` (padded as PostgreSQL returns it), `name`, `char`, `xml`, `inet`, `cidr`, `macaddr`, `macaddr8` | the same | string |
+| `uuid` | `uuid` | string, lowercase, as PostgreSQL writes it |
+| an enum type, or any type in category `S` (string; for example `citext`) | `enum`, `string` | string |
+| a domain | its base type's | its base type's rule |
+| `json`, `jsonb` | the same | the JSON value itself, embedded (below) |
+| `date` | `date` | `"2026-03-01"` |
+| `time` | `time` | `"09:30:00.000"` (`"24:00:00.000"` as written) |
+| `timetz` | `timetz` | `"09:30:00.000+01:00"` |
+| `timestamp` | `timestamp` | `"2026-03-01T09:30:00.000"`, without offset |
+| `timestamptz` | `timestamptz` | UTC with `Z`: `"2026-03-01T08:30:00.000Z"` |
+| `interval` | `interval` | string, ISO 8601 as the server writes it with `IntervalStyle = iso_8601` (`"P1DT2H"`) |
+| `bytea` | `bytea` | string, base64 with padding (decoded from the server's hex form) |
+| dates and timestamps with a year before 1 or after 9999, `BC`, `infinity`, `-infinity` | `date`, `timestamp`, `timestamptz` | `QUERY_FAILED` naming the column; the message suggests a `CASE` |
+| arrays, composite and range types, `bit`, `varbit`, geometric types, `tsvector`, any other type | `array`, or its `typname` | `QUERY_FAILED` naming the column and the type; the message suggests `to_jsonb(col)`, which embeds as JSON |
+
+**Shared rules** (MySQL, MariaDB, PostgreSQL):
+
+- **Times.** Finer than a millisecond is truncated; no fraction is written as `.000`.
+- **Numbers from text.** A `number` value is the server's text read as a JavaScript number and written by
+  `JSON.stringify` (`1e300` is `1e+300`, `-0` is `0`). No float ever stands in for a decimal.
+- **Embedded JSON.** A JSON value is embedded as JSON, not as a string. Its text is copied with the whitespace outside
+  strings removed, so a line never breaks. It isn't parsed and written again, so numbers keep their exact digits
+  (`12345678901234567890` and `100.0` stay as they are), and key order and duplicate keys stay as the server sent them
+  (MySQL and `jsonb` sort keys; PostgreSQL's `json` keeps them as written, duplicates included). Text that isn't valid
+  JSON (impossible from the server, but checked) is `QUERY_FAILED`.
+- **Strings.** Every string is the server's UTF-8 text. The session's character set is UTF-8: `utf8mb4` on MySQL and
+  MariaDB, pg's and libpq's `client_encoding` on PostgreSQL.
 
 ### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion)
 
@@ -1172,8 +1428,9 @@ fetches.
   the SHA-256 of the bytes is compared with the last fetch's; equal means unchanged too. A server that reports no
   modification time always downloads and relies on the hash. FTP and FTPS take the modification time from the `MLSD`
   listing when the server supports it, else from `MDTM` for each matching file, else the server reports none.
-- **SQL Server.** The query runs every time. The connector computes the SHA-256 of the JSON Lines bytes (lowercase hex)
-  and compares it with the last fetch's: equal means unchanged.
+- **SQL kinds** (SQL Server, MySQL and MariaDB, PostgreSQL). The query runs on every fetch, unless the watermark check
+  below finds nothing changed. The connector computes the SHA-256 of the JSON Lines bytes (lowercase hex) and compares
+  it with the last fetch's: equal means unchanged.
 - **Paged URL sources.** A source with `source.paging` (`docs/shared/template-format.md` §10) is unchanged when the
   SHA-256 of the merged staged file equals the last fetch's. Every run fetches all pages, with no early skip.
   `ETag` and `Last-Modified` aren't used for a paged fetch: no validator is sent and none is stored. Switching a
@@ -1244,6 +1501,59 @@ fetches.
 Then, for Google Sheets, Airtable and GraphQL as for SQL Server, a fetch that read the data compares the SHA-256 of its
 output with the last fetch's: equal is unchanged, with the new `state`. Notion compares `stableHash` instead.
 
+**The watermark check (SQL kinds).** With `watermark` set, before the query, the connector runs one aggregate over the
+query:
+
+| Engine | Check |
+| --- | --- |
+| MySQL, MariaDB | ``SELECT COUNT(*), MAX(`<watermark>`) FROM (\n<query>\n) AS flux_watermark`` |
+| PostgreSQL | `SELECT count(*), max("<watermark>") FROM (\n<query>\n) AS flux_watermark` (extended protocol) |
+| SQL Server | `SELECT COUNT_BIG(*), MAX([<watermark>]) FROM (\n<query>\n) AS flux_watermark` |
+
+- The name is quoted the engine's way, a quote character in it doubled (`` ` `` to ` `` `` `, `"` to `""`, `]` to
+  `]]`).
+- The query is wrapped between line breaks (`\n`), so a trailing `--` comment can't swallow the closing bracket.
+
+The check gives `rows` (the count) and `watermark`: the maximum, mapped by section 3.2 and written as its JSON text
+(for example `"\"2026-03-01T09:30:00.000\""`), absent when the maximum is `NULL`. Both go into the fetch's `state`
+with `configHash`, the SHA-256 (lowercase hex) of the parsed configuration without `credentials`, as compact JSON in
+the field order of section 2:
+
+```json
+{ "configHash": "<64 hex>", "rows": 1342, "watermark": "\"2026-11-29T18:02:11.000\"" }
+```
+
+- When `previous.state` has the same `configHash`, the same `rows` and the same `watermark` (both absent counts as the
+  same), the fetch is unchanged: the query doesn't run, nothing is staged, and the last staged file stays.
+- Otherwise the query runs, and the SHA-256 rule decides as before. A changed fetch, or a same-bytes one, stores the
+  new `state`.
+- A forced fetch never skips: the check still runs, so the new `state` can be stored, but the query always runs. On
+  EmDash and Relay a forced fetch has no `previous`. On WordPress `force` is explicit.
+- Without `watermark` there is no check and no `state`, as before.
+
+It catches an insert or an update that raises the watermark (the maximum changes), a delete (the count changes), and
+a delete plus an update (the maximum rises). It misses an update that doesn't touch the watermark column, and a delete
+plus an insert that leaves both values equal. The docs say to use a column that every write sets, such as an
+`updated_at` with `ON UPDATE CURRENT_TIMESTAMP` or a trigger, or an increasing version number, and that a forced run
+reads everything.
+
+- **Consistency.** MySQL and PostgreSQL run the check and the query in one repeatable-read snapshot, so they describe
+  the same rows. SQL Server has no such transaction here, so the check runs first: a write between the check and the
+  query can only make the next fetch run the query again, never skip a change.
+- **Cost.** The check runs the query inside an aggregate. The engines can usually skip reading the selected columns,
+  but a complex query still costs about one run of itself. It never transfers rows, and it counts against the same
+  120 s total (section 6). The docs say to set a watermark only when most runs find nothing new.
+- **Limits.** The watermark column's type must have `MAX`: a number, a date or time, or a string; not `json`, `bool`
+  or `uuid` on PostgreSQL. On SQL Server, a query with `ORDER BY` and no `TOP` or `OFFSET` can't be wrapped: the
+  server's error comes back as `QUERY_FAILED`, with a hint naming the cause, a final `ORDER BY`. A query ending in `;`
+  can't be wrapped on any engine, and its `QUERY_FAILED` message names the semicolon.
+- **Not an incremental fetch.** Only rows above the watermark would make the staged file hold some rows, and a source
+  whose "Missing entries" setting trashes or deletes missing entries would remove every row not in it. A full file
+  with a cheap skip keeps the import, missing-entries and rollback rules exactly as they are.
+- **State on each platform.** EmDash: `LastFetch.state` (section 4.1). WordPress: `LastFetch::$state`, a flat array
+  of strings and finite numbers, which `LastFetch::validState` already accepts. Relay: `meta.state`, which Relay keeps
+  per connection and drops when the connection's settings change.
+
 ### 4.1 On EmDash
 
 The last successful fetch is the source's `lastFetch` (`LastFetch`, `packages/emdash/src/sources/fetcher.ts`), which
@@ -1254,7 +1564,7 @@ the provider gets back as `previous` (absent with `force`, or once its staged fi
 | `at` | the fetch time (`now()`) |
 | `status` | `200`, always (it is the HTTP status for URL sources) |
 | `sha256`, `bytes`, `uploadId` | from `stage`'s result for a changed fetch; `previous`'s for an unchanged one |
-| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL Server and GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). |
+| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"? }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). |
 | `etag`, `lastModified`, `records` | not set by connectors (`records` is the core's, kept from `previous`) |
 
 `state` is an optional object of strings and finite numbers; the core stores it, hands it back as `previous.state`,
@@ -1263,6 +1573,11 @@ refuses any other shape (`PROVIDER_BAD_RESULT`), and never shows it in a tool or
 `{ changed: false, fetch: { ...previous, at } }` without downloading. Otherwise it downloads, stages, and compares the
 SHA-256 with `previous.sha256`: equal returns `changed: false` with `previous`'s file and the new `state`; different
 returns `changed: true` with the new file and `state`.
+
+A SQL kind with `watermark` compares `previous.state` with its check's result the same way: equal (and the same
+`configHash`) is unchanged, `{ changed: false, fetch: { ...previous, at } }`, without running the query. Otherwise it
+runs the query, stages, and compares the SHA-256 with `previous.sha256` as a file connector does, with the new `state`
+either way.
 
 ### 4.2 Extension inputs
 
@@ -1289,7 +1604,8 @@ Importer Pro uses them; a site without Pro behaves as before.
   file, as for uploads; on WordPress `wp_max_upload_size()`. Relay has its own limit (section 8.6), and the site still
   applies its own to what Relay returns.
 - A file whose listed size is over the limit is refused with `TOO_LARGE` before downloading. A download or a JSON Lines
-  result that grows past the limit is stopped and refused with `TOO_LARGE`.
+  result that grows past the limit is stopped and refused with `TOO_LARGE`. A SQL kind counts the JSON Lines bytes as
+  it writes them; past the limit it cancels the query and closes the connection.
 - A paged URL source (`source.paging`) applies the limit to the total of the bytes received over all pages, not to
   each page and not to the merged file, whose size can differ. Over it is `TOO_LARGE` for the whole fetch.
 - A failed fetch leaves no staged file and doesn't change the last successful fetch, so nothing is imported from a
@@ -1322,6 +1638,29 @@ A provider may declare a total of up to 270 s (`totalMs` on EmDash's `SourceProv
 Node's default `server.requestTimeout` of 300 s (<https://nodejs.org/api/http.html#serverrequesttimeout>), and EmDash
 fetches inside the admin's request. Notion declares 240 s (D17). Per-request limits don't change.
 
+**SQL kinds.** The connect limit covers session setup too (section 3.2). The watermark check counts against the total.
+MySQL, MariaDB and PostgreSQL also set the server's own limit to the time left before the query, so a query the client
+gave up on doesn't keep running on the server:
+
+- MySQL `max_execution_time` (milliseconds);
+- MariaDB `max_statement_time` (seconds, rounded up);
+- PostgreSQL `statement_timeout` (milliseconds), with `idle_in_transaction_session_timeout` at 120 s to close a session
+  whose reader stalls.
+
+Driver settings: mysql2 `connectTimeout: 15000` and the query's `timeout` set to the time left; pg
+`connectionTimeoutMillis: 15000`; `mysqli` `MYSQLI_OPT_CONNECT_TIMEOUT` and `MYSQLI_OPT_READ_TIMEOUT`, each the smaller
+of its limit and the step's time left, rounded up to whole seconds; libpq `connect_timeout` (whole seconds, at least 2).
+
+**WordPress, SQL kinds: one step.** A query can't resume in a new PHP request: its connection is gone, and a row offset
+is unreliable without a stable order. So a MySQL or PostgreSQL fetch on WordPress runs whole in one step, not in the
+resumable steps D8 describes for files (D19):
+
+- its budget is `FetchLimits::stepBudget()` (20 s by default, `StepBudget::DEFAULT_SECONDS`), which the watermark
+  check, the query and the write all fit in;
+- when the step runs out, the fetch is `TIMEOUT` with the message "The query on host:port didn't finish within this
+  site's N s step. Narrow the query, add a watermark column, or run it through Flux Relay, which has no step limit.";
+- a part file left by a failed step is deleted, as for the other connectors.
+
 ## 7. Errors
 
 Every failure has one of these codes and a message for the admin: what was tried (`host:port`, the path or "the
@@ -1330,19 +1669,38 @@ query") and the server's own message where there is one. Messages never contain 
 | Code | When |
 | --- | --- |
 | `CONNECT_FAILED` | The host can't be resolved or reached, refuses the connection, or the TLS or SSH handshake fails (certificate, a host key that doesn't match `hostKey` (section 2.3), no common cipher). |
-| `AUTH_FAILED` | The server refuses the login: wrong user, password or key, or (SQL Server) a database the login can't open. |
+| `AUTH_FAILED` | The server refuses the login: wrong user, password or key, or (SQL kinds) a database the login can't open or that doesn't exist. |
 | `NOT_FOUND` | The file or directory doesn't exist, isn't readable, or nothing matches the glob. |
 | `TOO_LARGE` | The file or result is over the limit (section 5). |
-| `QUERY_FAILED` | SQL Server reports an error for the query, the query returns no result set or more than one, or a column is unnamed, duplicated or of an unsupported type. For GraphQL: an `errors` entry, a `data` that is null or missing, records that aren't there or aren't objects, a broken `pageInfo`, or a body that isn't a GraphQL response (section 2.10). |
+| `QUERY_FAILED` | The database reports an error for the query or the watermark check, the query returns no result set or more than one, a column is unnamed, duplicated or of an unsupported type, or a value can't be written (section 3.2). For GraphQL: an `errors` entry, a `data` that is null or missing, records that aren't there or aren't objects, a broken `pageInfo`, or a body that isn't a GraphQL response (section 2.10). |
 | `TIMEOUT` | A timeout in section 6 ran out. |
 | `RATE_LIMITED` | (API connectors) The API kept refusing for its rate limit, or the account's monthly allowance is used up, past the waits section 2.6, 2.7, 2.10 or 2.11 allows. The message quotes the API's own. |
 | `TOO_MANY_PAGES` | (GraphQL) `maxPages` pages with records were fetched and the next page also has records, as `template-format.md` §10 defines it for URL paging. |
+| `DRIVER_MISSING` | (WordPress only, status 503) This site's PHP has no extension for the engine: PostgreSQL with neither `pgsql` nor `pdo_pgsql`. It can't happen for MySQL, whose `mysqli` WordPress requires. |
 
 For the API connectors, `CONNECT_FAILED` also covers a `5xx` answer that a retry didn't cure, a redirect (refused,
 sections 2.6 and 2.7), and a second `LIST_RECORDS_ITERATOR_NOT_AVAILABLE` from Airtable; `AUTH_FAILED` a token or key
 the service refuses, or a sheet or base the credential can't read; `NOT_FOUND` a tab, table or view that isn't there.
 Sections 2.6, 2.7, 2.9, 2.10 and 2.11 map each answer, and their messages say what to do. Upstream text in a message goes through
 `quoteSafely`, and no message holds a secret.
+
+How each engine's failures map:
+
+| Code | MySQL, MariaDB | PostgreSQL |
+| --- | --- | --- |
+| `CONNECT_FAILED` | DNS, TCP or TLS failure; the server requires TLS and `encrypt` is `false`; `encrypt` is `true` and the server offers none | DNS, TCP or TLS failure; `encrypt` is `true` and the server refuses TLS (`sslmode` refused, or `S` not answered) |
+| `AUTH_FAILED` | error 1045 (access denied), 1044 (database denied), 1049 (unknown database) | SQLSTATE `28P01`, `28000` (login refused), `3D000` (unknown database) |
+| `QUERY_FAILED` | any other server error for the query or the check, or the result rules of section 3.2 | any other SQLSTATE for the check, `DECLARE` or `FETCH`, or the result rules of section 3.2 |
+| `TIMEOUT` | the connect or total limit ran out, or the server's limit stopped the query (MySQL 3024, MariaDB 1969) | the connect or total limit ran out, or `statement_timeout` (SQLSTATE `57014`) |
+
+The SQL kinds' messages name `host:port` and "the query", and quote the server's text masked by `quoteSafely` (EmDash,
+Relay) or `RemoteFiles::quote` (WordPress). A password never appears.
+
+**`DRIVER_MISSING` on WordPress** (D20). The PostgreSQL kind is still listed, so the admin learns why it can't be used
+and what to do: its form carries the notice "This site's PHP has no PostgreSQL extension (pgsql or pdo_pgsql). Ask
+your host to enable one, or read PostgreSQL through Flux Relay (Sources → Add → Database through Flux Relay)." Saving
+the source still works, so a host that adds the extension later needs no new setup. A fetch fails before any
+connection with `DRIVER_MISSING` and the same text, which the run's error shows.
 
 On EmDash these are the source's `lastError` codes (`ProviderError` codes). Configuration problems are refused before
 any connection with `BAD_CONFIG`, an SFTP private key that can't be read or decrypted included (section 2.3), and so
@@ -1386,8 +1744,9 @@ keeps the result as a staged file, which the endpoints below serve.
 - **Refresh trigger.** `POST /v1/sources/<name>/refresh` (authenticated, no body) starts a fetch and answers `202` at
   once with `{ "status": "started" }`, or `{ "status": "running" }` when a fetch of that connection is already
   running. A connection runs at most one fetch at a time.
-- **Staged file.** A successful fetch replaces the staged file; an unchanged one (section 4) keeps it. A failed fetch
-  keeps the last staged file and records the failure's code.
+- **Staged file.** A successful fetch replaces the staged file; an unchanged one (section 4, a SQL kind's watermark
+  check included) keeps it and moves `Flux-Fetched-At`. A failed fetch keeps the last staged file and records the
+  failure's code.
 
 `GET` and `HEAD` read only the staged file, so they answer within milliseconds. That keeps every Relay response well
 inside EmDash's 15 s limit for response headers (`FETCH_LIMITS.headersMs`, `packages/emdash/src/sources/fetcher.ts:24`),
@@ -1400,11 +1759,11 @@ Relay answers at once with the last staged file: `200` and its bytes.
 
 | Header | Value |
 | --- | --- |
-| `Content-Type` | `application/jsonl` for SQL Server; for a file, by its extension (`text/csv`, `application/json`, `application/jsonl`, `application/xml`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), else `application/octet-stream`. Informational: the template's `source.format` decides how it is read. |
+| `Content-Type` | `application/jsonl` for a SQL kind; for a file, by its extension (`text/csv`, `application/json`, `application/jsonl`, `application/xml`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`), else `application/octet-stream`. Informational: the template's `source.format` decides how it is read. |
 | `Content-Length` | The byte count. |
-| `Content-Disposition` | `attachment; filename="<file name>"` (`query.jsonl` for SQL Server). |
+| `Content-Disposition` | `attachment; filename="<file name>"` (`query.jsonl` for a SQL kind). |
 | `ETag` | `"<sha256>"`: the SHA-256 of the body, lowercase hex, in quotes (a strong ETag). |
-| `Last-Modified` | The file's modification time, for file connectors that know it. Absent for SQL Server. |
+| `Last-Modified` | The file's modification time, for file connectors that know it. Absent for a SQL kind. |
 | `Flux-Fetched-At` | When the staged file was last fetched or confirmed unchanged, ISO 8601 in UTC. |
 | `Flux-Last-Error` | The code of the latest fetch when it failed (the staged file is then older); absent when it succeeded. |
 | `Accept-Ranges` | `bytes` |
@@ -1456,6 +1815,9 @@ Errors are JSON (`Content-Type: application/json`), with the body:
 | `METHOD_NOT_ALLOWED` (with an `Allow` header) | `405` |
 | `INTERNAL` (Relay failed to answer) | `500` |
 
+The SQL kinds (`sqlserver`, `mysql`, `postgres`) all map their failures this way: `CONNECT_FAILED`, `AUTH_FAILED`,
+`QUERY_FAILED` and `TIMEOUT` are `503`, `TOO_LARGE` is `413`.
+
 An upstream failure is `503`, never `502` or `504`: Cloudflare (a tunnel or a proxied host in front of Relay) replaces
 an origin's `502`, `504` and `520` with its own HTML page, which would drop the body. Clients go by the body's `code`;
 the status only says "try again later". Every other status here reaches clients through Cloudflare unchanged.
@@ -1487,6 +1849,10 @@ resumes serving and the schedule.
   limits), with the same URL and header. It shows the body's `code` and `message` when the response has them, else
   the HTTP status. The rewrite's `api` source isn't used for Relay: it decodes only JSON, has its own 30 s timeout and
   returns no records on an error, which could start a missing-entries phase.
+- **WordPress and the SQL kinds:** WordPress reads SQL Server through Relay, and PostgreSQL through Relay when its PHP
+  has neither `pgsql` nor `pdo_pgsql` (section 7, `DRIVER_MISSING`). Relay also serves a database the web host can't
+  reach. Its Relay setup (`RelaySetup`, ID `relay-sqlserver`, behaviour unchanged) is labelled "Database through Flux
+  Relay (SQL Server, MySQL, PostgreSQL)". Relay serves every SQL kind as JSON Lines from the same URL shape.
 - Neither plugin imports anything from a failed or incomplete response (a body shorter than `Content-Length` is a
   failure).
 
@@ -1536,3 +1902,13 @@ Settled:
   content of pages whose `last_edited_time` didn't move and is more than 60 s older than the previous fetch, refresh
   all content every 24 hours and with every `force`, and decide "unchanged" by a hash that ignores signed URLs
   (section 4). Property changes are never stale. (Design appendix D2 and D5.)
+- **D18 Watermark (Wave 2, owner, 2026-12-22).** Every SQL kind, SQL Server included, has an optional `watermark`
+  column. It is a check that skips an unchanged query, never an incremental fetch, so the staged file always holds
+  every row and the missing-entries and rollback rules don't change (section 4). A SQL Server source without it fetches
+  exactly as before.
+- **D19 WordPress SQL fetch in one step (Wave 2, owner, 2026-12-22).** A MySQL or PostgreSQL fetch on WordPress runs
+  whole in one step of the host's time budget, not in resumable steps as D8 describes for files: a query can't resume
+  in a new request. Running out is `TIMEOUT`, with a message that offers a watermark or Relay (section 6).
+- **D20 `DRIVER_MISSING` (Wave 2, owner, 2026-12-22).** A new error code, on WordPress only (status 503), for a PHP
+  without the engine's extension (PostgreSQL without `pgsql` or `pdo_pgsql`). `BAD_CONFIG` would wrongly tell the admin
+  their settings are wrong, and the fix (ask the host, or use Relay) is different (section 7).

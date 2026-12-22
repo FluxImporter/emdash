@@ -1,0 +1,882 @@
+[
+	{
+		"engine": "mysql",
+		"name": "mysql: TINYINT",
+		"query": "SELECT id, c_tinyint FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_tinyint\":-128}\n{\"id\":2,\"c_tinyint\":null}\n{\"id\":3,\"c_tinyint\":127}\n{\"id\":4,\"c_tinyint\":0}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: TINYINT UNSIGNED",
+		"query": "SELECT id, c_tinyint_u FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_tinyint_u\":255}\n{\"id\":2,\"c_tinyint_u\":null}\n{\"id\":3,\"c_tinyint_u\":0}\n{\"id\":4,\"c_tinyint_u\":1}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: SMALLINT",
+		"query": "SELECT id, c_smallint FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_smallint\":-32768}\n{\"id\":2,\"c_smallint\":null}\n{\"id\":3,\"c_smallint\":32767}\n{\"id\":4,\"c_smallint\":0}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: SMALLINT UNSIGNED",
+		"query": "SELECT id, c_smallint_u FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_smallint_u\":65535}\n{\"id\":2,\"c_smallint_u\":null}\n{\"id\":3,\"c_smallint_u\":0}\n{\"id\":4,\"c_smallint_u\":1}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: MEDIUMINT",
+		"query": "SELECT id, c_mediumint FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_mediumint\":-8388608}\n{\"id\":2,\"c_mediumint\":null}\n{\"id\":3,\"c_mediumint\":8388607}\n{\"id\":4,\"c_mediumint\":0}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: MEDIUMINT UNSIGNED",
+		"query": "SELECT id, c_mediumint_u FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_mediumint_u\":16777215}\n{\"id\":2,\"c_mediumint_u\":null}\n{\"id\":3,\"c_mediumint_u\":0}\n{\"id\":4,\"c_mediumint_u\":1}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: INT",
+		"query": "SELECT id, c_int FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_int\":-2147483648}\n{\"id\":2,\"c_int\":null}\n{\"id\":3,\"c_int\":2147483647}\n{\"id\":4,\"c_int\":0}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: INT UNSIGNED",
+		"query": "SELECT id, c_int_u FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_int_u\":4294967295}\n{\"id\":2,\"c_int_u\":null}\n{\"id\":3,\"c_int_u\":0}\n{\"id\":4,\"c_int_u\":1}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: BIGINT",
+		"query": "SELECT id, c_bigint FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_bigint\":9007199254740991}\n{\"id\":2,\"c_bigint\":null}\n{\"id\":3,\"c_bigint\":-9007199254740991}\n{\"id\":4,\"c_bigint\":\"9007199254740992\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: BIGINT UNSIGNED",
+		"query": "SELECT id, c_bigint_u FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_bigint_u\":9007199254740991}\n{\"id\":2,\"c_bigint_u\":null}\n{\"id\":3,\"c_bigint_u\":\"9007199254740992\"}\n{\"id\":4,\"c_bigint_u\":\"18446744073709551615\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: YEAR",
+		"query": "SELECT id, c_year FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_year\":2026}\n{\"id\":2,\"c_year\":null}\n{\"id\":3,\"c_year\":1901}\n{\"id\":4,\"c_year\":2155}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: BIT(1)",
+		"query": "SELECT id, c_bit1 FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_bit1\":true}\n{\"id\":2,\"c_bit1\":null}\n{\"id\":3,\"c_bit1\":false}\n{\"id\":4,\"c_bit1\":true}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: BIT(8)",
+		"query": "SELECT id, c_bit8 FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_bit8\":5}\n{\"id\":2,\"c_bit8\":null}\n{\"id\":3,\"c_bit8\":0}\n{\"id\":4,\"c_bit8\":255}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: BIT(64)",
+		"query": "SELECT id, c_bit64 FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_bit64\":\"18446744073709551615\"}\n{\"id\":2,\"c_bit64\":null}\n{\"id\":3,\"c_bit64\":0}\n{\"id\":4,\"c_bit64\":9007199254740991}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: FLOAT",
+		"query": "SELECT id, c_float FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_float\":1.5}\n{\"id\":2,\"c_float\":null}\n{\"id\":3,\"c_float\":-0.25}\n{\"id\":4,\"c_float\":0}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: DOUBLE",
+		"query": "SELECT id, c_double FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_double\":0.1}\n{\"id\":2,\"c_double\":null}\n{\"id\":3,\"c_double\":1e+300}\n{\"id\":4,\"c_double\":-1.7976931348623157e+308}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: DECIMAL",
+		"query": "SELECT id, c_decimal FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_decimal\":\"9.50\"}\n{\"id\":2,\"c_decimal\":null}\n{\"id\":3,\"c_decimal\":\"-0.01\"}\n{\"id\":4,\"c_decimal\":\"12345678.99\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: CHAR",
+		"query": "SELECT id, c_char FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_char\":\"ab\"}\n{\"id\":2,\"c_char\":null}\n{\"id\":3,\"c_char\":\"\"}\n{\"id\":4,\"c_char\":\"abcd\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: VARCHAR",
+		"query": "SELECT id, c_varchar FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_varchar\":\"Desk lamp\"}\n{\"id\":2,\"c_varchar\":null}\n{\"id\":3,\"c_varchar\":\"a/b é\"}\n{\"id\":4,\"c_varchar\":\"😀\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: TEXT",
+		"query": "SELECT id, c_text FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_text\":\"Line one\\nline two\"}\n{\"id\":2,\"c_text\":null}\n{\"id\":3,\"c_text\":\"\"}\n{\"id\":4,\"c_text\":\"tab\\there\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: ENUM",
+		"query": "SELECT id, c_enum FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_enum\":\"small\"}\n{\"id\":2,\"c_enum\":null}\n{\"id\":3,\"c_enum\":\"large\"}\n{\"id\":4,\"c_enum\":null}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: SET",
+		"query": "SELECT id, c_set FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_set\":\"a,b\"}\n{\"id\":2,\"c_set\":null}\n{\"id\":3,\"c_set\":\"\"}\n{\"id\":4,\"c_set\":\"a,b,c\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: DATE and zero dates",
+		"query": "SELECT id, c_date FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_date\":\"2026-03-01\"}\n{\"id\":2,\"c_date\":null}\n{\"id\":3,\"c_date\":null}\n{\"id\":4,\"c_date\":null}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: DATETIME and a zero date",
+		"query": "SELECT id, c_datetime FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_datetime\":\"2026-03-01T09:30:00.000\"}\n{\"id\":2,\"c_datetime\":null}\n{\"id\":3,\"c_datetime\":null}\n{\"id\":4,\"c_datetime\":\"2026-03-01T09:30:00.123\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: TIMESTAMP and a zero date",
+		"query": "SELECT id, c_timestamp FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_timestamp\":\"2026-03-01T08:30:00.000Z\"}\n{\"id\":2,\"c_timestamp\":null}\n{\"id\":3,\"c_timestamp\":null}\n{\"id\":4,\"c_timestamp\":\"2026-03-01T08:30:00.999Z\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: TIME",
+		"query": "SELECT id, c_time FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_time\":\"09:30:00.000\"}\n{\"id\":2,\"c_time\":null}\n{\"id\":3,\"c_time\":\"-12:00:00.000\"}\n{\"id\":4,\"c_time\":\"100:00:00.500\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: BINARY",
+		"query": "SELECT id, c_binary FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_binary\":\"AP8=\"}\n{\"id\":2,\"c_binary\":null}\n{\"id\":3,\"c_binary\":\"QQA=\"}\n{\"id\":4,\"c_binary\":\"//8=\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: VARBINARY",
+		"query": "SELECT id, c_varbinary FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_varbinary\":\"AP8Q\"}\n{\"id\":2,\"c_varbinary\":null}\n{\"id\":3,\"c_varbinary\":\"\"}\n{\"id\":4,\"c_varbinary\":\"AA==\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: BLOB",
+		"query": "SELECT id, c_blob FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_blob\":\"aGVsbG8=\"}\n{\"id\":2,\"c_blob\":null}\n{\"id\":3,\"c_blob\":\"\"}\n{\"id\":4,\"c_blob\":\"3q2+7w==\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "MySQL 8.4 only: JSON",
+		"query": "SELECT id, c_json FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_json\":{\"a\":\"x\\ny\",\"b\":12345678901234567890}}\n{\"id\":2,\"c_json\":null}\n{\"id\":3,\"c_json\":[1,2.5,\"x  y\",null,true,{\"k\":[]}]}\n{\"id\":4,\"c_json\":\"tête 😀\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "MariaDB 11.4 only: JSON is text",
+		"query": "SELECT id, c_json FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_json\":\"{\\\"a\\\": \\\"x\\\\ny\\\", \\\"b\\\": 12345678901234567890}\"}\n{\"id\":2,\"c_json\":null}\n{\"id\":3,\"c_json\":\"[1, 2.5, \\\"x  y\\\", null, true, {\\\"k\\\": []}]\"}\n{\"id\":4,\"c_json\":\"\\\"tête 😀\\\"\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: GEOMETRY",
+		"query": "SELECT id, c_geometry FROM type_cases ORDER BY id",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "ST_AsText"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: bool",
+		"query": "SELECT id, c_bool FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_bool\":true}\n{\"id\":2,\"c_bool\":null}\n{\"id\":3,\"c_bool\":false}\n{\"id\":4,\"c_bool\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: int2",
+		"query": "SELECT id, c_int2 FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_int2\":-32768}\n{\"id\":2,\"c_int2\":null}\n{\"id\":3,\"c_int2\":32767}\n{\"id\":4,\"c_int2\":0}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: int4",
+		"query": "SELECT id, c_int4 FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_int4\":-2147483648}\n{\"id\":2,\"c_int4\":null}\n{\"id\":3,\"c_int4\":2147483647}\n{\"id\":4,\"c_int4\":0}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: int8",
+		"query": "SELECT id, c_int8 FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_int8\":9007199254740991}\n{\"id\":2,\"c_int8\":null}\n{\"id\":3,\"c_int8\":-9007199254740991}\n{\"id\":4,\"c_int8\":\"9007199254740992\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: oid",
+		"query": "SELECT id, c_oid FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_oid\":4294967295}\n{\"id\":2,\"c_oid\":null}\n{\"id\":3,\"c_oid\":0}\n{\"id\":4,\"c_oid\":1}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: float4",
+		"query": "SELECT id, c_float4 FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_float4\":1.5}\n{\"id\":2,\"c_float4\":null}\n{\"id\":3,\"c_float4\":-0.25}\n{\"id\":4,\"c_float4\":0}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: float8",
+		"query": "SELECT id, c_float8 FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_float8\":0.1}\n{\"id\":2,\"c_float8\":null}\n{\"id\":3,\"c_float8\":1e+300}\n{\"id\":4,\"c_float8\":-1.7976931348623157e+308}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: numeric with a scale",
+		"query": "SELECT id, c_numeric FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_numeric\":\"9.50\"}\n{\"id\":2,\"c_numeric\":null}\n{\"id\":3,\"c_numeric\":\"-0.01\"}\n{\"id\":4,\"c_numeric\":\"12345678.99\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: numeric",
+		"query": "SELECT id, c_numeric_any FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_numeric_any\":\"12345678901234567890.123456789\"}\n{\"id\":2,\"c_numeric_any\":null}\n{\"id\":3,\"c_numeric_any\":\"-0.5\"}\n{\"id\":4,\"c_numeric_any\":\"100\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: text",
+		"query": "SELECT id, c_text FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_text\":\"Line one\\nline two\"}\n{\"id\":2,\"c_text\":null}\n{\"id\":3,\"c_text\":\"\"}\n{\"id\":4,\"c_text\":\"tab\\there\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: varchar",
+		"query": "SELECT id, c_varchar FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_varchar\":\"Desk lamp\"}\n{\"id\":2,\"c_varchar\":null}\n{\"id\":3,\"c_varchar\":\"a/b é\"}\n{\"id\":4,\"c_varchar\":\"😀\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: bpchar",
+		"query": "SELECT id, c_bpchar FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_bpchar\":\"ab  \"}\n{\"id\":2,\"c_bpchar\":null}\n{\"id\":3,\"c_bpchar\":\"    \"}\n{\"id\":4,\"c_bpchar\":\"abcd\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: name",
+		"query": "SELECT id, c_name FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_name\":\"flux\"}\n{\"id\":2,\"c_name\":null}\n{\"id\":3,\"c_name\":\"\"}\n{\"id\":4,\"c_name\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: char",
+		"query": "SELECT id, c_char FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_char\":\"x\"}\n{\"id\":2,\"c_char\":null}\n{\"id\":3,\"c_char\":\"y\"}\n{\"id\":4,\"c_char\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: xml",
+		"query": "SELECT id, c_xml FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_xml\":\"<a>1</a>\"}\n{\"id\":2,\"c_xml\":null}\n{\"id\":3,\"c_xml\":\"\"}\n{\"id\":4,\"c_xml\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: inet",
+		"query": "SELECT id, c_inet FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_inet\":\"192.168.0.1\"}\n{\"id\":2,\"c_inet\":null}\n{\"id\":3,\"c_inet\":\"::1\"}\n{\"id\":4,\"c_inet\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: cidr",
+		"query": "SELECT id, c_cidr FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_cidr\":\"10.0.0.0/8\"}\n{\"id\":2,\"c_cidr\":null}\n{\"id\":3,\"c_cidr\":\"2001:db8::/32\"}\n{\"id\":4,\"c_cidr\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: macaddr",
+		"query": "SELECT id, c_macaddr FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_macaddr\":\"08:00:2b:01:02:03\"}\n{\"id\":2,\"c_macaddr\":null}\n{\"id\":3,\"c_macaddr\":\"ff:ff:ff:ff:ff:ff\"}\n{\"id\":4,\"c_macaddr\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: macaddr8",
+		"query": "SELECT id, c_macaddr8 FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_macaddr8\":\"08:00:2b:01:02:03:04:05\"}\n{\"id\":2,\"c_macaddr8\":null}\n{\"id\":3,\"c_macaddr8\":\"ff:ff:ff:ff:ff:ff:ff:ff\"}\n{\"id\":4,\"c_macaddr8\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: uuid",
+		"query": "SELECT id, c_uuid FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_uuid\":\"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\"}\n{\"id\":2,\"c_uuid\":null}\n{\"id\":3,\"c_uuid\":\"00000000-0000-0000-0000-000000000000\"}\n{\"id\":4,\"c_uuid\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: an enum",
+		"query": "SELECT id, c_enum FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_enum\":\"small\"}\n{\"id\":2,\"c_enum\":null}\n{\"id\":3,\"c_enum\":\"large\"}\n{\"id\":4,\"c_enum\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: citext, a type in category S",
+		"query": "SELECT id, c_citext FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_citext\":\"Hello\"}\n{\"id\":2,\"c_citext\":null}\n{\"id\":3,\"c_citext\":\"\"}\n{\"id\":4,\"c_citext\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: a domain reads as its base type",
+		"query": "SELECT id, c_label, c_price FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_label\":\"label\",\"c_price\":\"9.50\"}\n{\"id\":2,\"c_label\":null,\"c_price\":null}\n{\"id\":3,\"c_label\":\"\",\"c_price\":\"-0.01\"}\n{\"id\":4,\"c_label\":null,\"c_price\":null}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: json",
+		"query": "SELECT id, c_json FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_json\":{\"b\":1,\"b\":2}}\n{\"id\":2,\"c_json\":null}\n{\"id\":3,\"c_json\":[1,\"x  y\"]}\n{\"id\":4,\"c_json\":\"text\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: jsonb",
+		"query": "SELECT id, c_jsonb FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_jsonb\":{\"a\":\"x\\ny\",\"b\":12345678901234567890}}\n{\"id\":2,\"c_jsonb\":null}\n{\"id\":3,\"c_jsonb\":[]}\n{\"id\":4,\"c_jsonb\":{\"n\":[1,2.50,100],\"s\":\"x  y\"}}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: jsonb orders keys",
+		"query": "SELECT '{\"b\": 12345678901234567890, \"a\": \"x\\ny\"}'::jsonb AS j",
+		"expected": {
+			"jsonl": "{\"j\":{\"a\":\"x\\ny\",\"b\":12345678901234567890}}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: date",
+		"query": "SELECT id, c_date FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_date\":\"2026-03-01\"}\n{\"id\":2,\"c_date\":null}\n{\"id\":3,\"c_date\":\"0001-01-01\"}\n{\"id\":4,\"c_date\":\"9999-12-31\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: time",
+		"query": "SELECT id, c_time FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_time\":\"09:30:00.000\"}\n{\"id\":2,\"c_time\":null}\n{\"id\":3,\"c_time\":\"24:00:00.000\"}\n{\"id\":4,\"c_time\":\"09:30:00.123\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: timetz",
+		"query": "SELECT id, c_timetz FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_timetz\":\"09:30:00.000+01:00\"}\n{\"id\":2,\"c_timetz\":null}\n{\"id\":3,\"c_timetz\":\"09:30:00.500-05:30\"}\n{\"id\":4,\"c_timetz\":\"23:59:59.999+14:00\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: timestamp",
+		"query": "SELECT id, c_timestamp FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_timestamp\":\"2026-03-01T09:30:00.000\"}\n{\"id\":2,\"c_timestamp\":null}\n{\"id\":3,\"c_timestamp\":\"0001-01-01T00:00:00.000\"}\n{\"id\":4,\"c_timestamp\":\"2026-03-01T09:30:00.123\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: timestamptz",
+		"query": "SELECT id, c_timestamptz FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_timestamptz\":\"2026-03-01T08:30:00.000Z\"}\n{\"id\":2,\"c_timestamptz\":null}\n{\"id\":3,\"c_timestamptz\":\"9999-12-31T23:59:59.999Z\"}\n{\"id\":4,\"c_timestamptz\":\"2026-03-01T08:30:00.999Z\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: interval",
+		"query": "SELECT id, c_interval FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_interval\":\"P1DT2H\"}\n{\"id\":2,\"c_interval\":null}\n{\"id\":3,\"c_interval\":\"P-1M\"}\n{\"id\":4,\"c_interval\":\"P1Y2M3DT4H5M6.789S\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: bytea",
+		"query": "SELECT id, c_bytea FROM type_cases ORDER BY id",
+		"expected": {
+			"jsonl": "{\"id\":1,\"c_bytea\":\"AP8=\"}\n{\"id\":2,\"c_bytea\":null}\n{\"id\":3,\"c_bytea\":\"\"}\n{\"id\":4,\"c_bytea\":\"3q2+7w==\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: money",
+		"query": "SELECT id, c_money FROM type_cases ORDER BY id",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "numeric"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: money holding only NULL",
+		"query": "SELECT c_money FROM type_cases WHERE id = 2",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "numeric"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: an array",
+		"query": "SELECT id, c_array FROM type_cases ORDER BY id",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: bit",
+		"query": "SELECT id, c_bit FROM type_cases ORDER BY id",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: varbit",
+		"query": "SELECT id, c_varbit FROM type_cases ORDER BY id",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: point",
+		"query": "SELECT id, c_point FROM type_cases ORDER BY id",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: int4range",
+		"query": "SELECT id, c_int4range FROM type_cases ORDER BY id",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: tsvector",
+		"query": "SELECT id, c_tsvector FROM type_cases ORDER BY id",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: float8 NaN",
+		"query": "SELECT c_float8_nan FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "NaN"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: float8 Infinity",
+		"query": "SELECT c_float8_infinity FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "Infinity"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: float4 -Infinity",
+		"query": "SELECT c_float4_minus_infinity FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "-Infinity"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: numeric NaN",
+		"query": "SELECT c_numeric_nan FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "NaN"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: numeric Infinity",
+		"query": "SELECT c_numeric_infinity FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "Infinity"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: date infinity",
+		"query": "SELECT c_date_infinity FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: date BC",
+		"query": "SELECT c_date_bc FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: date after 9999",
+		"query": "SELECT c_date_after_9999 FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: timestamp -infinity",
+		"query": "SELECT c_timestamp_minus_infinity FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: timestamp after 9999",
+		"query": "SELECT c_timestamp_after_9999 FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: timestamptz infinity",
+		"query": "SELECT c_timestamptz_infinity FROM bad_values",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: the Unicode line",
+		"query": "SELECT s FROM strings WHERE id = 1",
+		"expected": {
+			"jsonl": "{\"s\":\"a/b é   😀 \\\"q\\\" \\\\ \\u0001\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: the Unicode line",
+		"query": "SELECT s FROM strings WHERE id = 1",
+		"expected": {
+			"jsonl": "{\"s\":\"a/b é   😀 \\\"q\\\" \\\\ \\u0001\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: keys in column order",
+		"query": "SELECT 'x' AS b, 1 AS `2`, 2 AS a",
+		"expected": {
+			"jsonl": "{\"b\":\"x\",\"2\":1,\"a\":2}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: keys in column order",
+		"query": "SELECT 'x' AS b, 1 AS \"2\", 2 AS a",
+		"expected": {
+			"jsonl": "{\"b\":\"x\",\"2\":1,\"a\":2}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: no rows is an empty file",
+		"query": "SELECT sku FROM products WHERE scenario = 'none'",
+		"expected": {
+			"jsonl": ""
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: no rows is an empty file",
+		"query": "SELECT sku FROM products WHERE scenario = 'none'",
+		"expected": {
+			"jsonl": ""
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: a query ending in a line comment",
+		"query": "SELECT 1 AS n -- the last line",
+		"expected": {
+			"jsonl": "{\"n\":1}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: a query ending in a line comment",
+		"query": "SELECT 1 AS n -- the last line",
+		"expected": {
+			"jsonl": "{\"n\":1}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: VALUES",
+		"query": "VALUES (1, 'a')",
+		"expected": {
+			"jsonl": "{\"column1\":1,\"column2\":\"a\"}\n"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: an expression's column is named ?column?",
+		"query": "SELECT 1 + 1, 'x' AS b",
+		"expected": {
+			"jsonl": "{\"?column?\":2,\"b\":\"x\"}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: a column without a name",
+		"query": "SELECT 1 AS ''",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "has no name"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: two columns with the same name",
+		"query": "SELECT 1 AS a, 2 AS a",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "two columns named \"a\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: two columns with the same name",
+		"query": "SELECT 1, 2",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "two columns named \"?column?\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: UPDATE is refused",
+		"query": "UPDATE products SET name = name",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "UPDATE command denied"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: UPDATE is refused",
+		"query": "UPDATE products SET name = name",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "syntax error at or near \"UPDATE\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: a statement with no result set",
+		"query": "DO 1",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "returned no result set"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: two statements",
+		"query": "SELECT 1; SELECT 2",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "error in your SQL syntax"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: two statements",
+		"query": "SELECT 1; SELECT 2",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "cannot insert multiple commands"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: CALL returns more than one result set",
+		"query": "CALL flux_rows()",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "more than one result set"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: INSERT … RETURNING is refused",
+		"query": "INSERT INTO products (scenario, sku, name) VALUES ('x', 'y', 'z') RETURNING sku",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "syntax error at or near \"INSERT\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "mysql: a write in the read-only transaction",
+		"query": "CALL flux_write()",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "Cannot execute statement in a READ ONLY transaction"
+		}
+	},
+	{
+		"engine": "postgres",
+		"name": "postgres: a write in the read-only transaction",
+		"query": "SELECT flux_write() AS w",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "cannot execute INSERT in a read-only transaction"
+		}
+	}
+]

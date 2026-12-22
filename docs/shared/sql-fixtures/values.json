@@ -1,0 +1,3034 @@
+[
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_tinyint",
+			"type": "tinyint"
+		},
+		"text": "-128",
+		"expected": {
+			"json": "-128"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_tinyint",
+			"type": "tinyint"
+		},
+		"text": "127",
+		"expected": {
+			"json": "127"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_tinyint",
+			"type": "tinyint"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_tinyint_u",
+			"type": "tinyint unsigned"
+		},
+		"text": "255",
+		"expected": {
+			"json": "255"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_tinyint_u",
+			"type": "tinyint unsigned"
+		},
+		"text": "0",
+		"expected": {
+			"json": "0"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_tinyint_u",
+			"type": "tinyint unsigned"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_smallint",
+			"type": "smallint"
+		},
+		"text": "-32768",
+		"expected": {
+			"json": "-32768"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_smallint",
+			"type": "smallint"
+		},
+		"text": "32767",
+		"expected": {
+			"json": "32767"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_smallint",
+			"type": "smallint"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_smallint_u",
+			"type": "smallint unsigned"
+		},
+		"text": "65535",
+		"expected": {
+			"json": "65535"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_smallint_u",
+			"type": "smallint unsigned"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_mediumint",
+			"type": "mediumint"
+		},
+		"text": "-8388608",
+		"expected": {
+			"json": "-8388608"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_mediumint",
+			"type": "mediumint"
+		},
+		"text": "8388607",
+		"expected": {
+			"json": "8388607"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_mediumint",
+			"type": "mediumint"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_mediumint_u",
+			"type": "mediumint unsigned"
+		},
+		"text": "16777215",
+		"expected": {
+			"json": "16777215"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_mediumint_u",
+			"type": "mediumint unsigned"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_int",
+			"type": "int"
+		},
+		"text": "-2147483648",
+		"expected": {
+			"json": "-2147483648"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_int",
+			"type": "int"
+		},
+		"text": "2147483647",
+		"expected": {
+			"json": "2147483647"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_int",
+			"type": "int"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_int_u",
+			"type": "int unsigned"
+		},
+		"text": "4294967295",
+		"expected": {
+			"json": "4294967295"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_int_u",
+			"type": "int unsigned"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint",
+			"type": "bigint"
+		},
+		"text": "9007199254740991",
+		"expected": {
+			"json": "9007199254740991"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint",
+			"type": "bigint"
+		},
+		"text": "-9007199254740991",
+		"expected": {
+			"json": "-9007199254740991"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint",
+			"type": "bigint"
+		},
+		"text": "9007199254740992",
+		"expected": {
+			"json": "\"9007199254740992\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint",
+			"type": "bigint"
+		},
+		"text": "-9007199254740992",
+		"expected": {
+			"json": "\"-9007199254740992\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint",
+			"type": "bigint"
+		},
+		"text": "-9223372036854775808",
+		"expected": {
+			"json": "\"-9223372036854775808\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint",
+			"type": "bigint"
+		},
+		"text": "0",
+		"expected": {
+			"json": "0"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint",
+			"type": "bigint"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint_u",
+			"type": "bigint unsigned"
+		},
+		"text": "18446744073709551615",
+		"expected": {
+			"json": "\"18446744073709551615\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint_u",
+			"type": "bigint unsigned"
+		},
+		"text": "9007199254740991",
+		"expected": {
+			"json": "9007199254740991"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint_u",
+			"type": "bigint unsigned"
+		},
+		"text": "9007199254740992",
+		"expected": {
+			"json": "\"9007199254740992\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bigint_u",
+			"type": "bigint unsigned"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_year",
+			"type": "year"
+		},
+		"text": "2026",
+		"expected": {
+			"json": "2026"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_year",
+			"type": "year"
+		},
+		"text": "1901",
+		"expected": {
+			"json": "1901"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_year",
+			"type": "year"
+		},
+		"text": "2155",
+		"expected": {
+			"json": "2155"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_year",
+			"type": "year"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit1",
+			"type": "bit",
+			"length": 1
+		},
+		"base64": "AQ==",
+		"expected": {
+			"json": "true"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit1",
+			"type": "bit",
+			"length": 1
+		},
+		"base64": "AA==",
+		"expected": {
+			"json": "false"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit1",
+			"type": "bit",
+			"length": 1
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit8",
+			"type": "bit",
+			"length": 8
+		},
+		"base64": "BQ==",
+		"expected": {
+			"json": "5"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit8",
+			"type": "bit",
+			"length": 8
+		},
+		"base64": "/w==",
+		"expected": {
+			"json": "255"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit8",
+			"type": "bit",
+			"length": 8
+		},
+		"base64": "AA==",
+		"expected": {
+			"json": "0"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit8",
+			"type": "bit",
+			"length": 8
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit64",
+			"type": "bit",
+			"length": 64
+		},
+		"base64": "//////////8=",
+		"expected": {
+			"json": "\"18446744073709551615\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit64",
+			"type": "bit",
+			"length": 64
+		},
+		"base64": "AB////////8=",
+		"expected": {
+			"json": "9007199254740991"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit64",
+			"type": "bit",
+			"length": 64
+		},
+		"base64": "ACAAAAAAAAA=",
+		"expected": {
+			"json": "\"9007199254740992\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit64",
+			"type": "bit",
+			"length": 64
+		},
+		"base64": "AAAAAAAAAAA=",
+		"expected": {
+			"json": "0"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_bit64",
+			"type": "bit",
+			"length": 64
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_float",
+			"type": "float"
+		},
+		"text": "1.5",
+		"expected": {
+			"json": "1.5"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_float",
+			"type": "float"
+		},
+		"text": "-0.25",
+		"expected": {
+			"json": "-0.25"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_float",
+			"type": "float"
+		},
+		"text": "0.1",
+		"expected": {
+			"json": "0.1"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_float",
+			"type": "float"
+		},
+		"text": "0",
+		"expected": {
+			"json": "0"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_float",
+			"type": "float"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_double",
+			"type": "double"
+		},
+		"text": "0.1",
+		"expected": {
+			"json": "0.1"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_double",
+			"type": "double"
+		},
+		"text": "1e300",
+		"expected": {
+			"json": "1e+300"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_double",
+			"type": "double"
+		},
+		"text": "-1.7976931348623157e308",
+		"expected": {
+			"json": "-1.7976931348623157e+308"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_double",
+			"type": "double"
+		},
+		"text": "-0",
+		"expected": {
+			"json": "0"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_double",
+			"type": "double"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_decimal",
+			"type": "decimal",
+			"scale": 2
+		},
+		"text": "9.50",
+		"expected": {
+			"json": "\"9.50\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_decimal",
+			"type": "decimal",
+			"scale": 2
+		},
+		"text": "-0.01",
+		"expected": {
+			"json": "\"-0.01\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_decimal",
+			"type": "decimal",
+			"scale": 2
+		},
+		"text": "12345678.99",
+		"expected": {
+			"json": "\"12345678.99\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_decimal",
+			"type": "decimal",
+			"scale": 2
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_decimal_65",
+			"type": "decimal",
+			"scale": 0
+		},
+		"text": "12345678901234567890123456789012345678901234567890123456789012345",
+		"expected": {
+			"json": "\"12345678901234567890123456789012345678901234567890123456789012345\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_char",
+			"type": "char"
+		},
+		"text": "ab",
+		"expected": {
+			"json": "\"ab\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_char",
+			"type": "char"
+		},
+		"text": "",
+		"expected": {
+			"json": "\"\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_char",
+			"type": "char"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
+		"text": "Desk lamp",
+		"expected": {
+			"json": "\"Desk lamp\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
+		"text": "a/b é",
+		"expected": {
+			"json": "\"a/b é\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
+		"text": "😀",
+		"expected": {
+			"json": "\"😀\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_text",
+			"type": "text"
+		},
+		"text": "Line one\nline two",
+		"expected": {
+			"json": "\"Line one\\nline two\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_text",
+			"type": "text"
+		},
+		"text": "tab\there",
+		"expected": {
+			"json": "\"tab\\there\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_text",
+			"type": "text"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_enum",
+			"type": "enum"
+		},
+		"text": "small",
+		"expected": {
+			"json": "\"small\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_enum",
+			"type": "enum"
+		},
+		"text": "large",
+		"expected": {
+			"json": "\"large\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_enum",
+			"type": "enum"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_set",
+			"type": "set"
+		},
+		"text": "a,b",
+		"expected": {
+			"json": "\"a,b\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_set",
+			"type": "set"
+		},
+		"text": "",
+		"expected": {
+			"json": "\"\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_set",
+			"type": "set"
+		},
+		"text": "a,b,c",
+		"expected": {
+			"json": "\"a,b,c\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_set",
+			"type": "set"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"text": "{\"a\": \"x\\ny\", \"b\": 12345678901234567890}",
+		"expected": {
+			"json": "{\"a\":\"x\\ny\",\"b\":12345678901234567890}"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"text": "[1, 2.5, \"x  y\", null, true, {\"k\": []}]",
+		"expected": {
+			"json": "[1,2.5,\"x  y\",null,true,{\"k\":[]}]"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"text": "\"tête 😀\"",
+		"expected": {
+			"json": "\"tête 😀\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"text": "{\n  \"a b\": \"x  y\",\n  \"n\": [1, 100.0]\n}",
+		"expected": {
+			"json": "{\"a b\":\"x  y\",\"n\":[1,100.0]}"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"text": "12345678901234567890",
+		"expected": {
+			"json": "12345678901234567890"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"text": "{",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "JSON"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "2026-03-01",
+		"expected": {
+			"json": "\"2026-03-01\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "0000-00-00",
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "2026-00-00",
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "2026-03-00",
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_datetime",
+			"type": "datetime"
+		},
+		"text": "2026-03-01 09:30:00.000000",
+		"expected": {
+			"json": "\"2026-03-01T09:30:00.000\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_datetime",
+			"type": "datetime"
+		},
+		"text": "2026-03-01 09:30:00",
+		"expected": {
+			"json": "\"2026-03-01T09:30:00.000\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_datetime",
+			"type": "datetime"
+		},
+		"text": "2026-03-01 09:30:00.123456",
+		"expected": {
+			"json": "\"2026-03-01T09:30:00.123\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_datetime",
+			"type": "datetime"
+		},
+		"text": "0000-00-00 00:00:00.000000",
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_datetime",
+			"type": "datetime"
+		},
+		"text": "0000-00-00 00:00:00",
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_datetime",
+			"type": "datetime"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"text": "2026-03-01 08:30:00.000000",
+		"expected": {
+			"json": "\"2026-03-01T08:30:00.000Z\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"text": "2026-03-01 08:30:00.999999",
+		"expected": {
+			"json": "\"2026-03-01T08:30:00.999Z\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"text": "0000-00-00 00:00:00",
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"text": "0000-00-00 00:00:00.000000",
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "09:30:00",
+		"expected": {
+			"json": "\"09:30:00.000\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "09:30:00.000000",
+		"expected": {
+			"json": "\"09:30:00.000\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "-12:00:00",
+		"expected": {
+			"json": "\"-12:00:00.000\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "-12:00:00.000000",
+		"expected": {
+			"json": "\"-12:00:00.000\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "100:00:00",
+		"expected": {
+			"json": "\"100:00:00.000\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "09:30:00.1234567",
+		"expected": {
+			"json": "\"09:30:00.123\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "100:00:00.500000",
+		"expected": {
+			"json": "\"100:00:00.500\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "-838:59:59.000000",
+		"expected": {
+			"json": "\"-838:59:59.000\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_binary",
+			"type": "binary"
+		},
+		"base64": "AP8=",
+		"expected": {
+			"json": "\"AP8=\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_binary",
+			"type": "binary"
+		},
+		"base64": "QQA=",
+		"expected": {
+			"json": "\"QQA=\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_binary",
+			"type": "binary"
+		},
+		"base64": "//8=",
+		"expected": {
+			"json": "\"//8=\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_binary",
+			"type": "binary"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varbinary",
+			"type": "varbinary"
+		},
+		"base64": "AP8Q",
+		"expected": {
+			"json": "\"AP8Q\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varbinary",
+			"type": "varbinary"
+		},
+		"base64": "",
+		"expected": {
+			"json": "\"\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varbinary",
+			"type": "varbinary"
+		},
+		"base64": "AA==",
+		"expected": {
+			"json": "\"AA==\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_varbinary",
+			"type": "varbinary"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_blob",
+			"type": "blob"
+		},
+		"base64": "aGVsbG8=",
+		"expected": {
+			"json": "\"aGVsbG8=\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_blob",
+			"type": "blob"
+		},
+		"base64": "3q2+7w==",
+		"expected": {
+			"json": "\"3q2+7w==\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_blob",
+			"type": "blob"
+		},
+		"base64": "",
+		"expected": {
+			"json": "\"\""
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_blob",
+			"type": "blob"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_geometry",
+			"type": "geometry"
+		},
+		"base64": "AAAAAAEBAAAAAAAAAAAA8D8AAAAAAAAAQA==",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "ST_AsText"
+		}
+	},
+	{
+		"engine": "mysql",
+		"column": {
+			"name": "c_geometry",
+			"type": "geometry"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "ST_AsText"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bool",
+			"type": "bool"
+		},
+		"text": "t",
+		"expected": {
+			"json": "true"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bool",
+			"type": "bool"
+		},
+		"text": "f",
+		"expected": {
+			"json": "false"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bool",
+			"type": "bool"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int2",
+			"type": "int2"
+		},
+		"text": "-32768",
+		"expected": {
+			"json": "-32768"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int2",
+			"type": "int2"
+		},
+		"text": "32767",
+		"expected": {
+			"json": "32767"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int2",
+			"type": "int2"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int4",
+			"type": "int4"
+		},
+		"text": "-2147483648",
+		"expected": {
+			"json": "-2147483648"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int4",
+			"type": "int4"
+		},
+		"text": "2147483647",
+		"expected": {
+			"json": "2147483647"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int4",
+			"type": "int4"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_oid",
+			"type": "oid"
+		},
+		"text": "4294967295",
+		"expected": {
+			"json": "4294967295"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_oid",
+			"type": "oid"
+		},
+		"text": "0",
+		"expected": {
+			"json": "0"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_oid",
+			"type": "oid"
+		},
+		"text": "1",
+		"expected": {
+			"json": "1"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_oid",
+			"type": "oid"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int8",
+			"type": "int8"
+		},
+		"text": "9007199254740991",
+		"expected": {
+			"json": "9007199254740991"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int8",
+			"type": "int8"
+		},
+		"text": "-9007199254740991",
+		"expected": {
+			"json": "-9007199254740991"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int8",
+			"type": "int8"
+		},
+		"text": "9007199254740992",
+		"expected": {
+			"json": "\"9007199254740992\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int8",
+			"type": "int8"
+		},
+		"text": "-9223372036854775808",
+		"expected": {
+			"json": "\"-9223372036854775808\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int8",
+			"type": "int8"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float4",
+			"type": "float4"
+		},
+		"text": "1.5",
+		"expected": {
+			"json": "1.5"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float4",
+			"type": "float4"
+		},
+		"text": "-0.25",
+		"expected": {
+			"json": "-0.25"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float4",
+			"type": "float4"
+		},
+		"text": "0.1",
+		"expected": {
+			"json": "0.1"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float4",
+			"type": "float4"
+		},
+		"text": "0",
+		"expected": {
+			"json": "0"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float4",
+			"type": "float4"
+		},
+		"text": "NaN",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "NaN"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float4",
+			"type": "float4"
+		},
+		"text": "-Infinity",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "-Infinity"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float4",
+			"type": "float4"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"text": "0.1",
+		"expected": {
+			"json": "0.1"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"text": "1e+300",
+		"expected": {
+			"json": "1e+300"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"text": "-1.7976931348623157e+308",
+		"expected": {
+			"json": "-1.7976931348623157e+308"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"text": "-0",
+		"expected": {
+			"json": "0"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"text": "NaN",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "NaN"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"text": "Infinity",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "Infinity"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"text": "-Infinity",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "-Infinity"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_float8",
+			"type": "float8"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_numeric",
+			"type": "numeric"
+		},
+		"text": "9.50",
+		"expected": {
+			"json": "\"9.50\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_numeric",
+			"type": "numeric"
+		},
+		"text": "-0.01",
+		"expected": {
+			"json": "\"-0.01\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_numeric",
+			"type": "numeric"
+		},
+		"text": "12345678901234567890.123456789",
+		"expected": {
+			"json": "\"12345678901234567890.123456789\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_numeric",
+			"type": "numeric"
+		},
+		"text": "100",
+		"expected": {
+			"json": "\"100\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_numeric",
+			"type": "numeric"
+		},
+		"text": "-0.5",
+		"expected": {
+			"json": "\"-0.5\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_numeric",
+			"type": "numeric"
+		},
+		"text": "12345678.99",
+		"expected": {
+			"json": "\"12345678.99\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_numeric",
+			"type": "numeric"
+		},
+		"text": "NaN",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "NaN"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_numeric",
+			"type": "numeric"
+		},
+		"text": "Infinity",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "Infinity"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_numeric",
+			"type": "numeric"
+		},
+		"text": "-Infinity",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "-Infinity"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_numeric",
+			"type": "numeric"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_money",
+			"type": "money"
+		},
+		"text": "$1,234.50",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "numeric"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_money",
+			"type": "money"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "numeric"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_text",
+			"type": "text"
+		},
+		"text": "Line one\nline two",
+		"expected": {
+			"json": "\"Line one\\nline two\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_text",
+			"type": "text"
+		},
+		"text": "",
+		"expected": {
+			"json": "\"\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_text",
+			"type": "text"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
+		"text": "Desk lamp",
+		"expected": {
+			"json": "\"Desk lamp\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
+		"text": "a/b é",
+		"expected": {
+			"json": "\"a/b é\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
+		"text": "😀",
+		"expected": {
+			"json": "\"😀\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_varchar",
+			"type": "varchar"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bpchar",
+			"type": "bpchar"
+		},
+		"text": "ab  ",
+		"expected": {
+			"json": "\"ab  \""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bpchar",
+			"type": "bpchar"
+		},
+		"text": "    ",
+		"expected": {
+			"json": "\"    \""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bpchar",
+			"type": "bpchar"
+		},
+		"text": "abcd",
+		"expected": {
+			"json": "\"abcd\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bpchar",
+			"type": "bpchar"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_name",
+			"type": "name"
+		},
+		"text": "flux",
+		"expected": {
+			"json": "\"flux\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_name",
+			"type": "name"
+		},
+		"text": "",
+		"expected": {
+			"json": "\"\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_name",
+			"type": "name"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_char",
+			"type": "char"
+		},
+		"text": "x",
+		"expected": {
+			"json": "\"x\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_char",
+			"type": "char"
+		},
+		"text": "y",
+		"expected": {
+			"json": "\"y\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_char",
+			"type": "char"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_xml",
+			"type": "xml"
+		},
+		"text": "<a>1</a>",
+		"expected": {
+			"json": "\"<a>1</a>\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_xml",
+			"type": "xml"
+		},
+		"text": "",
+		"expected": {
+			"json": "\"\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_xml",
+			"type": "xml"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_inet",
+			"type": "inet"
+		},
+		"text": "192.168.0.1",
+		"expected": {
+			"json": "\"192.168.0.1\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_inet",
+			"type": "inet"
+		},
+		"text": "::1",
+		"expected": {
+			"json": "\"::1\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_inet",
+			"type": "inet"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_cidr",
+			"type": "cidr"
+		},
+		"text": "10.0.0.0/8",
+		"expected": {
+			"json": "\"10.0.0.0/8\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_cidr",
+			"type": "cidr"
+		},
+		"text": "2001:db8::/32",
+		"expected": {
+			"json": "\"2001:db8::/32\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_cidr",
+			"type": "cidr"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_macaddr",
+			"type": "macaddr"
+		},
+		"text": "08:00:2b:01:02:03",
+		"expected": {
+			"json": "\"08:00:2b:01:02:03\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_macaddr",
+			"type": "macaddr"
+		},
+		"text": "ff:ff:ff:ff:ff:ff",
+		"expected": {
+			"json": "\"ff:ff:ff:ff:ff:ff\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_macaddr",
+			"type": "macaddr"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_macaddr8",
+			"type": "macaddr8"
+		},
+		"text": "08:00:2b:01:02:03:04:05",
+		"expected": {
+			"json": "\"08:00:2b:01:02:03:04:05\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_macaddr8",
+			"type": "macaddr8"
+		},
+		"text": "ff:ff:ff:ff:ff:ff:ff:ff",
+		"expected": {
+			"json": "\"ff:ff:ff:ff:ff:ff:ff:ff\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_macaddr8",
+			"type": "macaddr8"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_uuid",
+			"type": "uuid"
+		},
+		"text": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+		"expected": {
+			"json": "\"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_uuid",
+			"type": "uuid"
+		},
+		"text": "00000000-0000-0000-0000-000000000000",
+		"expected": {
+			"json": "\"00000000-0000-0000-0000-000000000000\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_uuid",
+			"type": "uuid"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_enum",
+			"type": "enum"
+		},
+		"text": "small",
+		"expected": {
+			"json": "\"small\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_enum",
+			"type": "enum"
+		},
+		"text": "large",
+		"expected": {
+			"json": "\"large\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_enum",
+			"type": "enum"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_citext",
+			"type": "string"
+		},
+		"text": "Hello",
+		"expected": {
+			"json": "\"Hello\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_citext",
+			"type": "string"
+		},
+		"text": "",
+		"expected": {
+			"json": "\"\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_citext",
+			"type": "string"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"text": "{\"b\": 1,  \"b\": 2}",
+		"expected": {
+			"json": "{\"b\":1,\"b\":2}"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"text": "[\n  1,\n  \"x  y\"\n]",
+		"expected": {
+			"json": "[1,\"x  y\"]"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"text": "\"text\"",
+		"expected": {
+			"json": "\"text\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"text": "{",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "JSON"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_json",
+			"type": "json"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_jsonb",
+			"type": "jsonb"
+		},
+		"text": "{\"a\": \"x\\ny\", \"b\": 12345678901234567890}",
+		"expected": {
+			"json": "{\"a\":\"x\\ny\",\"b\":12345678901234567890}"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_jsonb",
+			"type": "jsonb"
+		},
+		"text": "{\"n\": [1, 2.50, 100], \"s\": \"x  y\"}",
+		"expected": {
+			"json": "{\"n\":[1,2.50,100],\"s\":\"x  y\"}"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_jsonb",
+			"type": "jsonb"
+		},
+		"text": "[]",
+		"expected": {
+			"json": "[]"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_jsonb",
+			"type": "jsonb"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "2026-03-01",
+		"expected": {
+			"json": "\"2026-03-01\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "0001-01-01",
+		"expected": {
+			"json": "\"0001-01-01\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "9999-12-31",
+		"expected": {
+			"json": "\"9999-12-31\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "infinity",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "-infinity",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "0044-03-15 BC",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"text": "10000-01-01",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_date",
+			"type": "date"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "09:30:00",
+		"expected": {
+			"json": "\"09:30:00.000\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "24:00:00",
+		"expected": {
+			"json": "\"24:00:00.000\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"text": "09:30:00.123456",
+		"expected": {
+			"json": "\"09:30:00.123\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_time",
+			"type": "time"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timetz",
+			"type": "timetz"
+		},
+		"text": "09:30:00+01",
+		"expected": {
+			"json": "\"09:30:00.000+01:00\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timetz",
+			"type": "timetz"
+		},
+		"text": "09:30:00.5-05:30",
+		"expected": {
+			"json": "\"09:30:00.500-05:30\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timetz",
+			"type": "timetz"
+		},
+		"text": "23:59:59.999999+14",
+		"expected": {
+			"json": "\"23:59:59.999+14:00\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timetz",
+			"type": "timetz"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"text": "2026-03-01 09:30:00",
+		"expected": {
+			"json": "\"2026-03-01T09:30:00.000\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"text": "2026-03-01 09:30:00.123456",
+		"expected": {
+			"json": "\"2026-03-01T09:30:00.123\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"text": "0001-01-01 00:00:00",
+		"expected": {
+			"json": "\"0001-01-01T00:00:00.000\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"text": "-infinity",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"text": "10000-01-01 00:00:00",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"text": "0044-03-15 00:00:00 BC",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamp",
+			"type": "timestamp"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamptz",
+			"type": "timestamptz"
+		},
+		"text": "2026-03-01 09:30:00+01",
+		"expected": {
+			"json": "\"2026-03-01T08:30:00.000Z\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamptz",
+			"type": "timestamptz"
+		},
+		"text": "2026-03-01 08:30:00+00",
+		"expected": {
+			"json": "\"2026-03-01T08:30:00.000Z\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamptz",
+			"type": "timestamptz"
+		},
+		"text": "2026-01-01 00:30:00+01",
+		"expected": {
+			"json": "\"2025-12-31T23:30:00.000Z\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamptz",
+			"type": "timestamptz"
+		},
+		"text": "2026-03-01 08:30:00.999999+00",
+		"expected": {
+			"json": "\"2026-03-01T08:30:00.999Z\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamptz",
+			"type": "timestamptz"
+		},
+		"text": "9999-12-31 23:59:59.999999+00",
+		"expected": {
+			"json": "\"9999-12-31T23:59:59.999Z\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamptz",
+			"type": "timestamptz"
+		},
+		"text": "infinity",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_timestamptz",
+			"type": "timestamptz"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_interval",
+			"type": "interval"
+		},
+		"text": "P1DT2H",
+		"expected": {
+			"json": "\"P1DT2H\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_interval",
+			"type": "interval"
+		},
+		"text": "P-1M",
+		"expected": {
+			"json": "\"P-1M\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_interval",
+			"type": "interval"
+		},
+		"text": "P1Y2M3DT4H5M6.789S",
+		"expected": {
+			"json": "\"P1Y2M3DT4H5M6.789S\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_interval",
+			"type": "interval"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bytea",
+			"type": "bytea"
+		},
+		"text": "\\x00ff",
+		"expected": {
+			"json": "\"AP8=\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bytea",
+			"type": "bytea"
+		},
+		"text": "\\x",
+		"expected": {
+			"json": "\"\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bytea",
+			"type": "bytea"
+		},
+		"text": "\\xdeadbeef",
+		"expected": {
+			"json": "\"3q2+7w==\""
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bytea",
+			"type": "bytea"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_array",
+			"type": "array"
+		},
+		"text": "{1,2}",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_array",
+			"type": "array"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bit",
+			"type": "bit"
+		},
+		"text": "101",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_bit",
+			"type": "bit"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_varbit",
+			"type": "varbit"
+		},
+		"text": "1",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_varbit",
+			"type": "varbit"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_point",
+			"type": "point"
+		},
+		"text": "(1,2)",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_point",
+			"type": "point"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int4range",
+			"type": "int4range"
+		},
+		"text": "[1,10)",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_int4range",
+			"type": "int4range"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_tsvector",
+			"type": "tsvector"
+		},
+		"text": "'a' 'cat' 'fat'",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	},
+	{
+		"engine": "postgres",
+		"column": {
+			"name": "c_tsvector",
+			"type": "tsvector"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "to_jsonb"
+		}
+	}
+]

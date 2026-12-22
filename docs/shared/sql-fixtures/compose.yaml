@@ -1,0 +1,54 @@
+# A throwaway check of the shared SQL fixtures (README.md), not used by the platforms, which run
+# their own servers from pinned copies of the seeds. Made-up credentials only. From the repository
+# root:
+#
+#   docker compose -f docs/shared/sql-fixtures/compose.yaml up -d --wait
+#   node docs/shared/sql-fixtures/check.mjs --servers
+#   docker compose -f docs/shared/sql-fixtures/compose.yaml down -v
+#
+# Each health check connects over TCP, which the images open only once the seed has run.
+name: flux-sql-fixtures
+
+services:
+  mysql:
+    image: mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+    environment:
+      MYSQL_ROOT_PASSWORD: flux-root-pass
+    ports:
+      - "127.0.0.1:13306:3306"
+    volumes:
+      - ./mysql.sql:/docker-entrypoint-initdb.d/mysql.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping --protocol=TCP -h 127.0.0.1 -u root -pflux-root-pass"]
+      interval: 2s
+      retries: 60
+      start_period: 10s
+
+  mariadb:
+    image: mariadb:11.4@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+    environment:
+      MARIADB_ROOT_PASSWORD: flux-root-pass
+    ports:
+      - "127.0.0.1:13307:3306"
+    volumes:
+      - ./mysql.sql:/docker-entrypoint-initdb.d/mysql.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping --protocol=TCP -h 127.0.0.1 -u root -pflux-root-pass"]
+      interval: 2s
+      retries: 60
+      start_period: 10s
+
+  postgres:
+    image: postgres:16@sha256:ecbbbb0453093dc78b6b392958709fe7a7c631c1e860f0123ef4938c2c5246ea
+    environment:
+      POSTGRES_PASSWORD: flux-root-pass
+      POSTGRES_DB: flux
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - ./postgres.sql:/docker-entrypoint-initdb.d/postgres.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d flux"]
+      interval: 2s
+      retries: 60
+      start_period: 10s
