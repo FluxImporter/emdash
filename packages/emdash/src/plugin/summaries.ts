@@ -10,6 +10,7 @@ import type {
 	Counters,
 	Job,
 	JobStatus,
+	MissingAction,
 	RecordError,
 	RecordRow,
 	RecordStatus,
@@ -280,6 +281,11 @@ export interface JobListItem {
 			| "removed"
 		>
 	>;
+	/**
+	 * An import's `rules.missing.action`, so the list words `counters.removed` as the Run step
+	 * does ("unpublished" or "deleted"). Absent without `rules.missing`.
+	 */
+	missingAction?: MissingAction;
 	/** `job.error.code` only. */
 	errorCode?: string;
 	/**
@@ -315,6 +321,7 @@ export function listItem(
 	const job = upgradeJob(stored);
 	const { counters } = job;
 	const progress = progressOf(job);
+	const missingAction = job.kind === "rollback" ? undefined : job.template.rules?.missing?.action;
 	return {
 		id: job.id,
 		kind: job.kind ?? "import",
@@ -342,6 +349,7 @@ export function listItem(
 			reverted: counters.reverted ?? 0,
 			removed: counters.removed ?? 0,
 		},
+		...(missingAction === undefined ? {} : { missingAction }),
 		...(job.error === null ? {} : { errorCode: job.error.code }),
 		...(staged ? { staged: true as const } : {}),
 		createdAt: job.createdAt,

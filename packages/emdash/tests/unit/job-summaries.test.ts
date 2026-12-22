@@ -290,6 +290,20 @@ describe("listJobSummaries' rollback status (M7b)", () => {
 });
 
 describe("listItem (M7b)", () => {
+	it("names the missing phase's action, so the list can word its removals", () => {
+		const template = (action: "trash" | "unpublish") => ({
+			...job("T", 1).template,
+			rules: { missing: { action, maxPercent: 25 } },
+		});
+		expect(
+			listItem(job("U", 1, { template: template("unpublish") }), undefined, NOW),
+		).toMatchObject({ missingAction: "unpublish" });
+		expect(listItem(job("D", 1, { template: template("trash") }), undefined, NOW)).toMatchObject({
+			missingAction: "trash",
+		});
+		expect(listItem(job("N", 1), undefined, NOW)).not.toHaveProperty("missingAction");
+	});
+
 	it("marks rollbackable exactly as rollbackRefusal: a completed journalled import only", () => {
 		const rollbackable = job("OK", 1);
 		const refused: Job[] = [
