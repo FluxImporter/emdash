@@ -1645,7 +1645,8 @@ final class OAuthClient { public const SKEW_SECONDS = 60; /** @throws ProviderEr
 - **Per child:**
   - children are fingerprinted, journaled and rolled back each on its own;
   - a changed child updates only that child;
-  - a child that leaves the feed is trashed, scoped to its parent.
+  - a child that leaves the feed is left alone by default, and unpublished or trashed, scoped to its parent, when its
+    map says so (`template-format.md` section 13.4; amended 2026-12-22 by the Task 39 review's C1).
 - **Hooks.** Children fire `Hooks::RECORD_WRITTEN` and `Hooks::RECORD_REMOVED` (Task 9's amendment) with
   `context.parent_id`.
 - **Screens.** The wizard's Map and Preview steps show child maps and rows (as EmDash Task 42).

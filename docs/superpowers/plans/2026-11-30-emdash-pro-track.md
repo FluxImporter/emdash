@@ -1208,7 +1208,9 @@ PR" gives the starting shape.
 - [ ] **Step 1: Write the child-records section.**
   - The `children` map, each child's `from` array path, `key`, destination (`collection` and `locale`, or `target`),
     `fields` and `parent`.
-  - Missing children are trashed per parent.
+  - Missing children are trashed per parent. **Amended (controller ruling on the Task 39 review, 2026-12-22):** a
+    child that leaves its parent is left alone by default; a map opts into `"unpublish"` or `"trash"`, with a per-map
+    `maxPercent` (`template-format.md` section 13.4, D23).
   - Limits: 2 maps, and 1,000 children per record.
   - How a child's errors count toward the parent's record status.
   - What a rollback does.
@@ -1286,13 +1288,16 @@ it("lists an OAuth credential without its secret", async () => expect(await list
 - the counters `childrenCreated`, `childrenUpdated` and `childrenRemoved`;
 - `docs/shared/fixtures/children-cases.json` for WordPress Task 34.
 
-- [ ] **Step 1: Write the design.** Cover batch sizing (a parent and its children are written in one batch), the
-  per-child fingerprints, and what a failed child does to its parent. Get the controller's approval.
+- [ ] **Step 1: Write the design.** Cover batch sizing, the per-child fingerprints, and what a failed child does to its
+  parent. **Amended (Task 39 review I4, 2026-12-22):** a parent's children may span several batches; a batch ends
+  between children (or defers one for media) and the next resumes at the first unwritten child, without writing the
+  parent or the written children again (`template-format.md` section 13.3, "Resuming"). Get the controller's approval.
 - [ ] **Step 2: Write the failing tests.**
 ```ts
 it("writes children as entries of their collection, linked to the parent", async () => expect(sessions.map((s) => s.data.course)).toEqual([parentId, parentId]));
 it("a changed child updates only that child", async () => expect(counters).toMatchObject({ childrenUpdated: 1, childrenCreated: 0 }));
-it("a child that leaves the feed is trashed, scoped to its parent", async () => expect(trashed).toEqual([oldSessionId]));
+it("a child that leaves the feed is trashed, scoped to its parent, when its map says trash", async () => expect(trashed).toEqual([oldSessionId]));
+it("a child that leaves the feed is left alone by default", async () => expect(trashed).toEqual([]));
 it("rollback restores and deletes children with their parent", async () => expect(await sessionsAfterRollback()).toEqual(before));
 it("more than 1,000 children fails the record", async () => expect(row.errors[0].code).toBe("too_many_children"));
 it("a dry run plans children without writing", async () => expect(await entryCount("sessions")).toBe(0));
@@ -1315,6 +1320,7 @@ their parent), the Jobs tab and the run log (child counts). Tests: `tests/admin/
 ```ts
 it("adds a child map from an array path the sample has", …expect(state.template.children.sessions.from).toBe("sessions"));
 it("asks for the child collection, key and parent link", …expect(screen.getByRole("combobox", { name: "Link to the parent through" })).toBeVisible());
+it("proposes a child key built with the parent's key", …expect(state.template.children.sessions.key.expr).toBe("$parent.id & '-' & id"));
 it("shows child rows under their parent in Preview", …expect(within(parentRow).getAllByRole("row")).toHaveLength(3));
 it("shows child counts in the run summary", …expect(summary).toHaveTextContent("4 sessions created"));
 ```
