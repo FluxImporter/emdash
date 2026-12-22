@@ -1,0 +1,759 @@
+[
+	{
+		"name": "insert",
+		"watermark": "updated_at",
+		"type": {
+			"mysql": "datetime",
+			"postgres": "timestamp",
+			"sqlserver": "datetime2"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'insert' ORDER BY sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'insert' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'insert' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('insert', 'I-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('insert', 'I-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('insert', 'I-2', 'Floor lamp', '2026-03-01 10:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-3', 'Wall lamp', '2026-03-01 11:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-3', 'Wall lamp', '2026-03-01 11:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-3', 'Wall lamp', '2026-03-01 11:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-0', 'Old lamp', '2026-03-01 08:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-0', 'Old lamp', '2026-03-01 08:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-0', 'Old lamp', '2026-03-01 08:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "update",
+		"watermark": "updated_at",
+		"type": {
+			"mysql": "datetime",
+			"postgres": "timestamp",
+			"sqlserver": "datetime2"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update' ORDER BY sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update', 'U-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update', 'U-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update', 'U-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update', 'U-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update', 'U-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update', 'U-2', 'Floor lamp', '2026-03-01 10:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 12:00:00.000' WHERE scenario = 'update' AND sku = 'U-1'",
+					"postgres": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 12:00:00.000' WHERE scenario = 'update' AND sku = 'U-1'",
+					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 12:00:00.000' WHERE scenario = 'update' AND sku = 'U-1'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "delete",
+		"watermark": "updated_at",
+		"type": {
+			"mysql": "datetime",
+			"postgres": "timestamp",
+			"sqlserver": "datetime2"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'delete' ORDER BY sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'delete' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'delete' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('delete', 'D-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('delete', 'D-2', 'Floor lamp', '2026-03-01 10:00:00.000'), ('delete', 'D-3', 'Wall lamp', '2026-03-01 11:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('delete', 'D-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('delete', 'D-2', 'Floor lamp', '2026-03-01 10:00:00.000'), ('delete', 'D-3', 'Wall lamp', '2026-03-01 11:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('delete', 'D-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('delete', 'D-2', 'Floor lamp', '2026-03-01 10:00:00.000'), ('delete', 'D-3', 'Wall lamp', '2026-03-01 11:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": {
+					"mysql": "DELETE FROM products WHERE scenario = 'delete' AND sku = 'D-1'",
+					"postgres": "DELETE FROM products WHERE scenario = 'delete' AND sku = 'D-1'",
+					"sqlserver": "DELETE FROM products WHERE scenario = 'delete' AND sku = 'D-1'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "update-without-watermark",
+		"watermark": "updated_at",
+		"type": {
+			"mysql": "datetime",
+			"postgres": "timestamp",
+			"sqlserver": "datetime2"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update-without-watermark' ORDER BY sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update-without-watermark' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update-without-watermark' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update-without-watermark', 'M-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update-without-watermark', 'M-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update-without-watermark', 'M-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update-without-watermark', 'M-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update-without-watermark', 'M-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update-without-watermark', 'M-2', 'Floor lamp', '2026-03-01 10:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET name = 'Brass desk lamp' WHERE scenario = 'update-without-watermark' AND sku = 'M-1'",
+					"postgres": "UPDATE products SET name = 'Brass desk lamp' WHERE scenario = 'update-without-watermark' AND sku = 'M-1'",
+					"sqlserver": "UPDATE products SET name = 'Brass desk lamp' WHERE scenario = 'update-without-watermark' AND sku = 'M-1'"
+				},
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "null-watermark",
+		"watermark": "updated_at",
+		"type": {
+			"mysql": "datetime",
+			"postgres": "timestamp",
+			"sqlserver": "datetime2"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'null-watermark' ORDER BY sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'null-watermark' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'null-watermark' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('null-watermark', 'N-1', 'Desk lamp', NULL), ('null-watermark', 'N-2', 'Floor lamp', NULL)",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('null-watermark', 'N-1', 'Desk lamp', NULL), ('null-watermark', 'N-2', 'Floor lamp', NULL)",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('null-watermark', 'N-1', 'Desk lamp', NULL), ('null-watermark', 'N-2', 'Floor lamp', NULL)"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'null-watermark' AND sku = 'N-1'",
+					"postgres": "UPDATE products SET updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'null-watermark' AND sku = 'N-1'",
+					"sqlserver": "UPDATE products SET updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'null-watermark' AND sku = 'N-1'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "empty",
+		"watermark": "updated_at",
+		"type": {
+			"mysql": "datetime",
+			"postgres": "timestamp",
+			"sqlserver": "datetime2"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'empty' ORDER BY sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'empty' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'empty' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": null,
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('empty', 'E-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('empty', 'E-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('empty', 'E-1', 'Desk lamp', '2026-03-01 09:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			}
+		]
+	},
+	{
+		"name": "version",
+		"watermark": "version",
+		"type": {
+			"mysql": "int",
+			"postgres": "int4",
+			"sqlserver": "int"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, version FROM products WHERE scenario = 'version' ORDER BY sku",
+			"postgres": "SELECT sku, name, version FROM products WHERE scenario = 'version' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, version FROM products WHERE scenario = 'version' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, version) VALUES ('version', 'V-1', 'Desk lamp', 1), ('version', 'V-2', 'Floor lamp', 2)",
+					"postgres": "INSERT INTO products (scenario, sku, name, version) VALUES ('version', 'V-1', 'Desk lamp', 1), ('version', 'V-2', 'Floor lamp', 2)",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, version) VALUES ('version', 'V-1', 'Desk lamp', 1), ('version', 'V-2', 'Floor lamp', 2)"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET name = 'Brass desk lamp', version = 3 WHERE scenario = 'version' AND sku = 'V-1'",
+					"postgres": "UPDATE products SET name = 'Brass desk lamp', version = 3 WHERE scenario = 'version' AND sku = 'V-1'",
+					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', version = 3 WHERE scenario = 'version' AND sku = 'V-1'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "quoted-name",
+		"watermark": "a`b\"c]d",
+		"type": {
+			"mysql": "datetime",
+			"postgres": "timestamp",
+			"sqlserver": "datetime2"
+		},
+		"query": {
+			"mysql": "SELECT sku, updated_at AS `a``b\"c]d` FROM products WHERE scenario = 'quoted-name' ORDER BY sku",
+			"postgres": "SELECT sku, updated_at AS \"a`b\"\"c]d\" FROM products WHERE scenario = 'quoted-name' ORDER BY sku",
+			"sqlserver": "SELECT sku, updated_at AS [a`b\"c]]d] FROM products WHERE scenario = 'quoted-name' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('quoted-name', 'Q-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('quoted-name', 'Q-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('quoted-name', 'Q-1', 'Desk lamp', '2026-03-01 09:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'quoted-name' AND sku = 'Q-1'",
+					"postgres": "UPDATE products SET updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'quoted-name' AND sku = 'Q-1'",
+					"sqlserver": "UPDATE products SET updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'quoted-name' AND sku = 'Q-1'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "line-comment",
+		"watermark": "updated_at",
+		"type": {
+			"mysql": "datetime",
+			"postgres": "timestamp",
+			"sqlserver": "datetime2"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'line-comment' ORDER BY sku -- sorted by sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'line-comment' ORDER BY sku -- sorted by sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'line-comment' ORDER BY sku OFFSET 0 ROWS -- sorted by sku"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-1', 'Desk lamp', '2026-03-01 09:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-2', 'Floor lamp', '2026-03-01 10:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "sub-millisecond",
+		"watermark": "updated_at",
+		"type": {
+			"mysql": "datetime",
+			"postgres": "timestamp",
+			"sqlserver": "datetime2"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', '2026-03-01 09:00:00.000100')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', '2026-03-01 09:00:00.000100')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', '2026-03-01 09:00:00.000100')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'",
+					"postgres": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'",
+					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "same-tick",
+		"watermark": "updated_at",
+		"type": {
+			"mysql": "datetime",
+			"postgres": "timestamp",
+			"sqlserver": "datetime2"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'same-tick' ORDER BY sku",
+			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'same-tick' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'same-tick' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', '2026-03-01 08:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'",
+					"postgres": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'",
+					"sqlserver": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "unchanged"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'",
+					"postgres": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'",
+					"sqlserver": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'"
+				},
+				"expect": "unchanged"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "changed"
+			}
+		]
+	},
+	{
+		"name": "date",
+		"watermark": "updated_on",
+		"type": {
+			"mysql": "date",
+			"postgres": "date",
+			"sqlserver": "date"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, CAST(updated_at AS DATE) AS updated_on FROM products WHERE scenario = 'date' ORDER BY sku",
+			"postgres": "SELECT sku, name, CAST(updated_at AS DATE) AS updated_on FROM products WHERE scenario = 'date' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, CAST(updated_at AS DATE) AS updated_on FROM products WHERE scenario = 'date' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('date', 'A-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('date', 'A-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('date', 'A-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('date', 'A-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('date', 'A-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('date', 'A-2', 'Floor lamp', '2026-03-01 08:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": {
+					"mysql": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'date' AND sku = 'A-2'",
+					"postgres": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'date' AND sku = 'A-2'",
+					"sqlserver": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'date' AND sku = 'A-2'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "smalldatetime",
+		"watermark": "updated_minute",
+		"type": {
+			"sqlserver": "smalldatetime"
+		},
+		"query": {
+			"sqlserver": "SELECT sku, name, CAST(updated_at AS smalldatetime) AS updated_minute FROM products WHERE scenario = 'smalldatetime' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": {
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('smalldatetime', 'B-1', 'Desk lamp', '2026-03-01 09:00:00.000')"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": {
+					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:20.000' WHERE scenario = 'smalldatetime' AND sku = 'B-1'"
+				},
+				"expect": "changed"
+			},
+			{
+				"sql": null,
+				"wait": 2.5,
+				"expect": "same-bytes"
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": "same-bytes"
+			}
+		]
+	},
+	{
+		"name": "time-of-day",
+		"watermark": "updated_time",
+		"type": {
+			"mysql": "time",
+			"postgres": "time",
+			"sqlserver": "time"
+		},
+		"query": {
+			"mysql": "SELECT sku, name, CAST(updated_at AS TIME) AS updated_time FROM products WHERE scenario = 'time-of-day' ORDER BY sku",
+			"postgres": "SELECT sku, name, CAST(updated_at AS TIME) AS updated_time FROM products WHERE scenario = 'time-of-day' ORDER BY sku",
+			"sqlserver": "SELECT sku, name, CAST(updated_at AS TIME) AS updated_time FROM products WHERE scenario = 'time-of-day' ORDER BY sku OFFSET 0 ROWS"
+		},
+		"steps": [
+			{
+				"sql": null,
+				"expect": {
+					"error": "QUERY_FAILED",
+					"messageIncludes": "use a date-and-time column"
+				}
+			},
+			{
+				"sql": {
+					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('time-of-day', 'H-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
+					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('time-of-day', 'H-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('time-of-day', 'H-1', 'Desk lamp', '2026-03-01 09:00:00.000')"
+				},
+				"expect": {
+					"error": "QUERY_FAILED",
+					"messageIncludes": "use a date-and-time column"
+				}
+			},
+			{
+				"sql": null,
+				"force": true,
+				"expect": {
+					"error": "QUERY_FAILED",
+					"messageIncludes": "use a date-and-time column"
+				}
+			}
+		]
+	},
+	{
+		"name": "year-and-timetz",
+		"watermark": "moment",
+		"type": {
+			"mysql": "year",
+			"postgres": "timetz"
+		},
+		"query": {
+			"mysql": "SELECT id, c_year AS moment FROM type_cases ORDER BY id",
+			"postgres": "SELECT id, c_timetz AS moment FROM type_cases ORDER BY id"
+		},
+		"steps": [
+			{
+				"sql": null,
+				"expect": {
+					"error": "QUERY_FAILED",
+					"messageIncludes": "use a date-and-time column"
+				}
+			}
+		]
+	}
+]

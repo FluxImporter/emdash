@@ -1,0 +1,578 @@
+[
+	{
+		"name": "first fetch",
+		"engine": "mysql",
+		"type": "datetime",
+		"previous": null,
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:00:05.000001Z",
+			"after": "2026-03-01T09:00:05.000310Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-01T09:00:05.000310Z",
+				"queriedAt": "2026-03-01T09:00:05.000001Z"
+			}
+		}
+	},
+	{
+		"name": "the next fetch, under a tick after the change: runs, keeps seenAt",
+		"engine": "mysql",
+		"type": "datetime",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:05.000001Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:00:05.500000Z",
+			"after": "2026-03-01T09:00:05.500400Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-01T09:00:05.000310Z",
+				"queriedAt": "2026-03-01T09:00:05.500000Z"
+			}
+		}
+	},
+	{
+		"name": "queriedAt exactly seenAt plus a second: skips",
+		"engine": "postgres",
+		"type": "timestamptz",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"skip": true
+		}
+	},
+	{
+		"name": "queriedAt one microsecond short of seenAt plus a second: runs",
+		"engine": "postgres",
+		"type": "timestamptz",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000309Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-01T09:00:05.000310Z",
+				"queriedAt": "2026-03-01T09:10:00.000000Z"
+			}
+		}
+	},
+	{
+		"name": "a number has a one-second tick",
+		"engine": "mysql",
+		"type": "int",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "17",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "17",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"skip": true
+		}
+	},
+	{
+		"name": "SQL Server's seventh digit: after rounded up, before rounded down",
+		"engine": "sqlserver",
+		"type": "datetime2",
+		"previous": null,
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:00:05.2045119Z",
+			"after": "2026-03-01T09:00:05.2045111Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-01T09:00:05.204512Z",
+				"queriedAt": "2026-03-01T09:00:05.204511Z"
+			}
+		}
+	},
+	{
+		"name": "a seventh digit of 0 rounds neither way",
+		"engine": "sqlserver",
+		"type": "datetime2",
+		"previous": null,
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:00:05.2045110Z",
+			"after": "2026-03-01T09:00:05.2045120Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-01T09:00:05.204512Z",
+				"queriedAt": "2026-03-01T09:00:05.204511Z"
+			}
+		}
+	},
+	{
+		"name": "rounding up carries into the next day",
+		"engine": "sqlserver",
+		"type": "datetime2",
+		"previous": null,
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T23:59:59.9999990Z",
+			"after": "2026-03-01T23:59:59.9999991Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-02T00:00:00.000000Z",
+				"queriedAt": "2026-03-01T23:59:59.999999Z"
+			}
+		}
+	},
+	{
+		"name": "smalldatetime: queriedAt a minute after seenAt skips",
+		"engine": "sqlserver",
+		"type": "smalldatetime",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"seenAt": "2026-03-01T09:00:05.204512Z",
+			"queriedAt": "2026-03-01T09:01:05.204512Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:10:00.0000000Z",
+			"after": "2026-03-01T09:10:00.0001000Z"
+		},
+		"expected": {
+			"skip": true
+		}
+	},
+	{
+		"name": "smalldatetime: queriedAt 59.999999 s after seenAt runs",
+		"engine": "sqlserver",
+		"type": "smalldatetime",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"seenAt": "2026-03-01T09:00:05.204512Z",
+			"queriedAt": "2026-03-01T09:01:05.204511Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:10:00.0000000Z",
+			"after": "2026-03-01T09:10:00.0001000Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-01T09:00:05.204512Z",
+				"queriedAt": "2026-03-01T09:10:00.000000Z"
+			}
+		}
+	},
+	{
+		"name": "date: queriedAt 25 hours after seenAt skips",
+		"engine": "postgres",
+		"type": "date",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-02T10:00:05.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01",
+			"before": "2026-03-02T11:00:00.000000Z",
+			"after": "2026-03-02T11:00:00.000200Z"
+		},
+		"expected": {
+			"skip": true
+		}
+	},
+	{
+		"name": "date: queriedAt a microsecond under 25 hours after seenAt runs",
+		"engine": "mysql",
+		"type": "date",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-02T10:00:05.000309Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01",
+			"before": "2026-03-02T11:00:00.000000Z",
+			"after": "2026-03-02T11:00:00.000200Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "2026-03-01",
+				"seenAt": "2026-03-01T09:00:05.000310Z",
+				"queriedAt": "2026-03-02T11:00:00.000000Z"
+			}
+		}
+	},
+	{
+		"name": "a new maximum: runs, with a fresh seenAt",
+		"engine": "mysql",
+		"type": "datetime",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:05:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "2026-03-01 09:05:00",
+				"seenAt": "2026-03-01T09:10:00.000200Z",
+				"queriedAt": "2026-03-01T09:10:00.000000Z"
+			}
+		}
+	},
+	{
+		"name": "a new count: runs, with a fresh seenAt",
+		"engine": "postgres",
+		"type": "timestamp",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 1,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 1,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-01T09:10:00.000200Z",
+				"queriedAt": "2026-03-01T09:10:00.000000Z"
+			}
+		}
+	},
+	{
+		"name": "a changed configuration: runs, with a fresh state",
+		"engine": "postgres",
+		"type": "timestamp",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+				"rows": 2,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-01T09:10:00.000200Z",
+				"queriedAt": "2026-03-01T09:10:00.000000Z"
+			}
+		}
+	},
+	{
+		"name": "forced: runs, with a fresh state",
+		"engine": "mysql",
+		"type": "datetime",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"force": true,
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-01T09:10:00.000200Z",
+				"queriedAt": "2026-03-01T09:10:00.000000Z"
+			}
+		}
+	},
+	{
+		"name": "no rows: both maximums absent count as equal",
+		"engine": "mysql",
+		"type": "datetime",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 0,
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 0,
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"skip": true
+		}
+	},
+	{
+		"name": "a maximum where there was none: runs, with a fresh seenAt",
+		"engine": "mysql",
+		"type": "datetime",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 1,
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 1,
+			"watermark": "2026-03-01 09:00:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 1,
+				"watermark": "2026-03-01 09:00:00",
+				"seenAt": "2026-03-01T09:10:00.000200Z",
+				"queriedAt": "2026-03-01T09:10:00.000000Z"
+			}
+		}
+	},
+	{
+		"name": "mysql time is refused, even when it would skip",
+		"engine": "mysql",
+		"type": "time",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "09:00:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "use a date-and-time column"
+		}
+	},
+	{
+		"name": "postgres time is refused, even when it would skip",
+		"engine": "postgres",
+		"type": "time",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "09:00:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "use a date-and-time column"
+		}
+	},
+	{
+		"name": "sqlserver time is refused, even when it would skip",
+		"engine": "sqlserver",
+		"type": "time",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "09:00:00",
+			"before": "2026-03-01T09:10:00.0000000Z",
+			"after": "2026-03-01T09:10:00.0002000Z"
+		},
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "use a date-and-time column"
+		}
+	},
+	{
+		"name": "postgres timetz is refused, even when it would skip",
+		"engine": "postgres",
+		"type": "timetz",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "09:00:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "use a date-and-time column"
+		}
+	},
+	{
+		"name": "mysql year is refused, even when it would skip",
+		"engine": "mysql",
+		"type": "year",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "09:00:00",
+			"seenAt": "2026-03-01T09:00:05.000310Z",
+			"queriedAt": "2026-03-01T09:00:06.000310Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "09:00:00",
+			"before": "2026-03-01T09:10:00.000000Z",
+			"after": "2026-03-01T09:10:00.000200Z"
+		},
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "use a date-and-time column"
+		}
+	}
+]
