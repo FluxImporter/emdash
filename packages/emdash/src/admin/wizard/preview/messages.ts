@@ -74,6 +74,8 @@ export const M = {
 	empty: { id: "fluximporter.preview.empty", message: "—" },
 	emptyValue: { id: "fluximporter.preview.empty-value", message: "empty" },
 	noKey: { id: "fluximporter.preview.no-key", message: "(no key)" },
+	/** Task 42: a child row's map and its parent's key, as the WordPress plugin's plan says it. */
+	childOf: { id: "fluximporter.preview.child-of", message: "{map} of {parent}" },
 	noMatch: { id: "fluximporter.preview.no-match", message: "No records match this filter." },
 	loadingRecords: { id: "fluximporter.preview.loading-records", message: "Loading records" },
 	pages: { id: "fluximporter.preview.pages", message: "Record pages" },
@@ -116,6 +118,49 @@ export const COUNT = {
 		other: "{count} records have warnings.",
 	},
 } satisfies Record<string, PluralMsg>;
+
+/**
+ * Task 42: the count strip's child tiles. One map's are named by it ("sessions to create"), two
+ * maps' are "children", as their counters are totals (the WordPress plugin's words).
+ */
+export const CHILD_COUNT = {
+	create: {
+		map: {
+			id: "fluximporter.preview.count-map-create",
+			one: "{map} to create",
+			other: "{map} to create",
+		},
+		any: {
+			id: "fluximporter.preview.count-children-create",
+			one: "child to create",
+			other: "children to create",
+		},
+	},
+	update: {
+		map: {
+			id: "fluximporter.preview.count-map-update",
+			one: "{map} to update",
+			other: "{map} to update",
+		},
+		any: {
+			id: "fluximporter.preview.count-children-update",
+			one: "child to update",
+			other: "children to update",
+		},
+	},
+	remove: {
+		map: {
+			id: "fluximporter.preview.count-map-remove",
+			one: "{map} to remove",
+			other: "{map} to remove",
+		},
+		any: {
+			id: "fluximporter.preview.count-children-remove",
+			one: "child to remove",
+			other: "children to remove",
+		},
+	},
+} satisfies Record<string, { map: PluralMsg; any: PluralMsg }>;
 
 /** Why the missing phase was skipped: `{count}` records had no readable key. */
 export const MISSING_UNKEYED: PluralMsg = {

@@ -194,3 +194,67 @@ export const COUNT = {
 		other: "{count} to check",
 	},
 } satisfies Record<string, PluralMsg>;
+
+/**
+ * Map's Child records section (template-format.md §13, Task 42). The words follow the WordPress
+ * plugin's section, with a collection and fields where it has a post type and custom fields.
+ */
+export const CHILD = {
+	heading: { id: "fluximporter.map.child-heading", message: "Child records" },
+	intro: {
+		id: "fluximporter.map.child-intro",
+		message:
+			"Import a list inside each record, such as a course's sessions, as entries of their own, each linked to its record's entry.",
+	},
+	add: { id: "fluximporter.map.child-add", message: "Add child records from" },
+	addPlaceholder: { id: "fluximporter.map.child-add-placeholder", message: "Choose a list" },
+	none: {
+		id: "fluximporter.map.child-none",
+		message: "The sample's records hold no list of objects to import as children.",
+	},
+	/** A child map's legend: its name and the path its children are read from. */
+	legend: { id: "fluximporter.map.child-legend", message: "{map}, from {path}" },
+	collection: { id: "fluximporter.map.child-collection", message: "Import children as" },
+	collectionPlaceholder: {
+		id: "fluximporter.map.child-collection-placeholder",
+		message: "Choose a collection",
+	},
+	key: { id: "fluximporter.map.child-key", message: "Child key" },
+	keyHelp: {
+		id: "fluximporter.map.child-key-help",
+		message:
+			"Keys must be unique in the import: joining the parent's key keeps the same child key under two parents apart.",
+	},
+	keyExpression: { id: "fluximporter.map.child-key-expression", message: "Expression: {expr}" },
+	slug: { id: "fluximporter.map.child-slug", message: "Child slug" },
+	slugHelp: {
+		id: "fluximporter.map.child-slug-help",
+		message: "A collection with pages publishes no entry without a slug.",
+	},
+	noSlug: { id: "fluximporter.map.child-no-slug", message: "No slug" },
+	parent: { id: "fluximporter.map.child-parent", message: "Link to the parent through" },
+	parentPlaceholder: {
+		id: "fluximporter.map.child-parent-placeholder",
+		message: "Choose a reference field",
+	},
+	noParentField: {
+		id: "fluximporter.map.child-no-parent-field",
+		message:
+			"{collection} has no reference field that links to {parent}. Add one in the collection's settings, then come back.",
+	},
+	missing: { id: "fluximporter.map.child-missing", message: "When a child leaves its record" },
+	missingLeave: { id: "fluximporter.map.child-missing-leave", message: "Leave it" },
+	missingUnpublish: { id: "fluximporter.map.child-missing-unpublish", message: "Unpublish it" },
+	missingTrash: { id: "fluximporter.map.child-missing-trash", message: "Move it to the Trash" },
+	maxPercent: {
+		id: "fluximporter.map.child-max-percent",
+		message: "Remove none if more than this share of children left (%)",
+	},
+	fieldColumn: { id: "fluximporter.map.child-field-column", message: "Child field" },
+	writesColumn: { id: "fluximporter.map.child-writes-column", message: "Writes" },
+	/** A column's select, named by the child item's field (or the expression it reads). */
+	writes: { id: "fluximporter.map.child-writes", message: "Field {key} writes" },
+	leaveOut: { id: "fluximporter.map.child-leave-out", message: "Leave it out" },
+	fieldsLoading: { id: "fluximporter.map.child-fields-loading", message: "Loading the fields" },
+	remove: { id: "fluximporter.map.child-remove", message: "Remove {map}" },
+} satisfies Record<string, Msg>;

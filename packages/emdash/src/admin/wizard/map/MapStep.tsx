@@ -30,6 +30,7 @@ import {
 	type WizardAction,
 	type WizardState,
 } from "../state.js";
+import { ChildRecords } from "./ChildRecords.js";
 import { compatibleTypes, DetailPanel, type DetailRow } from "./detail/DetailPanel.js";
 import { KeyPicker } from "./detail/KeyPicker.js";
 import {
@@ -415,6 +416,7 @@ export function MapStep() {
 				</DragOverlay>
 			</DndContext>
 			<PresetRoles />
+			<ChildRecords />
 			<NewFields
 				fields={state.newFields}
 				onChange={(slug, patch) => dispatch({ type: "fieldChanged", slug, patch })}

@@ -35,6 +35,15 @@ export const M = {
 		id: "fluximporter.wizard.translation-of-unmapped",
 		message: "Choose the source key that names the record each translation belongs to",
 	},
+	/** Task 42: the Child records section's blockers; `{map}` is the child map's name. */
+	childCollectionUnset: {
+		id: "fluximporter.wizard.child-collection-unset",
+		message: "Choose a collection for the child records {map}",
+	},
+	childParentUnset: {
+		id: "fluximporter.wizard.child-parent-unset",
+		message: "Choose the field that links the child records {map} to their parent",
+	},
 	publishingNow: {
 		id: "fluximporter.wizard.publishing-now",
 		message: "Entries will be published.",

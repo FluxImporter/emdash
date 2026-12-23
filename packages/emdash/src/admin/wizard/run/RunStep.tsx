@@ -44,6 +44,19 @@ const RUN_KEY = "run";
 const processed = (c: Counters) =>
 	c.created + c.updated + c.unchanged + c.locked + c.conflict + c.failed + c.filtered;
 
+/**
+ * The child records' counts of a job whose template has child maps (Task 42), as
+ * `childCountsOf` (plugin `summaries.ts`) gives the Jobs rows and the run log.
+ */
+const childCounts = (job: Job) =>
+	job.template.children === undefined
+		? undefined
+		: {
+				maps: Object.keys(job.template.children),
+				created: job.counters.childrenCreated ?? 0,
+				updated: job.counters.childrenUpdated ?? 0,
+				removed: job.counters.childrenRemoved ?? 0,
+			};
 const isActive = (job: Job) => job.status === "created" || job.status === "running";
 /** A job that has stopped for good: what's left is a new import, or the Imports home (Task 16). */
 const ended = (job: Job) =>
@@ -428,6 +441,7 @@ export function RunStep() {
 							filtered: c.filtered,
 							...removedCounts(c.removed, job.template.rules?.missing?.action),
 						}}
+						childCounts={childCounts(job)}
 					/>
 				</section>
 

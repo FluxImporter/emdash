@@ -25,15 +25,23 @@ type Filter =
 	| "warning"
 	| Extract<RecordStatus, "failed" | "conflict" | "locked" | "filtered">;
 
-/** The records a dry run's job counts, all exact: every row counts toward one counter. */
-type Counted = Pick<Job, "counters" | "warned">;
+/**
+ * The records a dry run's job counts: every row toward one counter, but a child's row that
+ * changes nothing (Task 41, §13.3), which no counter counts.
+ */
+type Counted = Pick<Job, "counters" | "warned"> & { template?: Pick<Job["template"], "children"> };
 
-/** How many rows `filter` lists, from the job: its counters, and `warned` for the warnings. */
-function countOf(filter: Filter, job: Counted): number {
+/**
+ * How many rows `filter` lists, from the job: its counters, and `warned` for the warnings. Null
+ * for All when the template has children: their unchanged rows are listed but never counted.
+ */
+function countOf(filter: Filter, job: Counted): number | null {
 	const c = job.counters;
 	const removed = c.removed ?? 0;
+	const children = (c.childrenCreated ?? 0) + (c.childrenUpdated ?? 0) + (c.childrenRemoved ?? 0);
 	switch (filter) {
 		case "all":
+			if (job.template?.children !== undefined) return null;
 			return (
 				c.created +
 				c.updated +
@@ -45,7 +53,7 @@ function countOf(filter: Filter, job: Counted): number {
 				removed
 			);
 		case "change":
-			return c.created + c.updated + removed;
+			return c.created + c.updated + removed + children;
 		case "warning":
 			return job.warned ?? 0;
 		default:
@@ -159,6 +167,125 @@ function selection(filter: Filter): { status?: RecordStatus; facet?: "change" | 
 	return { status: filter };
 }
 
+/** A row of the page, with its children when they are on the page too, by map. */
+interface Nested {
+	row: RecordRow;
+	children: { map: string; rows: RecordRow[] }[];
+}
+
+/**
+ * A page's rows with each child under its parent's row (Task 42), the maps in the order their
+ * first child comes. A child whose parent is not on the page (another page, another filter, or
+ * a row of the child step, which names no parent row) stays a row of its own.
+ */
+function nest(items: readonly RecordRow[]): Nested[] {
+	const parents = new Map<number, Nested>();
+	for (const row of items) {
+		if (row.childMap === undefined) parents.set(row.seq, { row, children: [] });
+	}
+	const out: Nested[] = [];
+	for (const row of items) {
+		const own = row.childMap === undefined ? parents.get(row.seq) : undefined;
+		const parent = row.parentSeq === undefined ? undefined : parents.get(row.parentSeq);
+		if (own !== undefined) out.push(own);
+		else if (parent === undefined || row.childMap === undefined) out.push({ row, children: [] });
+		else {
+			let group = parent.children.find((g) => g.map === row.childMap);
+			if (group === undefined) {
+				group = { map: row.childMap, rows: [] };
+				parent.children.push(group);
+			}
+			group.rows.push(row);
+		}
+	}
+	return out;
+}
+
+/**
+ * A cell of a child table: plain, as Kumo's table cell carries the outer table's padding. Every
+ * child cell sits at the top; `className`, for Kumo's cells, is not read.
+ */
+function ChildCell(p: { className: string; children: ReactNode }) {
+	return <td className="px-2 py-1.5 align-top">{p.children}</td>;
+}
+
+/**
+ * A row's three cells: its key, its action, and its changes, errors and warnings. A child on a
+ * row of its own says whose it is; `children` (the parent's child tables) close its last cell.
+ * In a child table (`cell="td"`) the cells are plain ones.
+ */
+function RowCells(p: {
+	row: RecordRow;
+	t: (msg: Msg, values?: Values) => string;
+	cell?: "td";
+	children?: ReactNode;
+}) {
+	const { row, t } = p;
+	const Cell = p.cell === "td" ? ChildCell : Table.Cell;
+	const empty = (v: unknown) => shown(v) ?? t(M.empty);
+	const lone = p.cell === undefined && row.childMap !== undefined;
+	return (
+		<>
+			<Cell className="align-top">
+				{p.cell === "td" ? (
+					// A child table is narrow: its keys stay whole, and the records table scrolls.
+					<code className="font-mono text-sm font-medium whitespace-nowrap">
+						{row.sourceKey ?? t(M.noKey)}
+					</code>
+				) : (
+					<code className="font-mono text-sm font-medium break-all">
+						{row.sourceKey ?? t(M.noKey)}
+					</code>
+				)}
+				{lone ? (
+					<div className="text-xs text-kumo-subtle">
+						{t(M.childOf, { map: row.childMap ?? "", parent: row.parentKey ?? "" })}
+					</div>
+				) : null}
+			</Cell>
+			<Cell className="align-top whitespace-nowrap">
+				<Badge variant={variantOf(row)}>{t(actionOf(row))}</Badge>
+			</Cell>
+			<Cell className="align-top">
+				<div className="flex min-w-0 flex-col gap-0.5">
+					{(row.changes ?? []).map((c) => (
+						<div key={c.field} className="flex min-w-0 gap-2 text-sm">
+							<span className="w-24 shrink-0 truncate text-kumo-subtle" title={c.field}>
+								{fieldName(t, c.field)}
+							</span>
+							<code className="min-w-0 font-mono text-xs break-words">
+								{t(M.change, { before: empty(c.before), after: empty(c.after) })}
+							</code>
+						</div>
+					))}
+					{(row.errors ?? []).map((e, i) => {
+						const message = redact(e.message);
+						return (
+							// biome-ignore lint/suspicious/noArrayIndexKey: a row's errors never reorder.
+							<div key={`e${i}`} className="text-sm text-kumo-danger break-words">
+								{e.field === undefined
+									? message
+									: t(M.fieldError, { field: fieldName(t, e.field), message })}
+							</div>
+						);
+					})}
+					{(row.warnings ?? []).map((w, i) => (
+						<div
+							// biome-ignore lint/suspicious/noArrayIndexKey: a row's warnings never reorder.
+							key={`w${i}`}
+							className="mt-1 flex items-start gap-1.5 text-xs break-words"
+						>
+							<WarningIcon aria-hidden="true" className="mt-0.5 shrink-0 text-kumo-warning" />
+							<span>{warningText(t, w)}</span>
+						</div>
+					))}
+					{p.children}
+				</div>
+			</Cell>
+		</>
+	);
+}
+
 /**
  * A dry run's records from `jobs/records`, one filter at a time, paged by cursor: page `n` is
  * read from the cursor page `n - 1` returned, so Next is offered only while a page says `hasMore`.
@@ -198,7 +325,6 @@ export function RecordsTable(p: { jobId: string; job: Counted | null }) {
 		setStarts([undefined]);
 		setPage(1);
 	};
-	const empty = (v: unknown) => shown(v) ?? t(M.empty);
 
 	let body: ReactNode;
 	if (query.isPending) {
@@ -231,54 +357,25 @@ export function RecordsTable(p: { jobId: string; job: Counted | null }) {
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
-						{query.data.items.map((row) => (
+						{nest(query.data.items).map(({ row, children }) => (
 							<Table.Row key={row.seq}>
-								<Table.Cell className="align-top">
-									<code className="font-mono text-sm font-medium break-all">
-										{row.sourceKey ?? t(M.noKey)}
-									</code>
-								</Table.Cell>
-								<Table.Cell className="align-top whitespace-nowrap">
-									<Badge variant={variantOf(row)}>{t(actionOf(row))}</Badge>
-								</Table.Cell>
-								<Table.Cell className="align-top">
-									<div className="flex min-w-0 flex-col gap-0.5">
-										{(row.changes ?? []).map((c) => (
-											<div key={c.field} className="flex min-w-0 gap-2 text-sm">
-												<span className="w-24 shrink-0 truncate text-kumo-subtle" title={c.field}>
-													{fieldName(t, c.field)}
-												</span>
-												<code className="min-w-0 font-mono text-xs break-words">
-													{t(M.change, { before: empty(c.before), after: empty(c.after) })}
-												</code>
-											</div>
-										))}
-										{(row.errors ?? []).map((e, i) => {
-											const message = redact(e.message);
-											return (
-												// biome-ignore lint/suspicious/noArrayIndexKey: a row's errors never reorder.
-												<div key={`e${i}`} className="text-sm text-kumo-danger break-words">
-													{e.field === undefined
-														? message
-														: t(M.fieldError, { field: fieldName(t, e.field), message })}
-												</div>
-											);
-										})}
-										{(row.warnings ?? []).map((w, i) => (
-											<div
-												// biome-ignore lint/suspicious/noArrayIndexKey: a row's warnings never reorder.
-												key={`w${i}`}
-												className="mt-1 flex items-start gap-1.5 text-xs break-words"
-											>
-												<WarningIcon
-													aria-hidden="true"
-													className="mt-0.5 shrink-0 text-kumo-warning"
-												/>
-												<span>{warningText(t, w)}</span>
-											</div>
-										))}
-									</div>
-								</Table.Cell>
+								<RowCells row={row} t={t}>
+									{children.map((group) => (
+										<table
+											key={group.map}
+											aria-label={t(M.childOf, { map: group.map, parent: row.sourceKey ?? "" })}
+											className="mt-2 w-full border-l-2 border-kumo-line text-sm"
+										>
+											<tbody>
+												{group.rows.map((child) => (
+													<tr key={child.seq} className="border-t border-kumo-hairline">
+														<RowCells row={child} t={t} cell="td" />
+													</tr>
+												))}
+											</tbody>
+										</table>
+									))}
+								</RowCells>
 							</Table.Row>
 						))}
 					</Table.Body>

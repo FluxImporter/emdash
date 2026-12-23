@@ -294,6 +294,38 @@ describe("JobsTab", () => {
 		expect(records(2)).toHaveTextContent(/^2 removed$/);
 	});
 
+	it("shows child counts in the run summary (Task 42)", async () => {
+		mockRoutes(
+			routes([
+				row({
+					id: "J1",
+					counters: counters({ created: 2, updated: 0 }),
+					children: { maps: ["sessions"], created: 4, updated: 0, removed: 1 },
+				}),
+				row({
+					id: "J2",
+					counters: counters({ created: 0, updated: 1 }),
+					children: { maps: ["sessions", "venues"], created: 0, updated: 1, removed: 0 },
+				}),
+				// Children and nothing else: not "No changes".
+				row({
+					id: "J3",
+					counters: counters({ created: 0, updated: 0, unchanged: 2 }),
+					children: { maps: ["sessions", "venues"], created: 3, updated: 0, removed: 0 },
+				}),
+			]),
+		);
+		show();
+		const table = await screen.findByRole("table");
+		const records = (n: number) => within(bodyRows(table)[n]!).getAllByRole("cell")[3]!;
+		const summary = records(0);
+		expect(summary).toHaveTextContent("4 sessions created");
+		expect(summary).toHaveTextContent(/^2 created4 sessions created1 sessions removed$/);
+		// Two maps: the counts are their totals.
+		expect(records(1)).toHaveTextContent(/^1 updated1 child updated$/);
+		expect(records(2)).toHaveTextContent(/^3 children created$/);
+	});
+
 	it("shows a running row's records read as a Meter when its total is known, and a stopped row's as a line", async () => {
 		mockRoutes(
 			routes([

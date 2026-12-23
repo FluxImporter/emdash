@@ -15,7 +15,7 @@ import { PublishingLine } from "../Publishing.js";
 import { useStepLinked } from "../StepBar.js";
 import { StepHeader } from "../StepHeader.js";
 import { jobInput, pagedBlockOf, pagedFetchFor } from "../state.js";
-import { COUNT, M, MISSING_UNKEYED } from "./messages.js";
+import { CHILD_COUNT, COUNT, M, MISSING_UNKEYED } from "./messages.js";
 import { RecordsTable } from "./RecordsTable.js";
 
 /** The records a dry run read: every outcome but the missing phase's `removed`. */
@@ -59,7 +59,7 @@ function Counts(p: { job: Job }) {
 	const c = p.job.counters;
 	const missing = p.job.template.rules?.missing?.action;
 	const note = missing === undefined ? null : missingNote(p.job);
-	const items: [PluralMsg, number][] = [
+	const items: [PluralMsg, number, Values?][] = [
 		[COUNT.create, c.created],
 		[COUNT.update, c.updated],
 		[COUNT.unchanged, c.unchanged],
@@ -70,10 +70,25 @@ function Counts(p: { job: Job }) {
 	];
 	const missingMsg = missing === "trash" ? COUNT.missingTrash : COUNT.missingUnpublish;
 	if (missing !== undefined) items.push([missingMsg, c.removed ?? 0]);
+	// Task 42: the children's tiles, after the records'; removals only when a map removes any.
+	const maps = p.job.template.children ?? {};
+	const names = Object.keys(maps);
+	if (names.length > 0) {
+		const of = (
+			msgs: { map: PluralMsg; any: PluralMsg },
+			n: number,
+		): [PluralMsg, number, Values?] =>
+			names.length === 1 ? [msgs.map, n, { map: names[0]! }] : [msgs.any, n];
+		items.push(of(CHILD_COUNT.create, c.childrenCreated ?? 0));
+		items.push(of(CHILD_COUNT.update, c.childrenUpdated ?? 0));
+		if (Object.values(maps).some((m) => m.missing === "trash" || m.missing === "unpublish")) {
+			items.push(of(CHILD_COUNT.remove, c.childrenRemoved ?? 0));
+		}
+	}
 	return (
 		<section aria-label={t(M.counts)} className="flex flex-col gap-2">
 			<dl className="flex flex-wrap rounded-lg border border-kumo-hairline bg-kumo-base">
-				{items.map(([msg, n]) => (
+				{items.map(([msg, n, values]) => (
 					// The number first, then its label: `order-1` moves the label (and its note) after it,
 					// while the label stays first for screen readers, as a <dl> needs.
 					<div
@@ -85,7 +100,7 @@ function Counts(p: { job: Job }) {
 								n === 0 ? "order-1 text-sm text-kumo-subtle" : "order-1 text-sm text-kumo-default"
 							}
 						>
-							{tn(msg, n)}
+							{tn(msg, n, values)}
 						</dt>
 						<dd
 							className={

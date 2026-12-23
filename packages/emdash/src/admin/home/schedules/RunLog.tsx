@@ -112,7 +112,9 @@ function LaunchAlerts(props: { notifications: readonly NotificationRecord[] }) {
 function Counts(props: { run: RunEntry }) {
 	const { removed, ...counters } = props.run.counters;
 	const counts = { ...counters, ...removedCounts(removed, props.run.missingAction) };
-	return <RecordCounts counts={counts} quiet={["unchanged"]} small />;
+	return (
+		<RecordCounts counts={counts} quiet={["unchanged"]} small childCounts={props.run.children} />
+	);
 }
 
 /**
