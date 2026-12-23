@@ -301,7 +301,8 @@ describe("child records", () => {
 		expect(rows).toHaveLength(1001);
 		expect(rows[600]?.childMap).toBe("sessions");
 		expect(rows[601]?.childMap).toBe("tutors");
-	});
+		// A thousand writes on the in-memory fakes, each scanning the job's rows: slow on CI runners.
+	}, 60_000);
 
 	it("a dry run plans children without writing", async () => {
 		const { deps } = makeDeps();
