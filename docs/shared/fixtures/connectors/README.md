@@ -328,7 +328,7 @@ not on the check), `populate-refused` (`BAD_CONFIG`, no request), `base-path-pre
 remedy), `guard-refused`, `redirect-refused` (`http` to `https`: the target cut to `https://cms.example.com`),
 `picker-locales`, `picker-locales-forbidden` (`403`: no items and the notice).
 
-Ghost (`connectors.md` §2.17 and §4), 20 cases on `https://blog.example.com`: `content-key-posts` (Ghost card markup
+Ghost (`connectors.md` §2.17 and §4), 26 cases on `https://blog.example.com`: `content-key-posts` (Ghost card markup
 and a feature-image caption in HTML, kept as given), `content-key-pages`, `members-only-hidden` (the Content API's
 empty `html` for a members-only post, written as given), `admin-key-posts`, `admin-email-only-sent` (status `sent`,
 `email_only` `true`), `admin-status-all` (no status filter: a draft and a scheduled post), `paging` (101 posts:
@@ -342,7 +342,12 @@ message echoes the token: `AUTH_FAILED`, the token never quoted), `check-unchang
 `not-ghost` (`404` with an HTML page: `NOT_FOUND` with the remedy), `guard-refused`, `redirect-refused` (a custom
 domain's Admin API redirected to `*.ghost.io`, which the message names), `redirect-key-withheld` (a Content API
 redirect whose `Location` carries `?key=`: the message names `https://www.example.com` only), `rate-limited`
-(`429`, `Retry-After: 2`, then `200`).
+(`429`, `Retry-After: 2`, then `200`), `not-ghost-200` (a `200` HTML page from the public domain: `NOT_FOUND` with the
+remedy), `rate-limit-no-retry-after` (`429` without `Retry-After`: a 2 s wait, then `200`), `bad-request-masked` (a
+`400` naming an e-mail address: `CONNECT_FAILED`, the address as `***`), `primary-tag-internal` (an internal tag listed
+first is never `primary_tag`; a post with only an internal tag has `null`), `content-key-status-null` (a Content API
+answer that carries `status` and `email_only`: both written `null`), `malformed-post` (a post without an `id`:
+`NOT_FOUND` with the remedy).
 
 ## `s3-sigv4/cases.json`
 
