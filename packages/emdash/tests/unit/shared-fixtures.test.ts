@@ -1183,6 +1183,12 @@ const WAVE_6_CASES: Record<string, string[]> = {
 		"redirect-refused",
 		"redirect-key-withheld",
 		"rate-limited",
+		"not-ghost-200",
+		"rate-limit-no-retry-after",
+		"bad-request-masked",
+		"primary-tag-internal",
+		"content-key-status-null",
+		"malformed-post",
 	],
 };
 

@@ -1658,8 +1658,8 @@ for none. Then Ghost's own fields under their own names, in this order, each `nu
 (HTML), `featured`, `visibility`, `access`, `status` (Admin) or `null`, `email_only` (Admin) or `null`, `url`,
 `canonical_url`, `meta_title`, `meta_description`, `og_image`, `og_title`, `og_description`, `twitter_image`,
 `twitter_title`, `twitter_description`, `tags` and `authors` (lists of `{ id, name, slug, visibility }` for tags and
-`{ id, name, slug }` for authors, in Ghost's order), `primary_tag` and `primary_author` (the first tag's and the first
-author's `name`, or `null`). **No e-mail address is written**: the Admin API's authors carry one, and it is dropped.
+`{ id, name, slug }` for authors, in Ghost's order), `primary_tag` and `primary_author` (the first public tag's and the
+first author's `name`, or `null`). **No e-mail address is written**: the Admin API's authors carry one, and it is dropped.
 Ghost's own `published_at` is not repeated: it is `_publishedAt`.
 
 **HTML.** `html` is written as Ghost gives it. Ghost renders it from Lexical or mobiledoc on its side, so neither editor
@@ -1670,6 +1670,17 @@ to the old site, which break once it is shut down; the docs say to move those fi
 
 **Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
 `{ "key": "_id", "referenceMatch": "key", "html": ["html"] }`.
+
+**Open cases** (pinned by `ghost/not-ghost-200`, `rate-limit-no-retry-after`, `bad-request-masked`, `primary-tag-internal`,
+`content-key-status-null` and `malformed-post`):
+
+- A `200` that isn't the Ghost API's JSON is `NOT_FOUND` with the `404` message: the usual cause is the public domain.
+  So is a page item that isn't an object, or a post without a string `id`.
+- A `429` without a `Retry-After` that parses waits 2 s, under the same limit of 3 waits.
+- Any other `4xx`, such as `400`, is `CONNECT_FAILED`, quoting Ghost's message, with each e-mail address in it as `***`.
+- `primary_tag` is the first public tag's `name`: an internal tag, one whose name starts with `#`, never is.
+- With the Content key, `status` and `email_only` are `null`, even when the answer holds them.
+- One response is read up to the larger of 8 MiB and the site's size limit, which applies to the bytes written.
 
 **Errors** (the body is `{ "errors": [{ "message", "type", … }] }`):
 
