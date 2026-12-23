@@ -482,9 +482,19 @@ format, which no date matches, so every value fails `invalid_date`, and WordPres
 drops every attribute Portable Text doesn't keep, and WordPress keeps them in the stored HTML, where they do nothing.
 
 Nor is a source naming an OAuth credential a template key (section 14). An older plugin doesn't know the two kinds:
-EmDash before the 5A release reads such a credential entry as no credential, so the source fails with
-`CREDENTIAL_MISSING`, and its next credential save writes the list back without the entry. Going back to an older core
-after connecting an OAuth credential therefore loses it: it must be added and connected again.
+
+- EmDash before the 5A release reads such a credential entry as no credential, so the source fails with
+  `CREDENTIAL_MISSING`, and its next credential save writes the list back without the entry. Going back to an older
+  core after connecting an OAuth credential therefore loses it: it must be added, with its client secret, and
+  connected again.
+- WordPress before the 5A release does the same: `CredentialStore` reads the entry as no credential
+  (`CREDENTIAL_MISSING`), and its next save drops it, as it drops every entry of a kind it doesn't know. The sealed
+  token options (`flux_importer_oauth_<sha256(name)>`, holding refresh tokens) and any state records are left behind,
+  unused; the 5A plugin removes every `flux_importer_oauth_%` option on uninstall, and a credential's own options with
+  the credential.
+
+From the 5A release on, both cores keep a credential entry of a kind they don't know unchanged on every save, so a
+later kind doesn't repeat this.
 
 ## 6. Moving a template between platforms
 
@@ -1614,6 +1624,6 @@ them explicit because an OAuth credential holds tokens as well as a secret:
   `oauth2-code` credential is connected again on the new site, with that site's own redirect URL
   (`connectors.md` §10.3), and an `oauth2-client` credential fetches its first token at its first use.
 - **Without Pro**, a free core imports, keeps and exports a source naming an OAuth credential unchanged, and refuses
-  to fetch it, or to run its pickers, with `PRO_REQUIRED` (`connectors.md` §7).
+  to fetch it with `PRO_REQUIRED` (`connectors.md` §7). Its pickers are Pro routes, which don't exist without Pro.
 
 Section 5's "First release" gives the release from which each platform knows the two kinds.

@@ -1,7 +1,7 @@
 [
 	{
 		"name": "shopify-docs-example",
-		"source": "Shopify's former OAuth guide, 'Verification' (help.shopify.com/api/guides/authentication/oauth#verification): its example query and secret, digest reproduced exactly",
+		"source": "Shopify's former OAuth guide, 'Verification' (https://help.shopify.com/api/guides/authentication/oauth#verification, now offline), as quoted in https://exshopify.hexdocs.pm/Shopify.HMAC.html; digest reproduced exactly",
 		"secret": "hush",
 		"rawQuery": "code=0907a61c0c8d55e99db179b68161bc00&hmac=4712bf92ffc2917d15a2f5a273e39f0116667419aa4b6ac0b3baaf26fa3c4d20&shop=some-shop.myshopify.com&timestamp=1337178173",
 		"valid": true
@@ -43,14 +43,14 @@
 	},
 	{
 		"name": "repeated-key",
-		"source": "Flux: a repeated key, kept in the order received; a parsed map would lose one",
+		"source": "Flux's rule only (Shopify documents no array parameters for OAuth callbacks): a repeated key, kept in the order received; a parsed map would lose one",
 		"secret": "test-shopify-client-secret-not-real",
 		"rawQuery": "hmac=d8794ecafe093efb4a7753a039db5295f0219f3b8f6eb39570e127f9f4b0b719&code=test-shopify-code-not-real&ids[]=1&ids[]=2&shop=flux-fixture.myshopify.com&state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&timestamp=1796126400",
 		"valid": true
 	},
 	{
 		"name": "repeated-key-swapped",
-		"source": "Flux: the repeated key's values swapped under the same digest",
+		"source": "Flux's rule only: the repeated key's values swapped under the same digest",
 		"secret": "test-shopify-client-secret-not-real",
 		"rawQuery": "hmac=d8794ecafe093efb4a7753a039db5295f0219f3b8f6eb39570e127f9f4b0b719&code=test-shopify-code-not-real&ids[]=2&ids[]=1&shop=flux-fixture.myshopify.com&state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&timestamp=1796126400",
 		"valid": false

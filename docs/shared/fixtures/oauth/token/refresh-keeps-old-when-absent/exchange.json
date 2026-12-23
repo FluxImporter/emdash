@@ -17,6 +17,7 @@
 		"accessToken": "test-access-token-old-not-real",
 		"refreshToken": "test-refresh-token-1-not-real",
 		"expiresAt": "2026-12-01T11:59:30.000Z",
+		"refreshExpiresAt": "2027-02-01T12:00:00.000Z",
 		"scope": "catalog.read offline_access"
 	},
 	"now": "2026-12-01T12:00:00.000Z",

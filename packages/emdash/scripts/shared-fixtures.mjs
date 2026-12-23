@@ -226,6 +226,10 @@ if (connectorIssues.length > 0) {
 // ---------------------------------------------------------------------------------------------
 
 const oauthAt = process.argv.indexOf("--oauth");
+if (oauthAt !== -1 && !process.argv[oauthAt + 1]) {
+	console.error("--oauth needs a folder: --oauth <dir>");
+	process.exit(2);
+}
 const oauthDir = oauthAt === -1 ? join(outDir, "oauth") : process.argv[oauthAt + 1];
 
 function oauthProblems(dir) {

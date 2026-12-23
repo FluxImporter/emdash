@@ -278,14 +278,16 @@ connector's kind. A source row (`packages/emdash/src/plugin/sources.ts`) stores:
 - `config`, the provider's `parseConfig` result: the non-secret fields of the tables above, with their defaults, plus
   `credentials`;
 - `config.credentials`, an object mapping each secret's name (`password`, `privateKey`, `passphrase`,
-  `serviceAccountKey`, `apiKey`, `token`, `secretAccessKey`, `sessionToken`) to the name of a stored credential. The core checks that the map is well
+  `serviceAccountKey`, `apiKey`, `token`, `secretAccessKey`, `sessionToken`, and Wave 5's `credential`) to the name of
+a stored credential. The core checks that the map is well
   formed and that each credential exists (`BAD_CONFIG` otherwise). A secret value is never in `config`;
   `parseConfig` refuses one (`BAD_CONFIG`).
 
 At fetch time the provider gets `config` and `secrets`, where `secrets[name]` is the stored credential's value for each
-entry of `config.credentials` (`secrets.password`, `secrets.privateKey`, …). A credential deleted since is
-`CREDENTIAL_MISSING`. The "exactly one of `password` and `privateKey`" and "`passphrase` only with `privateKey`" rules
-of section 2.3, and the "exactly one of `serviceAccountKey` and `apiKey`" rule of section 2.6, apply to the keys of
+entry of `config.credentials` (`secrets.password`, `secrets.privateKey`, …). An entry naming an OAuth credential
+(section 10) isn't in `secrets`: the provider gets a token source for it instead (`tokens.<field>`, section 2.8). A
+credential deleted since is `CREDENTIAL_MISSING`. The "exactly one of `password` and `privateKey`" and "`passphrase` only with `privateKey`" rules
+of section 2.3, and the "exactly one of `serviceAccountKey`, `apiKey` and `credential`" rule of section 2.6, apply to the keys of
 `config.credentials`. `list_sources` and the other read tools show the kind and
 whether a credential is set, never `config` or a credential's name.
 
@@ -1958,7 +1960,7 @@ query") and the server's own message where there is one. Messages never contain 
 | `RATE_LIMITED` | (API connectors) The API kept refusing for its rate limit, or the account's monthly allowance is used up, past the waits section 2.6, 2.7, 2.10 or 2.11 allows. The message quotes the API's own. |
 | `TOO_MANY_PAGES` | (GraphQL) `maxPages` pages with records were fetched and the next page also has records, as `template-format.md` §10 defines it for URL paging. |
 | `DRIVER_MISSING` | (WordPress only, status 503) This site's PHP has no extension for the engine: PostgreSQL with neither `pgsql` nor `pdo_pgsql`, or MySQL without `mysqli`. WordPress itself needs `mysqli`, but a site on another database (the SQLite integration, as on Playground) may lack it. |
-| `PRO_REQUIRED` | (Wave 5, status 403, both platforms) A free core with no OAuth protocol registered (no Pro, or a Pro older than Wave 5) was asked to use an OAuth credential: a fetch or a picker of a source that names one, or an OAuth route (section 10.2). The message says it "needs Flux Importer Pro". On EmDash a `ServiceError`, on WordPress a `ProviderError`, each with status 403. With Pro installed, the licence gate's own `403` refusals (`LICENCE_*`) apply instead. |
+| `PRO_REQUIRED` | (Wave 5, status 403, both platforms) A free core with no OAuth protocol registered (no Pro, or a Pro older than Wave 5) was asked to use an OAuth credential: a fetch of a source that names one, an OAuth route (section 10.2), or `ProviderContext.tokenSource` (WordPress: `FetchStepInput::tokens()`). The message says it "needs Flux Importer Pro". On EmDash a `ServiceError`, on WordPress a `ProviderError`, each with status 403. Without Pro there are no picker routes; a picker route of a Pro that registers no protocol answers it with `400`, as section 2.8 maps a problem the admin can fix, never `403`. With Pro installed, the licence gate's own `403` refusals (`LICENCE_*`) apply instead. |
 
 For the API connectors, `CONNECT_FAILED` also covers a `5xx` answer that a retry didn't cure, a redirect (refused,
 sections 2.6 and 2.7), and a second `LIST_RECORDS_ITERATOR_NOT_AVAILABLE` from Airtable; `AUTH_FAILED` a token or key
@@ -2232,24 +2234,37 @@ Settled:
   `drive.metadata.readonly`. So the OAuth path has no spreadsheet picker and no Drive `modifiedTime` skip
   (sections 2.6 and 10.6). (Design appendix §15, question 3.)
 - **D28 The callback's `iss` follows RFC 9207 §2.4 (coordinator, 2026-12-23).** When the provider says it supports
-  `iss` (its profile's flag, or `authorization_response_iss_parameter_supported: true` in metadata the core already
-  holds), a callback without `iss` is refused with `mixup`; when it doesn't say so, an absent `iss` is accepted; a
-  present `iss` that isn't the profile's issuer is always refused. Google says it supports `iss`, so a `google`
-  callback without it is refused. The design appendix (§4.3) said to accept an absent `iss`. The cost: if Google ever
-  omits `iss`, every Google sign-in fails with `mixup`; the remedy is to flip the `google` profile's flag in a Pro
-  release (section 10.3).
+  `iss` (in its metadata, `authorization_response_iss_parameter_supported: true`), a callback without `iss` is refused with `mixup`; when it doesn't say so, an absent `iss` is accepted; a
+  present `iss` that isn't the profile's issuer is always refused. The protocol owns each profile's issuer and its
+  `required` flag (`issuer(profile)`, section 10.3), and the core hard-codes none. Google says it supports `iss`, so
+  Flux Importer Pro marks `google` `required`, and a `google` callback without `iss` is refused. The design appendix
+  (§4.3) said to accept an absent `iss`. The cost: if Google ever omits `iss`, every Google sign-in fails with `mixup`;
+  the remedy is to flip the `google` profile's flag in a Pro release, with no free-core release.
 
 ## 10. OAuth 2.0 credentials
 
 Wave 5, train 5A (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md` §4 and §10.1).
-Sections 10.1 to 10.7 are that appendix's §4.1 to §4.7, with its cross-references pointed at this document; the
-corrections made after re-reading the RFCs and the providers' pages are listed in the pull request that added this
-section. Section 10.8 fixes the completion results and section 10.9 the exact rules the shared fixtures
+Sections 10.1 to 10.7 are that appendix's §4.1 to §4.7, with its cross-references pointed at this document and the
+corrections listed below, made after re-reading the RFCs and the providers' pages. Section 10.8 fixes the completion results and section 10.9 the exact rules the shared fixtures
 pin (`docs/shared/fixtures/oauth/`, fixtures README).
+
+**Changes from the design appendix's §4.** Implementers follow this section where the two differ:
+
+- the callback's `iss` follows RFC 9207 §2.4, and the protocol says which profiles have an issuer and require `iss`
+  (section 10.3, D28); the appendix accepted an absent `iss`. The callback needs the protocol for every profile;
+- for a `4xx` answer the body's `error` decides before the status; `429` and `5xx` go by their status (section 10.7);
+- an answer without `scope` means the requested scope, and a refresh carries over `refreshToken`,
+  `refreshExpiresAt` and `scope` by fixed rules (sections 10.3 and 10.5);
+- `refresh_token_expires_in` is kept for Google too (section 10.3);
+- Google revocation sends the refresh token, or else the access token, in the form body (section 10.5);
+- section 10.7 has rows for a JSON answer without `access_token` and a non-Bearer `token_type`;
+- the WordPress redirect URL's acceptance by Shopify, and whether Shopify's `hmac` covers its `action`, are open
+  (section 10.3).
 
 The free cores own everything stateful: credential storage, the token source, the refresh lock, the order of refresh
 steps, the OAuth state records and the routes. Flux Importer Pro supplies the protocol only, as pure functions: the
-authorisation URL, the callback check, `exchange`, `refresh`, `clientCredentials` and Google's `revoke`. Without Pro
+authorisation URL, each profile's issuer and whether it requires `iss` (`issuer(profile)`, section 10.3), the
+callback check, `exchange`, `refresh`, `clientCredentials` and Google's `revoke`. Without Pro
 the cores know both kinds, keep them, and refuse to use them with `PRO_REQUIRED` (D24).
 
 ### 10.1 Where OAuth applies
@@ -2358,15 +2373,19 @@ The flow follows RFC 6749 §4.1, RFC 7636 and RFC 9700: exact redirect URLs, PKC
        so neither side can complete, and redirects with `oauth=expired`.
      - A provider `error` redirects with `oauth=denied`. Only the completion results of section 10.8 ever reach the
        `Location`, never provider text.
-     - `iss` (RFC 9207 §2.4, D28): a present `iss` that isn't the profile's issuer redirects with `oauth=mixup`. When
-       the provider says it supports `iss`, an absent `iss` redirects with `oauth=mixup` too; when it doesn't say so,
-       an absent `iss` is accepted. A provider says so by its profile's flag, or by
-       `authorization_response_iss_parameter_supported: true` in metadata the core already holds. `google` has the
-       flag, with the issuer `https://accounts.google.com` (Google's discovery document says it supports `iss`).
-       `shopify` doesn't say so. `generic` holds no metadata and no issuer in Wave 5, so an absent `iss` is accepted
-       and a present one isn't compared (`issuer` and metadata are later, design appendix §18).
-     - For `shopify`, `shop` must equal the record's, and the extension checks `hmac` against the **raw** query string
-       of `request.url`, with the client secret the core resolves (section 10.9).
+     - The callback needs the protocol for every profile: with none registered it deletes the record and redirects
+       with `oauth=pro_required`, so no code is stored that nobody can redeem.
+     - `iss` (RFC 9207 §2.4, D28). The protocol owns each profile's issuer and whether it requires `iss`:
+       `issuer(profile)` answers `{ issuer, required }` or nothing. A present `iss` that isn't the profile's issuer
+       redirects with `oauth=mixup`. With `required`, an absent `iss` redirects with `oauth=mixup` too; without it, an
+       absent `iss` is accepted. `required` means the provider says it supports `iss`
+       (`authorization_response_iss_parameter_supported: true` in its metadata). Flux Importer Pro answers
+       `{ issuer: "https://accounts.google.com", required: true }` for `google` (Google's discovery document says it
+       supports `iss`), and nothing for `shopify` and `generic`. A profile with no issuer accepts an absent `iss` and
+       doesn't compare a present one; `generic`'s `issuer` and metadata are later (design appendix §18). The core
+       never hard-codes an issuer, so changing one is a Pro release.
+     - For `shopify`, `shop`, lower-cased, must equal the record's, and the extension checks `hmac` against the **raw**
+       query string of `request.url`, with the client secret the core resolves (section 10.9).
      - Every failure above deletes the record before redirecting.
      - On success it stores `code` and `codeAt` by compare-and-set on the record version it read, which held no code.
        If the compare-and-set loses, another callback got there first: it deletes the record and redirects with
@@ -2415,9 +2434,13 @@ The flow follows RFC 6749 §4.1, RFC 7636 and RFC 9700: exact redirect URLs, PKC
 - **WordPress**: `admin_url('admin-post.php?action=flux_importer_oauth')`. Google's redirect-URI rules allow a query
   string (they refuse fragments, user info, wildcards, path traversal and open redirects; checked 2026-12-23).
   Shopify's docs say only that the URL must exactly match one of the app's allowed redirection URLs, and say nothing
-  either way about a query string, so this is confirmed against a Shopify dev store when the WordPress Shopify flow is
-  first run end to end. If Shopify refuses it, WordPress registers the rewrite path `<site>/flux-importer-oauth/`,
-  which hands over to the same handler with the same cookie and user checks (design appendix §14 F13).
+  either way about a query string, nor whether the callback's `hmac` covers a parameter already in the registered URL.
+  The raw query of a WordPress callback always holds `action=flux_importer_oauth`, which section 10.9's rule signs
+  with Shopify's own parameters. So a Shopify dev store must confirm both, before the WordPress Shopify sign-in ships:
+  that Shopify accepts the URL, and that a real callback's `hmac` verifies with `action` in the message. If either
+  fails, WordPress registers the rewrite path `<site>/flux-importer-oauth/`, whose query holds only Shopify's
+  parameters, and which hands over to the same handler with the same cookie and user checks; section 10.9 stays as it
+  is (design appendix §14 F13).
 
 The URL must be `https`, or `http` on `localhost` or `127.0.0.1` in development. Otherwise **Connect** answers
 `BAD_CONFIG`: "Set the site's public URL to an https address to sign in with OAuth". The browser follows the redirect, so
@@ -2467,8 +2490,14 @@ a token without an active licence. It then answers the stored access token while
 2. Re-read the token state. If another holder refreshed while this one waited, use its token and stop.
 3. Call the extension: `refresh({ credential, clientSecret, refreshToken, fetch })` for `oauth2-code`, or
    `clientCredentials({ credential, clientSecret, fetch })` for `oauth2-client`. `fetch` is the core's guarded fetch.
-4. Write the answer (section 10.4). The new refresh token replaces the old one when the answer has one, and the old one
-   is kept when it doesn't. The write retries until it lands; only a changed identity drops it.
+4. Write the answer (section 10.4). The write retries until it lands; only a changed identity drops it. The new state
+   is built from the answer, never by laying it over the stored state:
+   - `accessToken` is the answer's; `expiresAt` comes only from the answer's `expires_in`, and is absent without it
+     (the token is then used until a `401`), so a stale `expiresAt` never survives a refresh;
+   - `refreshToken` and `refreshExpiresAt` move together: with a `refresh_token` in the answer both are replaced, and
+     `refreshExpiresAt` is absent when the answer has no `refresh_token_expires_in`; without one both are kept;
+   - `scope` is the answer's, and is kept when the answer has none;
+   - `connectedAt` and `connectedBy` are kept.
 5. Release the lock.
 
 Rules around those steps:
@@ -2516,8 +2545,9 @@ Rules around those steps:
 
 ### 10.7 Errors
 
-The body's `error` decides before the status: a `401` whose body says `invalid_grant` (Shopify has been reported to
-answer a dead refresh token that way) is an `invalid_grant`.
+For a `4xx` answer the body's `error` decides before the status: a `401` whose body says `invalid_grant` (Shopify has
+been reported to answer a dead refresh token that way) is an `invalid_grant`. `429` and `5xx` go by their status,
+whatever the body says.
 
 | Answer | Code and message |
 | --- | --- |
@@ -2545,15 +2575,15 @@ asks `oauth/complete`.
 | Result | Answered by | When |
 | --- | --- | --- |
 | `connected` | completion | The code was exchanged and the tokens written. |
-| `expired` | callback, completion | No state record, or an expired one (600 s, or 120 s from `codeAt` at completion); a second callback for the same state, or a lost compare-and-set; a tab secret that doesn't match. |
+| `expired` | callback, completion | No state record, or an expired one (600 s, or 120 s from `codeAt` at completion); a second callback for the same state, or a lost compare-and-set; a tab secret that doesn't match; a credential edited or deleted since start, whose identity no longer matches when the tokens are written. |
 | `denied` | callback | The provider answered with an `error` (the user refused, or the provider did). |
-| `mixup` | callback | `iss` is present and isn't the profile's issuer (`google`: `https://accounts.google.com`), or is absent from a provider that says it supports `iss` (`google`) (section 10.3, D28). |
+| `mixup` | callback | `iss` is present and isn't the profile's issuer, or is absent while the protocol's `issuer(profile)` says `required` (`google`) (section 10.3, D28). |
 | `bad_signature` | callback | `shopify`: the `hmac` doesn't verify (section 10.9). |
 | `shop_mismatch` | callback | `shopify`: `shop` isn't the record's. |
 | `other_user` | completion, WordPress callback | The signed-in user isn't the one who started the flow, or (WordPress) lacks `manage_options`. |
 | `invalid_grant` | completion | The token endpoint answered `invalid_grant` to the code (section 10.7). |
 | `error` | callback, completion | Anything else: a callback with neither `code` nor `error`, the lock not coming free, or an exchange failure other than `invalid_grant`. A completion answer adds the failure's `code` and `message` (section 10.7). |
-| `pro_required` | callback, completion | No OAuth protocol is registered any more: Pro was removed or downgraded between start and completion, or before the callback of a `shopify` state, whose `hmac` only the protocol checks. |
+| `pro_required` | callback, completion | No OAuth protocol is registered any more (Pro removed, or downgraded to one without it, after start), for every profile: the callback deletes the record. |
 
 Every result but `connected` leaves the credential's stored tokens as they were. Every callback result deletes the
 state record. At completion, `expired` for a tab secret that doesn't match deletes it, while `other_user` and `error`

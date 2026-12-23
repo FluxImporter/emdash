@@ -1,0 +1,73 @@
+{
+	"name": "example-api",
+	"grant": "client_credentials",
+	"credential": {
+		"kind": "oauth2-client",
+		"profile": "generic",
+		"tokenUrl": "https://auth.example.com/oauth/token",
+		"clientId": "flux-fixture-client",
+		"clientAuth": "basic"
+	},
+	"secrets": {
+		"clientSecret": "test-client-secret-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "auth.example.com",
+			"path": "/oauth/token",
+			"query": [],
+			"form": [
+				[
+					"grant_type",
+					"client_credentials"
+				]
+			],
+			"headers": {
+				"content-type": "application/x-www-form-urlencoded",
+				"accept": "application/json",
+				"authorization": "Basic Zmx1eC1maXh0dXJlLWNsaWVudDp0ZXN0LWNsaWVudC1zZWNyZXQtbm90LXJlYWw="
+			},
+			"response": {
+				"status": 503,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"error": "temporarily_unavailable"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "auth.example.com",
+			"path": "/oauth/token",
+			"query": [],
+			"form": [
+				[
+					"grant_type",
+					"client_credentials"
+				]
+			],
+			"headers": {
+				"content-type": "application/x-www-form-urlencoded",
+				"accept": "application/json",
+				"authorization": "Basic Zmx1eC1maXh0dXJlLWNsaWVudDp0ZXN0LWNsaWVudC1zZWNyZXQtbm90LXJlYWw="
+			},
+			"wait": {
+				"min": 2000,
+				"max": 2000
+			},
+			"response": {
+				"status": 503,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"error": "temporarily_unavailable"
+				}
+			}
+		}
+	]
+}

@@ -656,16 +656,21 @@ const OAUTH_TOKEN_CASES = [
 	"refresh",
 	"refresh-rotation",
 	"refresh-keeps-old-when-absent",
+	"refresh-no-expires-in",
 	"invalid-grant-exchange",
 	"invalid-grant-refresh",
+	"refresh-401-invalid-grant",
 	"invalid-client",
 	"invalid-scope",
 	"scope-narrowed",
 	"no-expires-in",
 	"non-bearer-refused",
 	"html-error-body",
+	"no-access-token",
 	"redirect-refused",
 	"client-credentials-5xx-retried-once",
+	"client-credentials-5xx-twice",
+	"client-credentials-429-twice",
 	"refresh-5xx-not-retried",
 	"refresh-timeout-after-send-not-retried",
 	"shopify-client-credentials",
@@ -674,6 +679,8 @@ const OAUTH_TOKEN_CASES = [
 	"shopify-refresh-rotation",
 	"google-code-offline",
 	"google-revoke",
+	"google-revoke-access-token",
+	"google-revoke-fails",
 ];
 
 const OAUTH_CALLBACK_CASES = [
@@ -686,6 +693,9 @@ const OAUTH_CALLBACK_CASES = [
 	"shopify-shop-mismatch",
 	"shopify-bad-hmac",
 	"missing-code",
+	"second-callback",
+	"expired",
+	"no-protocol",
 ];
 
 /** connectors.md section 10.8. */
@@ -720,16 +730,30 @@ type OAuthExchange = {
 	credential: OAuthCredential;
 	secrets: { clientSecret?: string };
 	input?: { code: string; redirectUri: string; verifier: string };
-	stored?: { accessToken: string; refreshToken?: string };
+	stored?: OAuthTokenState;
 	now: string;
 	requests: {
 		host: string;
 		path: string;
 		form: [string, string][];
 		headers: Record<string, string>;
-		response: { status: number; delayMs?: number };
+		wait?: { min: number; max: number };
+		response: { status: number; delayMs?: number; body?: unknown };
 	}[];
 };
+
+/** Token state and the protocol's answer, with ISO dates (fixtures README, `oauth/`). */
+type OAuthTokenState = {
+	accessToken: string;
+	refreshToken?: string;
+	expiresAt?: string;
+	refreshExpiresAt?: string;
+	scope?: string;
+};
+
+/** Drops absent keys, so `toEqual` compares what is present only. */
+const present = (o: Record<string, unknown>) =>
+	Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
 /** The WHATWG form serialiser (connectors.md section 10.9). */
 const formEncode = (value: string) => new URLSearchParams([["x", value]]).toString().slice(2);
@@ -800,6 +824,7 @@ describe("oauth/ (Wave 5: OAuth credentials)", () => {
 		expect(cases.map((c) => c.name)).toEqual([
 			"generic-no-scope",
 			"generic-scope",
+			"generic-base-with-query",
 			"google",
 			"shopify",
 		]);
@@ -842,7 +867,8 @@ describe("oauth/ (Wave 5: OAuth credentials)", () => {
 									...pkce,
 								],
 							];
-			expect(c.url, c.name).toBe(`${base}?${new URLSearchParams(pairs).toString()}`);
+			const join = base.includes("?") ? "&" : "?";
+			expect(c.url, c.name).toBe(`${base}${join}${new URLSearchParams(pairs).toString()}`);
 			expect(c.url, c.name).not.toContain("grant_options");
 		}
 	});
@@ -892,6 +918,15 @@ describe("oauth/ (Wave 5: OAuth credentials)", () => {
 				expect(valid, name).toBe(expected.oauth !== "bad_signature");
 			}
 		}
+		expect(readOAuth("callback/no-protocol.json")).toMatchObject({
+			protocol: false,
+			expected: { oauth: "pro_required" },
+		});
+		const second = readOAuth("callback/second-callback.json");
+		expect(second.record.code).toEqual(expect.any(String));
+		expect(second.expected.oauth).toBe("expired");
+		const expired = readOAuth("callback/expired.json");
+		expect(Date.parse(expired.now) - Date.parse(expired.record.createdAt)).toBeGreaterThan(600_000);
 		const denied = readOAuth("callback/provider-error-with-text.json");
 		expect(denied.expected.oauth).toBe("denied");
 		expect(denied.expected.absent).toContain("The user said no");
@@ -904,6 +939,10 @@ describe("oauth/ (Wave 5: OAuth credentials)", () => {
 			const expected = readOAuth(`token/${name}/expected.json`);
 			const outcomes = ["tokens", "error", "result"].filter((k) => k in expected);
 			expect(outcomes, name).toHaveLength(1);
+			if ("answer" in expected && expected.answer !== null && "invalidGrant" in expected.answer) {
+				expect(expected.answer).toEqual({ invalidGrant: true });
+				expect(exchange.grant).not.toBe("client_credentials");
+			}
 			if ("result" in expected) {
 				expect(COMPLETION_RESULTS).toContain(expected.result);
 				expect(exchange.grant).toBe("authorization_code");
@@ -917,7 +956,8 @@ describe("oauth/ (Wave 5: OAuth credentials)", () => {
 				if (exchange.grant === "revoke") {
 					expect(r.host).toBe("oauth2.googleapis.com");
 					expect(r.path).toBe("/revoke");
-					expect(r.form).toEqual([["token", exchange.stored?.refreshToken]]);
+					const token = exchange.stored?.refreshToken ?? exchange.stored?.accessToken;
+					expect(r.form).toEqual([["token", token]]);
 					continue;
 				}
 				expect(r.headers["content-type"]).toBe("application/x-www-form-urlencoded");
@@ -959,6 +999,61 @@ describe("oauth/ (Wave 5: OAuth credentials)", () => {
 			if (exchange.grant !== "client_credentials") expect(exchange.requests).toHaveLength(1);
 		},
 	);
+
+	it.each(OAUTH_TOKEN_CASES)(
+		"token/%s: the protocol's answer follows from the body, and the core's tokens from the answer",
+		(name) => {
+			const exchange: OAuthExchange = readOAuth(`token/${name}/exchange.json`);
+			const expected = readOAuth(`token/${name}/expected.json`);
+			if (exchange.grant === "revoke") {
+				expect(expected).toEqual({ tokens: null, answer: null });
+				return;
+			}
+			if (!expected.tokens) return;
+			const answer: OAuthTokenState = expected.answer ?? expected.tokens;
+			const last = exchange.requests.at(-1);
+			const body = last?.response.body as Record<string, string | number | undefined>;
+			const sent = exchange.requests.reduce(
+				(at, r) => at + (r.wait?.min ?? 0),
+				Date.parse(exchange.now),
+			);
+			const timeAfter = (seconds: string | number | undefined) =>
+				seconds === undefined ? undefined : new Date(sent + Number(seconds) * 1000).toISOString();
+			expect(answer, name).toEqual(
+				present({
+					accessToken: body.access_token,
+					refreshToken: body.refresh_token,
+					expiresAt: timeAfter(body.expires_in),
+					refreshExpiresAt: timeAfter(body.refresh_token_expires_in),
+					scope: body.scope,
+				}),
+			);
+			const stored = exchange.stored;
+			// Sections 10.3 and 10.5: what the core carries over, and what it never does.
+			const tokens =
+				exchange.grant === "refresh_token"
+					? {
+							accessToken: answer.accessToken,
+							refreshToken: answer.refreshToken ?? stored?.refreshToken,
+							expiresAt: answer.expiresAt,
+							refreshExpiresAt: answer.refreshToken
+								? answer.refreshExpiresAt
+								: stored?.refreshExpiresAt,
+							scope: answer.scope ?? stored?.scope,
+						}
+					: { ...answer, scope: answer.scope ?? exchange.credential.scope };
+			expect(expected.tokens, name).toEqual(present(tokens));
+		},
+	);
+
+	it("refresh-no-expires-in: a stale expiresAt and an old refreshExpiresAt don't survive the refresh", () => {
+		const exchange: OAuthExchange = readOAuth("token/refresh-no-expires-in/exchange.json");
+		expect(Date.parse(exchange.stored?.expiresAt ?? "")).toBeLessThan(Date.parse(exchange.now));
+		expect(exchange.stored?.refreshExpiresAt).toEqual(expect.any(String));
+		const { tokens } = readOAuth("token/refresh-no-expires-in/expected.json");
+		expect(tokens).not.toHaveProperty("expiresAt");
+		expect(tokens).not.toHaveProperty("refreshExpiresAt");
+	});
 
 	it("uses fake secrets only: no value matches a real provider's token pattern", () => {
 		const all = readdirSync(oauth, { recursive: true, encoding: "utf8" })

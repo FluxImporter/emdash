@@ -4,5 +4,10 @@
 		"refreshToken": "test-refresh-token-1-not-real",
 		"expiresAt": "2026-12-01T13:00:00.000Z",
 		"scope": "catalog.read"
+	},
+	"answer": {
+		"accessToken": "test-access-token-1-not-real",
+		"refreshToken": "test-refresh-token-1-not-real",
+		"expiresAt": "2026-12-01T13:00:00.000Z"
 	}
 }

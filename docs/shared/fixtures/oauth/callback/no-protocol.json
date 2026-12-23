@@ -1,0 +1,20 @@
+{
+	"now": "2026-12-01T12:00:00.000Z",
+	"protocol": false,
+	"state": "zGmN92i42sMHJy6Kq0Uu49ltzgNM1e-Hzt4OKv45t6w",
+	"record": {
+		"credential": "example-api",
+		"profile": "generic",
+		"redirectUri": "https://cms.example.com/_emdash/api/plugins/fluximporter/oauth/callback",
+		"userId": "fixture-admin",
+		"createdAt": "2026-12-01T11:58:00.000Z"
+	},
+	"rawQuery": "code=test-callback-code-not-real&state=zGmN92i42sMHJy6Kq0Uu49ltzgNM1e-Hzt4OKv45t6w",
+	"expected": {
+		"oauth": "pro_required",
+		"record": "deleted",
+		"absent": [
+			"test-callback-code-not-real"
+		]
+	}
+}
