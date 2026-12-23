@@ -28,7 +28,7 @@
 						"format": "html",
 						"images": "import",
 						"imageErrors": "drop",
-						"expr": "$join(`g:additional_image_link`[[0..9]].('<p><img src=\"' & $replace($replace($, '&', '&amp;'), '\"', '%22') & '\"></p>'))"
+						"expr": "$join(`g:additional_image_link`[$type($) = 'string' and $trim($) != ''][[0..9]].('<p><img src=\"' & $replace($replace($, '&', '&amp;'), '\"', '%22') & '\"></p>'))"
 					},
 					"price": {
 						"type": "number",
@@ -95,7 +95,7 @@
 						"format": "html",
 						"images": "import",
 						"imageErrors": "drop",
-						"expr": "$join(`g:additional_image_link`[[0..9]].('<p><img src=\"' & $replace($replace($, '&', '&amp;'), '\"', '%22') & '\"></p>'))"
+						"expr": "$join(`g:additional_image_link`[$type($) = 'string' and $trim($) != ''][[0..9]].('<p><img src=\"' & $replace($replace($, '&', '&amp;'), '\"', '%22') & '\"></p>'))"
 					},
 					"price": {
 						"type": "number",

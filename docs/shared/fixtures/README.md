@@ -60,8 +60,9 @@ pins the connector fixtures and the presets as well.
 | `connectors/notion-blocks/<case>.json`, `<case>.html` | **Hand-written.** Notion block trees and the exact HTML the block mapping writes for each (`connectors.md` §3.4). |
 | `connectors/notion-properties.json` | **Hand-written.** One Notion property value of each type and its output value. |
 
-The generated preset files arrive with the engine code that produces them; until then the script doesn't write
-them.
+In `presets/<feed>.expected.json` a feed named `merchant-*` is read with `google-merchant`, any other with `rss`.
+The variant is the first that finds records with a value for each of its `requires` paths in the feed's first 20
+records (`chooseVariant`). A taxonomy role's terms are split as its mapping says; with `hierarchy` each term is a path.
 
 ### `jsonata-cases.json`
 

@@ -45,6 +45,7 @@ import { COUNT, M } from "./messages.js";
 import { looksLike, proposeField } from "./new-fields/infer.js";
 import { NewFields } from "./new-fields/NewFields.js";
 import { SchemaDiffDialog } from "./new-fields/SchemaDiffDialog.js";
+import { PresetRoles } from "./PresetRoles.js";
 import { useSuggestions } from "./useSuggestions.js";
 
 type T = (msg: Msg, values?: Values) => string;
@@ -413,6 +414,7 @@ export function MapStep() {
 					)}
 				</DragOverlay>
 			</DndContext>
+			<PresetRoles />
 			<NewFields
 				fields={state.newFields}
 				onChange={(slug, patch) => dispatch({ type: "fieldChanged", slug, patch })}

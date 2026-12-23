@@ -8,6 +8,7 @@ import {
 	type SourceProviders,
 } from "../sources/provider.js";
 import { MCP_TOOLS } from "./mcp.js";
+import { bindPresets, loadPresets } from "./presets.js";
 import { RETENTION_DAYS_DEFAULT } from "./retention.js";
 import { PERMISSION, routes } from "./routes.js";
 import { activate, CRON_HOOK_TIMEOUT_MS, cronHook } from "./scheduler.js";
@@ -183,6 +184,8 @@ export function createPlugin(
 	extensions: FluxImporterExtensions = {},
 ) {
 	const providers = providerRegistry(extensions.sourceProviders);
+	// Checked once: an invalid preset file is left out with a warning (design appendix §2.2).
+	const presets = loadPresets(extensions.presets);
 	const extraRoutes = extensions.routes ?? {};
 	const extraPages = extensions.admin?.pages ?? [];
 	const extraSettings = extensions.admin?.settings ?? {};
@@ -205,7 +208,8 @@ export function createPlugin(
 			...route,
 			// A public route (Task 33's push trigger) is checked by its own token, never a role.
 			...(route.public ? {} : { permission: route.permission ?? PERMISSION }),
-			handler: (ctx) => route.handler(bindSourceProviders(ctx, providers, settingKeys)),
+			handler: (ctx) =>
+				route.handler(bindPresets(bindSourceProviders(ctx, providers, settingKeys), presets)),
 		};
 	}
 	return definePlugin({

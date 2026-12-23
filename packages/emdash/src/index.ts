@@ -3,6 +3,12 @@ import { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "./meta.js";
 import { createPlugin, type FluxImporterOptions } from "./plugin/definition.js";
 
 export { type FluxImporterRoutesOptions, fluxImporterRoutes } from "./astro/integration.js";
+export {
+	type PresetFile,
+	type PresetRole,
+	type PresetVariant,
+	presetProblems,
+} from "./engine/presets.js";
 export { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "./meta.js";
 export { providerRouteError, readPickerInput } from "./plugin/pickers.js";
 export type { FetchLimits, LastFetch } from "./sources/fetcher.js";

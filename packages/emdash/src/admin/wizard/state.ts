@@ -60,6 +60,19 @@ export interface ProposedField {
 	translatable: boolean;
 	searchable: boolean;
 }
+/** A preset role the loaded template couldn't place (Wave 1 §2.4), with its mapping to use. */
+export interface PresetRoleHint {
+	role: string;
+	label: string;
+	mapping: Record<string, unknown>;
+}
+/** The preset chosen in Source (Wave 1 §2.5), and the roles Map couldn't place once applied. */
+export interface PresetChoice {
+	id: string;
+	label: string;
+	variant: { id: string; label: string };
+	unmatched: PresetRoleHint[];
+}
 export interface Options {
 	mode: "upsert" | "create" | "update";
 	updateFields: string[];
@@ -99,6 +112,8 @@ export interface WizardState {
 	options: Options;
 	/** The warnings of the save that made `base` (preflight F1); cleared by any later edit. */
 	saved: { warnings: string[] } | null;
+	/** "Start from a preset": Map loads its template on entry while nothing is mapped. */
+	preset: PresetChoice | null;
 	dryRun: { jobId: string; uploadId: string; total: number | null } | null;
 	run: { jobId: string } | null;
 	/**
@@ -133,6 +148,16 @@ export type WizardAction =
 	| { type: "suggestionFailed"; error: unknown; ask?: number }
 	| { type: "suggestionReceived"; reply: SuggestReply; overwriteUserRows: boolean; ask?: number }
 	| { type: "warningsDismissed" }
+	/** A preset matched the data: its source block replaces the step's, and the draft starts over. */
+	| {
+			type: "presetChosen";
+			preset: { id: string; label: string };
+			variant: { id: string; label: string };
+			sourceBlock: SourceBlock;
+			columns: SampleColumn[];
+	  }
+	/** The preset's template for the collection, loaded as the rows (`ask` as for a suggestion). */
+	| { type: "presetApplied"; template: Template; unmatched: PresetRoleHint[]; ask?: number }
 	| { type: "rowSet"; row: RowId; mapping: RowMapping }
 	| { type: "rowCleared"; row: RowId }
 	/** "Keep it": the user keeps a row's mapping as it is, which ends its check. */
@@ -193,6 +218,7 @@ export const initialState: WizardState = {
 	newFields: [],
 	options: DEFAULT_OPTIONS,
 	saved: null,
+	preset: null,
 	dryRun: null,
 	run: null,
 	optionsInputInvalid: false,
@@ -339,6 +365,7 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				columns: action.columns,
 				meta: flagMissingKeys(state, action.columns, action.sourceBlock.format),
 				suggestion: IDLE,
+				preset: null,
 			};
 		case "sourceFetched": {
 			if (state.source === null) return state;
@@ -363,6 +390,8 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 						? state.meta
 						: flagMissingKeys(state, action.columns, action.sourceBlock.format),
 				suggestion: IDLE,
+				// Settings edited by hand no longer match the preset's variant.
+				preset: null,
 			};
 		case "templateLoaded": {
 			const { rows, meta, options, target } = fromTemplate(action.base.template);
@@ -380,6 +409,7 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				optionsInputInvalid: false,
 				newFields: [],
 				suggestion: IDLE,
+				preset: null,
 			};
 		}
 		case "targetChosen": {
@@ -389,7 +419,16 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				translationLocale: action.translationLocale,
 			};
 			if (state.target?.collection === action.collection) return { ...state, target };
-			return { ...state, target, rows: {}, meta: {}, newFields: [], suggestion: IDLE };
+			return {
+				...state,
+				target,
+				rows: {},
+				meta: {},
+				newFields: [],
+				suggestion: IDLE,
+				// Another collection's roles: Map asks `presets/apply` again.
+				preset: state.preset === null ? null : { ...state.preset, unmatched: [] },
+			};
 		}
 		case "suggestionStarted":
 			return {
@@ -410,6 +449,33 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 			};
 		case "warningsDismissed":
 			return { ...state, suggestion: { ...state.suggestion, dismissed: true } };
+		case "presetChosen":
+			// A new draft from the preset: nothing of a loaded template stays, its rules included
+			// (§2.4: a preset never sets `rules.missing`).
+			return {
+				...state,
+				sourceBlock: action.sourceBlock,
+				columns: action.columns,
+				preset: { ...action.preset, variant: action.variant, unmatched: [] },
+				base: null,
+				rows: {},
+				meta: {},
+				newFields: [],
+				options: DEFAULT_OPTIONS,
+				optionsInputInvalid: false,
+				suggestion: IDLE,
+			};
+		case "presetApplied": {
+			if (state.preset === null) return state;
+			const { rows, meta } = fromTemplate(action.template);
+			return {
+				...state,
+				rows,
+				meta,
+				preset: { ...state.preset, unmatched: action.unmatched },
+				suggestion: { status: "done", dismissed: false },
+			};
+		}
 		case "rowSet":
 			return {
 				...state,
@@ -482,7 +548,13 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
  * collection) or asked again since. Only an answer that names its ask is checked.
  */
 function staleAnswer(state: WizardState, action: WizardAction): boolean {
-	if (action.type !== "suggestionReceived" && action.type !== "suggestionFailed") return false;
+	if (
+		action.type !== "suggestionReceived" &&
+		action.type !== "suggestionFailed" &&
+		action.type !== "presetApplied"
+	) {
+		return false;
+	}
 	if (action.ask === undefined) return false;
 	return state.suggestion.status !== "loading" || state.suggestion.ask !== action.ask;
 }

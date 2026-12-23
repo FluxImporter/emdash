@@ -5,6 +5,7 @@ import type { Remap } from "../engine/remap.js";
 import type { Job, JobStatus, RecordRow, RecordStatus } from "../engine/types.js";
 import type { CredentialInfo } from "../plugin/credentials.js";
 import type { EntryInfo } from "../plugin/entry-info.js";
+import type { ApplyPresetReply } from "../plugin/presets.js";
 import type {
 	CreateScheduleInput,
 	ScheduleView,
@@ -327,6 +328,15 @@ export const api = {
 			...(i.source === undefined ? {} : { source: i.source }),
 			...(i.hints === undefined ? {} : { hints: i.hints }),
 		}),
+	/** The extension's presets (Wave 1 §2.5); `404 NO_PRESETS` without one. */
+	presets: () =>
+		callRoute<{ presets: { id: string; label: string; description: string }[] }>(
+			"presets/list",
+			{},
+		),
+	/** The variant and source block; with a collection and locale also the template. */
+	applyPreset: (i: { presetId: string; uploadId: string; collection?: string; locale?: string }) =>
+		callRoute<ApplyPresetReply>("presets/apply", i),
 	applySchema: (i: { collection: string; fields: ApplyField[]; dryRun: boolean }) =>
 		callRoute<ApplyResult>("schema/apply", i),
 	createJob: (i: CreateJobInput | RerunJobInput | ImportDryRunInput) =>

@@ -1,0 +1,126 @@
+{
+	"preset": "rss",
+	"variant": "rss2",
+	"records": [
+		{
+			"key": "https://notices.example.org/road-closed",
+			"slug": {
+				"output": "road-closed-on-monday"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T12:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Road closed on Monday"
+				},
+				"link": {
+					"output": "https://notices.example.org/road-closed"
+				},
+				"summary": {
+					"output": "The high street is closed from 9 to 5."
+				},
+				"content": {
+					"output": "The high street is closed from 9 to 5."
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "https://notices.example.org/library-hours",
+			"slug": {
+				"output": "library-hours"
+			},
+			"publishedAt": {
+				"output": "2026-11-19T12:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Library hours"
+				},
+				"link": {
+					"output": "https://notices.example.org/library-hours"
+				},
+				"summary": {
+					"output": "An empty guid falls back to the link too."
+				},
+				"content": {
+					"output": "An empty guid falls back to the link too."
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": null,
+			"slug": {
+				"output": "an-item-with-neither"
+			},
+			"publishedAt": {
+				"output": "2026-11-18T12:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "An item with neither"
+				},
+				"link": {
+					"output": null
+				},
+				"summary": {
+					"output": "No guid and no link: the record has no key."
+				},
+				"content": {
+					"output": "No guid and no link: the record has no key."
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"enclosure": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		}
+	]
+}

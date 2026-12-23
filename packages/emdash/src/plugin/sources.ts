@@ -779,7 +779,7 @@ function checkResult(
  * A provider's context: the extension's KV namespace (`extensionKv`) and only the settings an
  * extension declared; any other key rejects. Narrow wrappers, so the provider never holds `ctx`.
  */
-function providerContext(source: ProviderContextSource): ProviderContext {
+export function providerContext(source: ProviderContextSource): ProviderContext {
 	const { settings, settingKeys } = source;
 	return Object.freeze({
 		kv: extensionKv(source),

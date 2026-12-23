@@ -1,0 +1,420 @@
+{
+	"preset": "google-merchant",
+	"variant": "rss2",
+	"records": [
+		{
+			"key": "P-1",
+			"slug": {
+				"output": "point-decimal"
+			},
+			"fields": {
+				"title": {
+					"output": "Point decimal"
+				},
+				"description": {
+					"output": null
+				},
+				"link": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"gallery": {
+					"output": null
+				},
+				"price": {
+					"output": 15
+				},
+				"currency": {
+					"output": "USD"
+				},
+				"sale_price": {
+					"output": null
+				},
+				"availability": {
+					"output": null
+				},
+				"brand": {
+					"output": null
+				},
+				"gtin": {
+					"output": null
+				},
+				"mpn": {
+					"output": null
+				},
+				"condition": {
+					"output": null
+				},
+				"product_type": {
+					"output": null
+				},
+				"item_group_id": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "P-2",
+			"slug": {
+				"output": "comma-thousands-point-decimal"
+			},
+			"fields": {
+				"title": {
+					"output": "Comma thousands, point decimal"
+				},
+				"description": {
+					"output": null
+				},
+				"link": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"gallery": {
+					"output": null
+				},
+				"price": {
+					"error": {
+						"code": "invalid_number"
+					}
+				},
+				"currency": {
+					"output": "USD"
+				},
+				"sale_price": {
+					"output": null
+				},
+				"availability": {
+					"output": null
+				},
+				"brand": {
+					"output": null
+				},
+				"gtin": {
+					"output": null
+				},
+				"mpn": {
+					"output": null
+				},
+				"condition": {
+					"output": null
+				},
+				"product_type": {
+					"output": null
+				},
+				"item_group_id": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "P-3",
+			"slug": {
+				"output": "comma-decimal"
+			},
+			"fields": {
+				"title": {
+					"output": "Comma decimal"
+				},
+				"description": {
+					"output": null
+				},
+				"link": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"gallery": {
+					"output": null
+				},
+				"price": {
+					"error": {
+						"code": "invalid_number"
+					}
+				},
+				"currency": {
+					"output": "EUR"
+				},
+				"sale_price": {
+					"output": null
+				},
+				"availability": {
+					"output": null
+				},
+				"brand": {
+					"output": null
+				},
+				"gtin": {
+					"output": null
+				},
+				"mpn": {
+					"output": null
+				},
+				"condition": {
+					"output": null
+				},
+				"product_type": {
+					"output": null
+				},
+				"item_group_id": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "P-4",
+			"slug": {
+				"output": "whole-number"
+			},
+			"fields": {
+				"title": {
+					"output": "Whole number"
+				},
+				"description": {
+					"output": null
+				},
+				"link": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"gallery": {
+					"output": null
+				},
+				"price": {
+					"output": 1299
+				},
+				"currency": {
+					"output": "EUR"
+				},
+				"sale_price": {
+					"output": null
+				},
+				"availability": {
+					"output": null
+				},
+				"brand": {
+					"output": null
+				},
+				"gtin": {
+					"output": null
+				},
+				"mpn": {
+					"output": null
+				},
+				"condition": {
+					"output": null
+				},
+				"product_type": {
+					"output": null
+				},
+				"item_group_id": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "P-5",
+			"slug": {
+				"output": "not-a-price"
+			},
+			"fields": {
+				"title": {
+					"output": "Not a price"
+				},
+				"description": {
+					"output": null
+				},
+				"link": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"gallery": {
+					"output": null
+				},
+				"price": {
+					"error": {
+						"code": "invalid_number"
+					}
+				},
+				"currency": {
+					"output": null
+				},
+				"sale_price": {
+					"output": null
+				},
+				"availability": {
+					"output": null
+				},
+				"brand": {
+					"output": null
+				},
+				"gtin": {
+					"output": null
+				},
+				"mpn": {
+					"output": null
+				},
+				"condition": {
+					"output": null
+				},
+				"product_type": {
+					"output": null
+				},
+				"item_group_id": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "P-6",
+			"slug": {
+				"output": "no-price"
+			},
+			"fields": {
+				"title": {
+					"output": "No price"
+				},
+				"description": {
+					"output": null
+				},
+				"link": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"gallery": {
+					"output": null
+				},
+				"price": {
+					"output": null
+				},
+				"currency": {
+					"output": null
+				},
+				"sale_price": {
+					"output": null
+				},
+				"availability": {
+					"output": null
+				},
+				"brand": {
+					"output": null
+				},
+				"gtin": {
+					"output": null
+				},
+				"mpn": {
+					"output": null
+				},
+				"condition": {
+					"output": null
+				},
+				"product_type": {
+					"output": null
+				},
+				"item_group_id": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "P-7",
+			"slug": {
+				"output": "point-thousands-comma-decimal"
+			},
+			"fields": {
+				"title": {
+					"output": "Point thousands, comma decimal"
+				},
+				"description": {
+					"output": null
+				},
+				"link": {
+					"output": null
+				},
+				"image": {
+					"output": null
+				},
+				"gallery": {
+					"output": null
+				},
+				"price": {
+					"error": {
+						"code": "invalid_number"
+					}
+				},
+				"currency": {
+					"output": "EUR"
+				},
+				"sale_price": {
+					"output": null
+				},
+				"availability": {
+					"output": null
+				},
+				"brand": {
+					"output": null
+				},
+				"gtin": {
+					"output": null
+				},
+				"mpn": {
+					"output": null
+				},
+				"condition": {
+					"output": null
+				},
+				"product_type": {
+					"output": null
+				},
+				"item_group_id": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"product_categories": {
+					"output": null
+				}
+			}
+		}
+	]
+}

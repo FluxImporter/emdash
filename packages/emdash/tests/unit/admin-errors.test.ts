@@ -35,7 +35,10 @@ describe("the wizard's error and warning sentences", () => {
 	});
 
 	it("pins the code lists (F22, the M6d warnings table)", () => {
-		expect(WIZARD_ERROR_CODES).toHaveLength(61);
+		expect(WIZARD_ERROR_CODES).toHaveLength(63);
+		// Wave 1 §2.5: the preset routes' own refusals.
+		for (const c of ["PRESET_NO_MATCH", "PRESET_NOT_FOUND"])
+			expect(WIZARD_ERROR_CODES).toContain(c);
 		// Task 34: Run again on the same file.
 		expect(WIZARD_ERROR_CODES).toContain("NO_STAGED_FILE");
 		// Task 34 fix 1: Import for real names its dry run (Ruling 38).

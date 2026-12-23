@@ -164,7 +164,9 @@ describe("the Source step", () => {
 		reply.resolve({ uploadId: UPLOAD_ID, bytes: file.size });
 		await waitFor(() => expect(readState().keys).toEqual(["id", "title"]));
 		expect(screen.queryByRole("meter")).toBeNull();
-		expect(calls.filter((c) => c.route !== "templates/list")).toEqual([
+		// The saved templates and the presets (wizard-presets.test.tsx) are listed alongside.
+		const listed = new Set(["templates/list", "presets/list"]);
+		expect(calls.filter((c) => !listed.has(c.route))).toEqual([
 			{
 				method: "POST",
 				path: "/_emdash/api/fluximporter/uploads?filename=posts.csv",

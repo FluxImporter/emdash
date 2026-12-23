@@ -187,6 +187,12 @@ export function SourceStep() {
 
 	const fail = useCallback((e: Described) => setError(e), []);
 
+	/** A preset's source block replaced the wizard's: the settings shown here follow (§2.5). */
+	const presetChosen = useCallback((b: SourceBlock) => {
+		setBlock(b);
+		setAssumed(false);
+	}, []);
+
 	const changeBlock = (b: SourceBlock) => {
 		if (choice === null) return;
 		if (b.format !== block.format) setAssumed(false);
@@ -271,7 +277,7 @@ export function SourceStep() {
 				)}
 				<div className="flex min-w-0 flex-1 flex-col gap-5">
 					{choice === null ? null : <RowFilter block={block} busy={busy} onChange={changeBlock} />}
-					<TemplatePicker enabled={usable} busy={busy} run={run} />
+					<TemplatePicker enabled={usable} busy={busy} run={run} onPresetChosen={presetChosen} />
 				</div>
 			</div>
 			{offersPaging(choice, block) ? (

@@ -65,6 +65,7 @@ export class EmDashLookups implements LookupPort {
 		const defs = await this.tax().getAll();
 		return defs.map((d) => ({
 			name: d.name,
+			label: d.label,
 			hierarchical: d.hierarchical,
 			collections: d.collections,
 			locale: d.locale,

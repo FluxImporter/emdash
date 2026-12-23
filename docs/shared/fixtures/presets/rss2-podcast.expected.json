@@ -1,0 +1,98 @@
+{
+	"preset": "rss",
+	"variant": "rss2",
+	"records": [
+		{
+			"key": "podcast-example-ep-12",
+			"slug": {
+				"output": "episode-12-brass-and-glass"
+			},
+			"publishedAt": {
+				"output": "2026-11-24T06:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Episode 12: Brass and glass"
+				},
+				"link": {
+					"output": "https://podcast.example.com/episodes/12"
+				},
+				"summary": {
+					"output": "<p>We talk about <em>brass</em> fittings.</p>"
+				},
+				"content": {
+					"output": "<p>We talk about <em>brass</em> fittings.</p>"
+				},
+				"author": {
+					"output": "hosts@podcast.example.com (Sam and Kim)"
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": {
+						"url": "https://cdn.podcast.example.com/ep12-cover.jpg",
+						"key": "ucc3a633a5378ee77407058ea20201d013d70a36c57b8ab9be5533b706d8fb82e"
+					}
+				},
+				"enclosure": {
+					"output": {
+						"url": "https://cdn.podcast.example.com/ep12.mp3",
+						"key": "ufe1275c63c57dded329d60ac1ed9c3ebe7a8f3cbc2cd563fca3bbecd47bcaa7c"
+					}
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		},
+		{
+			"key": "podcast-example-ep-11",
+			"slug": {
+				"output": "episode-11-wiring-safely"
+			},
+			"publishedAt": {
+				"output": "2026-11-17T06:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Episode 11: Wiring safely"
+				},
+				"link": {
+					"output": "https://podcast.example.com/episodes/11"
+				},
+				"summary": {
+					"output": "Earth, fuses and testers."
+				},
+				"content": {
+					"output": "Earth, fuses and testers."
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": null
+				},
+				"image": {
+					"output": {
+						"url": "https://cdn.podcast.example.com/ep11-cover.png",
+						"key": "ub585331a1463cca6465ee6ff9e47d7971270245f9837e5836794f6b1b26b1de8"
+					}
+				},
+				"enclosure": {
+					"output": {
+						"url": "https://cdn.podcast.example.com/ep11.m4a",
+						"key": "u6f9c0bd95261f6b369ecc884e7fd1049e8efa44c88635b147f3e66954fa97ebe"
+					}
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		}
+	]
+}

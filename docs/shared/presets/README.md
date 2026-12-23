@@ -73,12 +73,12 @@ formats stays byte for byte the same.
 | `variants[].id` | string | Required: as `id`, unique within the preset. |
 | `variants[].label` | string | Required: 1 to 100 characters. |
 | `variants[].requires` | array of paths | Optional, default `[]`: paths (as `from` reads them) of which each must have a value in at least one sampled record for the variant to match. |
-| `variants[].template` | object | Required: a template v1 as `docs/shared/template-format.md` defines it, with no `collection`, `locale`, `target`, `bylines`, `translationOf` or `publishAt`. Each key of `fields` is a role named in `roles`; each key of `taxonomies` is a taxonomy role named in `taxonomies`. A variant may leave a role out. |
+| `variants[].template` | object | Required: a template v1 as `docs/shared/template-format.md` defines it, with no `collection`, `locale`, `target`, `bylines`, `translationOf` or `publishAt`. Each key of `fields` is a role named in `roles`; each key of `taxonomies` is a taxonomy role named in `taxonomies`. A variant may leave a role out. `rules.mode`, when set, is `upsert`, and `rules.missing` is never set. |
 | `roles` | object | Required: each role's name (the syntax of an EmDash field slug, `^[a-z][a-z0-9_]{0,62}$`) to `{ label, match, wordpress? }`. Key order is priority order. |
 | `roles.<role>.label` | string | Required: 1 to 100 characters. |
-| `roles.<role>.match` | array of strings, 1 to 12 | Names a field may have for the role to match it (EmDash only). |
+| `roles.<role>.match` | array of strings, 1 to 12 | Names, of 1 to 100 characters each, a field may have for the role to match it (EmDash only). |
 | `roles.<role>.wordpress` | string | Optional: the WordPress field target the role maps to (`post_title`, `post_content`, `post_excerpt`, `post_thumbnail` or a `meta:<key>`). Without it the role isn't mapped on WordPress unless the user maps it. |
-| `taxonomies` | object | Optional: each taxonomy role to `{ label, match, wordpress? }`, as for roles; `wordpress` names a taxonomy (1 to 32 characters of `a-z`, `0-9`, `_` and `-`). |
+| `taxonomies` | object | Optional: at least one taxonomy role, each to `{ label, match, wordpress? }`, as for roles; `wordpress` names a taxonomy (1 to 32 characters of `a-z`, `0-9`, `_` and `-`). A taxonomy role never has the name of a role in `roles`. |
 
 Any other key is refused. Both plugins check a preset file when they load it, against these rules and against their
 template validation: every variant's template is a valid template once a collection (EmDash) or a target (WordPress)
@@ -119,8 +119,9 @@ expression rather than a `from` path, because of how the XML reader gives record
 - `product_categories` reads the first `g:product_type` as one term path split on `>` (`hierarchy: ">"`, with `|` as
   the separator between terms): in a hierarchical taxonomy `Home > Lighting > Lamps` is Lamps under Lighting under
   Home. A flat taxonomy ignores `hierarchy` and keeps the whole text as one term.
-- The Merchant gallery is built as `<p><img src="…"></p>` per `g:additional_image_link`, at most 10, with `"`
-  written as `%22` and `&` as `&amp;` in each URL, and imported as Portable Text images.
+- The Merchant gallery is built as `<p><img src="…"></p>` per non-blank `g:additional_image_link`, at most 10, with
+  `"` written as `%22` and `&` as `&amp;` in each URL, and imported as Portable Text images. A product with no
+  additional image gets no gallery.
 
 `docs/shared/fixtures/presets/` holds sample feeds for both presets, and `<feed>.expected.json` what each preset gives
 for them on EmDash.

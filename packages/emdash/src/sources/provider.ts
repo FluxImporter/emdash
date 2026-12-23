@@ -248,6 +248,17 @@ export interface FluxImporterExtensions {
 		pages?: readonly AdminPage[];
 		settings?: Readonly<Record<string, SettingField>>;
 	};
+	/**
+	 * Presets for the wizard's "Start from a preset" (Wave 1 design appendix §2): `files` are
+	 * preset files as docs/shared/presets/README.md defines them, checked once by `createPlugin`
+	 * (an invalid one, or a second with the same `id`, is left out with a console warning).
+	 * `presets/apply` asks `require` before it reads anything and answers its refusal (a
+	 * `ProviderError`) with its code and status; `presets/list` needs no check.
+	 */
+	presets?: {
+		files: readonly unknown[];
+		require(context: ProviderContext): Promise<void>;
+	};
 }
 
 export type SourceProviders = ReadonlyMap<string, SourceProvider>;

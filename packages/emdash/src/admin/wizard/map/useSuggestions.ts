@@ -12,6 +12,8 @@ let asks = 0;
  * asks `templates/suggest` once, with no `ai` flag: the route then uses the configured provider,
  * if any. `ask(overwrite)` asks again; it never rejects, a failure becomes the suggestion's error.
  * A saved source's provider hints (its form's `suggest`, connectors.md §2.8) go with each ask.
+ * With a preset chosen in Source (Wave 1 §2.5) the entry asks `presets/apply` instead, once, and
+ * loads the template it answers; "Suggest mapping" still asks `templates/suggest`.
  */
 export function useSuggestions(): {
 	ask(overwrite: boolean): Promise<void>;
@@ -47,12 +49,33 @@ export function useSuggestions(): {
 		[collection, locale, uploadId, sourceBlock, hints, dispatch],
 	);
 
+	const presetId = state.preset?.id ?? null;
+	const applyPreset = useCallback(async () => {
+		if (presetId === null || collection === null || locale === null || uploadId === null) return;
+		asks += 1;
+		const id = asks;
+		dispatch({ type: "suggestionStarted", ask: id });
+		try {
+			const reply = await api.applyPreset({ presetId, uploadId, collection, locale });
+			if (reply.template === undefined) throw new Error("presets/apply answered no template");
+			const unmatched = (reply.unmatched ?? []).map((role) => ({
+				role,
+				label: reply.roles?.[role]?.label ?? role,
+				mapping: reply.roles?.[role]?.mapping ?? {},
+			}));
+			dispatch({ type: "presetApplied", template: reply.template, unmatched, ask: id });
+		} catch (error) {
+			dispatch({ type: "suggestionFailed", error, ask: id });
+		}
+	}, [presetId, collection, locale, uploadId, dispatch]);
+
 	const empty = Object.keys(state.rows).length === 0;
 	useEffect(() => {
 		if (!empty || suggestion.status !== "idle") return;
 		// Keyed by the draft's generation, so a remount before the first answer asks once.
-		void once(`suggest:${generation}`, () => ask(false));
-	}, [empty, suggestion.status, generation, once, ask]);
+		if (presetId !== null) void once(`preset:${generation}`, applyPreset);
+		else void once(`suggest:${generation}`, () => ask(false));
+	}, [empty, suggestion.status, generation, once, ask, presetId, applyPreset]);
 
 	return { ask, status: suggestion.status, reply: suggestion.reply };
 }

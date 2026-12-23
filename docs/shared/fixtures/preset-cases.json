@@ -1,0 +1,474 @@
+[
+	{
+		"preset": "rss",
+		"variant": "rss2",
+		"target": {
+			"collection": "posts",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "excerpt",
+					"label": "Excerpt",
+					"type": "text"
+				},
+				{
+					"slug": "body",
+					"label": "Body",
+					"type": "portableText"
+				},
+				{
+					"slug": "featured_image",
+					"label": "Featured image",
+					"type": "image"
+				},
+				{
+					"slug": "source_url",
+					"label": "Source URL",
+					"type": "url"
+				},
+				{
+					"slug": "flux_source_id",
+					"label": "Source ID",
+					"type": "string"
+				}
+			],
+			"taxonomies": [
+				{
+					"name": "tags",
+					"label": "Tags"
+				}
+			]
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "xml",
+					"records": "rss/channel/item"
+				},
+				"collection": "posts",
+				"locale": "en",
+				"key": {
+					"expr": "($g := $type(guid) = 'object' ? guid.`#text` : guid; $g ? $g : link)"
+				},
+				"slug": {
+					"from": "title"
+				},
+				"fields": {
+					"title": {
+						"from": "title",
+						"type": "text"
+					},
+					"source_url": {
+						"from": "link",
+						"type": "text"
+					},
+					"excerpt": {
+						"from": "description",
+						"type": "text"
+					},
+					"body": {
+						"expr": "`content:encoded` ? `content:encoded` : description",
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop"
+					},
+					"featured_image": {
+						"expr": "($e := enclosure[$substring(`@type`, 0, 6) = 'image/'][0].`@url`; $m := `media:content`[`@medium` = 'image' or $substring(`@type`, 0, 6) = 'image/'][0].`@url`; $e ? $e : ($m ? $m : `media:thumbnail`[0].`@url`))",
+						"type": "image"
+					}
+				},
+				"taxonomies": {
+					"tags": {
+						"expr": "category.($type($) = 'object' ? `#text` : $)",
+						"create": true
+					}
+				},
+				"publishedAt": {
+					"from": "pubDate",
+					"format": "rfc2822"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"author",
+				"updated",
+				"enclosure"
+			]
+		}
+	},
+	{
+		"preset": "rss",
+		"variant": "atom",
+		"target": {
+			"collection": "posts",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "excerpt",
+					"label": "Excerpt",
+					"type": "text"
+				},
+				{
+					"slug": "body",
+					"label": "Body",
+					"type": "portableText"
+				},
+				{
+					"slug": "featured_image",
+					"label": "Featured image",
+					"type": "image"
+				},
+				{
+					"slug": "source_url",
+					"label": "Source URL",
+					"type": "url"
+				},
+				{
+					"slug": "flux_source_id",
+					"label": "Source ID",
+					"type": "string"
+				}
+			],
+			"taxonomies": [
+				{
+					"name": "tags",
+					"label": "Tags"
+				}
+			]
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "xml",
+					"records": "feed/entry"
+				},
+				"collection": "posts",
+				"locale": "en",
+				"key": {
+					"from": "id"
+				},
+				"slug": {
+					"from": "title"
+				},
+				"fields": {
+					"title": {
+						"from": "title",
+						"type": "text"
+					},
+					"source_url": {
+						"expr": "link[$not($exists(`@rel`)) or `@rel` = 'alternate'][0].`@href`",
+						"type": "text"
+					},
+					"excerpt": {
+						"from": "summary",
+						"type": "text"
+					},
+					"body": {
+						"expr": "($c := content[$not($exists(`@type`)) or `@type` = 'html' or `@type` = 'text'][0]; $type($c) = 'object' ? $c.`#text` : $c)",
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop"
+					},
+					"featured_image": {
+						"expr": "($l := link[`@rel` = 'enclosure' and $substring(`@type`, 0, 6) = 'image/'][0].`@href`; $l ? $l : `media:thumbnail`[0].`@url`)",
+						"type": "image"
+					}
+				},
+				"taxonomies": {
+					"tags": {
+						"expr": "category.`@term`",
+						"create": true
+					}
+				},
+				"publishedAt": {
+					"expr": "published ? published : updated"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"author",
+				"updated",
+				"enclosure"
+			]
+		}
+	},
+	{
+		"preset": "google-merchant",
+		"variant": "rss2",
+		"target": {
+			"collection": "products",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "name",
+					"label": "Name",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "price",
+					"label": "Price",
+					"type": "number"
+				},
+				{
+					"slug": "currency",
+					"label": "Currency",
+					"type": "string"
+				},
+				{
+					"slug": "photo",
+					"label": "Photo",
+					"type": "image"
+				},
+				{
+					"slug": "brand",
+					"label": "Brand",
+					"type": "string"
+				},
+				{
+					"slug": "availability",
+					"label": "Availability",
+					"type": "select",
+					"validation": {
+						"options": [
+							"in_stock",
+							"out_of_stock",
+							"preorder",
+							"backorder"
+						]
+					}
+				},
+				{
+					"slug": "gtin",
+					"label": "GTIN",
+					"type": "string"
+				}
+			],
+			"taxonomies": []
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "xml",
+					"records": "rss/channel/item"
+				},
+				"collection": "products",
+				"locale": "en",
+				"key": {
+					"from": "g:id"
+				},
+				"slug": {
+					"expr": "title ? title : `g:title`"
+				},
+				"fields": {
+					"name": {
+						"expr": "title ? title : `g:title`",
+						"type": "text"
+					},
+					"photo": {
+						"from": "g:image_link",
+						"type": "image"
+					},
+					"price": {
+						"expr": "($p := $trim(`g:price`); $n := $split($p, ' '); $c := $count($n) > 1 ? $n[-1] : ''; $exists($p) ? $trim($substring($p, 0, $length($p) - $length($c))))",
+						"type": "number"
+					},
+					"currency": {
+						"expr": "($n := $split($trim(`g:price`), ' '); $c := $count($n) > 1 ? $uppercase($n[-1]) : ''; $L := 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'; $length($c) = 3 and $contains($L, $substring($c, 0, 1)) and $contains($L, $substring($c, 1, 1)) and $contains($L, $substring($c, 2, 1)) ? $c : null)",
+						"type": "text"
+					},
+					"availability": {
+						"expr": "$replace($lowercase($trim(`g:availability`)), ' ', '_')",
+						"type": "select",
+						"ignoreCase": true
+					},
+					"brand": {
+						"from": "g:brand",
+						"type": "text"
+					},
+					"gtin": {
+						"from": "g:gtin",
+						"type": "text"
+					}
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"description",
+				"link",
+				"gallery",
+				"sale_price",
+				"mpn",
+				"condition",
+				"product_type",
+				"item_group_id",
+				"product_categories"
+			]
+		}
+	},
+	{
+		"preset": "rss",
+		"variant": "rss2",
+		"target": {
+			"collection": "notes",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				}
+			],
+			"taxonomies": []
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "xml",
+					"records": "rss/channel/item"
+				},
+				"collection": "notes",
+				"locale": "en",
+				"key": {
+					"expr": "($g := $type(guid) = 'object' ? guid.`#text` : guid; $g ? $g : link)"
+				},
+				"slug": {
+					"from": "title"
+				},
+				"fields": {
+					"title": {
+						"from": "title",
+						"type": "text"
+					}
+				},
+				"publishedAt": {
+					"from": "pubDate",
+					"format": "rfc2822"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"link",
+				"summary",
+				"content",
+				"author",
+				"updated",
+				"image",
+				"enclosure",
+				"categories"
+			]
+		}
+	},
+	{
+		"preset": "rss",
+		"variant": "rss1",
+		"target": {
+			"collection": "news",
+			"locale": "fr",
+			"fields": [
+				{
+					"slug": "headline",
+					"label": "Headline",
+					"type": "string"
+				},
+				{
+					"slug": "name",
+					"label": "Name",
+					"type": "string"
+				},
+				{
+					"slug": "summary",
+					"label": "Summary",
+					"type": "text"
+				},
+				{
+					"slug": "teaser",
+					"label": "Teaser",
+					"type": "text"
+				}
+			],
+			"taxonomies": [
+				{
+					"name": "topic_list",
+					"label": "Topics"
+				},
+				{
+					"name": "categories",
+					"label": "Categories"
+				}
+			]
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "xml",
+					"records": "rdf:RDF/item"
+				},
+				"collection": "news",
+				"locale": "fr",
+				"key": {
+					"expr": "`@rdf:about` ? `@rdf:about` : link"
+				},
+				"slug": {
+					"from": "title"
+				},
+				"fields": {
+					"headline": {
+						"from": "title",
+						"type": "text"
+					},
+					"summary": {
+						"from": "description",
+						"type": "text"
+					}
+				},
+				"taxonomies": {
+					"topic_list": {
+						"from": "dc:subject",
+						"create": true
+					}
+				},
+				"publishedAt": {
+					"from": "dc:date"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"link",
+				"content",
+				"author",
+				"updated"
+			]
+		}
+	}
+]
