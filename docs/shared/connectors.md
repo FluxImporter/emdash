@@ -4761,12 +4761,17 @@ Rules around those steps:
   (RFC 7009), whatever the answer: the refresh token when one is stored, else the access token, in the form body
   (`token=<token>`), never in the URL. Revocation for `generic` is later (design appendix §18).
 - **Deleting or re-identifying a connected sign-in.** Deleting a connected `oauth2-code` credential, or saving it with
-  changed identity fields (or as another kind), revokes the grant first, as Disconnect does, when the protocol is
-  registered and revokes that profile (`google` in Wave 5). It is best-effort: a failed revoke never blocks the delete
-  or the save, and the answer says so (EmDash: `revoke: "revoked" | "failed" | "unavailable"` on the
-  `credentials/delete` and `credentials/set` answers, for a connected sign-in only; `unavailable` when nothing could
-  revoke it). Without the protocol, the delete confirmation says: "Flux Importer can't revoke this sign-in without Pro.
-  Remove its access in your <provider> account."
+  changed identity fields (or as another kind), first revokes the grant, as Disconnect does, where the profile has a
+  revoke endpoint and the protocol is registered: today `google` only. `shopify` and `generic` have none. It is
+  best-effort: a failed revoke never blocks the delete or the save. The result reports `revoked`, `failed` or
+  `unavailable` (EmDash: `revoke` on the `credentials/delete` and `credentials/set` answers, for a connected sign-in
+  only; `unavailable` when nothing could revoke it). Whenever the grant isn't revoked, the delete confirmation and the
+  result tell the admin to remove its access in their provider account:
+  - a profile with no revoke endpoint, always: for `shopify`, "Uninstall the app in your Shopify admin to remove its
+    access"; for `generic`, "Remove its access in your provider account";
+  - without the protocol (any profile): "Flux Importer can't revoke this sign-in without Pro. Remove its access in your
+    <provider> account." (for `shopify`, "… without Pro. Uninstall the app in your Shopify admin to remove its access.");
+  - after a failed revoke: the result says the sign-in wasn't revoked, with the same instruction.
 - **Undecryptable tokens** (a changed `EMDASH_ENCRYPTION_KEY` or WordPress salts) are treated as none. A client
   credential fetches a new token; a sign-in credential shows Reconnect.
 

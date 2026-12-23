@@ -255,14 +255,26 @@ export const M = {
 	},
 	credNoRevoke: {
 		id: "fluximporter.home-sources.cred-no-revoke",
-		message:
-			"Flux Importer can't revoke this sign-in without Pro. Remove its access in your {provider} account.",
+		message: "Flux Importer can't revoke this sign-in without Pro. {instruction}",
+	},
+	credNoRevokeEndpoint: {
+		id: "fluximporter.home-sources.cred-no-revoke-endpoint",
+		message: "{provider} has no way for Flux Importer to revoke this sign-in. {instruction}",
 	},
 	credNotRevoked: {
 		id: "fluximporter.home-sources.cred-not-revoked",
-		message: "The sign-in of {name} wasn't revoked. Remove its access in your {provider} account.",
+		message: "The sign-in of {name} wasn't revoked. {instruction}",
+	},
+	removeAccess: {
+		id: "fluximporter.home-sources.remove-access",
+		message: "Remove its access in your {provider} account.",
+	},
+	uninstallShopifyApp: {
+		id: "fluximporter.home-sources.uninstall-shopify-app",
+		message: "Uninstall the app in your Shopify admin to remove its access.",
 	},
 	providerAccount: { id: "fluximporter.home-sources.provider-account", message: "provider" },
+	thisProvider: { id: "fluximporter.home-sources.this-provider", message: "This provider" },
 	credUnused: {
 		id: "fluximporter.home-sources.cred-unused",
 		message: "No source uses it.",

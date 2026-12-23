@@ -298,6 +298,40 @@ describe("OAuth credentials", () => {
 		).toBeVisible();
 	});
 
+	it("tells the admin to uninstall a Shopify app, which has no revoke endpoint, even with Pro", async () => {
+		const { user } = setup({
+			"credentials/list": () => [
+				{ ...SIGN_IN, name: "shop-login", profile: "shopify", connected: true },
+			],
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Delete the credential shop-login" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		expect(
+			await within(dialog).findByText(
+				"Shopify has no way for Flux Importer to revoke this sign-in. Uninstall the app in your Shopify admin to remove its access.",
+			),
+		).toBeVisible();
+	});
+
+	it("tells the admin to remove a generic sign-in's access in their provider account, even with Pro", async () => {
+		const { user } = setup({
+			"credentials/list": () => [
+				{ ...SIGN_IN, name: "crm-login", profile: "generic", connected: true },
+			],
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Delete the credential crm-login" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		expect(
+			await within(dialog).findByText(
+				"This provider has no way for Flux Importer to revoke this sign-in. Remove its access in your provider account.",
+			),
+		).toBeVisible();
+	});
+
 	it("gives no such warning with Pro, and says so when the revoke failed", async () => {
 		const { user, calls } = setup({
 			"credentials/list": () => [{ ...SIGN_IN, connected: true }],

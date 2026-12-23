@@ -99,10 +99,6 @@ export function Credentials(props: {
 	const [working, setWorking] = useState<string | null>(null);
 	// A sign-in deleted or re-identified without its grant revoked (connectors.md §10.5).
 	const [notice, setNotice] = useState<string | null>(null);
-	const providerName = (c: CredentialInfo | undefined) =>
-		c?.profile === "google" || c?.profile === "shopify"
-			? t(PROFILE_LABELS[c.profile])
-			: t(M.providerAccount);
 
 	const usedBy = (credential: string) =>
 		props.sources.filter((s) => credentialsOf(s).includes(credential)).map((s) => s.name);
@@ -118,7 +114,9 @@ export function Credentials(props: {
 			const row = props.rows.find((c) => c.name === deleting);
 			if (answer.revoke === "failed" || answer.revoke === "unavailable") {
 				setRowError(null);
-				setNotice(t(M.credNotRevoked, { name: deleting, provider: providerName(row) }));
+				setNotice(
+					t(M.credNotRevoked, { name: deleting, instruction: removeAccess(t, row?.profile) }),
+				);
 			}
 			setDeleting(null);
 		} catch (err) {
@@ -317,14 +315,37 @@ export function Credentials(props: {
 					</p>
 					{deletingRow?.kind === "oauth2-code" &&
 					deletingRow.connected &&
-					availability.isSuccess &&
-					availability.data === null ? (
-						<p className="text-sm">{t(M.credNoRevoke, { provider: providerName(deletingRow) })}</p>
+					availability.isSuccess ? (
+						<NoRevokeNote row={deletingRow} pro={availability.data !== null} />
 					) : null}
 				</ConfirmDialog>
 			)}
 		</section>
 	);
+}
+
+/** Only Google has a revoke endpoint today (connectors.md §10.5); Shopify and generic have none. */
+const REVOCABLE: ReadonlySet<string> = new Set(["google"]);
+
+/** How the admin removes a sign-in's access itself: uninstalling a Shopify app, else the account. */
+function removeAccess(t: ReturnType<typeof useT>, profile: string | undefined): string {
+	if (profile === "shopify") return t(M.uninstallShopifyApp);
+	return t(M.removeAccess, {
+		provider: profile === "google" ? t(PROFILE_LABELS.google) : t(M.providerAccount),
+	});
+}
+
+/**
+ * The delete confirmation's note for a connected sign-in whose grant won't be revoked: without
+ * Pro, or always for a profile with no revoke endpoint (connectors.md §10.5).
+ */
+function NoRevokeNote(props: { row: CredentialInfo; pro: boolean }) {
+	const t = useT();
+	const instruction = removeAccess(t, props.row.profile);
+	if (!props.pro) return <p className="text-sm">{t(M.credNoRevoke, { instruction })}</p>;
+	if (REVOCABLE.has(props.row.profile ?? "")) return null;
+	const provider = props.row.profile === "shopify" ? t(PROFILE_LABELS.shopify) : t(M.thisProvider);
+	return <p className="text-sm">{t(M.credNoRevokeEndpoint, { provider, instruction })}</p>;
 }
 
 /** The origin of `uri`, or null when it can't be read. */
@@ -538,12 +559,8 @@ function CredentialForm(props: {
 			announce(t(M.credSaved, { name }));
 			// A save that dropped a connected sign-in whose grant couldn't be revoked (§10.5).
 			if (answer.revoke === "failed" || answer.revoke === "unavailable") {
-				const p = props.initial.profile;
 				announce(
-					t(M.credNotRevoked, {
-						name,
-						provider: p === "generic" ? t(M.providerAccount) : t(PROFILE_LABELS[p]),
-					}),
+					t(M.credNotRevoked, { name, instruction: removeAccess(t, props.initial.profile) }),
 				);
 			}
 			saved = true;
