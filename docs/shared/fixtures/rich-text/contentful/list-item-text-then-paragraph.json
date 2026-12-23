@@ -1,0 +1,39 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "unordered-list",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "list-item",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "loose",
+								"marks": [],
+								"data": {}
+							},
+							{
+								"nodeType": "paragraph",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "text",
+										"value": "b",
+										"marks": [],
+										"data": {}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

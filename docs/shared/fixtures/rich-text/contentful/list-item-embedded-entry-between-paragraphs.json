@@ -1,0 +1,58 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "unordered-list",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "list-item",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "paragraph",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "text",
+										"value": "a",
+										"marks": [],
+										"data": {}
+									}
+								]
+							},
+							{
+								"nodeType": "embedded-entry-block",
+								"data": {
+									"target": {
+										"sys": {
+											"type": "Link",
+											"linkType": "Entry",
+											"id": "entry1"
+										}
+									}
+								},
+								"content": []
+							},
+							{
+								"nodeType": "paragraph",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "text",
+										"value": "b",
+										"marks": [],
+										"data": {}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}
