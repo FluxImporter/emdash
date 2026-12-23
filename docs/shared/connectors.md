@@ -2226,8 +2226,10 @@ Where the tables above leave a choice, `docs/shared/fixtures/rich-text/` pins th
   write nothing writes nothing.
 - **Nothing to label.** A non-image embedded asset with neither a title nor a file name writes nothing.
 - **Sanity entries that aren't objects** are skipped, and don't end a list.
-- **Depth.** A converter reads at most 200 levels of nodes (a document's own blocks are level 1) and writes nothing
-  deeper.
+- **Depth.** Nesting past 200 node levels writes nothing: the whole element at the cap is omitted, not written empty.
+  A document's own blocks are level 1, and a text node is a level. So a list, list item, table, row or cell that the cap
+  leaves with nothing is left out, as is whatever that empties in turn; one that is empty in the source is written as
+  usual.
 - **Link schemes** are allowed, not denied: only a URL that starts with `http:`, `https:` or `mailto:` (in any case)
   is a link. So `vbscript:`, `JaVaScRiPt:`, and a `javascript:` URL with a space or tab before it keep their text, as
   a relative URL does.
