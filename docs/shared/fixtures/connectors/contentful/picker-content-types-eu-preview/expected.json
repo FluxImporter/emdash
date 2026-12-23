@@ -1,0 +1,16 @@
+{
+	"items": [
+		{
+			"value": "blogPost",
+			"label": "Blog post"
+		},
+		{
+			"value": "author",
+			"label": "Author"
+		},
+		{
+			"value": "page",
+			"label": "Page"
+		}
+	]
+}

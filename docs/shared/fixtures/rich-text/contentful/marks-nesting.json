@@ -1,0 +1,66 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "one",
+						"marks": [
+							{
+								"type": "bold"
+							}
+						],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "two",
+						"marks": [
+							{
+								"type": "bold"
+							}
+						],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "three",
+						"marks": [
+							{
+								"type": "italic"
+							},
+							{
+								"type": "bold"
+							}
+						],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "https://example.com/"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "four",
+								"marks": [
+									{
+										"type": "code"
+									}
+								],
+								"data": {}
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

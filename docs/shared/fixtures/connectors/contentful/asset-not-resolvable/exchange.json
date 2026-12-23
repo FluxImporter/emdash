@@ -1,0 +1,384 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"contentType": "product"
+	},
+	"secrets": {
+		"token": "test-contentful-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "product"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 1,
+					"skip": 0,
+					"limit": 1,
+					"items": [
+						{
+							"sys": {
+								"type": "Entry",
+								"updatedAt": "2026-11-21T09:00:00.000Z"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/assets",
+			"query": [["limit", "1"], ["order", "-sys.updatedAt"], ["select", "sys.updatedAt"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 1,
+					"skip": 0,
+					"limit": 1,
+					"items": [
+						{
+							"sys": {
+								"type": "Asset",
+								"updatedAt": "2026-10-10T09:00:00.000Z"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/content_types/product",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"space": {
+							"sys": {
+								"type": "Link",
+								"linkType": "Space",
+								"id": "fluxspace001"
+							}
+						},
+						"id": "product",
+						"type": "ContentType",
+						"createdAt": "2026-09-01T08:00:00.000Z",
+						"updatedAt": "2026-10-01T08:00:00.000Z",
+						"environment": {
+							"sys": {
+								"id": "master",
+								"type": "Link",
+								"linkType": "Environment"
+							}
+						},
+						"revision": 3
+					},
+					"displayField": "name",
+					"name": "Product",
+					"description": "",
+					"fields": [
+						{
+							"id": "name",
+							"name": "Name",
+							"type": "Symbol",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "photo",
+							"name": "Photo",
+							"type": "Link",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"linkType": "Asset"
+						},
+						{
+							"id": "gallery",
+							"name": "Gallery",
+							"type": "Array",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"items": {
+								"type": "Link",
+								"linkType": "Asset",
+								"validations": []
+							}
+						},
+						{
+							"id": "description",
+							"name": "Description",
+							"type": "RichText",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/tags",
+			"query": [["skip", "0"], ["limit", "1000"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 0,
+					"skip": 0,
+					"limit": 1000,
+					"items": []
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "product"],
+				["include", "1"],
+				["limit", "100"],
+				["order", "sys.createdAt,sys.id"],
+				["cursor", "true"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"limit": 100,
+					"items": [
+						{
+							"metadata": {
+								"tags": [],
+								"concepts": []
+							},
+							"sys": {
+								"space": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Space",
+										"id": "fluxspace001"
+									}
+								},
+								"id": "lamp1",
+								"type": "Entry",
+								"createdAt": "2026-11-01T09:00:00.000Z",
+								"updatedAt": "2026-11-21T09:00:00.000Z",
+								"environment": {
+									"sys": {
+										"id": "master",
+										"type": "Link",
+										"linkType": "Environment"
+									}
+								},
+								"publishedVersion": 7,
+								"revision": 2,
+								"contentType": {
+									"sys": {
+										"type": "Link",
+										"linkType": "ContentType",
+										"id": "product"
+									}
+								},
+								"locale": "en-US"
+							},
+							"fields": {
+								"name": "Desk lamp",
+								"photo": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Asset",
+										"id": "draftAsset1"
+									}
+								},
+								"gallery": [
+									{
+										"sys": {
+											"type": "Link",
+											"linkType": "Asset",
+											"id": "shadeAsset1"
+										}
+									},
+									{
+										"sys": {
+											"type": "Link",
+											"linkType": "Asset",
+											"id": "draftAsset1"
+										}
+									}
+								],
+								"description": {
+									"nodeType": "document",
+									"data": {},
+									"content": [
+										{
+											"nodeType": "paragraph",
+											"data": {},
+											"content": [
+												{
+													"nodeType": "text",
+													"value": "Before the photo.",
+													"marks": [],
+													"data": {}
+												}
+											]
+										},
+										{
+											"nodeType": "embedded-asset-block",
+											"data": {
+												"target": {
+													"sys": {
+														"type": "Link",
+														"linkType": "Asset",
+														"id": "draftAsset1"
+													}
+												}
+											},
+											"content": []
+										},
+										{
+											"nodeType": "paragraph",
+											"data": {},
+											"content": [
+												{
+													"nodeType": "text",
+													"value": "After the photo.",
+													"marks": [],
+													"data": {}
+												}
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"includes": {
+						"Asset": [
+							{
+								"metadata": {
+									"tags": [],
+									"concepts": []
+								},
+								"sys": {
+									"space": {
+										"sys": {
+											"type": "Link",
+											"linkType": "Space",
+											"id": "fluxspace001"
+										}
+									},
+									"id": "shadeAsset1",
+									"type": "Asset",
+									"createdAt": "2026-10-10T09:00:00.000Z",
+									"updatedAt": "2026-10-10T09:00:00.000Z",
+									"environment": {
+										"sys": {
+											"id": "master",
+											"type": "Link",
+											"linkType": "Environment"
+										}
+									},
+									"publishedVersion": 3,
+									"revision": 1,
+									"locale": "en-US"
+								},
+								"fields": {
+									"title": "Lamp shade",
+									"file": {
+										"url": "//images.ctfassets.net/fluxspace001/shadeAsset1/1122334455667788990011223344556677/lamp-shade.png",
+										"details": {
+											"size": 51200,
+											"image": {
+												"width": 800,
+												"height": 800
+											}
+										},
+										"fileName": "lamp-shade.png",
+										"contentType": "image/png"
+									}
+								}
+							}
+						]
+					},
+					"errors": [
+						{
+							"sys": {
+								"id": "notResolvable",
+								"type": "error"
+							},
+							"details": {
+								"type": "Link",
+								"linkType": "Asset",
+								"id": "draftAsset1"
+							}
+						}
+					],
+					"pages": {}
+				}
+			}
+		}
+	]
+}

@@ -1,0 +1,539 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"contentType": "blogPost"
+	},
+	"secrets": {
+		"token": "test-contentful-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "blogPost"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json",
+					"x-contentful-ratelimit-second-limit": "55",
+					"x-contentful-ratelimit-reset": "2"
+				},
+				"body": {
+					"sys": {
+						"type": "Error",
+						"id": "RateLimitExceeded"
+					},
+					"message": "You have exceeded the rate limit of the Organization this Space belongs to by making too many API requests within a short timespan. Please wait a moment before trying the request again.",
+					"requestId": "fixture-request-0001"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "blogPost"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 2,
+					"skip": 0,
+					"limit": 1,
+					"items": [
+						{
+							"sys": {
+								"type": "Entry",
+								"updatedAt": "2026-11-20T10:15:00.000Z"
+							}
+						}
+					]
+				}
+			},
+			"wait": {
+				"min": 2000,
+				"max": 2000
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/assets",
+			"query": [["limit", "1"], ["order", "-sys.updatedAt"], ["select", "sys.updatedAt"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 1,
+					"skip": 0,
+					"limit": 1,
+					"items": [
+						{
+							"sys": {
+								"type": "Asset",
+								"updatedAt": "2026-10-10T09:00:00.000Z"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/content_types/blogPost",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"space": {
+							"sys": {
+								"type": "Link",
+								"linkType": "Space",
+								"id": "fluxspace001"
+							}
+						},
+						"id": "blogPost",
+						"type": "ContentType",
+						"createdAt": "2026-09-01T08:00:00.000Z",
+						"updatedAt": "2026-10-01T08:00:00.000Z",
+						"environment": {
+							"sys": {
+								"id": "master",
+								"type": "Link",
+								"linkType": "Environment"
+							}
+						},
+						"revision": 3
+					},
+					"displayField": "title",
+					"name": "Blog post",
+					"description": "",
+					"fields": [
+						{
+							"id": "title",
+							"name": "Title",
+							"type": "Symbol",
+							"localized": false,
+							"required": true,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "slug",
+							"name": "Slug",
+							"type": "Symbol",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "summary",
+							"name": "Summary",
+							"type": "Text",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "body",
+							"name": "Body",
+							"type": "RichText",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "heroImage",
+							"name": "Hero image",
+							"type": "Link",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"linkType": "Asset"
+						},
+						{
+							"id": "author",
+							"name": "Author",
+							"type": "Link",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"linkType": "Entry"
+						},
+						{
+							"id": "tags",
+							"name": "Tags",
+							"type": "Array",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"items": {
+								"type": "Symbol",
+								"validations": []
+							}
+						},
+						{
+							"id": "publishDate",
+							"name": "Publish date",
+							"type": "Date",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/tags",
+			"query": [["skip", "0"], ["limit", "1000"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 1,
+					"skip": 0,
+					"limit": 1000,
+					"items": [
+						{
+							"sys": {
+								"id": "lighting",
+								"type": "Tag",
+								"visibility": "public",
+								"createdAt": "2026-09-01T08:00:00.000Z",
+								"updatedAt": "2026-09-01T08:00:00.000Z",
+								"environment": {
+									"sys": {
+										"id": "master",
+										"type": "Link",
+										"linkType": "Environment"
+									}
+								},
+								"space": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Space",
+										"id": "fluxspace001"
+									}
+								},
+								"version": 1
+							},
+							"name": "Lighting"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "blogPost"],
+				["include", "1"],
+				["limit", "100"],
+				["order", "sys.createdAt,sys.id"],
+				["cursor", "true"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"limit": 100,
+					"items": [
+						{
+							"metadata": {
+								"tags": [
+									{
+										"sys": {
+											"type": "Link",
+											"linkType": "Tag",
+											"id": "lighting"
+										}
+									}
+								],
+								"concepts": []
+							},
+							"sys": {
+								"space": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Space",
+										"id": "fluxspace001"
+									}
+								},
+								"id": "post1",
+								"type": "Entry",
+								"createdAt": "2026-11-01T09:00:00.000Z",
+								"updatedAt": "2026-11-20T10:15:00.000Z",
+								"environment": {
+									"sys": {
+										"id": "master",
+										"type": "Link",
+										"linkType": "Environment"
+									}
+								},
+								"publishedVersion": 7,
+								"revision": 2,
+								"contentType": {
+									"sys": {
+										"type": "Link",
+										"linkType": "ContentType",
+										"id": "blogPost"
+									}
+								},
+								"locale": "en-US"
+							},
+							"fields": {
+								"title": "Choosing a desk lamp",
+								"slug": "choosing-a-desk-lamp",
+								"summary": "What to look for in a **desk lamp**.",
+								"body": {
+									"nodeType": "document",
+									"data": {},
+									"content": [
+										{
+											"nodeType": "paragraph",
+											"data": {},
+											"content": [
+												{
+													"nodeType": "text",
+													"value": "Light where you work.",
+													"marks": [],
+													"data": {}
+												}
+											]
+										},
+										{
+											"nodeType": "paragraph",
+											"data": {},
+											"content": [
+												{
+													"nodeType": "text",
+													"value": "",
+													"marks": [],
+													"data": {}
+												}
+											]
+										}
+									]
+								},
+								"heroImage": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Asset",
+										"id": "heroAsset1"
+									}
+								},
+								"author": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Entry",
+										"id": "author1"
+									}
+								},
+								"tags": [
+									"lamps",
+									"desks"
+								],
+								"publishDate": "2026-11-01T09:00:00.000+01:00"
+							}
+						},
+						{
+							"metadata": {
+								"tags": [],
+								"concepts": []
+							},
+							"sys": {
+								"space": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Space",
+										"id": "fluxspace001"
+									}
+								},
+								"id": "post2",
+								"type": "Entry",
+								"createdAt": "2026-11-02T09:00:00.000Z",
+								"updatedAt": "2026-11-18T08:00:00.000Z",
+								"environment": {
+									"sys": {
+										"id": "master",
+										"type": "Link",
+										"linkType": "Environment"
+									}
+								},
+								"publishedVersion": 7,
+								"revision": 2,
+								"contentType": {
+									"sys": {
+										"type": "Link",
+										"linkType": "ContentType",
+										"id": "blogPost"
+									}
+								},
+								"locale": "en-US"
+							},
+							"fields": {
+								"title": "Floor lamps & reading",
+								"slug": "floor-lamps-and-reading",
+								"body": {
+									"nodeType": "document",
+									"data": {},
+									"content": [
+										{
+											"nodeType": "paragraph",
+											"data": {},
+											"content": [
+												{
+													"nodeType": "text",
+													"value": "Tall light for long books.",
+													"marks": [],
+													"data": {}
+												}
+											]
+										},
+										{
+											"nodeType": "paragraph",
+											"data": {},
+											"content": [
+												{
+													"nodeType": "text",
+													"value": "",
+													"marks": [],
+													"data": {}
+												}
+											]
+										}
+									]
+								},
+								"author": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Entry",
+										"id": "author1"
+									}
+								},
+								"publishDate": "2026-11-02"
+							}
+						}
+					],
+					"includes": {
+						"Asset": [
+							{
+								"metadata": {
+									"tags": [],
+									"concepts": []
+								},
+								"sys": {
+									"space": {
+										"sys": {
+											"type": "Link",
+											"linkType": "Space",
+											"id": "fluxspace001"
+										}
+									},
+									"id": "heroAsset1",
+									"type": "Asset",
+									"createdAt": "2026-10-10T09:00:00.000Z",
+									"updatedAt": "2026-10-10T09:00:00.000Z",
+									"environment": {
+										"sys": {
+											"id": "master",
+											"type": "Link",
+											"linkType": "Environment"
+										}
+									},
+									"publishedVersion": 3,
+									"revision": 1,
+									"locale": "en-US"
+								},
+								"fields": {
+									"title": "Desk lamp",
+									"description": "A brass desk lamp on an oak desk",
+									"file": {
+										"url": "//images.ctfassets.net/fluxspace001/heroAsset1/0f1e2d3c4b5a69788796a5b4c3d2e1f0/desk-lamp.jpg",
+										"details": {
+											"size": 245760,
+											"image": {
+												"width": 1600,
+												"height": 900
+											}
+										},
+										"fileName": "desk-lamp.jpg",
+										"contentType": "image/jpeg"
+									}
+								}
+							}
+						]
+					},
+					"pages": {}
+				}
+			}
+		}
+	]
+}

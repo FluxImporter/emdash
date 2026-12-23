@@ -1,0 +1,85 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "b",
+						"marks": [
+							{
+								"type": "bold"
+							}
+						],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "i",
+						"marks": [
+							{
+								"type": "italic"
+							}
+						],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "u",
+						"marks": [
+							{
+								"type": "underline"
+							}
+						],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "c",
+						"marks": [
+							{
+								"type": "code"
+							}
+						],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "sup",
+						"marks": [
+							{
+								"type": "superscript"
+							}
+						],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "sub",
+						"marks": [
+							{
+								"type": "subscript"
+							}
+						],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "s",
+						"marks": [
+							{
+								"type": "strikethrough"
+							}
+						],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

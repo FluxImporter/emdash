@@ -1,0 +1,70 @@
+{
+	"config": {
+		"space": "fluxspace001"
+	},
+	"secrets": {
+		"token": "test-contentful-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"picker": "pro/contentful/locales",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/locales",
+			"query": [["limit", "1000"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 3,
+					"skip": 0,
+					"limit": 1000,
+					"items": [
+						{
+							"code": "en-US",
+							"name": "English (United States)",
+							"default": true,
+							"fallbackCode": null,
+							"sys": {
+								"id": "locale-en-US",
+								"type": "Locale",
+								"version": 1
+							}
+						},
+						{
+							"code": "fr",
+							"name": "French",
+							"default": false,
+							"fallbackCode": "en-US",
+							"sys": {
+								"id": "locale-fr",
+								"type": "Locale",
+								"version": 1
+							}
+						},
+						{
+							"code": "fr-CA",
+							"name": "French (Canada)",
+							"default": false,
+							"fallbackCode": "fr",
+							"sys": {
+								"id": "locale-fr-CA",
+								"type": "Locale",
+								"version": 1
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}

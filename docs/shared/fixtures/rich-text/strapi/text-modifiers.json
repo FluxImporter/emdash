@@ -1,0 +1,35 @@
+{
+	"blocks": [
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": "b",
+					"bold": true
+				},
+				{
+					"type": "text",
+					"text": "i",
+					"italic": true
+				},
+				{
+					"type": "text",
+					"text": "u",
+					"underline": true
+				},
+				{
+					"type": "text",
+					"text": "s",
+					"strikethrough": true
+				},
+				{
+					"type": "text",
+					"text": "c",
+					"code": true
+				}
+			]
+		}
+	],
+	"assets": {}
+}

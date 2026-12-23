@@ -1,0 +1,96 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"contentType": "blogPost"
+	},
+	"secrets": {
+		"token": "test-contentful-token-not-real"
+	},
+	"previous": {
+		"at": "2026-12-01T11:00:00.000Z",
+		"sha256": "9d5ed678fe57bcca610140957afab571d2e4f5a1c2b3d4e5f60718293a4b5c6d",
+		"state": {
+			"space": "fluxspace001",
+			"environment": "master",
+			"region": "us",
+			"api": "delivery",
+			"contentType": "blogPost",
+			"locale": "",
+			"count": 2,
+			"updated": "2026-11-20T10:15:00.000Z",
+			"assetCount": 1,
+			"assetUpdated": "2026-10-10T09:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z"
+		}
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "blogPost"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 2,
+					"skip": 0,
+					"limit": 1,
+					"items": [
+						{
+							"sys": {
+								"type": "Entry",
+								"updatedAt": "2026-11-20T10:15:00.000Z"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/assets",
+			"query": [["limit", "1"], ["order", "-sys.updatedAt"], ["select", "sys.updatedAt"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 1,
+					"skip": 0,
+					"limit": 1,
+					"items": [
+						{
+							"sys": {
+								"type": "Asset",
+								"updatedAt": "2026-10-10T09:00:00.000Z"
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}

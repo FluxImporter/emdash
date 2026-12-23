@@ -1,0 +1,81 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "heading-1",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Level 1",
+						"marks": [],
+						"data": {}
+					}
+				]
+			},
+			{
+				"nodeType": "heading-2",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Level 2",
+						"marks": [],
+						"data": {}
+					}
+				]
+			},
+			{
+				"nodeType": "heading-3",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Level 3",
+						"marks": [],
+						"data": {}
+					}
+				]
+			},
+			{
+				"nodeType": "heading-4",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Level 4",
+						"marks": [],
+						"data": {}
+					}
+				]
+			},
+			{
+				"nodeType": "heading-5",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Level 5",
+						"marks": [],
+						"data": {}
+					}
+				]
+			},
+			{
+				"nodeType": "heading-6",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Level 6",
+						"marks": [],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

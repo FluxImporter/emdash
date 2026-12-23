@@ -1,0 +1,46 @@
+{
+	"config": {
+		"url": "https://blog.example.com"
+	},
+	"secrets": {
+		"contentKey": "abcdef0123456789abcdef0123"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/content/posts/",
+			"query": [
+				["limit", "1"],
+				["order", "updated_at desc"],
+				["fields", "updated_at"],
+				["key", "abcdef0123456789abcdef0123"]
+			],
+			"headers": {
+				"accept-version": "v5.0"
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Unknown Content API Key",
+							"context": null,
+							"type": "UnauthorizedError",
+							"details": null,
+							"property": null,
+							"help": null,
+							"code": null,
+							"id": "a1b2c3d4-0000-4000-8000-000000000002",
+							"ghostErrorCode": null
+						}
+					]
+				}
+			}
+		}
+	]
+}

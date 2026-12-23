@@ -1,0 +1,46 @@
+{
+	"config": {
+		"projectId": "flux0proj",
+		"dataset": "production"
+	},
+	"secrets": {
+		"token": "test-sanity-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"picker": "pro/sanity/types",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux0proj.api.sanity.io",
+			"path": "/v2025-02-19/data/query/production",
+			"query": [["perspective", "published"]],
+			"headers": {
+				"content-type": "application/json",
+				"authorization": "Bearer test-sanity-token-not-real"
+			},
+			"body": {
+				"query": "array::unique(*[!(_id in path(\"_.**\"))]._type)",
+				"params": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"query": "array::unique(*[!(_id in path(\"_.**\"))]._type)",
+					"result": [
+						"post",
+						"author",
+						"sanity.imageAsset",
+						"category",
+						"translation.metadata",
+						"system.group",
+						"sanity.fileAsset"
+					],
+					"ms": 4
+				}
+			}
+		}
+	]
+}

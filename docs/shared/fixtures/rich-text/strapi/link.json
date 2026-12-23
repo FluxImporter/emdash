@@ -1,0 +1,33 @@
+{
+	"blocks": [
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": "See "
+				},
+				{
+					"type": "link",
+					"url": "https://example.com/guide?a=1&b=2",
+					"children": [
+						{
+							"type": "text",
+							"text": "the "
+						},
+						{
+							"type": "text",
+							"text": "guide",
+							"bold": true
+						}
+					]
+				},
+				{
+					"type": "text",
+					"text": "."
+				}
+			]
+		}
+	],
+	"assets": {}
+}

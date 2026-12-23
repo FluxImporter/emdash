@@ -1,0 +1,58 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Before.",
+						"marks": [],
+						"data": {}
+					}
+				]
+			},
+			{
+				"nodeType": "embedded-asset-block",
+				"data": {
+					"target": {
+						"sys": {
+							"type": "Link",
+							"linkType": "Asset",
+							"id": "oddAsset1"
+						}
+					}
+				},
+				"content": []
+			},
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "After.",
+						"marks": [],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {
+		"oddAsset1": {
+			"id": "contentful:247af73eb5e1862ae8ee65f215b981000df7e14fe395c12a7936480b1d639c42",
+			"url": "ftp://files.example.com/odd.png",
+			"filename": "odd.png",
+			"type": "image/png",
+			"size": 245760,
+			"width": 1600,
+			"height": 900,
+			"title": "Odd",
+			"description": "Odd"
+		}
+	}
+}

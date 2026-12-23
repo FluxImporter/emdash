@@ -1,0 +1,279 @@
+{
+	"config": {
+		"url": "https://blog.example.com"
+	},
+	"secrets": {
+		"adminKey": "0123456789abcdef01234567:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/admin/posts/",
+			"query": [
+				["limit", "1"],
+				["order", "updated_at desc"],
+				["fields", "updated_at"],
+				["filter", "status:[published,sent]"]
+			],
+			"headers": {
+				"accept-version": "v5.0",
+				"authorization": "Ghost eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2NyJ9.eyJpYXQiOjE3OTYxMjY0MDAsImV4cCI6MTc5NjEyNjcwMCwiYXVkIjoiL2FkbWluLyJ9.WOhEZAOhFvdW5CA4ngJnuBe_5ikXGjRtU63AsEezFS0"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"retry-after": "50"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Too many requests",
+							"context": null,
+							"type": "TooManyRequestsError",
+							"details": null,
+							"property": null,
+							"help": null,
+							"code": null,
+							"id": "a1b2c3d4-0000-4000-8000-000000000050",
+							"ghostErrorCode": null
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/admin/posts/",
+			"query": [
+				["limit", "1"],
+				["order", "updated_at desc"],
+				["fields", "updated_at"],
+				["filter", "status:[published,sent]"]
+			],
+			"headers": {
+				"accept-version": "v5.0",
+				"authorization": "Ghost eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2NyJ9.eyJpYXQiOjE3OTYxMjY0MDAsImV4cCI6MTc5NjEyNjcwMCwiYXVkIjoiL2FkbWluLyJ9.WOhEZAOhFvdW5CA4ngJnuBe_5ikXGjRtU63AsEezFS0"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"retry-after": "50"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Too many requests",
+							"context": null,
+							"type": "TooManyRequestsError",
+							"details": null,
+							"property": null,
+							"help": null,
+							"code": null,
+							"id": "a1b2c3d4-0000-4000-8000-000000000050",
+							"ghostErrorCode": null
+						}
+					]
+				}
+			},
+			"wait": {
+				"min": 50000,
+				"max": 50000
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/admin/posts/",
+			"query": [
+				["limit", "1"],
+				["order", "updated_at desc"],
+				["fields", "updated_at"],
+				["filter", "status:[published,sent]"]
+			],
+			"headers": {
+				"accept-version": "v5.0",
+				"authorization": "Ghost eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2NyJ9.eyJpYXQiOjE3OTYxMjY0MDAsImV4cCI6MTc5NjEyNjcwMCwiYXVkIjoiL2FkbWluLyJ9.WOhEZAOhFvdW5CA4ngJnuBe_5ikXGjRtU63AsEezFS0"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"posts": [
+						{
+							"updated_at": "2026-11-20T10:15:00.000+00:00"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"limit": 1,
+							"pages": 1,
+							"total": 1,
+							"next": null,
+							"prev": null
+						}
+					}
+				}
+			},
+			"wait": {
+				"min": 50000,
+				"max": 50000
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/admin/posts/",
+			"query": [
+				["limit", "100"],
+				["page", "1"],
+				["include", "tags,authors"],
+				["formats", "html"],
+				["order", "created_at asc"],
+				["filter", "status:[published,sent]"]
+			],
+			"headers": {
+				"accept-version": "v5.0",
+				"authorization": "Ghost eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2NyJ9.eyJpYXQiOjE3OTYxMjY0MDAsImV4cCI6MTc5NjEyNjcwMCwiYXVkIjoiL2FkbWluLyJ9.WOhEZAOhFvdW5CA4ngJnuBe_5ikXGjRtU63AsEezFS0"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"posts": [
+						{
+							"id": "6741b2c3d4e5f6a7b8c9d011",
+							"uuid": "0e3f9a1c-2b4d-4e6f-8a0b-1c2d3e4f5011",
+							"title": "Slow answer",
+							"slug": "post-11",
+							"html": "<p>Post 11.</p>",
+							"comment_id": "6741b2c3d4e5f6a7b8c9d011",
+							"feature_image": null,
+							"featured": false,
+							"status": "published",
+							"visibility": "public",
+							"created_at": "2026-11-01T09:00:00.000+00:00",
+							"updated_at": "2026-11-20T10:15:00.000+00:00",
+							"published_at": "2026-11-01T09:30:00.000+00:00",
+							"custom_excerpt": null,
+							"codeinjection_head": null,
+							"codeinjection_foot": null,
+							"custom_template": null,
+							"canonical_url": null,
+							"email_only": false,
+							"newsletter": null,
+							"email": null,
+							"tags": [],
+							"authors": [
+								{
+									"id": "1",
+									"name": "Ada Lamp",
+									"slug": "ada",
+									"profile_image": "https://blog.example.com/content/images/2026/10/ada.jpg",
+									"cover_image": null,
+									"bio": "Writes about light.",
+									"website": null,
+									"location": "Amsterdam",
+									"facebook": null,
+									"twitter": null,
+									"meta_title": null,
+									"meta_description": null,
+									"url": "https://blog.example.com/author/ada/",
+									"email": "ada@example.com",
+									"accessibility": null,
+									"status": "active",
+									"last_seen": "2026-11-30T08:00:00.000Z",
+									"comment_notifications": true,
+									"free_member_signup_notification": true,
+									"paid_subscription_started_notification": true,
+									"paid_subscription_canceled_notification": false,
+									"mention_notifications": true,
+									"milestone_notifications": true,
+									"roles": [
+										{
+											"id": "6740a1b2c3d4e5f6012345aa",
+											"name": "Administrator",
+											"description": "Administrators",
+											"created_at": "2026-09-01T08:00:00.000Z",
+											"updated_at": "2026-09-01T08:00:00.000Z"
+										}
+									]
+								}
+							],
+							"url": "https://blog.example.com/post-11/",
+							"excerpt": "Post 11.",
+							"reading_time": 1,
+							"comments": false,
+							"og_image": null,
+							"og_title": null,
+							"og_description": null,
+							"twitter_image": null,
+							"twitter_title": null,
+							"twitter_description": null,
+							"meta_title": null,
+							"meta_description": null,
+							"email_subject": null,
+							"frontmatter": null,
+							"feature_image_alt": null,
+							"feature_image_caption": null,
+							"primary_author": {
+								"id": "1",
+								"name": "Ada Lamp",
+								"slug": "ada",
+								"profile_image": "https://blog.example.com/content/images/2026/10/ada.jpg",
+								"cover_image": null,
+								"bio": "Writes about light.",
+								"website": null,
+								"location": "Amsterdam",
+								"facebook": null,
+								"twitter": null,
+								"meta_title": null,
+								"meta_description": null,
+								"url": "https://blog.example.com/author/ada/",
+								"email": "ada@example.com",
+								"accessibility": null,
+								"status": "active",
+								"last_seen": "2026-11-30T08:00:00.000Z",
+								"comment_notifications": true,
+								"free_member_signup_notification": true,
+								"paid_subscription_started_notification": true,
+								"paid_subscription_canceled_notification": false,
+								"mention_notifications": true,
+								"milestone_notifications": true,
+								"roles": [
+									{
+										"id": "6740a1b2c3d4e5f6012345aa",
+										"name": "Administrator",
+										"description": "Administrators",
+										"created_at": "2026-09-01T08:00:00.000Z",
+										"updated_at": "2026-09-01T08:00:00.000Z"
+									}
+								]
+							},
+							"primary_tag": null
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"limit": 100,
+							"pages": 1,
+							"total": 1,
+							"next": null,
+							"prev": null
+						}
+					}
+				}
+			}
+		}
+	]
+}

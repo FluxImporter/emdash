@@ -1,0 +1,38 @@
+{
+	"blocks": [
+		{
+			"_key": "b76",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s75",
+					"_type": "span",
+					"marks": [],
+					"text": "Text."
+				}
+			],
+			"markDefs": [],
+			"style": "normal"
+		},
+		{
+			"_key": "b78",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s77",
+					"_type": "span",
+					"marks": [],
+					"text": ""
+				},
+				{
+					"_key": "st3",
+					"_type": "stars",
+					"value": 5
+				}
+			],
+			"markDefs": [],
+			"style": "normal"
+		}
+	],
+	"assets": {}
+}

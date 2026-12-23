@@ -1,0 +1,52 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Text.",
+						"marks": [],
+						"data": {}
+					}
+				]
+			},
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "embedded-entry-inline",
+						"data": {
+							"target": {
+								"sys": {
+									"type": "Link",
+									"linkType": "Entry",
+									"id": "cta1"
+								}
+							}
+						},
+						"content": []
+					},
+					{
+						"nodeType": "text",
+						"value": "",
+						"marks": [],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

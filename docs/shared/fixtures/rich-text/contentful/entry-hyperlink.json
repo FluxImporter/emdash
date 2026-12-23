@@ -1,0 +1,61 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "entry-hyperlink",
+						"data": {
+							"target": {
+								"sys": {
+									"type": "Link",
+									"linkType": "Entry",
+									"id": "post1"
+								}
+							}
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "our lamp guide",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " and ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "resource-hyperlink",
+						"data": {
+							"target": {
+								"sys": {
+									"type": "ResourceLink",
+									"linkType": "Contentful:Entry",
+									"urn": "crn:contentful:::content:spaces/otherspace01/entries/shop1"
+								}
+							}
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "the shop",
+								"marks": [],
+								"data": {}
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

@@ -1,0 +1,238 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"environment": "staging",
+		"region": "eu",
+		"api": "preview"
+	},
+	"secrets": {
+		"token": "test-contentful-preview-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"picker": "pro/contentful/content-types",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "preview.eu.contentful.com",
+			"path": "/spaces/fluxspace001/environments/staging/content_types",
+			"query": [["limit", "1000"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-preview-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 3,
+					"skip": 0,
+					"limit": 1000,
+					"items": [
+						{
+							"sys": {
+								"space": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Space",
+										"id": "fluxspace001"
+									}
+								},
+								"id": "blogPost",
+								"type": "ContentType",
+								"createdAt": "2026-09-01T08:00:00.000Z",
+								"updatedAt": "2026-10-01T08:00:00.000Z",
+								"environment": {
+									"sys": {
+										"id": "master",
+										"type": "Link",
+										"linkType": "Environment"
+									}
+								},
+								"revision": 3
+							},
+							"displayField": "title",
+							"name": "Blog post",
+							"description": "",
+							"fields": [
+								{
+									"id": "title",
+									"name": "Title",
+									"type": "Symbol",
+									"localized": false,
+									"required": true,
+									"disabled": false,
+									"omitted": false
+								},
+								{
+									"id": "slug",
+									"name": "Slug",
+									"type": "Symbol",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false
+								},
+								{
+									"id": "summary",
+									"name": "Summary",
+									"type": "Text",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false
+								},
+								{
+									"id": "body",
+									"name": "Body",
+									"type": "RichText",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false
+								},
+								{
+									"id": "heroImage",
+									"name": "Hero image",
+									"type": "Link",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false,
+									"linkType": "Asset"
+								},
+								{
+									"id": "author",
+									"name": "Author",
+									"type": "Link",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false,
+									"linkType": "Entry"
+								},
+								{
+									"id": "tags",
+									"name": "Tags",
+									"type": "Array",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false,
+									"items": {
+										"type": "Symbol",
+										"validations": []
+									}
+								},
+								{
+									"id": "publishDate",
+									"name": "Publish date",
+									"type": "Date",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false
+								}
+							]
+						},
+						{
+							"sys": {
+								"space": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Space",
+										"id": "fluxspace001"
+									}
+								},
+								"id": "author",
+								"type": "ContentType",
+								"createdAt": "2026-09-01T08:00:00.000Z",
+								"updatedAt": "2026-10-01T08:00:00.000Z",
+								"environment": {
+									"sys": {
+										"id": "master",
+										"type": "Link",
+										"linkType": "Environment"
+									}
+								},
+								"revision": 3
+							},
+							"displayField": "name",
+							"name": "Author",
+							"description": "",
+							"fields": [
+								{
+									"id": "name",
+									"name": "Name",
+									"type": "Symbol",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false
+								}
+							]
+						},
+						{
+							"sys": {
+								"space": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Space",
+										"id": "fluxspace001"
+									}
+								},
+								"id": "page",
+								"type": "ContentType",
+								"createdAt": "2026-09-01T08:00:00.000Z",
+								"updatedAt": "2026-10-01T08:00:00.000Z",
+								"environment": {
+									"sys": {
+										"id": "master",
+										"type": "Link",
+										"linkType": "Environment"
+									}
+								},
+								"revision": 3
+							},
+							"displayField": "title",
+							"name": "Page",
+							"description": "",
+							"fields": [
+								{
+									"id": "title",
+									"name": "Title",
+									"type": "Symbol",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false
+								},
+								{
+									"id": "body",
+									"name": "Body",
+									"type": "Text",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false
+								},
+								{
+									"id": "content",
+									"name": "Content",
+									"type": "RichText",
+									"localized": false,
+									"required": false,
+									"disabled": false,
+									"omitted": false
+								}
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

@@ -1,0 +1,40 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"collection": "article"
+	},
+	"secrets": {
+		"token": "test-strapi-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/api/article",
+			"query": [
+				["pagination[pageSize]", "1"],
+				["sort[0]", "updatedAt:desc"],
+				["fields[0]", "updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-strapi-token-not-real"
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": null,
+					"error": {
+						"status": 404,
+						"name": "NotFoundError",
+						"message": "Not Found",
+						"details": {}
+					}
+				}
+			}
+		}
+	]
+}

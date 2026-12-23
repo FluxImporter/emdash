@@ -1,0 +1,40 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"contentType": "blogPost"
+	},
+	"secrets": {
+		"token": "test-contentful-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "blogPost"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Error",
+						"id": "AccessTokenInvalid"
+					},
+					"message": "The access token you sent could not be found or is invalid.",
+					"requestId": "fixture-request-0001"
+				}
+			}
+		}
+	]
+}

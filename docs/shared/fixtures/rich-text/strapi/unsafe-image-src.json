@@ -1,0 +1,62 @@
+{
+	"blocks": [
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": "Before."
+				}
+			]
+		},
+		{
+			"type": "image",
+			"image": {
+				"name": "desk-lamp.jpg",
+				"alternativeText": "Odd",
+				"url": "javascript:alert(1)",
+				"caption": null,
+				"width": 1600,
+				"height": 900,
+				"formats": {},
+				"hash": "odd_1a2b3c",
+				"ext": ".jpg",
+				"mime": "image/jpeg",
+				"size": 245.76,
+				"previewUrl": null,
+				"provider": "local",
+				"provider_metadata": null,
+				"createdAt": "2026-10-10T09:00:00.000Z",
+				"updatedAt": "2026-10-10T09:00:00.000Z"
+			},
+			"children": [
+				{
+					"type": "text",
+					"text": ""
+				}
+			]
+		},
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": "After."
+				}
+			]
+		}
+	],
+	"assets": {
+		"odd_1a2b3c": {
+			"id": "strapi:e0c79ee4850b5fa3796f10a1e8fbbe0be45296dccfa01e6142912d52158169d4",
+			"url": "javascript:alert(1)",
+			"filename": "desk-lamp.jpg",
+			"type": "image/jpeg",
+			"size": 245760,
+			"width": 1600,
+			"height": 900,
+			"alt": "Odd",
+			"caption": null
+		}
+	}
+}

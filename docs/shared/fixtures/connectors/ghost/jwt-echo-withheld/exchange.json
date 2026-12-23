@@ -1,0 +1,47 @@
+{
+	"config": {
+		"url": "https://blog.example.com"
+	},
+	"secrets": {
+		"adminKey": "0123456789abcdef01234567:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/admin/posts/",
+			"query": [
+				["limit", "1"],
+				["order", "updated_at desc"],
+				["fields", "updated_at"],
+				["filter", "status:[published,sent]"]
+			],
+			"headers": {
+				"accept-version": "v5.0",
+				"authorization": "Ghost eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2NyJ9.eyJpYXQiOjE3OTYxMjY0MDAsImV4cCI6MTc5NjEyNjcwMCwiYXVkIjoiL2FkbWluLyJ9.WOhEZAOhFvdW5CA4ngJnuBe_5ikXGjRtU63AsEezFS0"
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Invalid token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2NyJ9.eyJpYXQiOjE3OTYxMjY0MDAsImV4cCI6MTc5NjEyNjcwMCwiYXVkIjoiL2FkbWluLyJ9.WOhEZAOhFvdW5CA4ngJnuBe_5ikXGjRtU63AsEezFS0 was not accepted",
+							"context": null,
+							"type": "UnauthorizedError",
+							"details": null,
+							"property": null,
+							"help": null,
+							"code": "INVALID_JWT",
+							"id": "a1b2c3d4-0000-4000-8000-000000000001",
+							"ghostErrorCode": null
+						}
+					]
+				}
+			}
+		}
+	]
+}

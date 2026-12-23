@@ -1,0 +1,28 @@
+{
+	"blocks": [
+		{
+			"type": "callout",
+			"children": [
+				{
+					"type": "text",
+					"text": "Note: "
+				},
+				{
+					"type": "text",
+					"text": "bold",
+					"bold": true
+				}
+			]
+		},
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": "After."
+				}
+			]
+		}
+	],
+	"assets": {}
+}

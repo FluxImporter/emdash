@@ -1,0 +1,49 @@
+{
+	"blocks": [
+		{
+			"_key": "b44",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s41",
+					"_type": "span",
+					"marks": [
+						"i1"
+					],
+					"text": "our lamp guide"
+				},
+				{
+					"_key": "s42",
+					"_type": "span",
+					"marks": [],
+					"text": " is "
+				},
+				{
+					"_key": "s43",
+					"_type": "span",
+					"marks": [
+						"c1"
+					],
+					"text": "new"
+				}
+			],
+			"markDefs": [
+				{
+					"_key": "i1",
+					"_type": "internalLink",
+					"reference": {
+						"_ref": "post-1",
+						"_type": "reference"
+					}
+				},
+				{
+					"_key": "c1",
+					"_type": "highlight",
+					"color": "yellow"
+				}
+			],
+			"style": "normal"
+		}
+	],
+	"assets": {}
+}

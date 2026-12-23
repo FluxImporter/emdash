@@ -1,0 +1,122 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"collection": "articles"
+	},
+	"secrets": {
+		"token": "test-strapi-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/api/articles",
+			"query": [
+				["pagination[pageSize]", "1"],
+				["sort[0]", "updatedAt:desc"],
+				["fields[0]", "updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-strapi-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": [
+						{
+							"id": 9,
+							"documentId": "zq8x7w6v5u4t3s2r1p0o9n8m",
+							"updatedAt": "2026-11-21T10:15:00.000Z"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"pageSize": 1,
+							"pageCount": 1,
+							"total": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/api/articles",
+			"query": [
+				["pagination[page]", "1"],
+				["pagination[pageSize]", "100"],
+				["sort[0]", "id:asc"],
+				["populate", "*"]
+			],
+			"headers": {
+				"authorization": "Bearer test-strapi-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": [
+						{
+							"id": 1,
+							"documentId": "a1b2c3d4e5f6g7h8i9j0k1l2",
+							"title": "Desk lamp",
+							"cover": {
+								"id": 5,
+								"documentId": "media5docid0000000000000",
+								"name": "desk-lamp.jpg",
+								"alternativeText": null,
+								"caption": null,
+								"width": 1600,
+								"height": 900,
+								"formats": {
+									"thumbnail": {
+										"name": "thumbnail_desk-lamp.jpg",
+										"hash": "thumbnail_desk_lamp_3f2a1b9c",
+										"ext": ".jpg",
+										"mime": "image/jpeg",
+										"path": null,
+										"width": 245,
+										"height": 138,
+										"size": 8.12,
+										"sizeInBytes": 8120,
+										"url": "https://flux-uploads.s3.eu-west-1.amazonaws.com/thumbnail_desk_lamp_3f2a1b9c.jpg"
+									}
+								},
+								"hash": "desk_lamp_3f2a1b9c",
+								"ext": ".jpg",
+								"mime": "image/jpeg",
+								"size": 245.76,
+								"url": "https://flux-uploads.s3.eu-west-1.amazonaws.com/desk_lamp_3f2a1b9c.jpg",
+								"previewUrl": null,
+								"provider": "aws-s3",
+								"provider_metadata": null,
+								"createdAt": "2026-10-10T09:00:00.000Z",
+								"updatedAt": "2026-10-10T09:00:00.000Z",
+								"publishedAt": "2026-10-10T09:00:00.000Z"
+							},
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-21T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"pageSize": 100,
+							"pageCount": 1,
+							"total": 1
+						}
+					}
+				}
+			}
+		}
+	]
+}

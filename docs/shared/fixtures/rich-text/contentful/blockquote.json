@@ -1,0 +1,39 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "blockquote",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "paragraph",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "Light is a tool.",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "paragraph",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "Use it.",
+								"marks": [],
+								"data": {}
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

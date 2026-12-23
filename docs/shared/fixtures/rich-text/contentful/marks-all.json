@@ -1,0 +1,43 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "all",
+						"marks": [
+							{
+								"type": "subscript"
+							},
+							{
+								"type": "superscript"
+							},
+							{
+								"type": "underline"
+							},
+							{
+								"type": "strikethrough"
+							},
+							{
+								"type": "italic"
+							},
+							{
+								"type": "bold"
+							},
+							{
+								"type": "code"
+							}
+						],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

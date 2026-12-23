@@ -1,0 +1,27 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Desk lamps ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "& floor lamps.",
+						"marks": [],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

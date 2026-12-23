@@ -1,0 +1,61 @@
+{
+	"config": {
+		"url": "https://blog.example.com"
+	},
+	"secrets": {
+		"contentKey": "abcdef0123456789abcdef0123"
+	},
+	"previous": {
+		"at": "2026-12-01T11:00:00.000Z",
+		"sha256": "9d5ed678fe57bcca610140957afab571d2e4f5a1c2b3d4e5f60718293a4b5c6d",
+		"state": {
+			"url": "https://blog.example.com",
+			"resource": "posts",
+			"status": "",
+			"key": "content",
+			"count": 2,
+			"updated": "2026-11-21T10:15:00.000+00:00",
+			"fullAt": "2026-12-01T06:00:00.000Z"
+		}
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/content/posts/",
+			"query": [
+				["limit", "1"],
+				["order", "updated_at desc"],
+				["fields", "updated_at"],
+				["key", "abcdef0123456789abcdef0123"]
+			],
+			"headers": {
+				"accept-version": "v5.0"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"posts": [
+						{
+							"updated_at": "2026-11-21T10:15:00.000+00:00"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"limit": 1,
+							"pages": 2,
+							"total": 2,
+							"next": 2,
+							"prev": null
+						}
+					}
+				}
+			}
+		}
+	]
+}

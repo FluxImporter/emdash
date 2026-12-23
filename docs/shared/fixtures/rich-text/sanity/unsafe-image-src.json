@@ -1,0 +1,52 @@
+{
+	"blocks": [
+		{
+			"_key": "b89",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s88",
+					"_type": "span",
+					"marks": [],
+					"text": "Before."
+				}
+			],
+			"markDefs": [],
+			"style": "normal"
+		},
+		{
+			"_key": "i9",
+			"_type": "image",
+			"asset": {
+				"_ref": "image-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-10x10-png",
+				"_type": "reference"
+			},
+			"alt": "Odd"
+		},
+		{
+			"_key": "b91",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s90",
+					"_type": "span",
+					"marks": [],
+					"text": "After."
+				}
+			],
+			"markDefs": [],
+			"style": "normal"
+		}
+	],
+	"assets": {
+		"image-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-10x10-png": {
+			"id": "sanity:image-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-10x10-png",
+			"url": "data:image/png;base64,iVBORw0KGgo=",
+			"filename": "odd.png",
+			"type": "image/png",
+			"size": 245760,
+			"width": 10,
+			"height": 10
+		}
+	}
+}

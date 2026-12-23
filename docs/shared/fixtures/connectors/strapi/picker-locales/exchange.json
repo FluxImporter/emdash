@@ -1,0 +1,49 @@
+{
+	"config": {
+		"url": "https://cms.example.com"
+	},
+	"secrets": {
+		"token": "test-strapi-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"picker": "pro/strapi/locales",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/api/i18n/locales",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-strapi-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 1,
+						"documentId": "loc1aaaaaaaaaaaaaaaaaaaa",
+						"name": "English (en)",
+						"code": "en",
+						"createdAt": "2026-09-01T08:00:00.000Z",
+						"updatedAt": "2026-09-01T08:00:00.000Z",
+						"publishedAt": "2026-09-01T08:00:00.000Z",
+						"isDefault": true
+					},
+					{
+						"id": 2,
+						"documentId": "loc2aaaaaaaaaaaaaaaaaaaa",
+						"name": "French (fr)",
+						"code": "fr",
+						"createdAt": "2026-09-01T08:00:00.000Z",
+						"updatedAt": "2026-09-01T08:00:00.000Z",
+						"publishedAt": "2026-09-01T08:00:00.000Z",
+						"isDefault": false
+					}
+				]
+			}
+		}
+	]
+}

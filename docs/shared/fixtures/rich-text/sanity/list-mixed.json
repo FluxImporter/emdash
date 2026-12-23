@@ -1,0 +1,69 @@
+{
+	"blocks": [
+		{
+			"_key": "b68",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s67",
+					"_type": "span",
+					"marks": [],
+					"text": "Lamps"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "bullet",
+			"level": 1
+		},
+		{
+			"_key": "b70",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s69",
+					"_type": "span",
+					"marks": [],
+					"text": "Desk"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "number",
+			"level": 2
+		},
+		{
+			"_key": "b72",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s71",
+					"_type": "span",
+					"marks": [],
+					"text": "Floor"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "bullet",
+			"level": 2
+		},
+		{
+			"_key": "b74",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s73",
+					"_type": "span",
+					"marks": [],
+					"text": "First"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "number",
+			"level": 1
+		}
+	],
+	"assets": {}
+}

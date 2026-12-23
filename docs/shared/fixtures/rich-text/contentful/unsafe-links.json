@@ -1,0 +1,195 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "javascript:alert(1)"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "js",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "data:text/html,<script>alert(1)</script>"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "data",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "HTTPS://EXAMPLE.COM/"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "upper",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "mailto:hello@example.com"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "mail",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "/relative/path"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "rel",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "vbscript:msgbox(1)"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "vb",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "JaVaScRiPt:alert(1)"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "mixed",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": " javascript:alert(1)"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "space",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "\tjavascript:alert(1)"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "tab",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " <script>alert(1)</script>",
+						"marks": [],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

@@ -1,0 +1,19 @@
+{
+	"blocks": [
+		{
+			"_key": "b18",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s17",
+					"_type": "span",
+					"marks": [],
+					"text": "Light is a tool."
+				}
+			],
+			"markDefs": [],
+			"style": "blockquote"
+		}
+	],
+	"assets": {}
+}

@@ -1,0 +1,4 @@
+{
+	"error": "CONNECT_FAILED",
+	"message": "http://cms.example.com redirects to https://cms.example.com: enter that URL instead"
+}

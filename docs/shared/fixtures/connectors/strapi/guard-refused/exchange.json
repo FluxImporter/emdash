@@ -1,0 +1,11 @@
+{
+	"config": {
+		"url": "http://127.0.0.1:1337",
+		"collection": "articles"
+	},
+	"secrets": {
+		"token": "test-strapi-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}

@@ -1,0 +1,14 @@
+{
+	"blocks": [
+		{
+			"type": "code",
+			"children": [
+				{
+					"type": "text",
+					"text": "if (a < b) {\n  light();\n}"
+				}
+			]
+		}
+	],
+	"assets": {}
+}

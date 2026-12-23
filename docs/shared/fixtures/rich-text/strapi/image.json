@@ -1,0 +1,71 @@
+{
+	"blocks": [
+		{
+			"type": "image",
+			"image": {
+				"name": "desk-lamp.jpg",
+				"alternativeText": "A \"brass\" lamp\non oak",
+				"url": "/uploads/desk_lamp_3f2a1b9c.jpg",
+				"caption": "Desk lamp <brass>",
+				"width": 1600,
+				"height": 900,
+				"formats": {},
+				"hash": "desk_lamp_3f2a1b9c",
+				"ext": ".jpg",
+				"mime": "image/jpeg",
+				"size": 245.76,
+				"previewUrl": null,
+				"provider": "local",
+				"provider_metadata": null,
+				"createdAt": "2026-10-10T09:00:00.000Z",
+				"updatedAt": "2026-10-10T09:00:00.000Z"
+			},
+			"children": [
+				{
+					"type": "text",
+					"text": ""
+				}
+			]
+		},
+		{
+			"type": "image",
+			"image": {
+				"name": "desk-lamp.jpg",
+				"alternativeText": null,
+				"url": "/uploads/desk_lamp_3f2a1b9c.jpg",
+				"caption": null,
+				"width": 1600,
+				"height": 900,
+				"formats": {},
+				"hash": "desk_lamp_3f2a1b9c",
+				"ext": ".jpg",
+				"mime": "image/jpeg",
+				"size": 245.76,
+				"previewUrl": null,
+				"provider": "local",
+				"provider_metadata": null,
+				"createdAt": "2026-10-10T09:00:00.000Z",
+				"updatedAt": "2026-10-10T09:00:00.000Z"
+			},
+			"children": [
+				{
+					"type": "text",
+					"text": ""
+				}
+			]
+		}
+	],
+	"assets": {
+		"desk_lamp_3f2a1b9c": {
+			"id": "strapi:2d85e1718ac77b3ec488984d8b291bd3e7aaa2ebf0908fefb466ec30ba440f24",
+			"url": "https://cms.example.com/uploads/desk_lamp_3f2a1b9c.jpg",
+			"filename": "desk-lamp.jpg",
+			"type": "image/jpeg",
+			"size": 245760,
+			"width": 1600,
+			"height": 900,
+			"alt": "A \"brass\" lamp\non oak",
+			"caption": "Desk lamp <brass>"
+		}
+	}
+}

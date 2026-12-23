@@ -1,0 +1,93 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "unordered-list",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "list-item",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "paragraph",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "text",
+										"value": "Brass",
+										"marks": [],
+										"data": {}
+									}
+								]
+							}
+						]
+					},
+					{
+						"nodeType": "list-item",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "paragraph",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "text",
+										"value": "Oak",
+										"marks": [],
+										"data": {}
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"nodeType": "ordered-list",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "list-item",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "paragraph",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "text",
+										"value": "Unpack",
+										"marks": [],
+										"data": {}
+									}
+								]
+							}
+						]
+					},
+					{
+						"nodeType": "list-item",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "paragraph",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "text",
+										"value": "Plug in",
+										"marks": [],
+										"data": {}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

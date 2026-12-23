@@ -1,0 +1,38 @@
+{
+	"blocks": [
+		{
+			"_key": "x1",
+			"_type": "callToAction",
+			"label": "Buy",
+			"url": "https://example.com/buy"
+		},
+		{
+			"_key": "b97",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s96",
+					"_type": "span",
+					"marks": [],
+					"text": "Kept."
+				}
+			],
+			"markDefs": [],
+			"style": "normal"
+		},
+		{
+			"_key": "x2",
+			"_type": "table",
+			"rows": [
+				{
+					"_key": "r1",
+					"cells": [
+						"a",
+						"b"
+					]
+				}
+			]
+		}
+	],
+	"assets": {}
+}

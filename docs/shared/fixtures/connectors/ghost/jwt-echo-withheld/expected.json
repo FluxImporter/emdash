@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "check the key and the server's clock"
+}

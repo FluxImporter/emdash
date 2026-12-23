@@ -5,8 +5,8 @@
 //   node packages/emdash/scripts/shared-fixtures.mjs           writes the fixtures
 //   node packages/emdash/scripts/shared-fixtures.mjs --check   exits 1 if a fixture is stale,
 //                                                              a preset file is invalid, or a
-//                                                              connector or OAuth fixture is
-//                                                              malformed
+//                                                              connector, rich-text or OAuth
+//                                                              fixture is malformed
 //
 // The engine's TypeScript is bundled with the workspace's esbuild (Astro's dependency); its npm
 // dependencies stay external and resolve from packages/emdash/node_modules.
@@ -21,7 +21,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const pkg = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -214,6 +214,55 @@ if (connectorIssues.length > 0) {
 	for (const p of connectorIssues) console.error(`invalid connector fixture: ${p}`);
 	console.error(
 		"Fix the connector fixtures: docs/shared/fixtures/connectors/README.md gives the layout",
+	);
+	process.exit(1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// docs/shared/fixtures/rich-text/: hand-written and normative (connectors.md §3.5, the connectors
+// README), so neither generated nor compared. Two checks only, with --check too: every
+// <kind>/<case>.json is valid JSON, and every <case>.json has its <case>.html (and the other way
+// round). `--rich-text <dir>` checks another folder (the unit test's broken copy).
+// ---------------------------------------------------------------------------------------------
+
+const richTextAt = process.argv.indexOf("--rich-text");
+if (richTextAt !== -1 && !process.argv[richTextAt + 1]) {
+	console.error("--rich-text needs a folder: --rich-text <dir>");
+	process.exit(2);
+}
+const richTextDir = richTextAt === -1 ? join(outDir, "rich-text") : process.argv[richTextAt + 1];
+
+function richTextProblems(dir) {
+	const shown = (p) => relative(repo, p).split(sep).join("/");
+	const all = new Set(filesUnder(dir));
+	const problems = [];
+	for (const file of all) {
+		if (file.endsWith(".json")) {
+			try {
+				JSON.parse(readFileSync(file, "utf8"));
+			} catch (e) {
+				problems.push(`${shown(file)}: not valid JSON: ${e.message}`);
+			}
+		}
+		const ext = file.endsWith(".json") ? ".json" : file.endsWith(".html") ? ".html" : null;
+		if (ext === null) {
+			problems.push(`${shown(file)}: only <case>.json and <case>.html files belong here`);
+			continue;
+		}
+		const other = ext === ".json" ? ".html" : ".json";
+		const name = basename(file, ext);
+		if (!all.has(join(dirname(file), `${name}${other}`))) {
+			problems.push(`${shown(file)}: the case "${name}" has no ${name}${other}`);
+		}
+	}
+	return problems.sort();
+}
+
+const richTextIssues = richTextProblems(richTextDir);
+if (richTextIssues.length > 0) {
+	for (const p of richTextIssues) console.error(`invalid rich-text fixture: ${p}`);
+	console.error(
+		"Fix the rich-text fixtures: docs/shared/fixtures/connectors/README.md gives the layout",
 	);
 	process.exit(1);
 }
@@ -4668,14 +4717,15 @@ files.set("preset-cases.json", json(presetCases));
 files.set("children-cases.json", json(await engine.childrenCases()));
 
 // ---------------------------------------------------------------------------------------------
-// Write the fixtures, or with --check compare them. README.md, connectors/, oauth/ and the sample
-// feeds presets/*.xml are written by hand (the fixtures README), so they are neither compared nor
-// removed (connectors/ and oauth/ have their own two checks above).
+// Write the fixtures, or with --check compare them. README.md, connectors/, rich-text/, oauth/ and
+// the sample feeds presets/*.xml are written by hand (the fixtures README), so they are neither
+// compared nor removed (connectors/, rich-text/ and oauth/ have their own checks above).
 // ---------------------------------------------------------------------------------------------
 
 const handWritten = (p) =>
 	p === "README.md" ||
 	p.startsWith("connectors/") ||
+	p.startsWith("rich-text/") ||
 	p.startsWith("oauth/") ||
 	/^presets\/[^/]+\.xml$/.test(p);
 

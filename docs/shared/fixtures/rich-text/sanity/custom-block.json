@@ -1,0 +1,38 @@
+{
+	"blocks": [
+		{
+			"_key": "b50",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s49",
+					"_type": "span",
+					"marks": [],
+					"text": "Before."
+				}
+			],
+			"markDefs": [],
+			"style": "normal"
+		},
+		{
+			"_key": "y1",
+			"_type": "youtube",
+			"url": "https://www.youtube.com/watch?v=x"
+		},
+		{
+			"_key": "b52",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s51",
+					"_type": "span",
+					"marks": [],
+					"text": "After."
+				}
+			],
+			"markDefs": [],
+			"style": "normal"
+		}
+	],
+	"assets": {}
+}

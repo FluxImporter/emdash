@@ -1071,3 +1071,461 @@ describe("oauth/ (Wave 5: OAuth credentials)", () => {
 		}
 	});
 });
+
+/** The Wave 6 cases `connectors/README.md` lists, by connector. */
+const WAVE_6_CASES: Record<string, string[]> = {
+	contentful: [
+		"entries-basic",
+		"paging-cursor",
+		"paging-cursor-environment",
+		"paging-cursor-limit-halved",
+		"all-field-types",
+		"field-types-key",
+		"rich-text-field",
+		"assets-resolved",
+		"asset-not-resolvable",
+		"entry-link-unresolved",
+		"assets-stable",
+		"asset-replaced",
+		"locale-fr",
+		"locale-fallback",
+		"tags",
+		"preview-api",
+		"eu-region",
+		"eu-preview",
+		"response-too-big",
+		"check-unchanged",
+		"check-changed-asset",
+		"check-changed-same-output",
+		"full-due",
+		"rate-limited-reset",
+		"rate-limited-thrice",
+		"token-invalid",
+		"content-type-missing",
+		"bad-content-type-id",
+		"name-collision",
+		"picker-content-types",
+		"picker-locales",
+		"picker-content-types-eu-preview",
+	],
+	sanity: [
+		"documents-basic",
+		"paging-by-id",
+		"portable-text-field",
+		"images-and-files",
+		"asset-missing",
+		"references",
+		"slug-objects",
+		"nested-arrays",
+		"drafts-perspective",
+		"drafts-no-token",
+		"language-filter",
+		"field-level-i18n-v5",
+		"field-level-i18n-v4",
+		"translation-of",
+		"public-no-token",
+		"union-keys",
+		"check-unchanged",
+		"check-changed",
+		"rate-limited",
+		"token-invalid",
+		"dataset-missing",
+		"query-error",
+		"picker-types",
+	],
+	strapi: [
+		"v5-basic",
+		"v4-refused",
+		"paging",
+		"max-limit-lower",
+		"blocks-field",
+		"markdown-field",
+		"media-relative-url",
+		"media-absolute-url",
+		"media-signed-url",
+		"media-has-document-id",
+		"same-file-cover-and-blocks",
+		"relations",
+		"components-and-dynamic-zone",
+		"locale",
+		"draft-status",
+		"populate-fragment",
+		"populate-refused",
+		"base-path-prefix",
+		"public-no-token",
+		"check-unchanged",
+		"check-changed",
+		"forbidden",
+		"collection-missing",
+		"guard-refused",
+		"redirect-refused",
+		"picker-locales",
+		"picker-locales-forbidden",
+	],
+	ghost: [
+		"content-key-posts",
+		"content-key-pages",
+		"members-only-hidden",
+		"admin-key-posts",
+		"admin-email-only-sent",
+		"admin-status-all",
+		"paging",
+		"tags-and-authors",
+		"dates-with-offset",
+		"subdirectory-install",
+		"jwt-reused",
+		"jwt-echo-withheld",
+		"check-unchanged",
+		"check-changed",
+		"bad-key",
+		"not-ghost",
+		"guard-refused",
+		"redirect-refused",
+		"redirect-key-withheld",
+		"rate-limited",
+	],
+};
+
+/** connectors.md section 3.5: one case per row of each node table, then the listed extra cases. */
+const RICH_TEXT_CASES: Record<string, string[]> = {
+	contentful: [
+		"document",
+		"paragraph",
+		"headings",
+		"lists",
+		"blockquote",
+		"hr",
+		"table",
+		"embedded-asset-image",
+		"embedded-asset-other",
+		"hyperlink",
+		"asset-hyperlink",
+		"entry-hyperlink",
+		"embedded-entries",
+		"text-marks",
+		"unknown-node",
+		"embedded-asset-other-unsafe-url",
+		"marks-all",
+		"marks-nesting",
+		"unsafe-links",
+		"unsafe-image-src",
+		"empty-trailing-paragraph",
+		"paragraph-only-embedded-entry",
+		"list-item-paragraphs",
+		"list-item-nested-list",
+		"table-header-row",
+		"table-cell-paragraphs",
+		"apostrophe-not-escaped",
+		"empty-document",
+	],
+	sanity: [
+		"block-normal",
+		"block-headings",
+		"block-blockquote",
+		"list-items",
+		"decorators",
+		"link-annotation",
+		"other-annotation",
+		"inline-node",
+		"image-block",
+		"code-block",
+		"custom-block",
+		"list-levels",
+		"list-level-jump",
+		"list-level-shallower",
+		"list-mixed",
+		"inline-object",
+		"code-block-empty-language",
+		"unsafe-links",
+		"unsafe-image-src",
+		"newlines",
+		"custom-blocks-dropped",
+	],
+	strapi: [
+		"paragraph",
+		"headings",
+		"lists",
+		"quote",
+		"code",
+		"image",
+		"link",
+		"text-modifiers",
+		"unknown-node",
+		"nested-list-first",
+		"unsafe-links",
+		"unsafe-image-src",
+		"modifiers-all",
+		"empty-paragraph",
+	],
+};
+
+const richText = fileURLToPath(new URL("rich-text/", fixtures));
+
+type Wave6Request = {
+	host: string;
+	path: string;
+	headers?: Record<string, string>;
+	response: { status: number; body: unknown };
+};
+type Wave6Exchange = {
+	config: Record<string, string>;
+	secrets: Record<string, string>;
+	picker?: string;
+	requests: Wave6Request[];
+};
+const readExchange = (kind: string, name: string): Wave6Exchange =>
+	JSON.parse(readFileSync(join(connectors, kind, name, "exchange.json"), "utf8"));
+const readRecords = (kind: string, name: string): unknown[] => {
+	const file = join(connectors, kind, name, "expected.jsonl");
+	if (!existsSync(file)) return [];
+	return readFileSync(file, "utf8")
+		.split("\n")
+		.filter((line) => line !== "")
+		.map((line) => JSON.parse(line));
+};
+const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+
+/** Every value inside `value` (objects and lists, depth first), `value` included. */
+function walk(value: unknown, visit: (v: unknown) => void): void {
+	visit(value);
+	if (Array.isArray(value)) for (const v of value) walk(v, visit);
+	else if (value !== null && typeof value === "object")
+		for (const v of Object.values(value)) walk(v, visit);
+}
+/** Every attachment ID in a case's output: attachment objects and `data-flux-attachment-id`. */
+function attachmentIds(records: unknown[], prefix: string): string[] {
+	const ids: string[] = [];
+	walk(records, (v) => {
+		if (typeof v === "string") {
+			for (const m of v.matchAll(/data-flux-attachment-id="([^"]+)"/g)) ids.push(m[1] ?? "");
+		} else if (v !== null && typeof v === "object" && "id" in v && "url" in v && "filename" in v) {
+			ids.push(String((v as { id: unknown }).id));
+		}
+	});
+	return ids.filter((id) => id.startsWith(prefix));
+}
+
+describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
+	it.each(Object.entries(WAVE_6_CASES))(
+		"%s holds the listed cases, each with one outcome",
+		(kind, names) => {
+			const dir = join(connectors, kind);
+			expect(readdirSync(dir).sort()).toEqual([...names].sort());
+			for (const name of names) {
+				const files = readdirSync(join(dir, name)).sort();
+				const outcome = files.includes("expected.jsonl")
+					? ["exchange.json", "expected.jsonl", "expected.state.json"]
+					: ["exchange.json", "expected.json"];
+				expect(files, `${kind}/${name}`).toEqual(outcome);
+				const exchange = readExchange(kind, name);
+				if (exchange.picker !== undefined) expect(files).toContain("expected.json");
+			}
+		},
+	);
+
+	it("every recording uses test credentials that no provider accepts", () => {
+		const ghost: { adminKey: string } = JSON.parse(
+			readFileSync(join(connectors, "ghost-jwt.json"), "utf8"),
+		);
+		for (const [kind, names] of Object.entries(WAVE_6_CASES)) {
+			for (const name of names) {
+				for (const [secret, value] of Object.entries(readExchange(kind, name).secrets)) {
+					// Ghost's keys must have Ghost's shape, so they are the fixed test keys instead.
+					if (secret === "adminKey") expect(value).toBe(ghost.adminKey);
+					else if (secret === "contentKey") expect(value).toBe("abcdef0123456789abcdef0123");
+					else expect(value, `${kind}/${name}`).toMatch(/^test-[a-z-]+-not-real$/);
+				}
+			}
+		}
+	});
+
+	it("ghost-jwt.json pins the HS256 token for its key and clock", () => {
+		const vector: {
+			adminKey: string;
+			iat: number;
+			exp: number;
+			header: string;
+			payload: string;
+			token: string;
+		} = JSON.parse(readFileSync(join(connectors, "ghost-jwt.json"), "utf8"));
+		const [id, secret] = vector.adminKey.split(":");
+		expect(vector.header).toBe(`{"alg":"HS256","typ":"JWT","kid":"${id}"}`);
+		expect(vector.exp).toBe(vector.iat + 300);
+		expect(vector.payload).toBe(`{"iat":${vector.iat},"exp":${vector.exp},"aud":"/admin/"}`);
+		const signing = `${Buffer.from(vector.header).toString("base64url")}.${Buffer.from(vector.payload).toString("base64url")}`;
+		const signature = createHmac("sha256", Buffer.from(secret ?? "", "hex"))
+			.update(signing)
+			.digest("base64url");
+		expect(vector.token).toBe(`${signing}.${signature}`);
+		// Every Admin case runs at the vector's clock, so each request carries its token.
+		for (const name of WAVE_6_CASES.ghost ?? []) {
+			for (const r of readExchange("ghost", name).requests) {
+				if (r.path.includes("/ghost/api/admin/")) {
+					expect(r.headers?.authorization, `ghost/${name}`).toBe(`Ghost ${vector.token}`);
+				}
+			}
+		}
+	});
+
+	it("contentful attachment IDs hash the space, environment, asset ID and file URL", () => {
+		for (const name of WAVE_6_CASES.contentful ?? []) {
+			const exchange = readExchange("contentful", name);
+			const known = new Set<string>();
+			for (const r of exchange.requests) {
+				const body = r.response.body as {
+					includes?: { Asset?: { sys: { id: string }; fields: { file: { url: string } } }[] };
+				};
+				for (const a of body?.includes?.Asset ?? []) {
+					const env = exchange.config.environment ?? "master";
+					known.add(
+						`contentful:${sha256(`${exchange.config.space}\n${env}\n${a.sys.id}\n${a.fields.file.url}\n`)}`,
+					);
+				}
+			}
+			for (const id of attachmentIds(readRecords("contentful", name), "contentful:")) {
+				expect(known.has(id), `contentful/${name}: ${id}`).toBe(true);
+			}
+		}
+	});
+
+	it("strapi attachment IDs hash the media's absolute URL without its query, a relative one joined to the whole base URL", () => {
+		for (const name of WAVE_6_CASES.strapi ?? []) {
+			const exchange = readExchange("strapi", name);
+			const base = (exchange.config.url ?? "").replace(/\/$/, "");
+			const known = new Set<string>();
+			for (const r of exchange.requests) {
+				walk(r.response.body, (v) => {
+					if (v !== null && typeof v === "object" && "hash" in v && "mime" in v && "url" in v) {
+						const url = String((v as { url: unknown }).url);
+						const absolute = url.startsWith("/") ? base + url : url;
+						known.add(`strapi:${sha256(`${absolute.replace(/[?#].*$/, "")}\n`)}`);
+					}
+				});
+			}
+			const ids = attachmentIds(readRecords("strapi", name), "strapi:");
+			for (const id of ids) expect(known.has(id), `strapi/${name}: ${id}`).toBe(true);
+		}
+		// One file is one media item: the cover and the Blocks image share the ID.
+		const ids = attachmentIds(readRecords("strapi", "same-file-cover-and-blocks"), "strapi:");
+		expect(ids).toHaveLength(2);
+		expect(new Set(ids).size).toBe(1);
+		// A signed URL keeps its query for the download, and the ID of the unsigned URL.
+		const [signed] = readRecords("strapi", "media-signed-url") as {
+			cover: { id: string; url: string };
+		}[];
+		const [plain] = readRecords("strapi", "media-absolute-url") as { cover: { id: string } }[];
+		expect(signed?.cover.url).toContain("&X-Amz-Signature=");
+		expect(signed?.cover.id).toBe(plain?.cover.id);
+		// Under a path prefix, a relative media URL keeps the prefix.
+		expect(JSON.stringify(readRecords("strapi", "base-path-prefix"))).toContain(
+			'"url":"https://example.com/cms/uploads/desk_lamp_3f2a1b9c.jpg"',
+		);
+	});
+
+	it("contentful/check-changed-same-output's previous SHA-256 is check-changed-asset's output", () => {
+		const exchange: { previous: { sha256: string } } = JSON.parse(
+			readFileSync(
+				join(connectors, "contentful", "check-changed-same-output", "exchange.json"),
+				"utf8",
+			),
+		);
+		const bytes = readFileSync(
+			join(connectors, "contentful", "check-changed-asset", "expected.jsonl"),
+			"utf8",
+		);
+		expect(exchange.previous.sha256).toBe(sha256(bytes));
+	});
+
+	it("rich-text strapi asset maps take their IDs from each entry's url", () => {
+		for (const name of RICH_TEXT_CASES.strapi ?? []) {
+			const { assets }: { assets: Record<string, { id: string; url: string }> } = JSON.parse(
+				readFileSync(join(richText, "strapi", `${name}.json`), "utf8"),
+			);
+			for (const a of Object.values(assets)) {
+				expect(a.id, `strapi/${name}`).toBe(
+					`strapi:${sha256(`${a.url.replace(/[?#].*$/, "")}\n`)}`,
+				);
+			}
+		}
+	});
+
+	it("contentful later pages stay on the configured environment's path", () => {
+		for (const name of [
+			"paging-cursor",
+			"paging-cursor-environment",
+			"paging-cursor-limit-halved",
+		]) {
+			const exchange = readExchange("contentful", name);
+			const env = exchange.config.environment ?? "master";
+			for (const r of exchange.requests) {
+				expect(r.path, `contentful/${name}`).toMatch(
+					new RegExp(`^/spaces/fluxspace001/environments/${env}/`),
+				);
+				const next = (r.response.body as { pages?: { next?: string } })?.pages?.next;
+				if (next)
+					expect(next, `contentful/${name}`).toMatch(/^\/spaces\/fluxspace001\/entries\?pageNext=/);
+			}
+		}
+	});
+
+	it("ghost/jwt-reused reaches 100 s with no answer taking 15 s", () => {
+		const exchange: { requests: { wait?: { min: number }; response: { delayMs?: number } }[] } =
+			JSON.parse(readFileSync(join(connectors, "ghost", "jwt-reused", "exchange.json"), "utf8"));
+		const waited = exchange.requests.reduce((s, r) => s + (r.wait?.min ?? 0), 0);
+		expect(waited).toBeGreaterThanOrEqual(100_000);
+		for (const r of exchange.requests) expect(r.response.delayMs ?? 0).toBeLessThan(15_000);
+	});
+
+	it("ghost output carries no e-mail address", () => {
+		for (const name of WAVE_6_CASES.ghost ?? []) {
+			const text = readFileSync(join(connectors, "ghost", name, "exchange.json"), "utf8");
+			const out = existsSync(join(connectors, "ghost", name, "expected.jsonl"))
+				? readFileSync(join(connectors, "ghost", name, "expected.jsonl"), "utf8")
+				: "";
+			if (name === "tags-and-authors") expect(text).toContain("ben@example.com");
+			expect(out, `ghost/${name}`).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+		}
+	});
+});
+
+describe("rich-text/ (Wave 6: Contentful, Sanity, Strapi)", () => {
+	it.each(Object.entries(RICH_TEXT_CASES))(
+		"%s holds a case per row of its node table and the extra cases, each with its HTML",
+		(kind, names) => {
+			expect(readdirSync(join(richText, kind)).sort()).toEqual(
+				names.flatMap((c) => [`${c}.html`, `${c}.json`]).sort(),
+			);
+			for (const name of names) {
+				const input = JSON.parse(readFileSync(join(richText, kind, `${name}.json`), "utf8"));
+				expect(Object.keys(input), `${kind}/${name}`).toEqual([
+					kind === "contentful" ? "document" : "blocks",
+					"assets",
+				]);
+				const html = readFileSync(join(richText, kind, `${name}.html`), "utf8");
+				// Exact bytes: no newline between blocks, no self-closing void element, no &#039;.
+				expect(html, `${kind}/${name}`).not.toMatch(/\n|\/>|&#039;|&apos;/);
+			}
+		},
+	);
+
+	it("fail --check naming the case when a rich-text case has no HTML", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "rich-text-"));
+		try {
+			cpSync(richText, dir, { recursive: true });
+			rmSync(join(dir, "sanity", "list-mixed.html"));
+			const run = await promisify(execFile)(process.execPath, [
+				script,
+				"--check",
+				"--rich-text",
+				dir,
+			]).then(
+				() => ({ code: 0, stderr: "" }),
+				(e: { code: number; stderr: string }) => e,
+			);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain('the case "list-mixed" has no list-mixed.html');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+});

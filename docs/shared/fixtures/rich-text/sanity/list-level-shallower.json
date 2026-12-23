@@ -1,0 +1,53 @@
+{
+	"blocks": [
+		{
+			"_key": "b901",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s902",
+					"_type": "span",
+					"marks": [],
+					"text": "Starts deep"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "bullet",
+			"level": 2
+		},
+		{
+			"_key": "b903",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s904",
+					"_type": "span",
+					"marks": [],
+					"text": "Shallower"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "bullet",
+			"level": 1
+		},
+		{
+			"_key": "b905",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s906",
+					"_type": "span",
+					"marks": [],
+					"text": "Deeper"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "bullet",
+			"level": 2
+		}
+	],
+	"assets": {}
+}

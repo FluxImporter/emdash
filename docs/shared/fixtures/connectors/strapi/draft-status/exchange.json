@@ -1,0 +1,92 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"collection": "articles",
+		"status": "draft"
+	},
+	"secrets": {
+		"token": "test-strapi-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/api/articles",
+			"query": [
+				["pagination[pageSize]", "1"],
+				["sort[0]", "updatedAt:desc"],
+				["fields[0]", "updatedAt"],
+				["status", "draft"]
+			],
+			"headers": {
+				"authorization": "Bearer test-strapi-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": [
+						{
+							"id": 9,
+							"documentId": "zq8x7w6v5u4t3s2r1p0o9n8m",
+							"updatedAt": "2026-11-24T10:15:00.000Z"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"pageSize": 1,
+							"pageCount": 1,
+							"total": 1
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/api/articles",
+			"query": [
+				["pagination[page]", "1"],
+				["pagination[pageSize]", "100"],
+				["sort[0]", "id:asc"],
+				["populate", "*"],
+				["status", "draft"]
+			],
+			"headers": {
+				"authorization": "Bearer test-strapi-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": [
+						{
+							"id": 31,
+							"documentId": "d1r2a3f4t5x6y7z8a9b0c1d2",
+							"title": "Lamps for 2027",
+							"slug": "lamps-for-2027",
+							"createdAt": "2026-11-04T09:00:00.000Z",
+							"updatedAt": "2026-11-24T10:15:00.000Z",
+							"publishedAt": null
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"pageSize": 100,
+							"pageCount": 1,
+							"total": 1
+						}
+					}
+				}
+			}
+		}
+	]
+}

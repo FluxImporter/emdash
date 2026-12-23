@@ -1,0 +1,101 @@
+{
+	"config": {
+		"projectId": "flux0proj",
+		"dataset": "production",
+		"type": "post",
+		"language": "fr"
+	},
+	"secrets": {
+		"token": "test-sanity-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux0proj.api.sanity.io",
+			"path": "/v2025-02-19/data/query/production",
+			"query": [["perspective", "published"]],
+			"headers": {
+				"content-type": "application/json",
+				"authorization": "Bearer test-sanity-token-not-real"
+			},
+			"body": {
+				"query": "{\"n\": count(*[_type == $type && (!defined(language) || language == $language)]), \"u\": *[_type == $type && (!defined(language) || language == $language)] | order(_updatedAt desc)[0]._updatedAt}",
+				"params": {
+					"type": "post",
+					"language": "fr"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"query": "{\"n\": count(*[_type == $type && (!defined(language) || language == $language)]), \"u\": *[_type == $type && (!defined(language) || language == $language)] | order(_updatedAt desc)[0]._updatedAt}",
+					"result": {
+						"n": 3,
+						"u": "2026-11-21T10:15:00Z"
+					},
+					"ms": 4
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux0proj.api.sanity.io",
+			"path": "/v2025-02-19/data/query/production",
+			"query": [["perspective", "published"]],
+			"headers": {
+				"content-type": "application/json",
+				"authorization": "Bearer test-sanity-token-not-real"
+			},
+			"body": {
+				"query": "*[_type == $type && (!defined(language) || language == $language) && _id > $lastId] | order(_id) [0...500]",
+				"params": {
+					"type": "post",
+					"language": "fr",
+					"lastId": ""
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"query": "*[_type == $type && (!defined(language) || language == $language) && _id > $lastId] | order(_id) [0...500]",
+					"result": [
+						{
+							"_createdAt": "2026-11-01T09:00:00Z",
+							"_id": "post-fr-1",
+							"_rev": "rev0AbCdEf",
+							"_type": "post",
+							"_updatedAt": "2026-11-20T10:15:00Z",
+							"language": "fr",
+							"title": "Choisir une lampe de bureau"
+						},
+						{
+							"_createdAt": "2026-11-02T09:00:00Z",
+							"_id": "post-fr-2",
+							"_rev": "rev1AbCdEf",
+							"_type": "post",
+							"_updatedAt": "2026-11-21T10:15:00Z",
+							"language": "fr",
+							"title": "Lampadaires et lecture"
+						},
+						{
+							"_createdAt": "2026-10-15T09:00:00Z",
+							"_id": "post-legacy-1",
+							"_rev": "rev9AbCdEf",
+							"_type": "post",
+							"_updatedAt": "2026-10-16T10:15:00Z",
+							"title": "Lampes : le guide (avant les traductions)"
+						}
+					],
+					"ms": 4
+				}
+			}
+		}
+	]
+}
