@@ -62,6 +62,7 @@ The Pro packages add pure protocol code behind the licence gate:
   - Nothing holds a whole inbox, export or feed in memory.
   - Inbox reads and drains are paged (100 rows).
   - The push route makes no subrequest; the OAuth callback makes none, and completion makes one.
+  - A push delivery reads and writes single keys only: no storage list or query.
   - Tasks 10 and 23 measure CPU and memory on `pnpm test:cf`.
 - **No hosted service.** Flux runs nothing for customers: no OAuth broker, push relay or token store. Everything runs on the customer's own site.
 - **Free stays free.** "No free feature is taken away." "Free imports behave the same with or without Pro."
@@ -98,9 +99,11 @@ The Pro packages add pure protocol code behind the licence gate:
   | Fetch total | 120 s; `shopify`, `woocommerce` and `wordpress` declare 240 s (W3 §3.3); the cap is 270 s |
   | Push route body | 8 MiB (EmDash's maximum); receiver caps: Shopify 1 MiB, WooCommerce 8 MiB |
   | Inbox | 10,000 rows per source, hints only, no payloads; read and drained 100 rows at a time |
-  | Push rate | 600 verified deliveries a minute per source (past it: `202` and `overflow`); 120 unverified requests a minute per source (past it: `401` without an HMAC) |
+  | Push rate | 600 new hints a minute per source (past it: `202` and `overflow`; a hint already pending never sets `overflow`). Bodies up to 64 KiB are always verified; past 120 failed verifications a minute per source, larger bodies get `401` without an HMAC |
+  | Push replays | a ring of the last 64 delivery IDs per source; Shopify deliveries triggered more than 5 hours ago are ignored (`200`) |
+  | WooCommerce secret rotation | the previous secret is accepted for 24 hours |
   | OAuth state | 600 s; the code waits at most 120 s for completion; at most 20 open records per site |
-  | Refresh | starts 60 s before expiry; the lock lasts 90 s and is renewed every 30 s; waiters give up after 90 s |
+  | Refresh | starts 60 s before expiry; the lock lasts 90 s with no renewal; the token write gives up 10 s before the lock expires; waiters give up after 90 s |
 
 - **Codes:** `BAD_CONFIG`, `CONNECT_FAILED`, `AUTH_FAILED`, `NOT_FOUND`, `TOO_LARGE`, `QUERY_FAILED`, `TIMEOUT`, `RATE_LIMITED`, `TOO_MANY_PAGES`, `PRO_REQUIRED`, and the gate's `LICENCE_*`. The OAuth completion results form a fixed enum (Task 2).
 - **Hosts.**
@@ -136,12 +139,12 @@ The Pro packages add pure protocol code behind the licence gate:
    In each case Shopify retires the token, and the credential breaks. Only one refresh may run, the lock must outlive the request, a sent refresh is never retried, and the new tokens are written until the write lands.
 
    Tests:
-   - Task 2: "two concurrent get() calls make one refresh request", "the lock outlives a 40 s refresh", "a 5xx after sending isn't retried", "a write conflict after a refresh retries until it lands";
+   - Task 2: "two concurrent get() calls make one refresh request", "the lock outlives a 25 s refresh", "a 5xx after sending isn't retried", "a write conflict after a refresh retries until it lands", "a refresh that times out gives CONNECT_FAILED, and the next caller may get invalid_grant";
    - Task 5: the same, plus "a write to B during A's refresh keeps A's new tokens";
    - Task 3: the OAuth server's reuse detection.
 2. **The sign-in.** None of these may write tokens:
-   - a replayed, expired or edited-mid-flow `state`;
-   - completion by another user;
+   - a replayed, expired or edited-mid-flow `state`, or a second callback for the same `state`;
+   - completion by another user, or from a page that didn't start the flow;
    - a Shopify `hmac` or `shop` that doesn't match;
    - a Google `iss` from another issuer.
 
@@ -152,8 +155,9 @@ The Pro packages add pure protocol code behind the licence gate:
    - Task 3: the `shopify-callback-hmac` vectors;
    - Tasks 5 and 6: the WordPress twins, and the end-to-end flow against the OAuth server.
 3. **A forged or flooding webhook, and a webhook killed by our own answers.**
-   - These must each answer `401` before the inbox is touched: an unknown push ID, a bad signature, the 121st unverified request in a minute.
-   - These must each answer `2xx`: every verified delivery, including one over the rate, one over a receiver's cap, one the receiver can't read, and one during a lapsed licence.
+   - These must each answer `401` before the inbox is touched: an unknown push ID, a bad signature, a large unverified body past the limit.
+   - These must each answer `2xx`: every verified delivery, including one during a flood of bad signatures, one over the rate, one over a receiver's cap, one the receiver can't read, and one during a lapsed licence.
+   - A replayed delivery must not mark a schedule again or set `overflow`.
    - An overflowing inbox must become a full refresh, not lost changes.
 
    Tests: Task 21 and Task 25 (the route steps), Task 22 (`signatures.json`, "overflow makes the next fetch full").
@@ -168,7 +172,7 @@ The Pro packages add pure protocol code behind the licence gate:
    - A fetch must not hold the inbox in memory.
    - A drain must delete only what a committed fetch read.
 
-   Tests: Task 21 ("a delivery reads one meta record and writes one row", "a refused result drains nothing", "a hint delivered during a run re-marks the schedule"), Task 23 (a full inbox measured on `test:cf`).
+   Tests: Task 21 ("a delivery makes no list and no query", "a drain never deletes a hint delivered after the read", "count is recomputed after a drain", "a refused result drains nothing", "a hint delivered during a run re-marks the schedule"), Task 23 (a full inbox measured on `test:cf`).
 
 ---
 
@@ -182,7 +186,8 @@ The Pro packages add pure protocol code behind the licence gate:
 | F4 | WordPress free has `CredentialStore` (a whole-option read and write, no lock), `SecretBox`, `UrlGuard`, `GuardedHttp`, `DeclaresLimits`, `RefreshesAttachments`, `TriggerEndpoint` and `OptionLock` (direct-SQL reads). WordPress Pro has `Licence/Gate.php` and `Connectors/Api/*`. | Read in the code |
 | F5 | EmDash public routes, `bytes` bodies, declared headers, `maxBytes` up to 8 MiB, raw `Location` rules, `403` for a foreign `Origin`; private routes need `X-EmDash-Request` even on `GET`. | EmDash docs, 2026-12-23 (§14 F1) |
 | F6 | `triggerSchedule` refuses within 60 s (`TOO_MANY_TRIGGERS`) and while busy (`SCHEDULE_BUSY`), and defers neither (`plugin/schedules.ts`). | Read in the code |
-| F7 | Pro's gate refuses with `ProviderError(code, message, 403)` and may call `GET /v1/status` when its cache is stale (`emdash-pro/src/licence/gate.ts`). | Read in the code |
+| F7 | Pro's gate refuses with `ProviderError(code, message, 403)` and may call `GET /v1/status` when its cache is stale. Its cache lives in KV (`STATE_KEY`) and is read asynchronously; a lapsed licence is cached as an ok answer (`emdash-pro/src/licence/gate.ts`). | Read in the code |
+| F11 | `OptionLock` has `acquire` and `release` only, with a TTL set in its constructor; `acquire` doesn't block (`Schedules/OptionLock.php`). | Read in the code |
 | F8 | Shopify's grants and token lifetimes, no `token_type` in its answers, rotation and the 2026-12-01 rule; legacy custom apps closed from 2026-01-01; webhook retries and removal; `includeFields`. | Shopify docs and changelog, 2026-12-23 (§14 F3, F4) |
 | F9 | The Shopify API version to pin. | To confirm in Task 14 (§14 F12) |
 | F10 | Google and Shopify accept a registered redirect URL with a query string. | To confirm in Task 1 (§14 F13) |
@@ -195,7 +200,7 @@ The Pro packages add pure protocol code behind the licence gate:
 | Where push lives | EmDash: the core owns the route, `pushId`, the generated secret, the inbox (`pushHints` storage plus a meta record), rate counters, draining and marking due. Pro supplies `PushReceiver`s (pure), `licenceCached`, and source hooks for Shopify subscriptions. WordPress: Pro owns the route, the tables and the receivers; the free plugin gives `markDueSoon` and the source and run actions. |
 | Where the connectors live | `packages/connectors/src/api/wordpress/`, `shopify/`, `woocommerce.ts`, `push/` (receivers and hints only) and `mirror.ts`, exported from `@fluximporter/connectors/api`. `apiConnectors` gains `wordpress`, `shopify` and `woocommerce`. |
 | Route names | EmDash core: `oauth/start`, `oauth/complete` and `oauth/disconnect` (private); `oauth/callback` and `push` (public). EmDash Pro picker: `pro/wordpress/post-types` (the OAuth path for Sheets has no spreadsheet picker, §4.6). WordPress: `flux-importer/v1/oauth/start` and `…/oauth/disconnect` (free, REST); `admin-post.php?action=flux_importer_oauth` (free); `flux-importer-pro/v1/wordpress/post-types` and `flux-importer-pro/v1/push/<pushId>` (Pro). |
-| Constants | `OAUTH_STATE_TTL_MS = 600_000`, `OAUTH_CODE_TTL_MS = 120_000`, `OAUTH_MAX_STATES = 20`, `OAUTH_TOKEN_SKEW_MS = 60_000`, `OAUTH_LOCK_MS = 90_000`, `OAUTH_LOCK_RENEW_MS = 30_000`, `OAUTH_WAIT_MS = 90_000`, `PUSH_MAX_BYTES = 8_388_608`, `PUSH_RATE_PER_MINUTE = 600`, `PUSH_UNVERIFIED_PER_MINUTE = 120`, `INBOX_MAX_ROWS = 10_000`, `INBOX_PAGE = 100`, `INBOX_MAX_AGE_MS = 604_800_000`, `MIRROR_FULL_EVERY_MS = 86_400_000`, `HINT_ONLY_MAX = 250`, `SHOPIFY_API_VERSION` (Task 14). |
+| Constants | `OAUTH_STATE_TTL_MS = 600_000`, `OAUTH_CODE_TTL_MS = 120_000`, `OAUTH_MAX_STATES = 20`, `OAUTH_TOKEN_SKEW_MS = 60_000`, `OAUTH_LOCK_MS = 90_000`, `OAUTH_WRITE_MARGIN_MS = 10_000`, `OAUTH_WAIT_MS = 90_000`, `PUSH_MAX_BYTES = 8_388_608`, `PUSH_ALWAYS_VERIFY_BYTES = 65_536`, `PUSH_RATE_PER_MINUTE = 600`, `PUSH_UNVERIFIED_PER_MINUTE = 120`, `PUSH_RECENT_IDS = 64`, `SHOPIFY_PUSH_MAX_AGE_MS = 18_000_000`, `PUSH_PREVIOUS_SECRET_MS = 86_400_000`, `INBOX_MAX_ROWS = 10_000`, `INBOX_PAGE = 100`, `INBOX_MAX_AGE_MS = 604_800_000`, `MIRROR_FULL_EVERY_MS = 86_400_000`, `HINT_ONLY_MAX = 250`, `SHOPIFY_API_VERSION` (Task 14). |
 | Presets | Shared files `docs/shared/presets/wordpress.json`, `shopify.json` and `woocommerce.json`, written in the contract tasks (7, 14), with no children (§16 D11). Each Pro package ships byte-for-byte copies (`packages/emdash-pro/src/presets/`, WordPress Pro `presets/`) with the existing copy test. |
 | Versions | Set in Task 26, per train, to the next minor of each package at that time (Wave 3 is EmDash Pro 1.2.0 and WordPress Pro 1.2.0). `@fluximporter/emdash-pro` depends on `~<that core minor>`. |
 | Test servers | The OAuth server is `packages/connectors/test/servers/oauth/server.mjs`. WordPress and MariaDB join `packages/connectors/test/servers/api/compose.yaml`. The WordPress repos use wp-env with a test-only WooCommerce zip under `tests/plugins/` (checksum in `tests/plugins/SHA256SUMS`). |
@@ -220,9 +225,9 @@ Tasks 27-36 (articles) ─ per train, gated on that train's live release
 
 | Group | Tasks | Starts when |
 | --- | --- | --- |
-| G0 (contracts) | 1, 7, 14, 20 | 1 and 7 at once. 14 once 7 is merged (it cites §4's list and reuse and the mirror fixtures). 20 once 14 is merged. Each edits only its own sections; rebase before the PR. |
+| G0 (contracts) | 1, 7, 14, 20 | 1 and 7 at once. 14 once 7 is merged (it cites §4's list and reuse and the mirror fixtures); it also sets up wp-env with WooCommerce in WordPress Pro. 20 once 14 is merged. Each edits only its own sections; rebase before the PR. |
 | G1 | 2, 3, 5 (after 1); 8, 9, 12 (after 7); 21, 24 (after 20) | as noted |
-| G2 | 4 (after 2, 3); 6 (after 5); 10 (after 9); 13 (after 12, 9's fixtures); 15 ∥ 16 (after 14, 3, 9) | as noted |
+| G2 | 4 (after 2, 3); 6 (after 5); 10 (after 9); 13 (after 12; it uses Task 7's fixtures); 15 ∥ 16 (after 14, 3, 9; 16 uses Task 14's wp-env setup) | as noted |
 | G3 | 11 (after 8, 9, 10); 17 (after 4, 11, 15, 16, Wave 4 Tasks 41-42); 18 ∥ 19 (after 6, 13, 14, Wave 4 WP Task 34); 22 (after 20, 15, 16) | as noted |
 | G4 | 23 (after 21, 22, 17); 25 (after 24, 18, 19) | as noted |
 | G5 | 26, once per train: 5A after 4 and 6; 5B after 11 and 13; 5C after 17-19; 5D after 23 and 25 | as noted |
@@ -300,7 +305,7 @@ git commit -m "Add OAuth credentials to the shared contract"
 
 **Files:**
 - Modify:
-  - `packages/emdash/src/plugin/credentials.ts`: the two kinds, `oauthIdentity`, `setOAuthTokens` (retries until it lands or the identity changes), listing without secrets;
+  - `packages/emdash/src/plugin/credentials.ts`: the two kinds, `oauthIdentity` (with the fixed scope for `google` and `shopify`), `setOAuthTokens` (retries until it lands, the identity changes, or its deadline), listing without secrets;
   - `packages/emdash/src/sources/provider.ts`: `OAuthProtocol`, `TokenAnswer`, `TokenSource`, the `credential` form field, `ProviderFetchInput.tokens`, `ProviderContext.tokenSource`;
   - `packages/emdash/src/sources/fetcher.ts`: the Bearer hook, the refusal, one `invalidate()` after `401`;
   - `packages/emdash/src/sources/fetch.ts` (or wherever `createExtensionFetch` lives): `RequestNotSentError` for failures before any byte is sent, where the runtime says so;
@@ -316,7 +321,8 @@ git commit -m "Add OAuth credentials to the shared contract"
 - Modify (admin):
   - `packages/emdash/src/admin/home/sources/Credentials.tsx` and `messages.ts`: the two kinds when a protocol is registered (fields per profile, with `shop` for Shopify); Connect, Reconnect and Disconnect; the redirect URL with a copy button;
   - `packages/emdash/src/admin/home/sources/ProviderFields.tsx`: the `credential` field (a select filtered by `kinds` and `profile`, with "Add a credential");
-  - the imports page: on `?oauth=complete&state=…`, post `oauth/complete`, show the result, and `history.replaceState` the query away.
+  - Connect keeps the state from `oauth/start` in `sessionStorage` (`fluximporter.oauth.<state>`) before navigating;
+  - the imports page: on `?oauth=complete&state=…`, only when that state is in `sessionStorage`, post `oauth/complete`, remove the entry, show the result, and `history.replaceState` the query away. Any other state is ignored.
 - Test:
   - `packages/emdash/tests/unit/credentials.test.ts`, `tests/unit/oauth-tokens.test.ts` (new), `tests/unit/oauth-routes.test.ts` (new), `tests/unit/push-route.test.ts` (new), `tests/unit/fetcher.test.ts`, `tests/unit/sources.test.ts`, `tests/unit/retention.test.ts`;
   - `tests/admin/credentials.test.tsx`, `tests/admin/provider-fields.test.tsx`;
@@ -337,8 +343,9 @@ export type StoredCredential =
   | ({ kind: "oauth2-client" } & OAuthClientFields & { tokens?: OAuthTokens })
   | ({ kind: "oauth2-code" } & OAuthCodeFields & { tokens?: OAuthTokens; needsReconnect?: boolean });
 export function oauthIdentity(c: StoredCredential): string;   // SHA-256 of profile, shop, tokenUrl, authorizeUrl, clientId, scope
-export function setOAuthTokens(settings: CredentialSettings, name: string, tokens: OAuthTokens | null, expectedIdentity: string, opts?: { needsReconnect?: boolean }): Promise<"written" | "identity-changed">;
-// retries compare-and-set until it lands; answers "identity-changed" only when the identity no longer matches
+export function setOAuthTokens(settings: CredentialSettings, name: string, tokens: OAuthTokens | null, expectedIdentity: string, opts: { deadline: number; needsReconnect?: boolean }): Promise<"written" | "identity-changed">;
+// retries compare-and-set until it lands; "identity-changed" only when the identity no longer matches;
+// past opts.deadline (10 s before the lock expires, or the fetch deadline) it logs and throws CONNECT_FAILED
 export interface CredentialInfo { name: string; kind: StoredCredential["kind"]; header?: string; profile?: string; shop?: string; connected?: boolean; connectedAt?: number; expiresAt?: number; scope?: string; needsReconnect?: boolean }
 
 export interface TokenAnswer { accessToken: string; refreshToken?: string; expiresAt?: number; refreshExpiresAt?: number; scope?: string }
@@ -346,7 +353,7 @@ export class OAuthInvalidGrant extends Error {}
 export class RequestNotSentError extends Error {}               // DNS or TCP connect failure (Node: ENOTFOUND, EAI_AGAIN, ECONNREFUSED); never thrown on Workers
 export interface OAuthProtocol {
   profiles: { "oauth2-client": readonly ("generic" | "shopify")[]; "oauth2-code": readonly OAuthProfile[] };
-  fixedScope(profile: OAuthProfile, use: string): string | undefined;   // google: the Sheets scope; shopify: read_products read_content
+  fixedScope(profile: OAuthProfile): string | undefined;   // google: the Sheets scope; shopify: read_products,read_content; generic: undefined
   authorizeUrl(input: { credential: OAuthCodeFields; redirectUri: string; state: string; challenge: string; scope?: string }): string;
   verifyCallback?(input: { profile: OAuthProfile; rawQuery: string; clientSecret: string }): Promise<boolean>; // Shopify hmac
   exchange(input: { credential: OAuthCodeFields; clientSecret?: string; code: string; verifier: string; redirectUri: string; fetch: GuardedFetch }): Promise<TokenAnswer>;
@@ -359,7 +366,8 @@ export interface OAuthProtocol {
 
 export interface TokenSource { get(): Promise<string>; invalidate(): Promise<string> }
 export function createTokenSource(deps: TokenDeps, name: string): TokenSource;   // the core's; never given to the extension's storage
-export const OAUTH_TOKEN_SKEW_MS = 60_000, OAUTH_LOCK_MS = 90_000, OAUTH_LOCK_RENEW_MS = 30_000, OAUTH_WAIT_MS = 90_000;
+export const OAUTH_TOKEN_SKEW_MS = 60_000, OAUTH_LOCK_MS = 90_000, OAUTH_WRITE_MARGIN_MS = 10_000, OAUTH_WAIT_MS = 90_000;
+// get() calls protocol.require(context) first, every time
 export const OAUTH_STATE_TTL_MS = 600_000, OAUTH_CODE_TTL_MS = 120_000, OAUTH_MAX_STATES = 20;
 export interface OAuthStateRecord { credential: string; identity: string; verifier: string; redirectUri: string; userId: string; createdAt: number; profile: OAuthProfile; shop?: string; code?: string; codeAt?: number }
 export function oauthRedirectUri(siteUrl: string, dev: boolean): string;   // BAD_CONFIG unless https (or http localhost/127.0.0.1 in dev)
@@ -373,11 +381,16 @@ export const PUSH_MAX_BYTES = 8_388_608;
 ```
 
 - **Routes** (`plugin/oauth/routes.ts`, `push-route.ts`):
-  - `oauth/start`: private, `POST { credential }`. It asks `protocol.require` and `oauthRedirectUri`, makes the state and verifier, stores the record, and answers `{ authorizeUrl }`.
-  - `oauth/callback`: `public: true`, `methods: ["GET"]`, `request: { body: "none" }`, `response: "raw"`. It checks the record, `error`, `iss`, `shop` and `hmac` (from the raw `request.url`), stores `code` and `codeAt`, and answers `303` to `/_emdash/admin/plugins/fluximporter/imports?tab=sources&oauth=complete&state=<state>`. On failure it answers `303` to `…&oauth=<result>`, where the result is from the enum only. It makes no outbound request.
-  - `oauth/complete`: private, `POST { state }`. It checks `routeCtx.user.id === record.userId`, compare-and-deletes the record, requires `codeAt` within 120 s, exchanges, writes, and answers `{ result }`.
+  - `oauth/start`: private, `POST { credential }`. It asks `protocol.require` and `oauthRedirectUri`, makes the state and verifier, stores the record, and answers `{ authorizeUrl, state }`.
+  - `oauth/callback`: `public: true`, `methods: ["GET"]`, `request: { body: "none" }`, `response: "raw"`. It is single-use (§4.3):
+    - it checks the record, `error`, `iss`, `shop` and `hmac` (from the raw `request.url`);
+    - a record that already holds a code, and every failed check, deletes the record;
+    - on success it stores `code` and `codeAt` by `compareAndSet` on the version it read, and answers `303` to `/_emdash/admin/plugins/fluximporter/imports?tab=sources&oauth=complete&state=<state>`; a lost compare-and-set deletes the record;
+    - on failure it answers `303` to `…&oauth=<result>`, where the result is from the enum only;
+    - it makes no outbound request.
+  - `oauth/complete`: private, `POST { state }`. It checks `routeCtx.user.id === record.userId`, compare-and-deletes the record, requires `codeAt` within 120 s, exchanges, writes the tokens while holding the credential's lock, and answers `{ result }`.
   - `oauth/disconnect`: private, `POST { credential }`. For `google` it first calls `revoke`, whatever the answer. Then it deletes the tokens and answers `{ disconnected: true }`.
-  - `push`: `public: true`, `methods: ["POST"]`, `request: { body: "bytes", maxBytes: PUSH_MAX_BYTES, headers: PUSH_HEADERS }`, `response: "raw"`. It answers `401 { "error": "unknown push target" }` to everything until Task 21.
+  - `push`: `public: true`, `methods: ["POST"]`, `request: { body: "bytes", maxBytes: PUSH_MAX_BYTES, headers: PUSH_HEADERS }`, `response: "raw"`. It answers `401 {"error":"unauthorized"}` to everything until Task 21, which keeps that body for an unknown target and a bad signature.
   - State records live in the core's KV under `oauth:state:<hex sha256(state)>`. At most 20 exist; starting a 21st deletes the oldest.
 
 - [ ] **Step 1: Write the failing tests.** Every security test has a concrete assertion.
@@ -419,11 +432,23 @@ it("two concurrent get() calls make one refresh request and both answer the new 
   expect(protocol.refresh).toHaveBeenCalledTimes(1);
   expect([a, b]).toEqual(["new-access", "new-access"]);
 });
-it("the lock outlives a 40 s refresh: a second caller waits instead of refreshing", async () => {
-  protocol.refresh.mockImplementation(() => clock.after(40_000, answer));
-  const [a, b] = await Promise.all([source.get(), clock.after(35_000, () => otherSource.get())]);
+it("the lock outlives a 25 s refresh: a second caller waits instead of refreshing", async () => {
+  protocol.refresh.mockImplementation(() => clock.after(25_000, answer));
+  const [a, b] = await Promise.all([source.get(), clock.after(20_000, () => otherSource.get())]);
   expect(protocol.refresh).toHaveBeenCalledTimes(1);
-  expect(kv.renewals("oauth:lock:api")).toBeGreaterThanOrEqual(1);
+  expect([a, b]).toEqual(["new-access", "new-access"]);
+});
+it("a refresh that times out gives CONNECT_FAILED, and the next caller's refresh may get invalid_grant and Reconnect", async () => {
+  protocol.refresh.mockRejectedValueOnce(Object.assign(new Error("timeout"), { code: "CONNECT_FAILED" }));
+  await expect(source.get()).rejects.toMatchObject({ code: "CONNECT_FAILED" });
+  protocol.refresh.mockRejectedValueOnce(new OAuthInvalidGrant());
+  await expect(otherSource.get()).rejects.toMatchObject({ code: "AUTH_FAILED" });
+  expect((await getCredential(settings, "api")).needsReconnect).toBe(true);
+});
+it("get() asks the licence gate first: a lapsed licence on the URL source refuses with LICENCE_LAPSED and no request", async () => {
+  protocol.require.mockRejectedValueOnce(Object.assign(new Error("lapsed"), { code: "LICENCE_LAPSED", status: 403 }));
+  await expect(source.get()).rejects.toMatchObject({ code: "LICENCE_LAPSED" });
+  expect(protocol.refresh).not.toHaveBeenCalled();
 });
 it("a holder that dies frees the lock after 90 s", async () => {
   await kv.set("oauth:lock:api", { holder: "dead", at: clock.now() });
@@ -439,6 +464,11 @@ it("a write conflict after a successful refresh retries until the new tokens lan
   settings.loseNext(6);
   await source.get();
   expect((await getCredential(settings, "api")).tokens?.refreshToken).toBe("rotated-refresh");
+});
+it("a write that can't land by 10 s before the lock expires fails CONNECT_FAILED, still holding the lock", async () => {
+  settings.loseForever(); protocol.refresh.mockImplementation(() => clock.after(25_000, answer));
+  await expect(source.get()).rejects.toMatchObject({ code: "CONNECT_FAILED" });
+  expect(clock.now() - lockTakenAt).toBeLessThanOrEqual(80_000);
 });
 it("invalid_grant on refresh sets needsReconnect and fails AUTH_FAILED naming the credential", async () => {
   protocol.refresh.mockRejectedValueOnce(new OAuthInvalidGrant());
@@ -459,6 +489,22 @@ it("start stores a hashed state record bound to the user and answers the protoco
 it("keeps at most 20 state records, dropping the oldest", async () => {
   for (let i = 0; i < 21; i++) await start({ credential: "api" }, admin);
   expect(kv.keys("oauth:state:")).toHaveLength(20);
+});
+it("a second callback for the same state deletes the record and stores nothing", async () => {
+  await callback(`?code=mine&state=${state}`);
+  const res = await callback(`?code=theirs&state=${state}`);
+  expect(res.headers.get("location")).toMatch(/oauth=expired$/);
+  expect(await readState(state)).toBeNull();
+  expect(await complete({ state }, admin)).toEqual({ result: "expired" });
+});
+it("a failed callback deletes the record", async () => {
+  await callback(`?error=access_denied&state=${state}`);
+  expect(await readState(state)).toBeNull();
+});
+it("a callback that loses the compare-and-set to another deletes the record", async () => {
+  kv.loseNextCompareAndSet();
+  await callback(`?code=c&state=${state}`);
+  expect(await readState(state)).toBeNull();
 });
 it("callback stores the code and 303s to the admin page, exchanging nothing", async () => {
   const res = await callback(`?code=c&state=${state}`);
@@ -496,6 +542,11 @@ it("complete by another user answers other_user and writes nothing", async () =>
   await callback(`?code=c&state=${state}`);
   expect(await complete({ state }, { user: { id: "u2" } })).toEqual({ result: "other_user" });
   expect(protocol.exchange).not.toHaveBeenCalled();
+});
+it("complete writes the tokens while holding the credential's lock", async () => {
+  await callback(`?code=c&state=${state}`);
+  await complete({ state }, admin);
+  expect(kv.compareAndSetCalls("oauth:lock:api").length).toBeGreaterThanOrEqual(2);   // taken, then released
 });
 it("a second complete with the same state answers expired and writes nothing", async () => {
   await complete({ state }, admin);
@@ -539,10 +590,17 @@ it("the push route is declared with its final options and answers 401", async ()
   expect((await post("push?to=x", new Uint8Array())).status).toBe(401);
 });
 // admin
-it("Connect posts oauth/start and navigates to the answer", async () => { /* … */ });
-it("on ?oauth=complete it posts complete, shows Connected, and strips the query", async () => {
+it("Connect posts oauth/start, keeps the state in sessionStorage, and navigates to the answer", async () => {
+  expect(sessionStorage.getItem("fluximporter.oauth.s")).not.toBeNull();
+});
+it("on ?oauth=complete it posts complete for a state it started, shows Connected, and strips the query", async () => {
   expect(api.post).toHaveBeenCalledWith("oauth/complete", { state: "s" });
+  expect(sessionStorage.getItem("fluximporter.oauth.s")).toBeNull();
   expect(history.replaceState).toHaveBeenCalledWith(null, "", "/_emdash/admin/plugins/fluximporter/imports?tab=sources");
+});
+it("the page ignores a state it didn't start", async () => {
+  renderAt("?tab=sources&oauth=complete&state=foreign");
+  expect(api.post).not.toHaveBeenCalled();
 });
 it("shows the redirect URL to register with a copy button", async () => { /* … */ });
 it("the credential field lists only credentials of its kinds and profile", async () => { /* … */ });
@@ -550,8 +608,8 @@ it("the credential field lists only credentials of its kinds and profile", async
 
 - [ ] **Step 2:** Run `pnpm --filter @fluximporter/emdash exec vitest run tests/unit/credentials.test.ts tests/unit/oauth-tokens.test.ts tests/unit/oauth-routes.test.ts tests/unit/push-route.test.ts tests/unit/fetcher.test.ts tests/unit/sources.test.ts tests/admin`. Expected: FAIL.
 - [ ] **Step 3:** Implement as §4.2-4.5, §10.1, §10.2 and §10.4's route declaration.
-  - The token source follows §4.5's steps exactly. The lock key is `oauth:lock:<name>`, holding `{ holder, at }` by `compareAndSet`. The holder renews it every 30 s while its call runs. A waiter re-reads every 500 ms for up to 90 s.
-  - `setOAuthTokens` is called only while holding the lock, or from `complete`.
+  - The token source follows §4.5's steps exactly. The lock key is `oauth:lock:<name>`, holding `{ holder, at }` by `compareAndSet`, with no renewal: it lasts 90 s, and the write's deadline is 10 s before that. A waiter re-reads every 500 ms for up to 90 s.
+  - `setOAuthTokens` is called only while holding the lock, `complete` included.
   - `routeCtx.user` is read on `start` and `complete`. The public callback has none (F5).
   - Check the API routes page in `emdash-docs` before writing the route options. The `Location` is always a path on the site.
 - [ ] **Step 4:** Run the tests, then the plugin DoD and `pnpm test:integration -- oauth`. Expected: PASS. The existing credential and URL-source tests pass unchanged.
@@ -638,7 +696,8 @@ it("the server detects a reused rotated refresh token", async () => { /* the sec
 - [ ] **Step 3:** Implement with `crypto.subtle` (`digest`, HMAC `importKey`/`sign`) and `crypto.getRandomValues` only.
   - Compare signatures by HMAC-ing both sides and comparing the digests in constant time.
   - The Shopify check parses the raw query itself: it drops `hmac` and `signature`, sorts the rest, and joins them with `&` as Shopify documents.
-  - The OAuth server is `node:http` with no dependencies, started by `globalSetup` on `listen(0)`, and its URL is `provide`d. It has the slow-refresh mode of §11.
+  - Every token request has a 30 s total timeout.
+  - The OAuth server is `node:http` with no dependencies, started by `globalSetup` on `listen(0)`, and its URL is `provide`d. It has the 25 s slow-refresh mode of §11.
 - [ ] **Step 4:** Run `node scripts/sync-shared.mjs /home/dan/Code/misc/emdash-fluximporter`, the tests, `test:docker:api` and the DoD. Expected: PASS, every OAuth fixture included.
 - [ ] **Step 5:** Commit on `oauth-engine`; PR "Add the OAuth protocol and sign-in for GraphQL and Google Sheets".
 
@@ -647,7 +706,7 @@ it("the server detects a reused rotated refresh token", async () => { /* the sec
 ### Task 4: EmDash Pro: the OAuth protocol, forms and Workers (folds Task 40)
 
 **Files:**
-- Create: `packages/emdash-pro/src/oauth/protocol.ts` (an `OAuthProtocol` over Task 3's functions, with the gate as `require`).
+- Create: `packages/emdash-pro/src/oauth/protocol.ts`: an `OAuthProtocol` over Task 3's functions, with the gate as `require`. It translates the connectors' `OAuthInvalidGrantError` into the core's `OAuthInvalidGrant`, and passes `notSent: (e) => e instanceof RequestNotSentError` to `refreshToken`.
 - Modify:
   - `packages/emdash-pro/src/extensions.ts`: `oauth`;
   - `src/forms.ts`: GraphQL and Sheets `auth` options and `credential` fields (`type: "credential"`, kinds and profile per §4.1);
@@ -681,12 +740,24 @@ it("every protocol call asks the licence gate first", async () => {
   await expect(protocol.require(context)).rejects.toMatchObject({ code: "LICENCE_LAPSED", status: 403 });
   expect(server.requests()).toHaveLength(0);
 });
+it("translates invalid_grant into the core's OAuthInvalidGrant, so needsReconnect is set", async () => {
+  await expect(protocol.refresh(replayInput("invalid-grant-refresh"))).rejects.toBeInstanceOf(OAuthInvalidGrant);
+});
+it("retries a refresh once only for the core's RequestNotSentError", async () => {
+  const fetch = vi.fn().mockRejectedValueOnce(new RequestNotSentError("ECONNREFUSED")).mockResolvedValueOnce(okAnswer);
+  await protocol.refresh({ ...input, fetch });
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it("answers one fixed scope per profile", () => {
+  expect(protocol.fixedScope("google")).toBe("https://www.googleapis.com/auth/spreadsheets.readonly");
+  expect(protocol.fixedScope("generic")).toBeUndefined();
+});
 it("offers Sheets' auth oauth only with an oauth2-code google credential field", () => {
   expect(field("google-sheets", "credential")).toMatchObject({ type: "credential", kinds: ["oauth2-code"], profile: "google" });
 });
 // integration: the full flow against the OAuth server, through the core's routes, on Node and in pnpm test:cf
 it("connects with code + PKCE, imports a feed with Bearer, and refreshes after expiry", async () => { /* … */ });
-it("a 40 s refresh in slow mode still makes one refresh request for two concurrent fetches", async () => { /* server counts 1 */ });
+it("a 25 s refresh in slow mode still makes one refresh request for two concurrent fetches", async () => { /* server counts 1 */ });
 ```
 
 - [ ] **Step 2:** Run `pnpm --filter @fluximporter/emdash-pro test`. Expected: FAIL.
@@ -703,7 +774,7 @@ it("a 40 s refresh in slow mode still makes one refresh request for two concurre
   - `src/Security/OAuthProtocol.php` (the interface Pro implements, the twin of Task 2's);
   - `src/Security/OAuthTokenStore.php` (per-credential sealed options under `OptionLock`, direct-SQL reads);
   - `src/Security/OAuthTokenSource.php`;
-  - `src/Security/OAuthStates.php` (state records in an option read by direct SQL, the cap of 20);
+  - `src/Security/OAuthStates.php`: one option per state record (`flux_importer_oauth_state_<sha256(state)>`), read by direct SQL; single use from a direct SQL `DELETE`'s affected-row count, as `OptionLock` does; the cap of 20;
   - `src/Security/OAuthStart.php` (REST `POST flux-importer/v1/oauth/start` and `…/oauth/disconnect`, nonce and `manage_options`);
   - `src/Security/OAuthCallback.php` (`admin_post_flux_importer_oauth`);
   - `src/Sources/Provider/TokenSource.php` (interface).
@@ -727,7 +798,7 @@ it("a 40 s refresh in slow mode still makes one refresh request for two concurre
 interface OAuthProtocol {
     /** @return array{'oauth2-client': list<string>, 'oauth2-code': list<string>} */
     public function profiles(): array;
-    public function fixedScope(string $profile, string $use): ?string;
+    public function fixedScope(string $profile): ?string;
     public function authorizeUrl(array $credential, string $redirectUri, string $state, string $challenge, ?string $scope): string;
     public function verifyCallback(string $profile, string $rawQuery, string $clientSecret): bool;
     /** @return array{accessToken: string, refreshToken?: string, expiresAt?: int, refreshExpiresAt?: int, scope?: string} */
@@ -741,39 +812,47 @@ interface OAuthProtocol {
 final class OAuthProtocols { public static function register(OAuthProtocol $p): void; public static function get(): ?OAuthProtocol; }
 final class OAuthTokenStore {
     public function read(string $name): ?array;                                 // direct SQL, SecretBox::open
-    public function write(string $name, ?array $tokens, string $expectedIdentity): string;   // 'written'|'identity-changed'; caller holds the lock
-    public function withLock(string $name, callable $run): mixed;               // OptionLock, 90 s, renewed every 30 s
+    /** Caller holds the lock. Direct SQL INSERT … ON DUPLICATE KEY UPDATE, then wp_cache_delete; the identity is read past the cache. */
+    public function write(string $name, ?array $tokens, string $expectedIdentity, float $deadline): string;   // 'written'|'identity-changed'; CONNECT_FAILED past $deadline
+    public function withLock(string $name, callable $run): mixed;               // new OptionLock($wpdb, null, 90); no renewal; a credential save waits up to 30 s, then "try again"
 }
 interface TokenSource { public function get(): string; public function invalidate(): string; }
 // FetchStepInput::tokens(): array<string, TokenSource>
 ```
 
-- [ ] **Step 1: Write the failing tests.** These are the twins of Task 2's, each with a concrete assertion. Names:
-  - `test_oauth_source_without_protocol_fails_pro_required_without_request`;
-  - `test_oauth_credentials_round_trip_export_and_list_without_secrets`;
-  - `test_identity_change_deletes_tokens_and_secret_change_keeps_them`;
-  - `test_tokens_live_in_their_own_sealed_option_not_in_credentials`;
+- [ ] **Step 1: Write the failing tests.** These are the twins of Task 2's. Each line gives the test and its assertion:
+  - `test_oauth_source_without_protocol_fails_pro_required_without_request`: the error code is `PRO_REQUIRED`, status 403, and the HTTP mock recorded 0 requests.
+  - `test_oauth_credentials_round_trip_export_and_list_without_secrets`: the exported JSON equals the input minus secrets, and `wp_json_encode($list)` contains no fixture secret.
+  - `test_identity_change_deletes_tokens_and_secret_change_keeps_them`: `read('api')` is `null` after a `clientId` change, and `accessToken` is unchanged after a `clientSecret` change.
+  - `test_tokens_live_in_their_own_sealed_option_not_in_credentials`: the raw `flux_importer_credentials` row has no `accessToken`, and the raw token option doesn't contain the fixture token in clear.
   - `test_write_to_b_during_a_refresh_keeps_a_new_tokens`: A holds its lock and refreshes; meanwhile B's tokens are written and an admin edits credential C. Afterwards `OAuthTokenStore::read('a')['refreshToken'] === 'rotated-a'`.
-  - `test_read_bypasses_object_cache` (a stale cached copy is ignored);
-  - `test_concurrent_get_makes_one_refresh` (two sources through `OptionLock`);
-  - `test_refresh_not_retried_after_send`;
-  - `test_write_retries_until_written_after_refresh`;
-  - `test_waiter_yields_with_retry_at_instead_of_sleeping`;
-  - `test_invalid_grant_sets_needs_reconnect`;
-  - `test_callback_other_user_redirects_other_user_and_writes_nothing`;
-  - `test_callback_replayed_state_redirects_expired`;
-  - `test_callback_iss_mismatch_redirects_mixup`;
-  - `test_callback_shop_mismatch_redirects_shop_mismatch`;
-  - `test_callback_location_never_contains_provider_text`;
-  - `test_state_records_capped_at_20`;
-  - `test_edited_credential_keeps_no_tokens`;
-  - `test_url_source_sends_bearer_each_page_and_invalidates_once_after_401`;
-  - `test_credential_field_refuses_wrong_kind_or_profile`;
+  - `test_read_bypasses_object_cache`: after `wp_cache_set` plants a stale copy, `read('api')['accessToken'] === 'fresh'`.
+  - `test_concurrent_get_makes_one_refresh`: two sources through `OptionLock`; the protocol mock's refresh count is 1, and both answer `'new-access'`.
+  - `test_refresh_not_retried_after_send`: after a 502 the error is `CONNECT_FAILED` and the refresh count is 1.
+  - `test_refresh_timeout_then_next_caller_invalid_grant_shows_reconnect`: the second caller gets `AUTH_FAILED`, and `needsReconnect` is `true`.
+  - `test_write_retries_until_written_after_refresh`: with 6 lost writes, `read('api')['refreshToken'] === 'rotated'`.
+  - `test_write_gives_up_10s_before_lock_expiry`: the error is `CONNECT_FAILED`, and the clock shows at most 80 s since the lock was taken.
+  - `test_credential_save_during_refresh_waits_then_says_try_again`: with the lock held for 31 s, the save answers a `WP_Error` whose message contains "try again".
+  - `test_waiter_yields_with_retry_at_instead_of_sleeping`: the step result has `retryAt === now + 2`, and no `sleep` call was recorded.
+  - `test_invalid_grant_sets_needs_reconnect`: the error is `AUTH_FAILED` with "Reconnect api", and the stored credential has `needsReconnect === true`.
+  - `test_get_asks_the_gate_first`: with a lapsed gate the error code is `LICENCE_LAPSED`, and the refresh count is 0.
+  - `test_callback_other_user_redirects_other_user_and_writes_nothing`: the redirect ends `oauth=other_user`, and `read('api')` is `null`.
+  - `test_callback_replayed_state_redirects_expired`: the second request's redirect ends `oauth=expired`, and the exchange count is 1.
+  - `test_double_clicked_callback_exchanges_once`: two requests race on one state; the exchange count is 1 (the `DELETE` affected 1 row for one of them only).
+  - `test_callback_iss_mismatch_redirects_mixup`: the redirect ends `oauth=mixup`, and the exchange count is 0.
+  - `test_callback_shop_mismatch_redirects_shop_mismatch`: the redirect ends `oauth=shop_mismatch`, and the exchange count is 0.
+  - `test_callback_location_never_contains_provider_text`: with `error_description=<script>`, the `Location` doesn't contain `script` or `access_denied`.
+  - `test_callback_writes_under_the_credential_lock`: while another holder has the lock, the callback waits, and its tokens are written after the holder releases it.
+  - `test_state_records_capped_at_20`: after 21 starts, the count of `flux_importer_oauth_state_%` options is 20.
+  - `test_edited_credential_keeps_no_tokens`: the redirect ends `oauth=error`, and `read('api')` is `null`.
+  - `test_url_source_sends_bearer_each_page_and_invalidates_once_after_401`: the recorded `Authorization` headers are `['Bearer t1', 'Bearer t2', 'Bearer t2']`.
+  - `test_credential_field_refuses_wrong_kind_or_profile`: saving the source answers `BAD_CONFIG`.
   - Jest: "Connect posts start and navigates"; "the result notice shows on return"; "the credential field lists only matching credentials".
 - [ ] **Step 2:** Run `composer test && npm test`. Expected: FAIL.
 - [ ] **Step 3:** Implement as §4.3-4.5 and §12.2.
-  - Token options: `flux_importer_oauth_<sha256(name)>`, autoload off.
-  - Lock option: `flux_importer_oauth_lock_<sha256(name)>`.
+  - Token options: `flux_importer_oauth_<sha256(name)>`, autoload off, written by direct SQL then `wp_cache_delete`.
+  - Lock option: `flux_importer_oauth_lock_<sha256(name)>`, through `new OptionLock($wpdb, null, 90)`, with no renewal. The token write's deadline is 10 s before the lock expires.
+  - The callback writes the tokens under the credential's lock, as refresh does.
   - The callback reads `$_SERVER['QUERY_STRING']` raw for Shopify's check.
 - [ ] **Step 4:** Run the WordPress DoD. Expected: PASS. The existing credential and URL-source tests pass unchanged.
 - [ ] **Step 5:** Commit on `oauth-credential-kinds`; PR "Store OAuth credentials and tokens, and add the sign-in handler".
@@ -847,7 +926,7 @@ final class ShopifyCallback { public static function valid(string $rawQuery, str
   - section 9, decisions for §16 D5 and D11.
 - Modify `docs/shared/template-format.md`: the first-release row.
 - Create:
-  - `docs/shared/presets/wordpress.json`: one variant, `post`, for any post type; roles title, slug, content, excerpt, featured image and published date, with their `wordpress` targets; taxonomy roles categories and tags. No children.
+  - `docs/shared/presets/wordpress.json`: one variant, `post`, for any post type, with `requires: ["modified_gmt", "link"]` so it doesn't match other JSON Lines feeds; roles title, slug, content, excerpt, featured image and published date, with their `wordpress` targets; taxonomy roles categories and tags. No children.
   - `docs/shared/fixtures/connectors/wordpress/<case>/exchange.json` + `expected.jsonl` | `expected.json`;
   - `connectors/wxr/<case>.xml` + `<case>.jsonl` (+ `<case>.config.json`);
   - `connectors/mirror/<case>/` (`previous.jsonl`, `listing.json`, `fetched.jsonl`, `expected.jsonl`, optional `hints.json`): the list-and-reuse cases shared by Tasks 9, 13, 15, 16, 18, 19, 22 and 25;
@@ -1164,12 +1243,20 @@ it("the preset maps keys the wordpress output has", () => { /* every role's from
 - Modify `docs/shared/template-format.md`: §13's example list gains variants; the first-release row.
 - Create:
   - `docs/shared/presets/shopify.json`: variants `products` (`requires: ["variants"]`) and `articles` (`requires: ["blog"]`), with no children;
-  - `docs/shared/presets/woocommerce.json`: the variant `products`, with no children;
+  - `docs/shared/presets/woocommerce.json`: the variant `products` (`requires: ["permalink", "stock_status"]`), with no children;
   - `docs/shared/fixtures/connectors/shopify/<case>/`, `connectors/woocommerce/<case>/`.
 - Modify: `docs/shared/presets/README.md` (the two rows).
 
+**Files (WordPress Pro repo), a second PR in this task:**
+- Create:
+  - `tests/plugins/woocommerce-<version>.zip` (test-only, published at least 14 days before the pin date), with `tests/plugins/SHA256SUMS`;
+  - `tests/bin/seed-woocommerce.sh` (WP-CLI: simple and variable products, variations, categories, a Read key, and a webhook pointing at the test site);
+  - `tests/Unit/TestPluginsChecksumTest.php` ("the zip's checksum matches SHA256SUMS").
+- Modify: `.wp-env.json` (the zip, for the test environment only).
+
 **Interfaces:**
 - Produces:
+  - wp-env with the pinned WooCommerce, seeded, used by Tasks 16, 19, 23 and 25.
   - `SHOPIFY_API_VERSION`, fixed in this task from Shopify's versioning page on the day (§14 F12).
   - **`shopify` cases:**
     - `token-auth`, `client-credentials-auth`, `code-auth`, `version-fallforward-warning`;
@@ -1189,7 +1276,7 @@ it("the preset maps keys the wordpress output has", () => { /* every role's from
 - [ ] **Step 1:** Read Shopify's versioning page and set `SHOPIFY_API_VERSION` to the newest stable version. Confirm the scope names for articles and pages in that version, and record both in the PR.
 - [ ] **Step 2:** Write the two preset files and run `--check`.
 - [ ] **Step 3:** Write the Shopify exchanges from the GraphQL Admin reference for that version. Choose the page sizes so each recorded `requestedQueryCost` is at most 1,000.
-- [ ] **Step 4:** Write the WooCommerce exchanges from the REST docs. Then confirm their shapes against wp-env with the pinned WooCommerce: run the requests once, compare by hand, and fix the fixtures (no live account).
+- [ ] **Step 4:** In the WordPress Pro repo, pin the WooCommerce zip by version and checksum, add the seed and the checksum test, and open PR "Add a test-only WooCommerce for wp-env" on branch `wp-env-woocommerce`. Then write the WooCommerce exchanges from the REST docs, and confirm their shapes against that wp-env: run the requests once, compare by hand, and fix the fixtures (no live account).
 - [ ] **Step 5:** Run `--check`. Expected: exit 0.
 - [ ] **Step 6:** Commit on `wave-5-commerce-contract`; PR "Add Shopify and WooCommerce to the shared contract".
 
@@ -1243,11 +1330,11 @@ it("a product with more than 1,000 variants fails as too_many_children says", as
 - Create: `packages/connectors/src/api/woocommerce.ts`.
 - Modify:
   - `packages/connectors/src/config.ts` (`"woocommerce"`), `src/api/index.ts`;
-  - `packages/connectors/test/servers/api/`: a `seed-woocommerce.sh` for an optional wp-env target, reached through `FLUX_TEST_WOO_URL`.
+  - `packages/connectors/test/docker/README.md`: how to reach Task 14's wp-env through `FLUX_TEST_WOO_URL`.
 - Test: `packages/connectors/test/unit/woocommerce.test.ts`, `test/docker/woocommerce.test.ts` (skips without `FLUX_TEST_WOO_URL`).
 
 **Interfaces:**
-- Consumes: Task 14; Task 9 (`discoverRestRoot`, `planMirror`, `writeMirror`); W3 Task 4 (`openClient`).
+- Consumes: Task 14 (fixtures, and the seeded wp-env in WordPress Pro); Task 9 (`discoverRestRoot`, `planMirror`, `writeMirror`); W3 Task 4 (`openClient`).
 - Produces:
 
 ```ts
@@ -1274,7 +1361,7 @@ it("records whether a variation edit moves the parent's date_modified, and the p
 
 - [ ] **Step 2:** Run the tests. Expected: FAIL.
 - [ ] **Step 3:** Implement as §7.
-- [ ] **Step 4:** Run the tests, the Docker test with wp-env up (from the WordPress Pro repo), and the DoD. Record F8's observation, and whether a variation save's `product.updated` carries `parent_id`, in the PR. Expected: PASS.
+- [ ] **Step 4:** Run the tests, the Docker test with Task 14's wp-env up (from the WordPress Pro repo), and the DoD. Record F8's observation, and whether a variation save's `product.updated` carries `parent_id`, in the PR. Expected: PASS.
 - [ ] **Step 5:** Commit on `woocommerce-connector`; PR "Add the WooCommerce connector".
 
 ---
@@ -1304,7 +1391,7 @@ it("records whether a variation edit moves the parent's date_modified, and the p
 ```ts
 it("the Workers entry registers shopify and woocommerce", () => { expect(workerdConnectors).toEqual(expect.arrayContaining(["shopify", "woocommerce"])); });
 it("a Shopify source with authorization-code gets the credential's token source", async () => { expect(connectorInput.tokens.credential).toBe(tokens.credential); });
-it("the Shopify sign-in asks exactly read_products and read_content", () => { expect(protocol.fixedScope("shopify", "shopify")).toBe("read_products,read_content"); });
+it("the Shopify sign-in asks exactly read_products and read_content", () => { expect(protocol.fixedScope("shopify")).toBe("read_products,read_content"); });
 it("the preset copies equal the shared files byte for byte", async () => { /* … */ });
 it("a template with a children map imports variants as children linked to their product", async () => { /* integration through the core's child engine */ });
 ```
@@ -1347,24 +1434,20 @@ it("a template with a children map imports variants as children linked to their 
 ### Task 19: WordPress Pro: WooCommerce
 
 **Files:**
-- Create:
-  - `src/Connectors/WooCommerce/WooClient.php`, `WooProvider.php` (`DeclaresLimits` 240), `WooStep.php`, `presets/woocommerce.json` (copy);
-  - `tests/plugins/woocommerce-<version>.zip` (test-only, at least 14 days old), with `tests/plugins/SHA256SUMS`;
-  - `.wp-env.json` gains the zip for the test environment only.
+- Create: `src/Connectors/WooCommerce/WooClient.php`, `WooProvider.php` (`DeclaresLimits` 240), `WooStep.php`, `presets/woocommerce.json` (copy).
 - Modify: `src/Plugin.php`, the readme, `presets/SOURCE`.
 - Test: `tests/Unit/Connectors/WooCommerce/WooProviderTest.php` (every WooCommerce fixture, in steps), `tests/WordPress/Connectors/WooCommerceLiveTest.php` (wp-env with WooCommerce seeded).
 
 **Interfaces:**
-- Consumes: Task 13 (`Mirror`, `WpRestClient::discoverRestRoot`, the preset copy test); Task 14; Wave 4 WP Task 34.
+- Consumes: Task 13 (`Mirror`, `WpRestClient::discoverRestRoot`, the preset copy test); Task 14 (fixtures, and the seeded wp-env); Wave 4 WP Task 34.
 - Produces: `WooProvider` (kind `woocommerce`); `WooClient::fetchIds(array $ids): array` (for Task 25).
 
 - [ ] **Step 1: Write the failing tests:**
   - every fixture through steps;
   - "the variation queue survives a step boundary";
-  - "the zip's checksum matches SHA256SUMS" (a test that fails on a changed zip);
   - against wp-env: "reads a variable product with variations", "a second fetch after one edit fetches one product".
 - [ ] **Step 2:** Run. Expected: FAIL.
-- [ ] **Step 3:** Implement as §7. Pin the WooCommerce release by version and checksum, published at least 14 days before the pin date.
+- [ ] **Step 3:** Implement as §7.
 - [ ] **Step 4:** Run the WordPress DoD. Expected: PASS.
 - [ ] **Step 5:** Commit on `woocommerce-source`; PR "Offer the WooCommerce source in Flux Importer Pro for WordPress".
 
@@ -1389,12 +1472,14 @@ it("a template with a children map imports variants as children linked to their 
 - Produces:
   - **`signatures.json`:** `[{ receiver, name, secret, headers, body (base64), valid }]`.
     - Shopify: the documented example, a tampered body, the header name in another case.
-    - WooCommerce: valid, tampered, and the ping with no signature (valid as a ping only).
+    - WooCommerce: valid, tampered, the ping with no signature (valid as a ping only), the previous secret within 24 hours of a rotation (valid), and after them (invalid).
   - **Receive cases:**
-    - `unknown-push-id-401`, `bad-signature-401`, `unverified-over-limit-401-no-hmac`;
+    - `unknown-push-id-401`, `bad-signature-401`, `unverified-flood-small-valid-202`, `unverified-over-limit-large-body-401-no-hmac`;
+    - `replayed-delivery-200-no-mark`, `shopify-stale-triggered-at-200`, `over-rate-existing-hint-no-overflow`;
+    - `woo-previous-secret-within-24h-202`, `woo-previous-secret-after-24h-401`;
     - `shopify-update-202`, `shopify-delete-without-gid-202`, `woo-ping-200`, `woo-update-202`, `woo-variation-update-202`;
     - `verified-over-rate-202-overflow`, `shopify-over-1mib-202-overflow`, `unreadable-body-202-overflow`;
-    - `licence-lapsed-202-held-not-marked`, `inbox-full-202-overflow`, `paused-schedule-not-marked`, `busy-run-deferred`.
+    - `licence-lapsed-202-held-not-marked`, `licence-cache-missing-202-held`, `inbox-full-202-overflow`, `paused-schedule-not-marked`, `busy-run-deferred`.
   - **Hint cases:**
     - `shopify-products-update` (the GID from `admin_graphql_api_id`);
     - `shopify-products-delete-id-only` (`gid://shopify/Product/<id>`);
@@ -1402,7 +1487,11 @@ it("a template with a children map imports variants as children linked to their 
     - `woo-product-updated`;
     - `woo-variation-updated-maps-to-parent`;
     - `woo-product-deleted`.
-  - **Inbox cases:** `record-new`, `record-same-key-replaces-seq`, `record-at-10000-sets-overflow`, `drain-up-to-mark`, `drain-keeps-newer-seq`, `refused-fetch-drains-nothing`, `overflow-cleared-after-full`.
+  - **Inbox cases:**
+    - `record-new`, `record-pending-key-adds-nothing`, `record-after-read-appends`, `record-concurrent-same-id-coalesced-on-read`, `record-at-10000-sets-overflow`;
+    - `drain-up-to-mark`, `drain-keeps-row-delivered-after-read`, `count-recomputed-after-drain`, `count-recomputed-after-crash-gap`;
+    - `sweep-unread-sets-overflow`, `refused-fetch-drains-nothing`, `overflow-cleared-after-full`;
+    - `no-hints-lists-and-reuses`, `one-hint-hint-only`.
 
 - [ ] **Step 1:** Write the contract text from §9 and §10.4. Re-read Shopify's webhook, `includeFields` and troubleshooting pages and WooCommerce's webhook page, and note any difference in the PR.
 - [ ] **Step 2:** Write the fixtures. Compute HMACs once with a throwaway script outside the repo.
@@ -1417,15 +1506,15 @@ it("a template with a children map imports variants as children linked to their 
 - Modify:
   - `packages/emdash/src/plugin/push-route.ts`: the handler (§9.3);
   - `packages/emdash/src/sources/provider.ts`: `PushReceiver`, `PushSecretRef`, `FluxImporterExtensions.pushReceivers`, `.licenceCached`, `.onSourceSaved`, `.onSourceDeleted`; `ProviderFetchInput.push`;
-  - `packages/emdash/src/plugin/definition.ts`: the `pushHints` storage collection (indexes `sourceId`, `["sourceId", "seq"]`); `sources` gains a `pushId` index;
+  - `packages/emdash/src/plugin/definition.ts`: the `pushHints` storage collection, append-only rows keyed `<sourceId>:<seq>` (indexes `sourceId`, `["sourceId", "seq"]`); `sources` gains a `pushId` index;
   - `packages/emdash/src/plugin/sources.ts`:
     - on save, generates or clears `pushId` and the WooCommerce secret when the receiver's toggle field changes;
     - calls `onSourceSaved` and `onSourceDeleted`, whose errors become a source warning;
     - passes `push` into fetch;
     - drains at the start of the next fetch, up to the committed `inboxMark`;
   - `packages/emdash/src/plugin/schedules.ts`: `markDueSoon` (defers instead of refusing, F6); the end-of-run re-mark;
-  - `packages/emdash/src/plugin/retention.ts`: deletes hint rows older than 7 days and stale rate counters;
-  - `packages/emdash/src/admin/home/sources/`: the push section (the URL with a copy button, the WooCommerce secret shown once with Rotate, **Last delivery**).
+  - `packages/emdash/src/plugin/retention.ts`: deletes hint rows older than 7 days (setting `overflow` when any were unread, then recomputing `count`), stale pending markers, stale rate counters, and previous secrets past 24 hours;
+  - `packages/emdash/src/admin/home/sources/`: the push section (the URL with a copy button, the WooCommerce secret shown once with Rotate and the note to paste it into WooCommerce, **Last delivery**).
 - Create: `packages/emdash/src/plugin/push-inbox.ts`.
 - Test:
   - `packages/emdash/tests/unit/push-route.test.ts`, `tests/unit/push-inbox.test.ts`, `tests/unit/schedules.test.ts`, `tests/unit/sources.test.ts`;
@@ -1433,29 +1522,34 @@ it("a template with a children map imports variants as children linked to their 
   - `tests/integration/push.test.ts` (a fake receiver).
 
 **Interfaces:**
-- Consumes: Task 20; Task 2 (the route shell, `PUSH_HEADERS`); Task 33's trigger (`triggerSchedule`, the launch claim).
+- Consumes: Task 20; Task 2 (the route shell and its `401` body, `PUSH_HEADERS`); EmDash Pro track Task 33's trigger (`triggerSchedule`, the launch claim; `.superpowers/sdd/integrations/wave-4/emdash-pro-track-plan.md`).
 - Produces:
 
 ```ts
-export const PUSH_RATE_PER_MINUTE = 600, PUSH_UNVERIFIED_PER_MINUTE = 120;
+export const PUSH_RATE_PER_MINUTE = 600, PUSH_UNVERIFIED_PER_MINUTE = 120, PUSH_ALWAYS_VERIFY_BYTES = 65_536;
+export const PUSH_RECENT_IDS = 64, SHOPIFY_PUSH_MAX_AGE_MS = 18_000_000, PUSH_PREVIOUS_SECRET_MS = 86_400_000;
 export const INBOX_MAX_ROWS = 10_000, INBOX_PAGE = 100, INBOX_MAX_AGE_MS = 604_800_000;
-export type PushSecretRef = { credentialField: string; part: "clientSecret" } | { secretField: string } | { generated: true };
+export type PushSecretRef = { credentialField: string; part: "clientSecret" } | { secretField: string } | { generated: true };   // generated: the current secret, and the previous one for 24 h
 export interface PushReceiver {
   toggleField: string;                                         // the boolean form field that turns push on ("push")
   maxBytes: number;
   secretOf(config: Readonly<Record<string, unknown>>): PushSecretRef | null;
-  verify(input: { body: Uint8Array; headers: Readonly<Record<string, string>>; secret: string }): Promise<"valid" | "invalid" | "ping">;
+  deliveryId(headers: Readonly<Record<string, string>>): string | null;          // for the replay ring
+  triggeredAt?(headers: Readonly<Record<string, string>>): number | null;        // Shopify: x-shopify-triggered-at
+  verify(input: { body: Uint8Array; headers: Readonly<Record<string, string>>; secrets: readonly string[] }): Promise<"valid" | "invalid" | "ping">;
   hints(input: { body: Uint8Array; headers: Readonly<Record<string, string>>; config: Readonly<Record<string, unknown>> }): readonly string[] | "unreadable";
 }
 // FluxImporterExtensions gains:
 //   pushReceivers?: Readonly<Record<string, PushReceiver>>
-//   licenceCached?(context: ProviderContext): "active" | "inactive"            // never calls the network
+//   licenceCached?(context: ProviderContext): Promise<"active" | "inactive">   // reads the cached state from KV; never the network; lapsed or missing → "inactive"
 //   onSourceSaved?(input: { source: { id: string; kind: string; config: Readonly<Record<string, unknown>> }; previous: Readonly<Record<string, unknown>> | null; pushUrl: string | null; tokens: Readonly<Record<string, TokenSource>>; context: ProviderContext }): Promise<void>
 //   onSourceDeleted?(input: { source: { id: string; kind: string; config: Readonly<Record<string, unknown>> }; tokens: Readonly<Record<string, TokenSource>>; context: ProviderContext }): Promise<void>
 // ProviderFetchInput gains push?: { url: string; count: number; overflow: boolean; seq: number; pages(): AsyncIterable<readonly string[]> }   // up to seq, 100 IDs a page
-export interface PushMeta { count: number; seq: number; overflow: boolean; overflowSeq: number; lastDeliveryAt: number | null }
-export function recordHints(deps: InboxDeps, sourceId: string, ids: readonly string[]): Promise<"stored" | "overflow">;   // meta compare-and-set, then row upserts
-export function drainInbox(deps: InboxDeps, sourceId: string, mark: number, clearOverflow: boolean): Promise<void>;      // paged deletes
+export interface PushMeta { count: number; seq: number; readMark: number; overflow: boolean; overflowSeq: number; lastDeliveryAt: number | null; recent: readonly string[] }
+export function recordHints(deps: InboxDeps, sourceId: string, ids: readonly string[], opts: { overRate: boolean }): Promise<"stored" | "pending" | "overflow">;
+// per ID: read the pending marker; pending (marker.seq > readMark) → nothing; else meta compare-and-set (seq+1, count+1, or overflow), then append the row and set the marker
+export function beginRead(deps: InboxDeps, sourceId: string): Promise<{ readMark: number; count: number; overflow: boolean }>;   // compare-and-set readMark = seq
+export function drainInbox(deps: InboxDeps, sourceId: string, mark: number, clearOverflow: boolean): Promise<void>;           // paged deletes of seq ≤ mark, then count recomputed by an indexed count
 export function markDueSoon(deps: RunDeps, sourceId: string): Promise<number>;   // active schedules marked or deferred
 ```
 
@@ -1472,24 +1566,46 @@ for (const c of inboxCases) it(`applies push/inbox/${c.name}`, async () => { /* 
 it("an unknown push ID and a bad signature answer the same 401 body", async () => {
   expect(await (await post(unknown)).text()).toBe(await (await post(badSig)).text());
 });
-it("past 120 unverified requests a minute answers 401 without computing an HMAC", async () => {
-  for (let i = 0; i < 120; i++) await post(badSig);
-  await post(badSig);
-  expect(receiver.verify).toHaveBeenCalledTimes(120);
-});
-it("unverified requests don't use up the verified rate", async () => {
+it("a valid small delivery during a flood of bad signatures still answers 202", async () => {
   for (let i = 0; i < 500; i++) await post(badSig);
   expect((await post(valid)).status).toBe(202);
   expect(inbox.meta().overflow).toBe(false);
 });
-it("the 601st verified delivery in a minute answers 202 and sets overflow", async () => {
+it("past 120 failed verifications a minute, a body over 64 KiB answers 401 without computing an HMAC", async () => {
+  for (let i = 0; i < 120; i++) await post(badSig);
+  await post(largeBadSig);
+  expect(receiver.verify).toHaveBeenCalledTimes(120);
+});
+it("the 601st new hint in a minute answers 202 and sets overflow", async () => {
   for (let i = 0; i < 600; i++) await post(validFor(i));
   const res = await post(validFor(600));
   expect(res.status).toBe(202);
   expect(inbox.meta().overflow).toBe(true);
 });
+it("over the rate, a hint already pending adds nothing and never sets overflow", async () => {
+  for (let i = 0; i < 600; i++) await post(validFor(i));
+  await post(validFor(3, { deliveryId: "fresh" }));
+  expect(inbox.meta().overflow).toBe(false);
+});
+it("a replayed delivery ID answers 200 and marks nothing", async () => {
+  await post(valid); schedules.reset();
+  const res = await post(valid);
+  expect(res.status).toBe(200);
+  expect(schedules.marked()).toEqual([]);
+});
+it("a Shopify delivery triggered more than 5 hours ago answers 200 and does nothing", async () => {
+  const res = await post(shopifyValid({ triggeredAt: clock.now() - 18_000_001 }));
+  expect(res.status).toBe(200);
+  expect(inbox.rows()).toEqual([]);
+});
+it("the previous WooCommerce secret verifies for 24 hours after Rotate, then not", async () => {
+  await rotate(sourceId);
+  expect((await post(signedWithOld)).status).toBe(202);
+  clock.advance(86_400_001);
+  expect((await post(signedWithOld)).status).toBe(401);
+});
 it("a lapsed licence holds the hint, marks nothing, and answers 202", async () => {
-  ext.licenceCached.mockReturnValue("inactive");
+  ext.licenceCached.mockResolvedValue("inactive");
   expect((await post(valid)).status).toBe(202);
   expect(inbox.rows()).toHaveLength(1);
   expect(schedules.marked()).toEqual([]);
@@ -1498,10 +1614,26 @@ it("makes no outbound request on any path", async () => {
   for (const c of receiveCases) await post(c.request);
   expect(globalFetch).not.toHaveBeenCalled();
 });
-it("a delivery reads one meta record and writes one meta record and one row, and never lists", async () => {
+it("a delivery makes no list and no query", async () => {
   await post(valid);
   expect(kv.calls("list")).toBe(0);
   expect(storage.calls("query")).toBe(0);
+  expect(storage.calls("count")).toBe(0);
+});
+it("a drain never deletes a hint delivered after the read", async () => {
+  await post(validFor(1)); const { readMark } = await beginRead(deps, id);
+  await post(validFor(1, { deliveryId: "later" }));            // same record ID, after the read
+  await drainInbox(deps, id, readMark, false);
+  expect(inbox.rows().map((r) => r.recordId)).toEqual([recordIdOf(1)]);
+});
+it("count is recomputed from storage after a drain, so a crash gap doesn't drift", async () => {
+  inbox.setMeta({ count: 9_999 });                               // drifted
+  await drainInbox(deps, id, 0, false);
+  expect(inbox.meta().count).toBe(inbox.rows().length);
+});
+it("the sweep sets overflow when it deletes unread rows, and recomputes count", async () => {
+  await post(valid); clock.advance(604_800_001); await sweep();
+  expect(inbox.meta()).toMatchObject({ overflow: true, count: 0 });
 });
 it("a delivery within 60 s of the last, or during a run, is deferred, not refused", async () => {
   await post(valid); await post(validFor(2));
@@ -1529,9 +1661,10 @@ it("a site without Pro answers 401 for any push ID", async () => { /* … */ });
 
 - [ ] **Step 2:** Run the test files. Expected: FAIL.
 - [ ] **Step 3:** Implement as §9.3, §9.4 and §10.4.
-  - Check the storage query and cursor docs (F14) before writing the `pushHints` queries.
-  - The secret the core resolves goes only to `verify`.
-  - Rate counters are KV `push:rate:<sourceId>:<minute>` and `push:unverified:<sourceId>:<minute>`, by `compareAndSet`.
+  - Check the storage query, count and cursor docs (F14) before writing the `pushHints` queries and the count recompute.
+  - The secrets the core resolves go only to `verify`.
+  - Rate counters are KV `push:rate:<sourceId>:<minute>` (new hints) and `push:unverified:<sourceId>:<minute>` (failed verifications), by `compareAndSet`.
+  - Pending markers are KV `push:pending:<sourceId>:<sha256(recordId)>`; the replay ring lives in the meta record.
 - [ ] **Step 4:** Run the plugin DoD and `pnpm test:integration -- push`. Expected: PASS.
 - [ ] **Step 5:** Commit on `push-route`; PR "Take webhook pushes for sources an extension handles".
 
@@ -1561,7 +1694,10 @@ it("a site without Pro answers 401 for any push ID", async () => { /* … */ });
 
 ```ts
 export function verifyShopify(header: string | undefined, body: Uint8Array, secret: string): Promise<boolean>;
-export function verifyWoo(header: string | undefined, body: Uint8Array, secret: string): Promise<boolean>;
+export function verifyWoo(header: string | undefined, body: Uint8Array, secrets: readonly string[]): Promise<boolean>;   // current, then previous
+export function shopifyDeliveryId(headers: Readonly<Record<string, string>>): string | null;   // x-shopify-webhook-id, else x-shopify-event-id
+export function shopifyTriggeredAt(headers: Readonly<Record<string, string>>): number | null;
+export function wooDeliveryId(headers: Readonly<Record<string, string>>): string | null;       // x-wc-webhook-delivery-id
 export function isWooPing(headers: Readonly<Record<string, string>>, body: Uint8Array): boolean;
 export function shopifyHints(topic: string, body: Uint8Array): readonly string[] | "unreadable";   // GID from admin_graphql_api_id, else built from id and the topic
 export function wooHints(topic: string, body: Uint8Array): readonly string[] | "unreadable";       // a variation names its parent_id
@@ -1584,8 +1720,14 @@ it("a Shopify delete body with only id builds the GID from the topic", () => {
 it("hinted IDs are fetched fresh, the payload is never imported", async () => {
   expect((await fetchWithHint(staleTitleBody)).find((r) => r._id === gid).title).toBe("Title from the API");
 });
-it("a hint-only fetch skips the listing when 250 or fewer hints and no full refresh is due", async () => {
+it("a hint-only fetch skips the listing with 1 to 250 hints and no full refresh due", async () => {
   expect(requestLog.some(isListingQuery)).toBe(false);
+});
+it("a fetch with no hints lists and reuses", async () => {
+  expect(requestLogWithNoHints.some(isListingQuery)).toBe(true);
+});
+it("reads an ID once when several rows name it", async () => {
+  expect(fetchedIds).toEqual(["gid://shopify/Product/7"]);
 });
 it("overflow makes the next fetch full", async () => { expect(plan.full).toBe(true); });
 it("a hinted ID the API no longer returns leaves the output", async () => { /* mirror/hint-gone-upstream */ });
@@ -1613,7 +1755,7 @@ it("a full refresh recreates missing subscriptions and warns", async () => {
   - `packages/emdash-pro/src/extensions.ts`: `pushReceivers`, `licenceCached` (the gate's cached state, with no call), the hooks;
   - `src/forms.ts`: **Push changes** (`push`) on Shopify (products and collections) and WooCommerce (products); `webhookSecret` on Shopify with `auth: "token"`;
   - `src/providers.ts`: passes `push` into fetch;
-  - `src/licence/gate.ts`: `cachedState()`, reading the cache without calling the licence service;
+  - `src/licence/gate.ts`: `cachedState(): Promise<"active" | "inactive">`, reading `STATE_KEY` from KV without calling the licence service; a cached lapsed answer and a missing cache are `"inactive"`;
   - `README.md`, `CHANGELOG.md`.
 - Test:
   - `packages/emdash-pro/test/push-receivers.test.ts`, `test/push-hooks.test.ts`, `test/licence-gate.test.ts`;
@@ -1621,7 +1763,7 @@ it("a full refresh recreates missing subscriptions and warns", async () => {
 
 **Interfaces:**
 - Consumes: Task 21 (`PushReceiver`, the hooks, `ProviderFetchInput.push`); Task 22; Task 17.
-- Produces: `export function pushReceivers(): Record<"shopify" | "woocommerce", PushReceiver>;` and `cachedState(): "active" | "inactive"` on the gate.
+- Produces: `export function pushReceivers(): Record<"shopify" | "woocommerce", PushReceiver>;` and `cachedState(): Promise<"active" | "inactive">` on the gate.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1631,10 +1773,14 @@ it("the Shopify receiver's secret is the credential's clientSecret, or webhookSe
   expect(receivers.shopify.secretOf({ auth: "token" })).toEqual({ secretField: "webhookSecret" });
 });
 it("the WooCommerce receiver uses the generated secret", () => { expect(receivers.woocommerce.secretOf({})).toEqual({ generated: true }); });
-it("licenceCached never calls the licence service, even with a stale cache", async () => {
-  gate.cacheIsStale();
-  expect(ext.licenceCached(context)).toBe("active");
+it("licenceCached reads a cold KV cache and never calls the licence service, even when stale", async () => {
+  const fresh = coldIsolate(kvWith({ [STATE_KEY]: staleOkActive }));
+  expect(await fresh.ext.licenceCached(fresh.context)).toBe("active");
   expect(licenceServer.requests()).toHaveLength(0);
+});
+it("a cached lapsed answer and a missing cache are inactive", async () => {
+  expect(await coldIsolate(kvWith({ [STATE_KEY]: okLapsed })).ext.licenceCached(context)).toBe("inactive");
+  expect(await coldIsolate(kvWith({})).ext.licenceCached(context)).toBe("inactive");
 });
 it("turning push on creates the Shopify subscriptions with the source's push URL; off and delete remove them", async () => { /* replay */ });
 // integration, on Node and in pnpm test:cf
@@ -1662,7 +1808,7 @@ it("a full inbox of 10,000 hints is read in pages within memory on Workers", asy
 - Test: `tests/Unit/Schedules/SchedulerTest.php`, `tests/WordPress/Schedules/TriggerTest.php`, `tests/WordPress/Sources/SourceActionsTest.php`.
 
 **Interfaces:**
-- Consumes: Task 20; WordPress Task 29's trigger.
+- Consumes: Task 20; WordPress track Task 29's trigger (`.superpowers/sdd/integrations/wave-4/wordpress-track-plan.md`).
 - Produces:
   - `Scheduler::markDueSoon(int $sourceId): int`. It marks each active schedule on the source due, under the schedule lock and pause rules, at the earliest moment allowed (60 s after the last trigger, or the end of a busy run). It schedules a `flux_importer_tick` for that moment.
   - `do_action('flux_importer_run_finished', int $sourceId, int $scheduleId, string $outcome)`.
@@ -1687,16 +1833,17 @@ it("a full inbox of 10,000 hints is read in pages within memory on Workers", asy
 **Files (WordPress Pro repo):**
 - Create:
   - `src/Push/PushRoute.php`: `POST flux-importer-pro/v1/push/(?P<push_id>[A-Za-z0-9_-]{22})`, `permission_callback` `__return_true`, raw body;
-  - `src/Push/Inbox.php`: tables `{prefix}flux_importer_push` and `{prefix}flux_importer_push_meta`, created by `dbDelta` on activation and upgrade;
+  - `src/Push/Inbox.php`: tables `{prefix}flux_importer_push` (append-only rows, auto-increment `seq`) and `{prefix}flux_importer_push_meta` (one row per source: the counters, `read_mark`, the replay ring, and the push settings, §9.4), created by `dbDelta` on activation and upgrade;
   - `src/Push/RateLimit.php`, `src/Push/Signatures.php`;
   - `src/Push/Receivers/Shopify.php`, `src/Push/Receivers/WooCommerce.php`;
   - `src/Push/PushSettings.php`: the push section of the source dialog;
-  - `src/Push/SourceHooks.php`: on `flux_importer_source_saved` and `…_deleted`, it manages `pushId`, the generated secret and Shopify subscriptions. On `flux_importer_run_finished`, it re-marks when the inbox has rows past the committed mark.
+  - `src/Push/SourceHooks.php`: on `flux_importer_source_saved` and `…_deleted`, it manages `pushId`, the generated secret (with the previous one for 24 hours after Rotate) and Shopify subscriptions. It stores them in the meta table, never through the free source store, so it doesn't fire `flux_importer_source_saved` again. On `flux_importer_run_finished`, it re-marks when the inbox has rows past the committed mark.
   - `src/Connectors/Shopify/ShopifySubscriptions.php`;
   - `assets/admin/…/push-section.js`: the push URL with a copy button, the secret shown once, Rotate, the **Push changes** toggle, **Last delivery**, and `webhookSecret` for legacy tokens.
 - Modify:
   - `src/Connectors/Shopify/ShopifyProvider.php` and `src/Connectors/WooCommerce/WooProvider.php`: hints, hint-only, the drain at fetch start, the daily subscription check;
   - `src/Plugin.php`: the route, the tables, the hooks, the version gate on `markDueSoon`;
+  - `src/Licence/Gate.php`: `cachedState(): string` (`'active'` or `'inactive'`), read from its cached option with no request; a cached lapsed answer and a missing cache are `'inactive'`;
   - uninstall (drops both tables), the readme.
 - Test:
   - `tests/Unit/Push/SignaturesTest.php` (`signatures.json`), `tests/Unit/Push/HintsTest.php` (hint cases), `tests/Unit/Push/PushRouteTest.php` (every receive case), `tests/Unit/Push/InboxTest.php` (inbox cases);
@@ -1707,22 +1854,32 @@ it("a full inbox of 10,000 hints is read in pages within memory on Workers", asy
 - Consumes: Task 24; Tasks 18-19 (`fetchIds`); Task 20.
 - Produces:
   - the route;
-  - `Inbox::record(int $sourceId, array $ids): string`;
+  - `Inbox::record(int $sourceId, array $ids, bool $overRate): string` (`'stored'`, `'pending'` or `'overflow'`), under a row lock on the source's meta row;
+  - `Inbox::beginRead(int $sourceId): int` (sets and answers `read_mark`, under the same lock);
   - `Inbox::pages(int $sourceId, int $upToSeq): \Generator`;
   - `Inbox::drain(int $sourceId, int $mark, bool $clearOverflow): void`.
 
-- [ ] **Step 1: Write the failing tests:**
-  - every signature, hint, receive and inbox case;
-  - `test_content_length_over_8_mib_is_refused_before_reading_body`, which checks `Content-Length` first; PHP has already read the body by then;
-  - `test_every_verified_delivery_answers_2xx`;
-  - `test_lapsed_licence_holds_hints_and_marks_nothing` (the gate's cached state, no request);
-  - `test_unverified_limit_skips_hmac`;
-  - `test_delivery_does_not_scan_the_inbox` (one meta `UPDATE`, one row upsert);
-  - `test_drain_up_to_committed_mark_only`;
-  - `test_run_finished_re_marks_when_inbox_has_new_rows`;
-  - `test_uninstall_drops_tables`;
-  - Jest: "the secret is shown once and Rotate makes a new one";
-  - `PushFlowTest::test_signed_woocommerce_push_then_tick_reads_that_product`.
+- [ ] **Step 1: Write the failing tests.** Each line gives the test and its assertion:
+  - every signature, hint, receive and inbox case, each asserting the case's status, rows and meta;
+  - `test_content_length_over_8_mib_is_refused_before_reading_body`: the answer is 413, and the receiver mock recorded 0 calls. `Content-Length` is checked first, since PHP has already read the body.
+  - `test_every_verified_delivery_answers_2xx`: over each verified receive case, every status is in 200-299.
+  - `test_valid_small_delivery_during_flood_answers_202`: after 500 bad signatures, a valid 2 KiB delivery gets 202 and one row.
+  - `test_unverified_limit_skips_hmac_on_large_bodies_only`: past 120 failures, a 100 KiB body gets 401 with the verify count unchanged, and a 2 KiB valid body gets 202.
+  - `test_replayed_delivery_id_answers_200_and_marks_nothing`: the status is 200, and `Scheduler::markDueSoon` was called 0 times.
+  - `test_stale_shopify_triggered_at_answers_200`: the status is 200, and the rows count is 0.
+  - `test_pending_hint_over_rate_never_sets_overflow`: `overflow` stays 0.
+  - `test_previous_woo_secret_valid_for_24_hours`: 202 just after Rotate, and 401 after 24 hours and 1 second.
+  - `test_lapsed_licence_holds_hints_and_marks_nothing`: the status is 202, there is one row, 0 marks, and the HTTP mock recorded 0 requests (the gate's cached state).
+  - `test_missing_licence_cache_counts_as_inactive`: with the cached option deleted, a delivery is held and not marked.
+  - `test_delivery_does_not_scan_the_inbox`: the query log holds no `SELECT` on the rows table without `key_hash`, and no `COUNT(*)`.
+  - `test_drain_never_deletes_row_delivered_after_read`: after `beginRead`, a new delivery for the same ID, and a drain up to the mark, one row remains, with `seq > mark`.
+  - `test_count_recomputed_after_drain`: with a drifted `count = 9999`, after a drain `count` equals `SELECT COUNT(*)`.
+  - `test_sweep_of_unread_rows_sets_overflow`: `overflow` is 1, and `count` is 0.
+  - `test_run_finished_re_marks_when_inbox_has_new_rows`: `markDueSoon` was called once with the source ID.
+  - `test_push_settings_saved_without_refiring_source_saved`: `did_action('flux_importer_source_saved')` is unchanged after Rotate.
+  - `test_uninstall_drops_tables`: `SHOW TABLES LIKE '%flux_importer_push%'` is empty.
+  - Jest: "the secret is shown once, and Rotate makes a new one and says to paste it into WooCommerce".
+  - `PushFlowTest::test_signed_woocommerce_push_then_tick_reads_that_product`: after the tick, the request log holds one `include=<id>` and no listing.
 - [ ] **Step 2:** Run. Expected: FAIL.
 - [ ] **Step 3:** Implement as §9 and §12.2. Comparisons use `hash_equals`.
 - [ ] **Step 4:** Run the WordPress DoD. Take screenshots of the push section. Expected: PASS.
@@ -1832,7 +1989,7 @@ next release (§11).
   - §19: Task 26, Tasks 27-36.
 - **Folded tasks.** Task 40's tests are in Task 4 Step 1, restated where the token's home changed. WordPress Task 33's tests are in Task 6 Step 1, restated likewise. Task 39 step 2 is Task 1. Task 1 Step 5 updates the Wave 4 ledger.
 - **Names used across tasks** are those of the Interfaces blocks:
-  - core and WordPress free: `StoredCredential`, `OAuthTokens`, `TokenAnswer`, `oauthIdentity`, `setOAuthTokens`, `TokenSource`, `createTokenSource`, `OAuthProtocol`, `OAuthStateRecord`, `OAuthResult`, `oauthRedirectUri`, `RequestNotSentError`, `ProviderFileValue`, `readFile`, `PUSH_HEADERS`, `PushReceiver`, `PushSecretRef`, `recordHints`, `drainInbox`, `markDueSoon`, `OAuthProtocols`, `OAuthTokenStore`;
+  - core and WordPress free: `StoredCredential`, `OAuthTokens`, `TokenAnswer`, `oauthIdentity`, `setOAuthTokens`, `TokenSource`, `createTokenSource`, `OAuthProtocol`, `OAuthStateRecord`, `OAuthResult`, `oauthRedirectUri`, `RequestNotSentError`, `ProviderFileValue`, `readFile`, `PUSH_HEADERS`, `PushReceiver`, `PushSecretRef`, `recordHints`, `beginRead`, `drainInbox`, `markDueSoon`, `OAuthProtocols`, `OAuthTokenStore`;
   - connectors: `pkcePair`, `challengeOf`, `authorizeUrl`, `exchangeCode`, `refreshToken`, `clientCredentialsToken`, `revokeGoogle`, `shopifyCallbackValid`, `SHOP_DOMAIN`, `planMirror`, `writeMirror`, `discoverRestRoot`, `wordpress`, `wxrRecords`, `shopify`, `shopifyFetchIds`, `woocommerce`, `wooFetchIds`, `verifyShopify`, `verifyWoo`, `shopifyHints`, `wooHints`, `syncShopifySubscriptions`;
   - EmDash Pro: `oauthProtocol`, `pushReceivers`, `cachedState`.
 - **Task count:** 36. That is 26 build tasks (four contract tasks, 21 platform tasks, and one release-prep task run once per train) and 10 articles, in seven groups (G0-G6) and four trains. The generic push source was removed from Tasks 20, 22, 23 and 25 without changing the numbering.
