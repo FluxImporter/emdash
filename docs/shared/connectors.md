@@ -1825,10 +1825,13 @@ are the whole post. The output never drops these posts, so the template decides:
 them unpublished on both platforms, and a template made by hand should map or filter `status` and `protected` too.
 
 The platforms differ in what a later run can do (D43). On WordPress a mapped `post_status` is written on every
-update, so a post made private, protected or a draft at the source becomes private or a draft on the site at the
-next run. On EmDash a record never carries a status: a job only drafts new entries (`publish: false`) or, through
-`rules.missing`, unpublishes entries that left the feed. So the EmDash side of the preset is decided from the
-configuration, once, and holds on every run (section 2.18.5).
+update, so the status of each post the feed still holds follows the source: a post made protected (its status stays
+`publish`, so it stays in the feed) becomes a draft, and with `statuses` that list the status a post moved to, a
+post made private or a draft follows too. A post that leaves the feed (made private, pending or a draft, or
+scheduled again, when `statuses` is `["publish"]`, the default) gets no record, so it is left as it is unless the
+template has `rules.missing`. On EmDash a record never carries a status: a job only drafts new entries
+(`publish: false`) or, through `rules.missing`, unpublishes entries that left the feed. Section 2.18.5 gives each
+platform's default, the alternative its wizard offers, and the warning both show.
 
 #### 2.18.3 REST mode
 
@@ -1849,7 +1852,7 @@ configuration, once, and holds on every run (section 2.18.5).
   | `404 rest_no_route` | `NOT_FOUND`: "<postType> isn't available in the REST API (show_in_rest is off)". |
   | `401`/`403` without a password | `AUTH_FAILED`: "The REST API is restricted on this site; add an application password". |
   | No REST link and no `/wp-json/` | `NOT_FOUND`: "No WordPress REST API at <site>". |
-  | `3xx` | `CONNECT_FAILED`: "WordPress redirects to <host>; use the address in Settings → General". |
+  | `3xx` | `CONNECT_FAILED`: "WordPress redirects to <host>; use the address in Settings → General". Section 2.18.6 names the scheme too, and lets a redirect on the site's own origin go on to the `/wp-json/` probe. |
 
 #### 2.18.4 WXR mode
 
@@ -1897,27 +1900,49 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   `"expr": "protected = true or status = 'future' ? 'draft' : status"`. A private post stays private, a draft stays a
   draft, a protected post becomes a draft (a template has no `post_password` target), and a scheduled post becomes a
   draft (below). A mapped `post_status` overrides the job option `publish` for each record (`template-format.md` §3),
-  and is written on every update.
-- **On EmDash** the role is left unmatched. EmDash matches a role to a field by name (`applyPreset`), and
-  `wp_post_status` shares too little with `status` or `state` to reach the match threshold, so only a field named
-  `wp_post_status` would take it. EmDash has no per-record status (`template-format.md` §11.3: only the job option
-  `publish` decides), so the rule is decided from the configuration, once, and holds on every run, whatever a staged
-  file holds, because a post can turn private or protected at any time:
-  - **The default.** A template made from the `wordpress` preset always saves `publish: false` with its import
-    settings, so every run, scheduled or not, writes new entries as drafts and publishes none. The editor publishes
-    them. A record that isn't public is never published by the import.
-  - **The alternative, the user's choice in the wizard:** the filter `status = 'publish' and protected = false` with
-    `rules.missing: { "action": "unpublish" }` and `publish: true`. The public posts are published, and a post that
-    later turns private, protected or a draft leaves the feed and is unpublished rather than left. D40's "no
-    `rules.missing`" is about the preset file; this is the saved template.
-  - **The warning.** The wizard and the source's settings warn whenever `statuses` holds more than `publish` and the
-    job publishes (`publish: true`) without that filter, whoever set the option.
+  and is written on every update of a post the feed still holds; a post that leaves the feed is left unless the
+  template has `rules.missing` (section 2.18.2).
+- **On EmDash** the role is normally left unmatched. EmDash matches a role to a field by name (`applyPreset`, which
+  scores the role's name and `match`, not its label): `wp_post_status` gives the tokens `wp`, `post` and `status`,
+  and a field takes the role when it shares two of them (`post_status`, "Post status", "Post state", "WP status"),
+  not when it shares one (`status`, `state`). That match is wanted: a field named for the post's status is where the
+  WordPress status belongs, and a select whose options aren't WordPress statuses fails each record with
+  `invalid_option`, which the dry run shows, so the user can unmap it. EmDash has no per-record status
+  (`template-format.md` §11.3: only the job option `publish` decides), so:
+  - **The default.** On EmDash every place that starts or saves a job for a source of kind `wordpress` defaults
+    `publish` to `false`: the wizard, the schedule form, the import-now form, and agent and CLI jobs (the MCP tools
+    and `em` commands that start an import). Nothing new is stored in the template. So every run writes new entries
+    as drafts and publishes none unless the user turns `publish` on, which shows the warning below; the editor
+    publishes the drafts. The 5B EmDash core task (wizard, schedule and import forms, agent and CLI job defaults)
+    builds it.
+  - **The alternative, the user's choice in the wizard:** the wizard inserts the filter
+    `status = 'publish' and protected = false` and `rules.missing: { "action": "unpublish" }` (with the
+    `rules.owner` that `rules.missing` needs), and the user turns `publish` on. The public posts are published, and a post that later turns private, protected or a draft leaves
+    the feed and is unpublished rather than left, within the missing phase's safety nets (the missing-entries
+    design, `docs/superpowers/specs/2026-11-12-flux-import-m5c-missing-entries-design.md`): an entry an editor changed since the import last wrote it is left
+    (`missing_edited`), and when more than `maxPercent` (25 by default) of the entries leave in one run, none is
+    removed and the job warns. D40's "no `rules.missing`" is about the preset file; this is the saved template.
+- **The warning, the same on both platforms.** It shows whenever a job for a `wordpress` source publishes (on
+  EmDash `publish: true`; on WordPress the job option, or a mapped `post_status` that can give `publish`), unless the
+  template carries both the filter the wizard inserted and `rules.missing: { "action": "unpublish" }`, or the admin
+  dismissed the warning for that template. "Inserted by the wizard" is recorded when the wizard inserts it, never
+  found by matching the expression's text, and lapses when `source.filter` is edited; a stricter filter the user
+  writes doesn't count, and the user dismisses the warning instead. The record and the dismissal are stored with the
+  template (beside it, not in the template format, so a template file and an export don't carry them). The text
+  says: "This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later,
+  can be published here. Use the wizard's filter and unpublish rule, or keep publish off."
+- **The WordPress wizard** offers the same alternative: the filter `status = 'publish' and protected = false` and
+  `rules.missing: { "action": "unpublish" }` (unpublishing is a draft on WordPress, `template-format.md` §3), and
+  shows the same warning when they're absent, as above. Its job option `publish` keeps its default (`true`), since
+  the role sets each post's status. The 5B WordPress free task builds it.
 - **Scheduled posts** (`future`) import as drafts on both platforms. Their `date_gmt` is in the future, which
   `publishedAt` refuses (`published_in_future`, `template-format.md` §11.1), and a mapped `post_status` of `future`
   with an empty date would publish them at once (§11.3). So the preset's `publishedAt` is
-  `"expr": "status = 'future' ? null : date_gmt"`, and the status role makes them drafts. Scheduling them again is a
-  manual step, or a hand-made template with `publishAt` (which can't also map `post_status`, `template-format.md`
-  §3).
+  `"expr": "status = 'future' ? null : date_gmt"`, and the status role makes them drafts. On WordPress the role
+  writes `draft` on every update while the source post is still `future`, so a post an editor schedules on the site
+  goes back to a draft at the next run; the editor should wait for the source to publish it, after which the next run
+  publishes it with its date. A hand-made template can schedule with `publishAt` instead (which can't also map
+  `post_status`, `template-format.md` §3).
 - `publishedAt` is otherwise `date_gmt`, which is already `null` for a draft or pending post (section 2.18.2), as
   `template-format.md` §11.3 asks.
 
@@ -1952,7 +1977,9 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
 
 1. `GET <site>/` through the guarded fetch, with no `Authorization` header. Its body isn't read. A `3xx` whose
    `Location`, resolved against `<site>/`, has another scheme, host or port is `CONNECT_FAILED`: "WordPress redirects
-   to <host>; use the address in Settings → General", with the host of its `Location` (`redirect-to-www`). A `3xx`
+   to <scheme>://<host>; use the address in Settings → General", with its `Location`'s scheme and host (and its port
+   when it isn't the scheme's default), so an `http` to `https` redirect on the same host reads as a change
+   (`redirect-to-www`: "WordPress redirects to https://www.example.com; …"). A `3xx`
    that stays on `site`'s origin (a language plugin sending `/` to `/en/`) isn't followed either, and goes on to step
    3 as an answer with no link (`discover-same-host-redirect`). A `5xx` is retried as below.
 2. The root is the URI reference of the first link of the `Link` header (RFC 8288: links separated by `,`, parameters
@@ -2017,9 +2044,9 @@ do.
   password is set. WordPress checks parameters before permissions, so it answers this, not `401`, both for a
   password whose user can't read those statuses and for a host that drops the `Authorization` header (the request
   then arrives anonymous with a draft status). The two can't be told apart without another request, so with a
-  password set the message names both: `AUTH_FAILED`: "The application password's user can't read <statuses>, or the
-  host drops the Authorization header; ask the host to pass it through", with the configured statuses joined by
-  ", " (`status-param-refused`).
+  password set the message names both: `AUTH_FAILED`: "The application password's user can't read <statuses>; or
+  the host drops the Authorization header (ask the host to pass it through)", with the configured statuses joined
+  by ", " (`status-param-refused`).
 - A `404` whose `code` is `rest_no_route` is the third row, for a route that doesn't exist although the type's answer
   named `wp/v2`.
 - Any other `4xx` is `CONNECT_FAILED`: "<host> answered HTTP <status>", with WordPress's `code` when the body has
@@ -3620,13 +3647,17 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   `wp:post_password`), and to §5.5 a `wp_post_status` role (WordPress target `post_status`,
   `protected = true or status = 'future' ? 'draft' : status`) and `publishedAt` as
   `status = 'future' ? null : date_gmt`, so scheduled posts import as drafts on both platforms. On EmDash, where a
-  record carries no status and the role stays unmatched, a template made from the preset always saves
-  `publish: false`, decided from the configuration so it holds on every run; the wizard offers instead the filter
-  `status = 'publish' and protected = false` with `rules.missing: { "action": "unpublish" }`, and warns whenever
-  `statuses` holds more than `publish` and the job publishes, whoever set the option (section 2.18.5). WordPress
-  updates a post's status on every run; EmDash only drafts or unpublishes (section 2.18.2). Reason: the job option
-  `publish` defaults to `true`, so private posts, drafts and password-protected posts would otherwise become public
-  entries, and a post can turn private or protected after the first run.
+  record carries no status and the role is normally unmatched, every place that starts or saves a job for a
+  `wordpress` source defaults `publish` to `false` (the wizard, the schedule and import-now forms, agent and CLI
+  jobs; the 5B EmDash core task), with nothing new stored in the template. Both wizards offer the filter
+  `status = 'publish' and protected = false` with `rules.missing: { "action": "unpublish" }` (a draft on WordPress;
+  the 5B WordPress free task builds the WordPress side). Both cores show one warning whenever a job for a
+  `wordpress` source publishes, unless the template carries both the wizard-inserted filter and that rule, or the
+  admin dismissed it for that template (stored with the template). WordPress updates the status of the posts the
+  feed still holds, and a post that leaves the feed is left unless the template has `rules.missing`; EmDash only
+  drafts or unpublishes (section 2.18.2). Reason: the job option `publish` defaults to `true`, so private posts,
+  drafts and password-protected posts would otherwise become public entries, password-protected posts have the
+  status `publish`, and a post can turn private or protected after the first run.
 
 ## 10. OAuth 2.0 credentials
 

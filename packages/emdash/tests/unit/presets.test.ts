@@ -269,6 +269,27 @@ describe("applyPreset", () => {
 		expect(Object.keys(template.fields)).not.toContain("state");
 	});
 
+	it("gives the WordPress status role to a field named for the post's status (connectors.md §2.18.5)", () => {
+		const { template, unmatched } = applyPreset(WORDPRESS, variantOf(WORDPRESS, "post"), {
+			...BLOG,
+			fields: [
+				...BLOG.fields,
+				{
+					slug: "workflow",
+					label: "Post status",
+					type: "select",
+					validation: { options: ["publish", "draft", "private"] },
+				},
+			],
+		});
+		expect(unmatched).not.toContain("wp_post_status");
+		expect(template.fields.workflow).toEqual({
+			type: "select",
+			ignoreCase: true,
+			expr: "protected = true or status = 'future' ? 'draft' : status",
+		});
+	});
+
 	it("never sets rules.missing", () => {
 		for (const [p, v] of [
 			[RSS, "rss2"],

@@ -1,4 +1,4 @@
 {
 	"error": "CONNECT_FAILED",
-	"message": "WordPress redirects to www.example.com; use the address in Settings → General"
+	"message": "WordPress redirects to https://www.example.com; use the address in Settings → General"
 }
