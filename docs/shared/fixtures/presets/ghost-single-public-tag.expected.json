@@ -1,0 +1,128 @@
+{
+	"preset": "ghost",
+	"variant": "posts",
+	"records": [
+		{
+			"key": "6741b2c3d4e5f6a7b8c9d020",
+			"slug": {
+				"output": "winter-catalogue"
+			},
+			"publishedAt": {
+				"output": "2026-11-12T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Winter catalogue"
+				},
+				"content": {
+					"output": "<p>Our winter range is here.</p>"
+				},
+				"summary": {
+					"output": "Our winter range is here."
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"image_caption": {
+					"output": null
+				},
+				"author": {
+					"output": "Ada Lamp"
+				},
+				"source_url": {
+					"output": "https://blog.example.com/winter-catalogue/"
+				},
+				"canonical_url": {
+					"output": null
+				},
+				"seo_title": {
+					"output": null
+				},
+				"seo_description": {
+					"output": null
+				},
+				"featured": {
+					"output": false
+				},
+				"updated": {
+					"output": "2026-11-12T09:30:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps, desks & shades"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "6741b2c3d4e5f6a7b8c9d021",
+			"slug": {
+				"output": "gift-ideas"
+			},
+			"publishedAt": {
+				"output": "2026-11-13T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Gift ideas"
+				},
+				"content": {
+					"output": "<p>Lamps make good presents.</p>"
+				},
+				"summary": {
+					"output": "Lamps make good presents."
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"image_caption": {
+					"output": null
+				},
+				"author": {
+					"output": "Ada Lamp"
+				},
+				"source_url": {
+					"output": "https://blog.example.com/gift-ideas/"
+				},
+				"canonical_url": {
+					"output": null
+				},
+				"seo_title": {
+					"output": null
+				},
+				"seo_description": {
+					"output": null
+				},
+				"featured": {
+					"output": false
+				},
+				"updated": {
+					"output": "2026-11-13T09:30:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps, desks & shades"
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

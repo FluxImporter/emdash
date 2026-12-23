@@ -1,0 +1,18 @@
+[
+	{
+		"preset": "contentful",
+		"error": "PRESET_NO_MATCH"
+	},
+	{
+		"preset": "sanity",
+		"error": "PRESET_NO_MATCH"
+	},
+	{
+		"preset": "strapi",
+		"error": "PRESET_NO_MATCH"
+	},
+	{
+		"preset": "ghost",
+		"error": "PRESET_NO_MATCH"
+	}
+]
