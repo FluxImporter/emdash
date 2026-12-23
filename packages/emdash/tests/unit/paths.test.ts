@@ -138,7 +138,7 @@ describe("collectPaths", () => {
 		]);
 	});
 
-	it("lists a dotted key as an expression path, quoting only its segment, and skips a key with a backtick", () => {
+	it("lists a dotted key as an expression path, quoting each key that isn't a plain name, and skips a key with a backtick", () => {
 		const record = {
 			"No. of units": 3,
 			meta: { "a.b": "x", "c`d": 1, deep: { "e.f": { g: true } } },
