@@ -648,7 +648,7 @@ Wave 5 adds (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations
 - **Token sources.** The connector never reads an OAuth credential's fields or tokens.
   - EmDash: `ProviderFetchInput.tokens: Record<string, TokenSource>`, one per `credential` field whose credential is
     an OAuth kind, keyed by the field's name. `ProviderContext.tokenSource(name)` serves picker routes.
-    `ProviderContext` gains nothing else.
+    `ProviderContext` gains nothing else for credentials; Wave 5's file fields add the picker reader (below).
   - A `TokenSource` has `get()`, which answers an access token (refreshing it first when needed, section 10.5), and
     `invalidate()`, which a source calls once after a `401`.
   - The URL source's fetcher sends `Authorization: Bearer <token>` on every page, and after a `401` calls
@@ -700,10 +700,13 @@ Wave 5 train 5B adds (design appendix §10.3, whose text the first three items k
   `file()` raise the error when called (section 4.2).
 - **The picker reader.** Pickers read an upload with `ProviderContext.readFile(value)` on EmDash, given the object
   from the picker request's `config`, and `FileFields::pickerPath($value)` on WordPress (a core class the 5B free
-  release adds for Pro's picker routes), which give the same stream or path as the fetch input. They open only a file staged through a file field, whose `uploadId`, `bytes` and `sha256` match
-  the staged record; any other `uploadId` (another source's staged output, a previous fetch, an upload of another
-  site's user) is `BAD_CONFIG` ("Upload the file again"), and so is a file that is gone. This is the only other thing
-  `ProviderContext` gains.
+  release adds for Pro's picker routes; the 5B free task fixes its namespace), which give the same read-only stream
+  or path as the fetch input. They open only a file staged through a file field on this site, whose `uploadId`,
+  `bytes` and `sha256` match the staged record, including an unsaved upload within its 24 hours. Any other
+  `uploadId` (another source's staged output, a previous fetch, an upload staged on another site of a multisite
+  network), and a file that is gone, is `BAD_CONFIG` ("Upload the file again"): on EmDash a `ServiceError`, on
+  WordPress a `ProviderError`, as `file()`'s is, which the picker route answers with `400` (above). This is the only
+  other thing `ProviderContext` gains.
 
 ### 2.9 S3 and R2
 
@@ -1821,6 +1824,12 @@ application password, REST gives a protected post's `content` and `excerpt` as `
 are the whole post. The output never drops these posts, so the template decides: the preset (section 2.18.5) keeps
 them unpublished on both platforms, and a template made by hand should map or filter `status` and `protected` too.
 
+The platforms differ in what a later run can do (D43). On WordPress a mapped `post_status` is written on every
+update, so a post made private, protected or a draft at the source becomes private or a draft on the site at the
+next run. On EmDash a record never carries a status: a job only drafts new entries (`publish: false`) or, through
+`rules.missing`, unpublishes entries that left the feed. So the EmDash side of the preset is decided from the
+configuration, once, and holds on every run (section 2.18.5).
+
 #### 2.18.3 REST mode
 
 - **Requests.** `GET <root>wp/v2/<rest_base>?status=<statuses>&per_page=100&page=<n>&orderby=id&order=asc&_embed=author,wp:featuredmedia,wp:term`,
@@ -1836,7 +1845,7 @@ them unpublished on both platforms, and a template made by hand should map or fi
   | Answer | Code and message |
   | --- | --- |
   | `401` with a password | `AUTH_FAILED`: "WordPress refused the application password. Some hosts drop the Authorization header; ask the host to pass it through". |
-  | `400 rest_invalid_param` naming `status` | `AUTH_FAILED`: "Reading drafts and other statuses needs the application password". |
+  | `400 rest_invalid_param` naming `status` | `AUTH_FAILED`: "Reading drafts and other statuses needs the application password". With a password set, section 2.18.6 amends the message to name the host too. |
   | `404 rest_no_route` | `NOT_FOUND`: "<postType> isn't available in the REST API (show_in_rest is off)". |
   | `401`/`403` without a password | `AUTH_FAILED`: "The REST API is restricted on this site; add an application password". |
   | No REST link and no `/wp-json/` | `NOT_FOUND`: "No WordPress REST API at <site>". |
@@ -1877,26 +1886,39 @@ Lines feeds in the wizard. It maps:
 
 - title, slug, content (as HTML, images imported), excerpt and the featured image;
 - terms by name (create missing);
-- `date_gmt` as the published date;
+- `date_gmt` as the published date (D43: empty for a scheduled post, below);
 - the key `_id`.
 
 Per the presets README it sets no `rules.missing`. Each Pro package ships a byte-for-byte copy.
 
 **Status (D43 adds this).** Content WordPress doesn't show publicly (section 2.18.2) stays unpublished:
 
-- **On WordPress** the preset's `post_status` role (target `post_status`) maps
-  `"expr": "protected = true ? 'draft' : status"`. A private post stays private, a draft stays a draft, and a
-  protected post becomes a draft, since a template has no `post_password` target. A mapped `post_status` overrides
-  the job option `publish` for each record (`template-format.md` §3), as WordPress needs.
-- **On EmDash** a record whose `status` isn't `publish`, or that is `protected`, imports as a draft and is never
-  published. EmDash has no per-record status (`template-format.md` §11.3: only the job option `publish` decides), and
-  the `post_status` role matches no EmDash field unless a collection has one with that name, so the existing features
-  that express it are the job's: a job whose staged file holds such a record runs with `publish: false`, which writes
-  every record as a draft and publishes none. The 5B EmDash wizard reads the staged file before the job starts, and
-  when any record isn't public it sets `publish: false` and says why. The user may instead add
-  `"source": { "filter": "status = 'publish' and protected = false" }` to publish the public posts and leave the
-  others out. It warns too when `statuses` holds more than `publish` and the user turns `publish` back on.
-- `publishedAt` stays `date_gmt`, which is already `null` for a draft or pending post (section 2.18.2), as
+- **On WordPress** the preset's `wp_post_status` role (WordPress target `post_status`) maps
+  `"expr": "protected = true or status = 'future' ? 'draft' : status"`. A private post stays private, a draft stays a
+  draft, a protected post becomes a draft (a template has no `post_password` target), and a scheduled post becomes a
+  draft (below). A mapped `post_status` overrides the job option `publish` for each record (`template-format.md` §3),
+  and is written on every update.
+- **On EmDash** the role is left unmatched. EmDash matches a role to a field by name (`applyPreset`), and
+  `wp_post_status` shares too little with `status` or `state` to reach the match threshold, so only a field named
+  `wp_post_status` would take it. EmDash has no per-record status (`template-format.md` §11.3: only the job option
+  `publish` decides), so the rule is decided from the configuration, once, and holds on every run, whatever a staged
+  file holds, because a post can turn private or protected at any time:
+  - **The default.** A template made from the `wordpress` preset always saves `publish: false` with its import
+    settings, so every run, scheduled or not, writes new entries as drafts and publishes none. The editor publishes
+    them. A record that isn't public is never published by the import.
+  - **The alternative, the user's choice in the wizard:** the filter `status = 'publish' and protected = false` with
+    `rules.missing: { "action": "unpublish" }` and `publish: true`. The public posts are published, and a post that
+    later turns private, protected or a draft leaves the feed and is unpublished rather than left. D40's "no
+    `rules.missing`" is about the preset file; this is the saved template.
+  - **The warning.** The wizard and the source's settings warn whenever `statuses` holds more than `publish` and the
+    job publishes (`publish: true`) without that filter, whoever set the option.
+- **Scheduled posts** (`future`) import as drafts on both platforms. Their `date_gmt` is in the future, which
+  `publishedAt` refuses (`published_in_future`, `template-format.md` §11.1), and a mapped `post_status` of `future`
+  with an empty date would publish them at once (§11.3). So the preset's `publishedAt` is
+  `"expr": "status = 'future' ? null : date_gmt"`, and the status role makes them drafts. Scheduling them again is a
+  manual step, or a hand-made template with `publishAt` (which can't also map `post_status`, `template-format.md`
+  §3).
+- `publishedAt` is otherwise `date_gmt`, which is already `null` for a draft or pending post (section 2.18.2), as
   `template-format.md` §11.3 asks.
 
 #### 2.18.6 Exact rules the fixtures pin
@@ -1928,22 +1950,28 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
 
 **Finding the REST root.**
 
-1. `GET <site>/` through the guarded fetch, with no `Authorization` header. Its body isn't read. A `3xx` is
-   `CONNECT_FAILED`: "WordPress redirects to <host>; use the address in Settings → General", with the host of its
-   `Location` (`redirect-to-www`). A `5xx` is retried as below.
+1. `GET <site>/` through the guarded fetch, with no `Authorization` header. Its body isn't read. A `3xx` whose
+   `Location`, resolved against `<site>/`, has another scheme, host or port is `CONNECT_FAILED`: "WordPress redirects
+   to <host>; use the address in Settings → General", with the host of its `Location` (`redirect-to-www`). A `3xx`
+   that stays on `site`'s origin (a language plugin sending `/` to `/en/`) isn't followed either, and goes on to step
+   3 as an answer with no link (`discover-same-host-redirect`). A `5xx` is retried as below.
 2. The root is the URI reference of the first link of the `Link` header (RFC 8288: links separated by `,`, parameters
    by `;`, `rel` quoted or not, and a `,` or `;` inside a quoted string or inside `<…>` separating nothing) whose
    `rel` is `https://api.w.org/`, resolved against `<site>/` (`discover-link-header`, where the header has three
    links, the root's second and one with `title="JSON, v2"`). Several `Link` headers are one list, in order.
-   **The root must have `site`'s scheme, host and port.** Otherwise it is `CONNECT_FAILED`: "WordPress gives its REST
-   API at <scheme>://<host>; use the address in Settings → General", with the root's scheme and host (and its port
-   when it isn't the scheme's default), and no further request is sent, so the application password never goes over
-   `http` or to a host the admin didn't enter (`root-other-origin`). A site whose Home URL is `http` behind an `https`
-   proxy gives an `http` root this way.
+   **The root must have `site`'s scheme, host and port.** Otherwise it is `CONNECT_FAILED`, and no further request is
+   sent, so the application password never goes over `http` or to a host the admin didn't enter:
+   - with a password, when only the scheme differs (an `https` site whose root is `http`: WordPress doesn't see the
+     site as https, a Home URL on `http` or `is_ssl()` false behind a proxy): "WordPress doesn't see this site as
+     https; application passwords need it to (pass HTTPS through the proxy)" (`root-other-origin`). Pointing the user
+     at Settings → General would send them to the `http` address, which `password-over-http` refuses;
+   - otherwise: "WordPress gives its REST API at <scheme>://<host>; use the address in Settings → General", with the
+     root's scheme and host (and its port when it isn't the scheme's default).
 3. Without such a link, `GET <site>/wp-json/` (no `Authorization`). A `2xx` whose body is a JSON object with a
    `namespaces` list holding `"wp/v2"` makes `<site>/wp-json/` the root (`discover-fallback-wp-json`). Anything else
-   is `NOT_FOUND`: "No WordPress REST API at <site>" (`no-rest-api`), except a `3xx` (step 1's error) and a `5xx`
-   (retried).
+   is `NOT_FOUND`: "No WordPress REST API at <site>" (`no-rest-api`), except a `3xx` (step 1's rules) and a `5xx`
+   (retried). A plain-permalink site whose `Link` header a host or plugin strips ends here too; the 5B docs say to
+   turn on pretty permalinks or stop stripping the header.
 4. **A route** is joined to the root this way: when the root's query has `rest_route` (plain permalinks,
    `<site>/?rest_route=/`), the route is appended to that parameter's value, and the request's other parameters join
    the query (`/?rest_route=/wp/v2/posts&status=publish&…`, `discover-rest-route`); otherwise the route is appended to
@@ -1986,9 +2014,12 @@ do.
   `401 rest_forbidden_context` on the first `context=edit` request (`auth-401-header-dropped`). Without a password,
   it is the fourth row.
 - A `400` whose `code` is `rest_invalid_param` and whose `data.params` has `status` is the second row when no
-  password is set. WordPress checks parameters before permissions, so it answers this, not `401`, for a password
-  whose user can't read those statuses too; with a password set the message is `AUTH_FAILED`: "The application
-  password's user can't read <statuses>", with the configured statuses joined by ", " (`status-param-refused`).
+  password is set. WordPress checks parameters before permissions, so it answers this, not `401`, both for a
+  password whose user can't read those statuses and for a host that drops the `Authorization` header (the request
+  then arrives anonymous with a draft status). The two can't be told apart without another request, so with a
+  password set the message names both: `AUTH_FAILED`: "The application password's user can't read <statuses>, or the
+  host drops the Authorization header; ask the host to pass it through", with the configured statuses joined by
+  ", " (`status-param-refused`).
 - A `404` whose `code` is `rest_no_route` is the third row, for a route that doesn't exist although the type's answer
   named `wp/v2`.
 - Any other `4xx` is `CONNECT_FAILED`: "<host> answered HTTP <status>", with WordPress's `code` when the body has
@@ -2043,7 +2074,8 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
   types with a `rest_base` whose `rest_namespace` is `wp/v2` or absent, leaving out `attachment`, `nav_menu_item` and
   every slug that starts with `wp_` (WordPress's own blocks, templates, navigation, styles and fonts), in the
   answer's order, each `{ "value": <slug>, "label": "<name> (<slug>)" }` (`picker-post-types`).
-- `wxr`: every distinct `wp:post_type` of the upload's items except `attachment`, in order of first appearance, each
+- `wxr`: every distinct `wp:post_type` of the upload's items, leaving out the same types as `rest` (`attachment`,
+  `nav_menu_item` and every slug that starts with `wp_`, which a full export holds), in order of first appearance, each
   `{ "value": <slug>, "label": <slug> }` (`wxr/picker-post-types`). The picker reads the upload through the picker
   reader of section 2.8, with the reader's prolog and namespace rules: a file they refuse answers their error.
 
@@ -2094,7 +2126,9 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
   - `N;` is `null`; `b:0;` and `b:1;` are `false` and `true`;
   - `i:<integer>;` is a number when it is within ±(2^53 − 1), so both platforms write it alike;
   - `d:<decimal>;` (an optional `-`, digits, an optional fraction, an optional exponent) is a number, written as
-    JavaScript's `JSON.stringify` writes it: `d:1;` and `d:1.0;` give `1`, and `d:-0;` gives `0`;
+    JavaScript's `JSON.stringify` writes it: `d:1;` and `d:1.0;` give `1`, `d:-0;` gives `0`, `d:1.0E+25;` gives
+    `1e+25` and `d:1.5E-7;` gives `1.5e-7`. WordPress formats these numbers itself to match, not with `json_encode`,
+    which writes `1.0e+25`;
   - `s:<length>:"<bytes>";` is a string, its length counting UTF-8 bytes;
   - `a:<count>:{…}` is a list when its keys are the integers 0 to n-1 in order, else an object with its keys as
     strings (`meta-serialised-array`).
@@ -3583,12 +3617,16 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   WXR stays the stored form, and section 2.18.2 says so.
 - **D43 `protected`, and the preset keeps non-public posts unpublished (Wave 5 review I4, coordinator, 2026-12-23).**
   Adds the `protected` key to the design appendix §5.2 (REST `content.protected`, WXR a non-empty
-  `wp:post_password`), and to §5.5 a `post_status` role (WordPress target `post_status`,
-  `protected = true ? 'draft' : status`). On EmDash a record that isn't `publish`, or is protected, imports as a draft
-  and is never published, through the job option `publish: false`, which the 5B wizard sets when the staged file
-  holds such a record (section 2.18.5). Reason: the job option `publish` defaults to `true`, so private posts,
-  drafts and password-protected posts would otherwise become public entries. The 5B wizard also warns when
-  `statuses` holds more than `publish` and the job publishes.
+  `wp:post_password`), and to §5.5 a `wp_post_status` role (WordPress target `post_status`,
+  `protected = true or status = 'future' ? 'draft' : status`) and `publishedAt` as
+  `status = 'future' ? null : date_gmt`, so scheduled posts import as drafts on both platforms. On EmDash, where a
+  record carries no status and the role stays unmatched, a template made from the preset always saves
+  `publish: false`, decided from the configuration so it holds on every run; the wizard offers instead the filter
+  `status = 'publish' and protected = false` with `rules.missing: { "action": "unpublish" }`, and warns whenever
+  `statuses` holds more than `publish` and the job publishes, whoever set the option (section 2.18.5). WordPress
+  updates a post's status on every run; EmDash only drafts or unpublishes (section 2.18.2). Reason: the job option
+  `publish` defaults to `true`, so private posts, drafts and password-protected posts would otherwise become public
+  entries, and a post can turn private or protected after the first run.
 
 ## 10. OAuth 2.0 credentials
 

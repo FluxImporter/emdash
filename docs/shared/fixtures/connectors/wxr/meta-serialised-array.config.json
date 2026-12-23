@@ -15,7 +15,9 @@
 			"not_a_number",
 			"past_2_53",
 			"reference",
-			"escaped_string"
+			"escaped_string",
+			"exponent",
+			"small_exponent"
 		]
 	}
 }

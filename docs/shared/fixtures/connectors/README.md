@@ -372,8 +372,9 @@ moved before the clock. The container is gone; nothing in these files came from 
   `name-collision`;
 - the third and fourth posts of the incremental cases, and the edits between their two fetches;
 - the protected post of `protected-post`, built from the recorded second post as WordPress answers a protected post
-  without its password (`content` and `excerpt` `""`, `protected: true`, the title prefixed "Protected: ");
-- the 3xx, 404 HTML, 400, 401 and 503 answers and the index of the discovery and error cases, among them
+  without its password (`content` and `excerpt` `""`, `protected: true`; the REST posts controller drops the
+  "Protected: " prefix from `title.rendered`);
+- the 3xx, 404 HTML, 400, 401 and 503 answers and the indexes of the discovery and error cases, among them
   `auth-401-wrong-password`'s `incorrect_password`, which follows core's `rest_application_password_check_errors`
   (the container answered a wrong password with `rest_forbidden_context` on the `context=edit` page instead, which
   `auth-401-header-dropped` records);
@@ -413,13 +414,15 @@ exchange names it, as above. No key is new. In each:
 - `previous.sha256` is the SHA-256 of `previous.jsonl`, and `previous.state.configHash` is the case's own
   configuration's hash, so only `full-refresh-due` is a full refresh.
 
-Cases, 38:
+Cases, 39:
 
 - **Finding the API**: `discover-link-header` (three links in one `Link` header, the root's second, and a quoted
   `title="JSON, v2"` holding a comma), `discover-fallback-wp-json` (no
   link; the index lists `wp/v2`), `discover-rest-route` (`?rest_route=/`: every route in that parameter),
-  `no-rest-api` (no link, and `/wp-json/` is an HTML 404: `NOT_FOUND`), `root-other-origin` (a password, and a `Link`
-  root on `http://`: `CONNECT_FAILED` before any authenticated request).
+  `no-rest-api` (no link, and `/wp-json/` is an HTML 404: `NOT_FOUND`), `discover-same-host-redirect` (`/` redirects
+  to `/en/` on the same host: not followed, and the `/wp-json/` probe decides), `root-other-origin` (a password, and
+  a `Link` root on `http://`: `CONNECT_FAILED` "WordPress doesn't see this site as https…" before any authenticated
+  request).
 - **Reading**: `posts-basic`, `pages` (a child page with `parent` and `menu_order`; the taxonomies answer `{}`),
   `custom-type` (`book`, with the `genre` taxonomy and the `isbn` meta key), `paging-total-pages` (three pages of
   100, 100 and 1), `total-changed-restart` (`X-WP-Total` moves on page 2: page 1 again, and the second pass is the
@@ -429,8 +432,8 @@ Cases, 38:
 - **Passwords and statuses**: `with-app-password-raw-title` (`context=edit`: the raw title, and the rendered
   content and excerpt, D42), `without-password-entities` (`title.rendered` and the term names decoded),
   `drafts-need-password` (`BAD_CONFIG`, no request), `status-param-refused` (a password whose user can't read
-  drafts: `400 rest_invalid_param` naming `status`, `AUTH_FAILED` "The application password's user can't read
-  publish, draft"), `password-over-http` (`BAD_CONFIG`, no request).
+  drafts, or a host that drops the header: `400 rest_invalid_param` naming `status`, `AUTH_FAILED` naming both
+  causes), `password-over-http` (`BAD_CONFIG`, no request).
 - **Terms, images and meta**: `terms-by-taxonomy-not-index` (`wp:term[0]` is the custom `genre`), `custom-taxonomy`,
   `featured-image`, `no-featured-image` (`featured_media` 0, and an embed that is an error), `meta-show-in-rest` (a
   missing key is `null`; `footnotes`, which WordPress adds, is left out).
@@ -465,7 +468,7 @@ twice), `pages-and-custom-type` (`page`, from a file with posts and books), `sta
 `featured-from-thumbnail-id` (the attachment after the post), `thumbnail-id-missing-attachment`, `terms-domains`
 (keys in order of first appearance, `post_format` included, empty lists where a post has none), `custom-domain`
 (`book` with `genre`), `meta-named-only`, `meta-serialised-array` (a list, an object, nesting, a serialised integer,
-plain text, `d:1;`, `d:1.0;` and `d:-0;` as JSON writes them, and kept as strings: a broken value, `d:INF;`,
+plain text, `d:1;`, `d:1.0;`, `d:-0;`, `d:1.0E+25;` and `d:1.5E-7;` as JavaScript writes them, and kept as strings: a broken value, `d:INF;`,
 `d:NAN;`, an `i:` past 2^53, an `R:` reference and an `S:` string), `meta-serialised-object-kept-as-string`, `comments-approved-only` (pending and
 trashed comments left out, a pingback kept), `comments-no-email-or-ip`, `zero-dates-null`, `entities-and-cdata` (a
 title in entities, a title in CDATA kept as written, `]]>` split across CDATA sections, term names decoded),
@@ -473,8 +476,8 @@ title in entities, a title in CDATA kept as written, `]]>` split across CDATA se
 `doctype-internal-entities-only` (nested entities, no external identifier), `doctype-external-dtd` (an external DTD,
 no subset), `encoding-not-utf8` (`encoding="ISO-8859-1"`: `not-wxr`'s error), `utf8-bom` (a UTF-8 byte order mark and
 `encoding="utf-8"`: read), `protected-post` (a non-empty `wp:post_password`: `protected: true`, and the password not
-output), `no-items-of-type`, and the picker's `picker-post-types` (`post`, `page` and `book`, the attachment left
-out). A WXR case's state isn't pinned: `{ upload, configHash }` needs no fixture.
+output), `no-items-of-type`, and the picker's `picker-post-types` (`post`, `page` and `book`; the attachment, a
+`wp_navigation` and a `nav_menu_item` left out). A WXR case's state isn't pinned: `{ upload, configHash }` needs no fixture.
 
 ### `mirror/<case>/`
 
@@ -501,7 +504,9 @@ parse-and-stringify would rewrite), `one-new`, `one-gone`, `within-minute-refetc
 the previous start), `within-minute-boundary` (exactly 60 s before the start counts, 61 s doesn't, a time after the
 start counts), `refetched-identical` (the re-read line is byte for byte the previous one: unchanged by the bytes
 rule), `full-due-24h` (exactly 24 hours), `config-changed`, `state-malformed-full` (a previous state without
-`inboxMark`: a full refresh, unchanged by its bytes), `force` (equal bytes, and still not unchanged), `order-by-id`
+`inboxMark`: a full refresh, unchanged by its bytes), `force` (equal bytes, and still not unchanged; neither platform
+passes a previous file with `force`, so this input can't happen, and the case pins that the rule holds whatever the
+helper is given), `order-by-id`
 (9 before 10 before 100, and an ID listed twice), and for train 5D `hints-merge` (251 rows, so the fetch lists; a
 hinted ID the listing doesn't have is gone), `hint-only-250` (exactly 250 rows: still hint-only),
 `hint-gone-upstream`, `hint-only-skips-listing` (2 rows: no listing, a new ID added) and `overflow-full` (the

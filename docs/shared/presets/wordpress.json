@@ -25,13 +25,16 @@
 					},
 					"excerpt": { "type": "text", "from": "excerpt" },
 					"featured_image": { "type": "image", "from": "featured_image" },
-					"post_status": { "type": "text", "expr": "protected = true ? 'draft' : status" }
+					"wp_post_status": {
+						"type": "text",
+						"expr": "protected = true or status = 'future' ? 'draft' : status"
+					}
 				},
 				"taxonomies": {
 					"categories": { "from": "categories", "create": true },
 					"tags": { "from": "tags", "create": true }
 				},
-				"publishedAt": { "from": "date_gmt" },
+				"publishedAt": { "expr": "status = 'future' ? null : date_gmt" },
 				"rules": { "mode": "upsert" }
 			}
 		}
@@ -57,9 +60,9 @@
 			"match": ["featured image", "image", "cover", "thumbnail", "picture", "photo", "hero"],
 			"wordpress": "post_thumbnail"
 		},
-		"post_status": {
-			"label": "Status",
-			"match": ["post_status"],
+		"wp_post_status": {
+			"label": "WordPress status",
+			"match": ["wp_post_status"],
 			"wordpress": "post_status"
 		}
 	},

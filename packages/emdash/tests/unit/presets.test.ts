@@ -86,7 +86,7 @@ describe("presetProblems", () => {
 
 	it("keeps a WordPress post that isn't public unpublished on WordPress (connectors.md D43)", async () => {
 		const fields = variantOf(WORDPRESS, "post").template.fields as Record<string, { expr: string }>;
-		const compiled = compileExpression((fields.post_status as { expr: string }).expr);
+		const compiled = compileExpression((fields.wp_post_status as { expr: string }).expr);
 		if (!compiled.ok) throw new Error(compiled.problem);
 		const got = [];
 		for (const record of [
@@ -94,11 +94,28 @@ describe("presetProblems", () => {
 			{ status: "private", protected: false },
 			{ status: "draft", protected: false },
 			{ status: "publish", protected: true },
+			{ status: "future", protected: false },
 		]) {
 			const result = await compiled.expression.evaluate(record);
 			got.push(result.ok ? result.value : result.message);
 		}
-		expect(got).toEqual(["publish", "private", "draft", "draft"]);
+		// A scheduled post becomes a draft: a template can't map both post_status and publishAt.
+		expect(got).toEqual(["publish", "private", "draft", "draft", "draft"]);
+		// ... and has no published date, which would be in the future (published_in_future).
+		const dated = compileExpression(
+			(variantOf(WORDPRESS, "post").template.publishedAt as { expr: string }).expr,
+		);
+		if (!dated.ok) throw new Error(dated.problem);
+		const future = await dated.expression.evaluate({
+			status: "future",
+			date_gmt: "2027-01-15T08:00:00Z",
+		});
+		const published = await dated.expression.evaluate({
+			status: "publish",
+			date_gmt: "2026-11-20T09:30:00Z",
+		});
+		expect(future.ok ? future.value : future.message).toBeNull();
+		expect(published.ok ? published.value : published.message).toBe("2026-11-20T09:30:00Z");
 	});
 
 	it("names a field key that isn't a role, an unknown key and a left-out template key", () => {
@@ -231,6 +248,25 @@ describe("applyPreset", () => {
 			ignoreCase: true,
 			expr: "$replace($lowercase($trim(`g:availability`)), ' ', '_')",
 		});
+	});
+
+	it("leaves the WordPress status role unmatched beside a status or state field (connectors.md D43)", () => {
+		const { template, unmatched } = applyPreset(WORDPRESS, variantOf(WORDPRESS, "post"), {
+			...BLOG,
+			fields: [
+				...BLOG.fields,
+				{
+					slug: "status",
+					label: "Status",
+					type: "select",
+					validation: { options: ["active", "archived"] },
+				},
+				{ slug: "state", label: "State", type: "string" },
+			],
+		});
+		expect(unmatched).toContain("wp_post_status");
+		expect(Object.keys(template.fields)).not.toContain("status");
+		expect(Object.keys(template.fields)).not.toContain("state");
 	});
 
 	it("never sets rules.missing", () => {

@@ -712,6 +712,7 @@ const WAVE_5_WORDPRESS_CASES = [
 	"password-over-http",
 	"protected-post",
 	"page-past-last-restart",
+	"discover-same-host-redirect",
 ];
 const WAVE_5_WXR_CASES = [
 	"wxr-1.2-posts",

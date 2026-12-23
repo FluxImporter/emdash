@@ -254,7 +254,7 @@
 						"type": "post",
 						"link": "https://blog.example.com/members-only/",
 						"title": {
-							"rendered": "Protected: Members only"
+							"rendered": "Members only"
 						},
 						"content": {
 							"rendered": "",

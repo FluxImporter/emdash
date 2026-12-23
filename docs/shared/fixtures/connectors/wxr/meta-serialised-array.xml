@@ -129,6 +129,14 @@
     <wp:meta_key>escaped_string</wp:meta_key>
     <wp:meta_value><![CDATA[S:3:"abc";]]></wp:meta_value>
   </wp:postmeta>
+  <wp:postmeta>
+    <wp:meta_key>exponent</wp:meta_key>
+    <wp:meta_value><![CDATA[d:1.0E+25;]]></wp:meta_value>
+  </wp:postmeta>
+  <wp:postmeta>
+    <wp:meta_key>small_exponent</wp:meta_key>
+    <wp:meta_value><![CDATA[d:1.5E-7;]]></wp:meta_value>
+  </wp:postmeta>
 </item>
   </channel>
 </rss>
