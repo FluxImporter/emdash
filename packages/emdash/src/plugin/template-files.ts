@@ -118,6 +118,35 @@ async function foreignCollectionFields(
 }
 
 /**
+ * For a file another platform wrote, the field slugs of each child map's collection on this
+ * site, by map name, null for a collection the site lacks; otherwise undefined (Task 42, §6
+ * "Child maps"). A map without a valid `collection` is left out: it is asked in full.
+ */
+async function foreignChildFields(
+	deps: TemplateDeps,
+	file: object,
+	body: object,
+): Promise<Record<string, string[] | null> | undefined> {
+	const plugin = own(own(file, "generator"), "plugin");
+	if (typeof plugin !== "string" || plugin === FLUX_IMPORTER_ID) return undefined;
+	const children = own(body, "children");
+	if (typeof children !== "object" || children === null) return undefined;
+	const out: Record<string, string[] | null> = {};
+	for (const name of Object.keys(children)) {
+		const collection = own(own(children, name), "collection");
+		if (typeof collection !== "string" || !SLUG_RE.test(collection)) continue;
+		const fields = await deps.lookupFields(collection);
+		Object.defineProperty(out, name, {
+			value: fields === null ? null : fields.map((f) => f.slug),
+			enumerable: true,
+			writable: true,
+			configurable: true,
+		});
+	}
+	return out;
+}
+
+/**
  * The template body with the re-map's answers (template-format.md §6, §8). The step is
  * stateless: without answers, a body that needs re-mapping is refused `REMAP_REQUIRED` with what
  * to ask, and the caller asks and sends the file again with `remap`. The re-mapped body is then
@@ -131,7 +160,11 @@ async function remapped(
 ): Promise<unknown> {
 	assertTemplateVersion(body);
 	if (typeof body !== "object" || body === null || Array.isArray(body)) return body;
-	const needs = remapNeeds(body, await foreignCollectionFields(deps, file, body));
+	const needs = remapNeeds(
+		body,
+		await foreignCollectionFields(deps, file, body),
+		await foreignChildFields(deps, file, body),
+	);
 	if (remap === undefined) {
 		if (needs === null) return body;
 		throw new ServiceError("REMAP_REQUIRED", remapMessage(needs), 409, { ...needs });

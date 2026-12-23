@@ -1,0 +1,20 @@
+{
+  "courses": [
+    {
+      "id": "C-101",
+      "title": "First aid",
+      "sessions": [
+        {
+          "id": "1",
+          "starts": "2027-02-01T09:00:00Z",
+          "seats": 12
+        },
+        {
+          "id": "2",
+          "starts": "2027-03-01T09:00:00Z",
+          "seats": 8
+        }
+      ]
+    }
+  ]
+}

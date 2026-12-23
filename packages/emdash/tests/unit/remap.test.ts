@@ -379,3 +379,209 @@ describe("remapMessage", () => {
 		);
 	});
 });
+
+describe("child maps in the re-map step (template-format.md §6, Task 42)", () => {
+	/** A course template made on WordPress, with a sessions map to a post type and meta. */
+	const wpCourses = () => ({
+		version: 1,
+		source: { format: "json", records: "courses" },
+		target: { entity: "post", postType: "course" },
+		key: { from: "id" },
+		fields: { post_title: { type: "text", from: "title" } },
+		children: {
+			sessions: {
+				from: "sessions",
+				target: { entity: "post", postType: "session" },
+				key: { expr: "$parent.id & '-' & id" },
+				fields: {
+					post_title: { type: "text", from: "title" },
+					"meta:seats": { type: "number", from: "seats" },
+				},
+				parent: "meta:_course_id",
+				missing: "trash",
+			},
+		},
+	});
+	const REMAP: Remap = {
+		collection: "courses",
+		locale: "en",
+		fields: { post_title: "title" },
+		children: {
+			sessions: {
+				collection: "sessions",
+				fields: { post_title: "title", "meta:seats": "seats" },
+				parent: "course",
+			},
+		},
+	};
+
+	it("asks each map without a collection for its collection, every field and its parent link", () => {
+		expect(remapNeeds(wpCourses())?.children).toEqual({
+			sessions: {
+				collection: true,
+				fields: [
+					{ key: "post_title", type: "text", reason: "remap" },
+					{ key: "meta:seats", type: "number", reason: "remap" },
+				],
+				parent: true,
+			},
+		});
+	});
+
+	it("asks nothing of an EmDash map, and leaves children out of the needs", () => {
+		const emdash = {
+			...productTemplate(),
+			source: { format: "json" },
+			children: {
+				variants: {
+					from: "variants",
+					collection: "variants",
+					key: { from: "sku" },
+					fields: { price: { type: "number", from: "price" } },
+					parent: "product",
+				},
+			},
+		};
+		expect(remapNeeds(emdash)).toBeNull();
+		expect(remapNeeds(wpBookTemplate())).not.toHaveProperty("children");
+	});
+
+	it("asks a map of another platform's file only what its collection on this site lacks", () => {
+		const t = {
+			...productTemplate(),
+			source: { format: "json" },
+			children: {
+				variants: {
+					from: "variants",
+					collection: "variants",
+					key: { from: "sku" },
+					fields: {
+						price: { type: "number", from: "price" },
+						stock: { type: "number", from: "stock" },
+						"meta:colour": { type: "text", from: "colour" },
+					},
+					parent: "post_parent",
+				},
+			},
+		};
+		const fields = ["sku", "title", "price", "colour"];
+		expect(remapNeeds(t, fields, { variants: ["price", "product"] })?.children).toEqual({
+			variants: {
+				collection: false,
+				fields: [
+					{ key: "stock", type: "number", reason: "remap" },
+					{ key: "meta:colour", type: "text", reason: "invalid-name" },
+				],
+				parent: true,
+			},
+		});
+		// A collection this site lacks: everything is asked.
+		expect(remapNeeds(t, fields, { variants: null })?.children?.variants).toMatchObject({
+			collection: true,
+			parent: true,
+		});
+	});
+
+	it("writes each map's collection, locale, fields and parent, and keeps the rest", () => {
+		const out = applyRemap(wpCourses(), {
+			...REMAP,
+			children: {
+				sessions: { ...REMAP.children!.sessions!, locale: "fr" },
+			},
+		});
+		expect(out.children).toEqual({
+			sessions: {
+				from: "sessions",
+				target: { entity: "post", postType: "session" },
+				key: { expr: "$parent.id & '-' & id" },
+				fields: {
+					title: { type: "text", from: "title" },
+					seats: { type: "number", from: "seats" },
+				},
+				parent: "course",
+				missing: "trash",
+				collection: "sessions",
+				locale: "fr",
+			},
+		});
+	});
+
+	it("drops a map answered null, and children with it when none is left", () => {
+		const out = applyRemap(wpCourses(), { ...REMAP, children: { sessions: null } });
+		expect(out).not.toHaveProperty("children");
+	});
+
+	it("drops or replaces a map's field as the template's", () => {
+		const out = applyRemap(wpCourses(), {
+			...REMAP,
+			children: {
+				sessions: {
+					collection: "sessions",
+					fields: {
+						post_title: { to: "title", mapping: { type: "text", expr: "title & '!'" } },
+						"meta:seats": null,
+					},
+					parent: "course",
+				},
+			},
+		});
+		expect((out.children as Record<string, { fields: unknown }>).sessions?.fields).toEqual({
+			title: { type: "text", expr: "title & '!'" },
+		});
+	});
+
+	it("refuses an unanswered map, an answer for no map, and a map's unanswered field", () => {
+		const needs = remapNeeds(wpCourses());
+		const refused = (remap: Remap) => {
+			try {
+				applyRemap(wpCourses(), remap, needs);
+			} catch (e) {
+				return (e as { code: string; problems: string[] }).problems;
+			}
+			return null;
+		};
+		expect(refused({ ...REMAP, children: {} })).toEqual([
+			"remap.children.sessions: answer with the collection, fields and parent link of its children, or null to drop it",
+		]);
+		expect(refused({ ...REMAP, children: { ...REMAP.children, tutors: null } })).toEqual([
+			'remap.children.tutors: the template has no child map "tutors"',
+		]);
+		expect(
+			refused({
+				...REMAP,
+				children: {
+					sessions: {
+						collection: "sessions",
+						fields: { post_title: "title", nope: "x" },
+						parent: "course",
+					},
+				},
+			}),
+		).toEqual([
+			'remap.children.sessions.fields.nope: the child map maps no field "nope"',
+			"remap.children.sessions.fields.meta:seats: answer with the collection field it writes to, or null to drop it",
+		]);
+	});
+
+	it("refuses two of a map's answers under one field", () => {
+		expect(() =>
+			applyRemap(wpCourses(), {
+				...REMAP,
+				children: {
+					sessions: {
+						collection: "sessions",
+						fields: { post_title: "title", "meta:seats": "title" },
+						parent: "course",
+					},
+				},
+			}),
+		).toThrow(expect.objectContaining({ code: "INVALID_TEMPLATE" }));
+	});
+
+	it("says which child records need a destination", () => {
+		const needs = remapNeeds(wpCourses());
+		expect(remapMessage(needs!)).toBe(
+			"This template needs a collection, a locale, a collection field for post_title and a destination for the child records sessions",
+		);
+	});
+});

@@ -4,19 +4,45 @@
  * names EmDash refuses, and may have no `collection` or `locale`. `remapNeeds` says what to ask;
  * `applyRemap` rewrites the body with the answers, `rules.updateFields` included. The step is
  * stateless: the import answers `409 REMAP_REQUIRED` with the needs, and the caller sends the
- * file again with the answers.
+ * file again with the answers. Child maps (§13) are re-mapped one at a time, as the template is
+ * (Task 42): each map's collection, fields and parent link.
  */
 import { SLUG_RE, TAXONOMY_NAME_RE } from "./template.js";
+
+type FieldNeed = { key: string; type: string; reason: "remap" | "invalid-name" | "blocks" };
+
+/** What one child map needs re-mapped (§6 "Child maps"). */
+export interface ChildRemapNeeds {
+	/** The map has no `collection`, or a file another platform wrote names one this site lacks. */
+	collection: boolean;
+	/** The map's mappings to re-map, under the template's reasons. */
+	fields: FieldNeed[];
+	/** `parent` isn't a field slug of the map's collection (`meta:_course_id`, `post_parent`). */
+	parent: boolean;
+}
 
 /** What a template body needs re-mapped before EmDash can save it; `null` when nothing. */
 export interface RemapNeeds {
 	collection: boolean;
 	locale: boolean;
-	fields: { key: string; type: string; reason: "remap" | "invalid-name" | "blocks" }[];
+	fields: FieldNeed[];
 	/** The keys of `taxonomies` that EmDash's taxonomy name rule refuses (`product-brand`). */
 	taxonomies: string[];
 	/** The body's `rules.updateFields` as written, or null when it has none. */
 	updateFields: string[] | null;
+	/** Each child map that needs re-mapping, by name; absent when none does. */
+	children?: Record<string, ChildRemapNeeds>;
+}
+
+/** The answer for one child map: where its children go, or null to drop the map. */
+export interface ChildRemap {
+	collection: string;
+	/** The children's locale; left out, the map keeps its own (or the template's). */
+	locale?: string | undefined;
+	/** As the template's `fields`: old key → field slug, null to drop, or a replacement. */
+	fields: Record<string, string | null | { to: string; mapping: unknown }>;
+	/** The reference field of `collection` that links each child to its parent. */
+	parent: string;
 }
 
 /** The answers of the re-map step. */
@@ -29,6 +55,8 @@ export interface Remap {
 	taxonomies?: Record<string, string | null> | undefined;
 	/** The fields to update, chosen when the re-map would drop every `rules.updateFields` entry. */
 	updateFields?: string[] | undefined;
+	/** Each child map's answer by name, or null to drop the map (§6 "Child maps"). */
+	children?: Record<string, ChildRemap | null> | undefined;
 }
 
 export type RemapErrorCode = "REMAP_UPDATE_FIELDS" | "INVALID_TEMPLATE" | "VALIDATION_ERROR";
@@ -76,32 +104,26 @@ function mappingType(mapping: unknown): string {
 export function remapNeeds(
 	body: unknown,
 	collectionFields?: readonly string[] | null,
+	childFields?: Readonly<Record<string, readonly string[] | null>>,
 ): RemapNeeds | null {
 	if (!isObject(body)) return null;
 	const collection = !Object.hasOwn(body, "collection") || collectionFields === null;
 	const locale = !Object.hasOwn(body, "locale");
-	const known = collectionFields ? new Set(collectionFields) : null;
-	const fields: RemapNeeds["fields"] = [];
-	const mappings = own(body, "fields");
-	for (const [key, mapping] of Object.entries(isObject(mappings) ? mappings : {})) {
-		const type = mappingType(mapping);
-		const reason =
-			type === "blocks"
-				? "blocks"
-				: collection
-					? "remap"
-					: !SLUG_RE.test(key)
-						? "invalid-name"
-						: known !== null && !known.has(key)
-							? "remap"
-							: null;
-		if (reason !== null) fields.push({ key, type, reason });
-	}
+	const fields = fieldNeeds(own(body, "fields"), collection, collectionFields);
 	const named = own(body, "taxonomies");
 	const taxonomies = Object.keys(isObject(named) ? named : {}).filter(
 		(name) => !TAXONOMY_NAME_RE.test(name),
 	);
-	if (!collection && !locale && fields.length === 0 && taxonomies.length === 0) return null;
+	const children = childNeeds(own(body, "children"), childFields);
+	if (
+		!collection &&
+		!locale &&
+		fields.length === 0 &&
+		taxonomies.length === 0 &&
+		children === undefined
+	) {
+		return null;
+	}
 	const rules = own(body, "rules");
 	const updateFields = isObject(rules) ? own(rules, "updateFields") : undefined;
 	return {
@@ -113,7 +135,71 @@ export function remapNeeds(
 			Array.isArray(updateFields) && updateFields.every((f) => typeof f === "string")
 				? updateFields
 				: null,
+		...(children === undefined ? {} : { children }),
 	};
+}
+
+/**
+ * The mappings of `mappings` to ask: every one when the collection is asked (`remap`), a key that
+ * isn't a field slug (`invalid-name`), one the collection lacks (`remap`, with `known`), and
+ * always a `blocks` mapping.
+ */
+function fieldNeeds(
+	mappings: unknown,
+	collection: boolean,
+	known: readonly string[] | null | undefined,
+): FieldNeed[] {
+	const slugs = known ? new Set(known) : null;
+	const fields: FieldNeed[] = [];
+	for (const [key, mapping] of Object.entries(isObject(mappings) ? mappings : {})) {
+		const type = mappingType(mapping);
+		const reason =
+			type === "blocks"
+				? "blocks"
+				: collection
+					? "remap"
+					: !SLUG_RE.test(key)
+						? "invalid-name"
+						: slugs !== null && !slugs.has(key)
+							? "remap"
+							: null;
+		if (reason !== null) fields.push({ key, type, reason });
+	}
+	return fields;
+}
+
+/**
+ * Each child map to ask about (§6 "Child maps"), under the template's rules: its collection when
+ * it has none (or, in `childFields`, this site lacks it), its fields, and its parent link when
+ * that isn't a field slug the collection has. Undefined when no map needs anything.
+ */
+function childNeeds(
+	children: unknown,
+	childFields: Readonly<Record<string, readonly string[] | null>> | undefined,
+): Record<string, ChildRemapNeeds> | undefined {
+	const out: Record<string, ChildRemapNeeds> = {};
+	for (const [name, map] of Object.entries(isObject(children) ? children : {})) {
+		if (!isObject(map)) continue;
+		const known =
+			childFields !== undefined && Object.hasOwn(childFields, name) ? childFields[name] : undefined;
+		const collection = !Object.hasOwn(map, "collection") || known === null;
+		const fields = fieldNeeds(own(map, "fields"), collection, known);
+		const link = own(map, "parent");
+		const parent =
+			collection ||
+			typeof link !== "string" ||
+			!SLUG_RE.test(link) ||
+			(known != null && !known.includes(link));
+		if (collection || parent || fields.length > 0) {
+			Object.defineProperty(out, name, {
+				value: { collection, fields, parent },
+				enumerable: true,
+				writable: true,
+				configurable: true,
+			});
+		}
+	}
+	return Object.keys(out).length === 0 ? undefined : out;
 }
 
 /** `a, b and c`: at most five names, then how many more. */
@@ -135,6 +221,9 @@ export function remapMessage(needs: RemapNeeds): string {
 			? [`another mapping type for the block layout of ${someOf(blocks)}`]
 			: []),
 		...(needs.taxonomies.length > 0 ? [`an EmDash taxonomy for ${someOf(needs.taxonomies)}`] : []),
+		...(needs.children === undefined
+			? []
+			: [`a destination for the child records ${someOf(Object.keys(needs.children))}`]),
 	];
 	const last = parts.pop();
 	return `This template needs ${parts.length > 0 ? `${parts.join(", ")} and ` : ""}${last ?? "re-mapping"}`;
@@ -167,6 +256,43 @@ function answerProblems(body: Json, remap: Remap, needs: RemapNeeds | null): str
 	for (const name of needs?.taxonomies ?? []) {
 		if (Object.hasOwn(remap.taxonomies ?? {}, name)) continue;
 		problems.push(`remap.taxonomies.${name}: answer with an EmDash taxonomy, or null to drop it`);
+	}
+	problems.push(...childAnswerProblems(body, remap, needs));
+	return problems;
+}
+
+/** `answerProblems` for the child maps: as the template's, under `remap.children.<name>`. */
+function childAnswerProblems(body: Json, remap: Remap, needs: RemapNeeds | null): string[] {
+	const problems: string[] = [];
+	const maps = own(body, "children");
+	const answers = remap.children ?? {};
+	for (const [name, answer] of Object.entries(answers)) {
+		const map = isObject(maps) ? own(maps, name) : undefined;
+		if (!isObject(map)) {
+			problems.push(`remap.children.${name}: the template has no child map "${name}"`);
+			continue;
+		}
+		if (answer === null) continue;
+		const mapped = own(map, "fields");
+		for (const key of Object.keys(answer.fields)) {
+			if (!isObject(mapped) || !Object.hasOwn(mapped, key)) {
+				problems.push(`remap.children.${name}.fields.${key}: the child map maps no field "${key}"`);
+			}
+		}
+		for (const field of needs?.children?.[name]?.fields ?? []) {
+			if (Object.hasOwn(answer.fields, field.key)) continue;
+			const asked =
+				field.reason === "blocks" ? "a replacement mapping" : "the collection field it writes to";
+			problems.push(
+				`remap.children.${name}.fields.${field.key}: answer with ${asked}, or null to drop it`,
+			);
+		}
+	}
+	for (const name of Object.keys(needs?.children ?? {})) {
+		if (Object.hasOwn(answers, name)) continue;
+		problems.push(
+			`remap.children.${name}: answer with the collection, fields and parent link of its children, or null to drop it`,
+		);
 	}
 	return problems;
 }
@@ -203,6 +329,44 @@ function renamed(
 	return out;
 }
 
+/** A `fields` block with its keys renamed, replaced or dropped by `answers`. */
+function renamedFields(
+	block: string,
+	mappings: unknown,
+	answers: Record<string, string | null | { to: string; mapping: unknown }>,
+): Json {
+	return renamed(block, mappings, (key, mapping) => {
+		if (!Object.hasOwn(answers, key)) return [key, mapping];
+		const answer = answers[key];
+		if (answer === null || answer === undefined) return null;
+		return typeof answer === "string" ? [answer, mapping] : [answer.to, answer.mapping];
+	});
+}
+
+/**
+ * The child maps with their answers (§6 "Child maps"): an answered map takes its collection,
+ * locale (when given), fields and parent link; `null` drops it; an unanswered one is kept. Null
+ * when no map is left.
+ */
+function remappedChildren(maps: unknown, answers: Record<string, ChildRemap | null>): Json | null {
+	const out = renamed("children", maps, (name, map) => {
+		if (!Object.hasOwn(answers, name)) return [name, map];
+		const answer = answers[name];
+		if (answer === null || answer === undefined || !isObject(map)) return null;
+		return [
+			name,
+			{
+				...map,
+				fields: renamedFields(`children.${name}.fields`, own(map, "fields"), answer.fields),
+				parent: answer.parent,
+				collection: answer.collection,
+				...(answer.locale === undefined ? {} : { locale: answer.locale }),
+			},
+		];
+	});
+	return Object.keys(out).length === 0 ? null : out;
+}
+
 /**
  * `body` with the re-map's answers (template-format.md §6): `collection` and `locale` set, each
  * field and taxonomy renamed, replaced or dropped, and `rules.updateFields` rewritten to match.
@@ -226,12 +390,7 @@ export function applyRemap(
 		);
 	}
 	const fieldAnswers = remap.fields;
-	const fields = renamed("fields", own(body, "fields"), (key, mapping) => {
-		if (!Object.hasOwn(fieldAnswers, key)) return [key, mapping];
-		const answer = fieldAnswers[key];
-		if (answer === null || answer === undefined) return null;
-		return typeof answer === "string" ? [answer, mapping] : [answer.to, answer.mapping];
-	});
+	const fields = renamedFields("fields", own(body, "fields"), fieldAnswers);
 	const taxonomyAnswers = remap.taxonomies ?? {};
 	const newName = (name: string): string | null =>
 		Object.hasOwn(taxonomyAnswers, name) ? (taxonomyAnswers[name] ?? null) : name;
@@ -249,6 +408,11 @@ export function applyRemap(
 		fields,
 		...(taxonomies === undefined ? {} : { taxonomies }),
 	};
+	if (remap.children !== undefined && Object.hasOwn(body, "children")) {
+		const children = remappedChildren(own(body, "children"), remap.children);
+		if (children === null) delete out.children;
+		else out.children = children;
+	}
 	const rules = own(body, "rules");
 	const listed = isObject(rules) ? own(rules, "updateFields") : undefined;
 	if (remap.updateFields !== undefined) {

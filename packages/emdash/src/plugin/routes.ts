@@ -218,19 +218,35 @@ const templateOwner = z.string().regex(OWNER_PATTERN, OWNER_RULE);
  * problem at its path.
  */
 const remapName = z.string().min(1).max(200);
+const remapFields = z.record(
+	z.string(),
+	z.union([
+		remapName,
+		z.null(),
+		z.object({ to: remapName, mapping: z.record(z.string(), z.unknown()) }),
+	]),
+);
 const templateRemap = z.object({
 	collection: remapName,
 	locale: remapName,
-	fields: z.record(
-		z.string(),
-		z.union([
-			remapName,
-			z.null(),
-			z.object({ to: remapName, mapping: z.record(z.string(), z.unknown()) }),
-		]),
-	),
+	fields: remapFields,
 	taxonomies: z.record(z.string(), z.union([remapName, z.null()])).optional(),
 	updateFields: z.array(remapName).min(1).max(MAX_UPDATE_FIELDS).optional(),
+	// Task 42: each child map's destination, or null to drop it (§6 "Child maps").
+	children: z
+		.record(
+			z.string(),
+			z.union([
+				z.null(),
+				z.object({
+					collection: remapName,
+					locale: remapName.optional(),
+					fields: remapFields,
+					parent: remapName,
+				}),
+			]),
+		)
+		.optional(),
 });
 /**
  * The template's `sourceSchema` (engine/template.ts) rebuilt with astro/zod, a different Zod

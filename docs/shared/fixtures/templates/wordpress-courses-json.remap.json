@@ -1,0 +1,108 @@
+{
+	"needs": {
+		"collection": true,
+		"locale": true,
+		"fields": [
+			{
+				"key": "post_title",
+				"type": "text",
+				"reason": "remap"
+			}
+		],
+		"taxonomies": [],
+		"updateFields": null,
+		"children": {
+			"sessions": {
+				"collection": true,
+				"fields": [
+					{
+						"key": "post_title",
+						"type": "text",
+						"reason": "remap"
+					},
+					{
+						"key": "meta:starts_at",
+						"type": "date",
+						"reason": "remap"
+					},
+					{
+						"key": "meta:seats",
+						"type": "number",
+						"reason": "remap"
+					}
+				],
+				"parent": true
+			}
+		}
+	},
+	"remap": {
+		"collection": "courses",
+		"locale": "en",
+		"fields": {
+			"post_title": "title"
+		},
+		"children": {
+			"sessions": {
+				"collection": "sessions",
+				"fields": {
+					"post_title": "title",
+					"meta:starts_at": "starts_at",
+					"meta:seats": "seats"
+				},
+				"parent": "course"
+			}
+		}
+	},
+	"template": {
+		"version": 1,
+		"source": {
+			"format": "json",
+			"records": "courses"
+		},
+		"target": {
+			"entity": "post",
+			"postType": "course"
+		},
+		"collection": "courses",
+		"locale": "en",
+		"key": {
+			"from": "id"
+		},
+		"fields": {
+			"title": {
+				"from": "title",
+				"type": "text"
+			}
+		},
+		"children": {
+			"sessions": {
+				"from": "sessions",
+				"collection": "sessions",
+				"target": {
+					"entity": "post",
+					"postType": "session"
+				},
+				"key": {
+					"expr": "$parent.id & '-' & id"
+				},
+				"fields": {
+					"title": {
+						"expr": "$parent.title & ', ' & starts",
+						"type": "text"
+					},
+					"starts_at": {
+						"from": "starts",
+						"type": "date",
+						"tz": "UTC"
+					},
+					"seats": {
+						"from": "seats",
+						"type": "number"
+					}
+				},
+				"parent": "course",
+				"missing": "trash"
+			}
+		}
+	}
+}

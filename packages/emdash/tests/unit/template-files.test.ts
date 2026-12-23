@@ -682,6 +682,110 @@ describe("templates/import of a template made on WordPress (template-format.md Â
 		expect([updated.data.title, updated.data.price]).toEqual(["The First Book", 14]);
 	});
 
+	it("re-maps the WordPress courses fixture's child map into EmDash collections (Task 42)", async () => {
+		const fixtures = new URL("../../../../docs/shared/fixtures/templates/", import.meta.url);
+		const read = (name: string) => JSON.parse(readFileSync(new URL(name, fixtures), "utf8"));
+		const file = read("wordpress-courses-json.json");
+		const pinned = read("wordpress-courses-json.remap.json");
+		const courses = templateSetup({
+			collections: {
+				courses: [{ slug: "title", type: "string" }],
+				sessions: [
+					{ slug: "title", type: "string" },
+					{ slug: "starts_at", type: "datetime" },
+					{ slug: "seats", type: "number" },
+					{
+						slug: "course",
+						type: "reference",
+						storageless: true,
+						relationSide: "parent",
+						targetCollection: "courses",
+					},
+				],
+			},
+		});
+		const asked = await failure(importTemplate(courses.deps, "u1", { file }));
+		expect(asked).toMatchObject({
+			code: "REMAP_REQUIRED",
+			message:
+				"This template needs a collection, a locale, a collection field for post_title and a destination for the child records sessions",
+			details: pinned.needs,
+		});
+		// A map left unanswered is refused, naming it.
+		expect(
+			await failure(
+				importTemplate(courses.deps, "u1", { file, remap: { ...pinned.remap, children: {} } }),
+			),
+		).toMatchObject({
+			code: "VALIDATION_ERROR",
+			details: {
+				problems: [
+					"remap.children.sessions: answer with the collection, fields and parent link of its children, or null to drop it",
+				],
+			},
+		});
+		const { template: saved, check } = await importTemplate(courses.deps, "u1", {
+			file,
+			remap: pinned.remap,
+		});
+		expect(check).toEqual({ problems: [], warnings: [] });
+		expect(saved.template).toEqual(pinned.template);
+	});
+
+	it("asks only for what a child map's collection on this site lacks, in another platform's file", async () => {
+		const courses = templateSetup({
+			collections: {
+				courses: [{ slug: "title", type: "string" }],
+				sessions: [
+					{ slug: "seats", type: "number" },
+					{
+						slug: "course",
+						type: "reference",
+						storageless: true,
+						relationSide: "parent",
+						targetCollection: "courses",
+					},
+				],
+			},
+		});
+		const wordpress = {
+			...wpFile,
+			template: {
+				version: 1,
+				source: { format: "json" },
+				collection: "courses",
+				locale: "en",
+				key: { from: "id" },
+				fields: { title: { type: "text", from: "title" } },
+				children: {
+					sessions: {
+						from: "sessions",
+						collection: "sessions",
+						key: { from: "id" },
+						fields: {
+							seats: { type: "number", from: "seats" },
+							post_title: { type: "text", from: "t" },
+						},
+						parent: "course",
+					},
+				},
+			},
+		};
+		expect(await failure(importTemplate(courses.deps, "u1", { file: wordpress }))).toMatchObject({
+			code: "REMAP_REQUIRED",
+			details: {
+				collection: false,
+				children: {
+					sessions: {
+						collection: false,
+						fields: [{ key: "post_title", type: "text", reason: "remap" }],
+						parent: false,
+					},
+				},
+			},
+		});
+	});
+
 	it("imports the posts template the WordPress plugin exported back into its collection", async () => {
 		const fixtures = new URL("../../../../docs/shared/fixtures/templates/", import.meta.url);
 		const read = (name: string) => JSON.parse(readFileSync(new URL(name, fixtures), "utf8"));
