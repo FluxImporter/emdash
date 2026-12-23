@@ -1,0 +1,43 @@
+{
+	"preset": "sanity",
+	"variant": "documents",
+	"records": [
+		{
+			"key": "recipe-1",
+			"slug": {
+				"output": "beeswax-polish"
+			},
+			"publishedAt": {
+				"output": "2026-11-07T09:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Beeswax polish"
+				},
+				"content": {
+					"output": null
+				},
+				"summary": {
+					"output": null
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": "2026-11-08T09:00:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": null
+				}
+			}
+		}
+	]
+}

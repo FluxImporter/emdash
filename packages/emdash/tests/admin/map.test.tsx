@@ -1159,6 +1159,158 @@ describe("MapStep", () => {
 	});
 });
 
+describe("MapStep: suggest.translationOf (Wave 6 §3.2)", () => {
+	/** API records with `_id`, and `_translationOf` when `withTranslationOf`. */
+	const apiColumns = (withTranslationOf: boolean): SampleColumn[] => [
+		{ key: "_id", values: ["doc-fr-1", "doc-fr-2"] },
+		...(withTranslationOf
+			? [{ key: "_translationOf", values: ["doc-en-1", "doc-en-2"] } as SampleColumn]
+			: []),
+		{ key: "Name", values: ["Tasse bleue", "Tasse rouge"] },
+	];
+	const apiReply = () =>
+		reply({
+			key: suggestion("_id", 1, "fallback"),
+			slug: suggestion(null, 0, "fallback"),
+			fields: [fieldSuggestion("title", "string", "text", suggestion("Name", 0.9, "fallback"))],
+			unmapped: { fields: [], keys: [] },
+		});
+	/** A saved provider source with `suggest`, targeted at a French translation of English. */
+	const draft = (
+		suggest: Record<string, unknown>,
+		columns: SampleColumn[],
+		translationLocale: string | null = "en",
+	): Partial<WizardState> => ({
+		...DRAFT,
+		source: { kind: "saved", uploadId: UPLOAD_ID, label: "CMS", suggest },
+		sourceBlock: { format: "jsonl" },
+		columns,
+		target: { collection: "posts", locale: "fr", translationLocale },
+	});
+
+	it("proposes suggest.translationOf for the translationOf row when the sample has that key", async () => {
+		const { calls } = routes({ "templates/suggest": () => apiReply() });
+		const suggest = { key: "_id", referenceMatch: "key", translationOf: "_id" };
+		renderMap(draft(suggest, apiColumns(false)));
+		await waitFor(() => expect(probe.state.suggestion.status).toBe("done"));
+		expect(probe.state.rows.translationOf).toEqual({ from: "_id" });
+		expect(probe.state.meta.translationOf).toMatchObject({ origin: "name", check: false });
+		expect(row("translationOf")).toHaveTextContent("_id");
+		expect(toTemplate(probe.state, "admin")).toMatchObject({
+			translationOf: { from: "_id", locale: "en" },
+		});
+		// The hints go as the form gives them; the route ignores `translationOf`.
+		expect(calls.filter((c) => c.route === "templates/suggest").map((c) => c.body)).toEqual([
+			{
+				collection: "posts",
+				locale: "fr",
+				uploadId: UPLOAD_ID,
+				source: { format: "jsonl" },
+				hints: suggest,
+			},
+		]);
+	});
+
+	it("proposes _translationOf for a Sanity source, and nothing when the sample lacks it", async () => {
+		routes({ "templates/suggest": () => apiReply() });
+		const suggest = { key: "_id", referenceMatch: "key", translationOf: "_translationOf" };
+		const first = renderMap(draft(suggest, apiColumns(true)));
+		await waitFor(() => expect(probe.state.suggestion.status).toBe("done"));
+		expect(probe.state.rows.translationOf).toEqual({ from: "_translationOf" });
+		first.unmount();
+
+		// No `baseLanguage`: the sample has no `_translationOf`, and the row stays empty.
+		renderMap(draft(suggest, apiColumns(false)));
+		await waitFor(() => expect(probe.state.suggestion.status).toBe("done"));
+		expect(probe.state.rows.key).toEqual({ from: "_id" });
+		expect(probe.state.rows.translationOf).toBeUndefined();
+		expect(probe.state.meta.translationOf).toBeUndefined();
+	});
+
+	it("proposes nothing without a translation locale, and keeps a row the user mapped", async () => {
+		routes({ "templates/suggest": () => apiReply() });
+		const suggest = { key: "_id", translationOf: "_id" };
+		const first = renderMap(draft(suggest, apiColumns(false), null));
+		await waitFor(() => expect(probe.state.suggestion.status).toBe("done"));
+		expect(probe.state.rows.translationOf).toBeUndefined();
+		first.unmount();
+
+		renderMap({
+			...draft(suggest, apiColumns(false)),
+			rows: { translationOf: { from: "Name" } },
+			meta: { translationOf: USER },
+		});
+		await fieldsLoaded();
+		act(() => probe.dispatch({ type: "suggestionStarted" }));
+		act(() =>
+			probe.dispatch({ type: "suggestionReceived", reply: apiReply(), overwriteUserRows: false }),
+		);
+		expect(probe.state.rows.translationOf).toEqual({ from: "Name" });
+		act(() => probe.dispatch({ type: "suggestionStarted" }));
+		act(() =>
+			probe.dispatch({ type: "suggestionReceived", reply: apiReply(), overwriteUserRows: true }),
+		);
+		expect(probe.state.rows.translationOf).toEqual({ from: "_id" });
+	});
+
+	it("flags a proposal the next source's sample lacks, and the next suggestion clears it (review I1)", async () => {
+		routes({ "templates/suggest": () => apiReply() });
+		const suggest = { key: "_id", referenceMatch: "key", translationOf: "_translationOf" } as const;
+		renderMap(draft(suggest, apiColumns(true)));
+		await waitFor(() => expect(probe.state.suggestion.status).toBe("done"));
+		expect(probe.state.rows.translationOf).toEqual({ from: "_translationOf" });
+
+		// Back in Source: a Sanity source without `baseLanguage`, so no `_translationOf`.
+		act(() =>
+			probe.dispatch({
+				type: "sourceReady",
+				source: { kind: "saved", uploadId: UPLOAD_ID, label: "CMS", suggest },
+				sourceBlock: { format: "jsonl" },
+				columns: apiColumns(false),
+			}),
+		);
+		expect(probe.state.meta.translationOf?.check).toBe(true);
+		act(() => probe.dispatch({ type: "suggestionStarted" }));
+		act(() =>
+			probe.dispatch({ type: "suggestionReceived", reply: apiReply(), overwriteUserRows: false }),
+		);
+		expect(probe.state.rows.translationOf).toBeUndefined();
+		expect(probe.state.meta.translationOf).toBeUndefined();
+	});
+
+	it("keeps a template's translationOf when the sample lacks the hinted key", async () => {
+		routes({ "templates/suggest": () => apiReply() });
+		renderMap({
+			...draft({ key: "_id", translationOf: "_translationOf" }, apiColumns(false)),
+			rows: { key: { from: "_id" }, translationOf: { from: "Name" } },
+			meta: { key: USER, translationOf: { origin: "template", check: false } },
+		});
+		await fieldsLoaded();
+		act(() => probe.dispatch({ type: "suggestionStarted" }));
+		act(() =>
+			probe.dispatch({ type: "suggestionReceived", reply: apiReply(), overwriteUserRows: false }),
+		);
+		expect(probe.state.rows.translationOf).toEqual({ from: "Name" });
+	});
+
+	it("proposes the row when translation is ticked after Map suggested (review minor 1)", async () => {
+		routes({ "templates/suggest": () => apiReply() });
+		renderMap(draft({ key: "_id", translationOf: "_id" }, apiColumns(false), null));
+		await waitFor(() => expect(probe.state.suggestion.status).toBe("done"));
+		expect(probe.state.rows.translationOf).toBeUndefined();
+		act(() =>
+			probe.dispatch({
+				type: "targetChosen",
+				collection: "posts",
+				locale: "fr",
+				translationLocale: "en",
+			}),
+		);
+		expect(probe.state.rows.translationOf).toEqual({ from: "_id" });
+		expect(probe.state.rows.key).toEqual({ from: "_id" });
+	});
+});
+
 describe("MapStep: child records (template-format.md §13, Task 42)", () => {
 	const SESSIONS = [
 		[

@@ -1,0 +1,69 @@
+{
+	"blocks": [
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "link",
+					"url": "https://example.com/",
+					"children": [
+						{
+							"type": "text",
+							"text": ""
+						}
+					]
+				}
+			]
+		},
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "link",
+					"url": "https://example.com/",
+					"children": [
+						{
+							"type": "text",
+							"text": "",
+							"bold": true
+						}
+					]
+				}
+			]
+		},
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "link",
+					"url": "https://example.com/",
+					"children": []
+				}
+			]
+		},
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": "See "
+				},
+				{
+					"type": "link",
+					"url": "https://example.com/",
+					"children": [
+						{
+							"type": "text",
+							"text": ""
+						}
+					]
+				},
+				{
+					"type": "text",
+					"text": "."
+				}
+			]
+		}
+	],
+	"assets": {}
+}

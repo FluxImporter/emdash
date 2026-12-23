@@ -1374,6 +1374,10 @@ const WAVE_6_CASES: Record<string, string[]> = {
 		"media-relative-url",
 		"media-absolute-url",
 		"media-signed-url",
+		"media-protocol-relative",
+		"media-field-wins-blocks",
+		"missing-values",
+		"empty-page",
 		"media-has-document-id",
 		"same-file-cover-and-blocks",
 		"relations",
@@ -1414,6 +1418,12 @@ const WAVE_6_CASES: Record<string, string[]> = {
 		"redirect-refused",
 		"redirect-key-withheld",
 		"rate-limited",
+		"not-ghost-200",
+		"rate-limit-no-retry-after",
+		"bad-request-masked",
+		"primary-tag-internal",
+		"content-key-status-null",
+		"malformed-post",
 	],
 };
 
@@ -1448,6 +1458,20 @@ const RICH_TEXT_CASES: Record<string, string[]> = {
 		"table-cell-paragraphs",
 		"apostrophe-not-escaped",
 		"empty-document",
+		"list-item-heading-paragraph",
+		"list-item-paragraph-hr-paragraph",
+		"list-item-image-paragraph",
+		"list-item-text-around-list",
+		"table-cell-paragraph-hr-paragraph",
+		"empty-marked-text",
+		"empty-link",
+		"list-item-text-then-paragraph",
+		"list-item-unknown-node-with-list",
+		"list-item-embedded-entry-between-paragraphs",
+		"embedded-asset-other-unnamed",
+		"depth-cap-blockquotes",
+		"depth-cap-table",
+		"depth-cap-lists",
 	],
 	sanity: [
 		"block-normal",
@@ -1471,6 +1495,9 @@ const RICH_TEXT_CASES: Record<string, string[]> = {
 		"unsafe-image-src",
 		"newlines",
 		"custom-blocks-dropped",
+		"empty-marked-span",
+		"empty-link",
+		"list-non-object-entry",
 	],
 	strapi: [
 		"paragraph",
@@ -1487,6 +1514,9 @@ const RICH_TEXT_CASES: Record<string, string[]> = {
 		"unsafe-image-src",
 		"modifiers-all",
 		"empty-paragraph",
+		"empty-marked-text",
+		"empty-link",
+		"depth-cap-lists",
 	],
 };
 
@@ -1619,7 +1649,7 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 		}
 	});
 
-	it("strapi attachment IDs hash the media's absolute URL without its query, a relative one joined to the whole base URL", () => {
+	it("strapi attachment IDs hash the media's absolute URL without its query, a relative one joined to the whole base URL and a protocol-relative one taking its scheme", () => {
 		for (const name of WAVE_6_CASES.strapi ?? []) {
 			const exchange = readExchange("strapi", name);
 			const base = (exchange.config.url ?? "").replace(/\/$/, "");
@@ -1628,7 +1658,11 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 				walk(r.response.body, (v) => {
 					if (v !== null && typeof v === "object" && "hash" in v && "mime" in v && "url" in v) {
 						const url = String((v as { url: unknown }).url);
-						const absolute = url.startsWith("/") ? base + url : url;
+						const absolute = /^\/\/(?![/\\])/.test(url)
+							? base.slice(0, base.indexOf(":") + 1) + url
+							: url.startsWith("/")
+								? base + url
+								: url;
 						known.add(`strapi:${sha256(`${absolute.replace(/[?#].*$/, "")}\n`)}`);
 					}
 				});
@@ -1716,6 +1750,112 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 			if (name === "tags-and-authors") expect(text).toContain("ben@example.com");
 			expect(out, `ghost/${name}`).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
 		}
+	});
+});
+
+/** The Wave 6 preset samples (design appendix §6.3): connector outputs, one JSON object a line. */
+const WAVE_6_SAMPLES = [
+	"contentful-blog",
+	"contentful-custom",
+	"contentful-markdown-body",
+	"sanity-blog",
+	"sanity-custom",
+	"strapi-blog",
+	"strapi-markdown",
+	"ghost-posts",
+	"ghost-pages",
+	"ghost-members-hidden",
+	"ghost-single-public-tag",
+	"not-a-cms",
+];
+
+interface SampleRecord {
+	key: unknown;
+	slug?: unknown;
+	publishedAt?: unknown;
+	fields: Record<string, { output?: unknown; alt?: unknown; error?: unknown }>;
+	taxonomies?: Record<string, { output?: unknown; error?: unknown }>;
+}
+interface SampleExpected {
+	preset: string;
+	variant?: string;
+	error?: string;
+	records?: SampleRecord[];
+}
+
+const readSample = (name: string): unknown =>
+	JSON.parse(readFileSync(new URL(`presets/${name}.expected.json`, fixtures), "utf8"));
+const presetFile = (id: string) =>
+	JSON.parse(readFileSync(new URL(`${id}.json`, presets), "utf8")) as {
+		variants: { template: { fields: Record<string, { expr?: string; from?: string }> } }[];
+	};
+
+describe("presets/ (Wave 6: Contentful, Sanity, Strapi, Ghost samples)", () => {
+	it("holds the listed .jsonl samples, each with its expected file", () => {
+		const names = readdirSync(new URL("presets/", fixtures));
+		const samples = names.filter((n) => n.endsWith(".jsonl")).map((n) => n.replace(/\.jsonl$/, ""));
+		expect(samples.sort()).toEqual([...WAVE_6_SAMPLES].sort());
+		for (const name of WAVE_6_SAMPLES) expect(names).toContain(`${name}.expected.json`);
+		for (const name of WAVE_6_SAMPLES.filter((n) => n !== "not-a-cms")) {
+			const expected = readSample(name) as SampleExpected;
+			expect(expected.preset, name).toBe(name.split("-")[0]);
+			expect(expected.records?.length, name).toBeGreaterThan(0);
+		}
+	});
+
+	it("ghost-posts maps title, html, the public tags as a list, feature_image with its alt, url to source_url, and publishedAt to the post's instant", () => {
+		const expected = readSample("ghost-posts") as SampleExpected;
+		expect(expected.variant).toBe("posts");
+		const [first] = expected.records as [SampleRecord];
+		expect(first.publishedAt).toEqual({ output: "2026-11-20T09:30:00.000Z" });
+		expect(first.fields.title).toEqual({ output: "Choosing a desk lamp" });
+		expect(first.fields.content?.output).toMatch(/^<p>Light where you work\.<\/p><figure /);
+		expect(first.taxonomies?.tags).toEqual({
+			output: [{ path: ["Lamps"] }, { path: ["Desks"] }],
+		});
+		expect(first.fields.image).toEqual({
+			output: {
+				url: "https://blog.example.com/content/images/2026/11/desk-lamp.jpg",
+				key: expect.stringMatching(/^u[0-9a-f]{64}$/),
+			},
+			alt: { output: "A brass desk lamp" },
+		});
+		expect(first.fields.source_url).toEqual({
+			output: "https://blog.example.com/choosing-a-desk-lamp/",
+		});
+	});
+
+	it("ghost-single-public-tag gives a list of one term, not a split string", () => {
+		const expected = readSample("ghost-single-public-tag") as SampleExpected;
+		for (const record of expected.records ?? []) {
+			expect(record.taxonomies?.tags).toEqual({ output: [{ path: ["Lamps, desks & shades"] }] });
+		}
+	});
+
+	it("contentful-custom leaves content and image unmatched and names their expressions", () => {
+		const expected = readSample("contentful-custom") as SampleExpected;
+		for (const record of expected.records ?? []) {
+			expect(record.fields.title?.output).toEqual(expect.any(String));
+			expect(record.fields.content).toEqual({ output: null });
+			expect(record.fields.image).toEqual({ output: null, alt: { output: null } });
+		}
+		// The expressions the wizard shows, ready to edit, name every usual field (§6.2).
+		const { fields } = presetFile("contentful").variants[0]?.template ?? { fields: {} };
+		for (const name of ["body", "content", "richText", "text"]) {
+			expect(fields.content?.expr).toContain(name);
+		}
+		for (const name of ["heroImage", "featuredImage", "image", "coverImage"]) {
+			expect(fields.image?.expr).toContain(name);
+		}
+	});
+
+	it("not-a-cms gives PRESET_NO_MATCH for each of the four", () => {
+		expect(readSample("not-a-cms")).toEqual(
+			["contentful", "sanity", "strapi", "ghost"].map((preset) => ({
+				preset,
+				error: "PRESET_NO_MATCH",
+			})),
+		);
 	});
 });
 

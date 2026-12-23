@@ -8,6 +8,7 @@ import { createPlugin } from "../../src/plugin/definition.js";
 import {
 	type ApplyPresetDeps,
 	applyPresetRequest,
+	listPresets,
 	loadPresets,
 	type Presets,
 } from "../../src/plugin/presets.js";
@@ -186,6 +187,48 @@ describe("presets/apply (applyPresetRequest)", () => {
 	});
 });
 
+describe("presets by source kind (Wave 6 §3.1)", () => {
+	// Inline: the Wave 6 preset files don't exist yet.
+	const GHOST: PresetFile = { ...RSS, id: "ghost", label: "Ghost", sources: ["ghost"] };
+
+	it("presets/list with sourceKind lists the presets offered for it; without, lists all", () => {
+		const presets = { files: [RSS, MERCHANT, GHOST], require: async () => {} };
+		expect(listPresets(presets, "sftp").presets.map((p) => p.id)).toEqual([
+			"rss",
+			"google-merchant",
+		]);
+		expect(listPresets(presets, "ghost").presets.map((p) => p.id)).toEqual([
+			"rss",
+			"google-merchant",
+			"ghost",
+		]);
+		expect(listPresets(presets).presets.map((p) => p.id)).toEqual([
+			"rss",
+			"google-merchant",
+			"ghost",
+		]);
+		// `sources` stays out of the answer.
+		expect(listPresets(presets, "ghost").presets[2]).toEqual({
+			id: "ghost",
+			label: "Ghost",
+			description: RSS.description,
+		});
+	});
+
+	it("presets/list with a kind no preset is offered for lists none, still 200", () => {
+		const presets = { files: [GHOST], require: async () => {} };
+		expect(listPresets(presets, "url")).toEqual({ presets: [] });
+	});
+
+	it("presets/apply ignores sources", async () => {
+		const { deps } = harness({ presets: { files: [RSS, GHOST], require: async () => {} } });
+		const ghost = await applyPresetRequest(deps, { presetId: "ghost", uploadId: "UPLOAD-1" });
+		const rss = await applyPresetRequest(deps, { presetId: "rss", uploadId: "UPLOAD-1" });
+		expect(ghost).toEqual(rss);
+		expect(ghost.variant.id).toBe("rss2");
+	});
+});
+
 describe("loadPresets", () => {
 	it("drops and warns about an invalid file or a repeated id", () => {
 		const warn = vi.fn();
@@ -242,6 +285,26 @@ describe("the preset routes", () => {
 		});
 		expect(pro.routes["presets/list"]?.permission).toBe("import:execute");
 		expect(pro.routes["presets/apply"]?.permission).toBe("import:execute");
+	});
+
+	it("presets/list takes an optional sourceKind and lists the presets offered for it", async () => {
+		const ghost = { ...RSS, id: "ghost", label: "Ghost", sources: ["ghost"] };
+		const pro = createPlugin({}, { presets: { files: [RSS, ghost], require: async () => {} } });
+		const ids = async (input: unknown) =>
+			((await call(pro, "presets/list", input)) as { presets: { id: string }[] }).presets.map(
+				(p) => p.id,
+			);
+		expect(await ids({})).toEqual(["rss", "ghost"]);
+		expect(await ids({ sourceKind: "url" })).toEqual(["rss"]);
+		expect(await ids({ sourceKind: "ghost" })).toEqual(["rss", "ghost"]);
+		const input = pro.routes["presets/list"]?.input;
+		for (const sourceKind of ["upload", "sftp", "a".repeat(64)]) {
+			expect(input?.safeParse({ sourceKind }).success, sourceKind).toBe(true);
+		}
+		for (const sourceKind of ["", "Bad Kind", "a".repeat(65), 5]) {
+			expect(input?.safeParse({ sourceKind }).success, String(sourceKind)).toBe(false);
+		}
+		expect(input?.safeParse({ kind: "url" }).success).toBe(false);
 	});
 
 	it("refuses a collection without a locale", () => {

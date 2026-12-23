@@ -81,7 +81,7 @@ export {
 	variantSource,
 } from "./src/engine/presets.ts";
 export { recordKeyOf, slugify } from "./src/engine/template.ts";
-export { mediaMapKey } from "./src/engine/media.ts";
+export { altConverter, mediaMapKey } from "./src/engine/media.ts";
 export { resolvePath } from "./src/sources/paths.ts";
 export { childrenCases } from "./tests/fixtures/children-cases.ts";
 export { z as zod } from "astro/zod";
@@ -4596,15 +4596,19 @@ const agentTools = Object.entries(engine.MCP_TOOLS)
 files.set("agent-tools.json", json({ tools: agentTools }));
 
 // ---------------------------------------------------------------------------------------------
-// presets/<feed>.expected.json: each hand-written sample feed (presets/<feed>.xml) under its
-// preset (merchant-* under google-merchant, the rest under rss): the variant chooseVariant picks
-// from each variant's first 20 records, read as a job reads them (engine/presets.ts, §2.3), or
-// PRESET_NO_MATCH; then, for every record of the feed, read with that variant's template:
+// presets/<feed>.expected.json: each hand-written sample under its preset. A feed
+// (presets/<feed>.xml): merchant-* under google-merchant, the rest under rss. A connector output
+// (presets/<case>.jsonl, Wave 6 §6.3): contentful-*, sanity-*, strapi-* and ghost-* under that
+// preset; any other (not-a-cms) under all four, its expected file a list of one outcome each. The
+// outcome: the variant chooseVariant picks from each variant's first 20 records, read as a job
+// reads them (engine/presets.ts, §2.3), or PRESET_NO_MATCH; then, for every record of the sample,
+// read with that variant's template:
 // - `key`: the record's key as recordKeyOf reads it, null when it can't be read;
 // - `slug`: the slug as applyTemplate reads it (slugify; empty_slug when nothing is left);
 // - `publishedAt`: the UTC instant, empty, or the record's error code, and `noTimezone`;
 // - `fields`: each role's value as fieldConverter converts it with no target (value-cases.json;
-//   Portable Text is the text before its conversion, media the request's URL and key);
+//   Portable Text is the text before its conversion, media the request's URL and key), and for
+//   an image mapping with `alt`, the alt text as altConverter reads it, under `alt`;
 // - `taxonomies`: each taxonomy role's terms, as term paths: split on `hierarchy` when the
 //   mapping sets one (as in a hierarchical taxonomy), else whole (as in a flat one).
 // Each value is `{ output }` or `{ error: { code } }`, as in value-cases.json.
@@ -4612,8 +4616,18 @@ files.set("agent-tools.json", json({ tools: agentTools }));
 
 const feedsDir = join(outDir, "presets");
 const feeds = readdirSync(feedsDir)
-	.filter((name) => name.endsWith(".xml"))
+	.filter((name) => name.endsWith(".xml") || name.endsWith(".jsonl"))
 	.sort();
+
+/** The Wave 6 presets over the CMS connectors, by the sample name prefix that picks each. */
+const CMS_PRESETS = ["contentful", "sanity", "strapi", "ghost"];
+
+/** The presets a sample is read with: one, or all four CMS presets for an unprefixed .jsonl. */
+function samplePresets(feed) {
+	if (feed.endsWith(".xml")) return [feed.startsWith("merchant-") ? "google-merchant" : "rss"];
+	const id = CMS_PRESETS.find((p) => feed.startsWith(`${p}-`));
+	return id === undefined ? CMS_PRESETS : [id];
+}
 
 /** A `from` path or a compiled expression read from one record: `{ raw }` or `{ error }`. */
 async function readValue(record, from, expr, format) {
@@ -4635,8 +4649,7 @@ function slugOutcome(raw) {
 	return slug === "" ? { error: { code: "empty_slug" } } : { output: slug };
 }
 
-async function presetFeed(feed) {
-	const preset = presets.get(feed.startsWith("merchant-") ? "google-merchant" : "rss");
+async function presetFeed(feed, preset) {
 	const bytes = readFileSync(join(feedsDir, feed));
 	const stream = () => new Blob([bytes]).stream();
 	const sampled = new Map();
@@ -4685,6 +4698,12 @@ async function presetFeed(feed) {
 		for (const [role, mapping] of Object.entries(template.fields)) {
 			const read = await readValue(value, mapping.from, c.fields.get(role), format);
 			out.fields[role] = "error" in read ? read : outcome(c.converters.get(role)(read.raw));
+			const alt = c.media.get(role)?.alt ?? null;
+			if (alt !== null) {
+				const altRead = await readValue(value, alt.from, alt.expr, format);
+				out.fields[role].alt =
+					"error" in altRead ? altRead : outcome(engine.altConverter(altRead.raw));
+			}
 		}
 		if (c.taxonomies.size > 0) out.taxonomies = {};
 		for (const [role, taxonomy] of c.taxonomies) {
@@ -4697,14 +4716,18 @@ async function presetFeed(feed) {
 }
 
 for (const feed of feeds) {
-	files.set(`presets/${feed.replace(/\.xml$/, ".expected.json")}`, json(await presetFeed(feed)));
+	const outcomes = [];
+	for (const id of samplePresets(feed)) outcomes.push(await presetFeed(feed, presets.get(id)));
+	const name = feed.replace(/\.(xml|jsonl)$/, ".expected.json");
+	files.set(`presets/${name}`, json(outcomes.length === 1 ? outcomes[0] : outcomes));
 }
 
 // ---------------------------------------------------------------------------------------------
 // preset-cases.json: applyPreset (engine/presets.ts, §2.4) on a preset, a variant and a
 // collection's fields and taxonomies: the template and the unmatched roles it gives. The
 // collections of the appendix §4.4: a blog, a shop, one with only a title, and one where two
-// fields tie (the first in the collection wins).
+// fields tie (the first in the collection wins); and each Wave 6 preset on the blog and on the
+// title-only collection (Wave 6 §6.3).
 // ---------------------------------------------------------------------------------------------
 
 const BLOG_COLLECTION = {
@@ -4767,6 +4790,14 @@ const presetCases = [
 	["google-merchant", "rss2", SHOP_COLLECTION],
 	["rss", "rss2", TITLE_ONLY_COLLECTION],
 	["rss", "rss1", TIE_COLLECTION],
+	["contentful", "entries", BLOG_COLLECTION],
+	["contentful", "entries", TITLE_ONLY_COLLECTION],
+	["sanity", "documents", BLOG_COLLECTION],
+	["sanity", "documents", TITLE_ONLY_COLLECTION],
+	["strapi", "entries", BLOG_COLLECTION],
+	["strapi", "entries", TITLE_ONLY_COLLECTION],
+	["ghost", "posts", BLOG_COLLECTION],
+	["ghost", "posts", TITLE_ONLY_COLLECTION],
 ].map(([id, variantId, target]) => {
 	const preset = presets.get(id);
 	const variant = preset.variants.find((v) => v.id === variantId);
@@ -4790,7 +4821,7 @@ files.set("children-cases.json", json(await engine.childrenCases()));
 
 // ---------------------------------------------------------------------------------------------
 // Write the fixtures, or with --check compare them. README.md, connectors/, rich-text/, oauth/ and
-// the sample feeds presets/*.xml are written by hand (the fixtures README), so they are neither
+// the samples presets/*.xml and presets/*.jsonl are written by hand (the fixtures README), so they are neither
 // compared nor removed (connectors/, rich-text/ and oauth/ have their own checks above).
 // ---------------------------------------------------------------------------------------------
 
@@ -4799,7 +4830,7 @@ const handWritten = (p) =>
 	p.startsWith("connectors/") ||
 	p.startsWith("rich-text/") ||
 	p.startsWith("oauth/") ||
-	/^presets\/[^/]+\.xml$/.test(p);
+	/^presets\/[^/]+\.(xml|jsonl)$/.test(p);
 
 function existing(dir) {
 	let entries;

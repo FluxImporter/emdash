@@ -1,0 +1,58 @@
+{
+	"config": {
+		"url": "https://blog.example.com"
+	},
+	"secrets": {
+		"contentKey": "abcdef0123456789abcdef0123"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/content/posts/",
+			"query": [
+				[
+					"limit",
+					"1"
+				],
+				[
+					"order",
+					"updated_at desc"
+				],
+				[
+					"fields",
+					"updated_at"
+				],
+				[
+					"key",
+					"abcdef0123456789abcdef0123"
+				]
+			],
+			"headers": {
+				"accept-version": "v5.0"
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Validation failed for ada@example.com while reading posts.",
+							"context": null,
+							"type": "ValidationError",
+							"details": null,
+							"property": null,
+							"help": null,
+							"code": null,
+							"id": "a1b2c3d4-0000-4000-8000-000000000003",
+							"ghostErrorCode": null
+						}
+					]
+				}
+			}
+		}
+	]
+}

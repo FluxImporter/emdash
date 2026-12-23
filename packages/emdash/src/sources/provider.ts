@@ -192,12 +192,15 @@ export interface ProviderFormField {
  * when the sample has it, and `referenceMatch` is written into each `reference` mapping it suggests.
  * `html` lists the keys whose values are HTML: a `portableText` mapping of one is written with
  * `format: "html"`, `images: "import"` and `imageErrors: "drop"`. Keys are matched exactly as the
- * sample names them, a dotted JSON key quoted in backticks (`` `Body.html` ``).
+ * sample names them, a dotted JSON key quoted in backticks (`` `Body.html` ``). `translationOf` is
+ * the record key a translation's source is read from: when the target names a translation locale
+ * and the sample has that key, the Map step proposes it for the `translationOf` row (Wave 6 §3.2).
  */
 export interface ProviderSuggest {
 	key?: string;
 	referenceMatch?: "id" | "slug" | "key";
 	html?: readonly string[];
+	translationOf?: string;
 }
 
 export interface ProviderForm {
@@ -393,10 +396,12 @@ const OPTION_TEXT_MAX = 1000;
 const SUGGEST_KEY_MAX = 1024;
 /** The most `suggest.html` keys: what `templates/suggest`'s `hints` schema takes. */
 const SUGGEST_KEYS_MAX = 1000;
+/** The longest `suggest.translationOf` key (connectors.md §2.8). */
+const TRANSLATION_OF_MAX = 256;
 
 /**
- * Throws on a form the admin couldn't use: a malformed choice field, an unknown format or a
- * malformed `suggest.html`.
+ * Throws on a form the admin couldn't use: a malformed choice field, an unknown format, or a
+ * malformed `suggest.html` or `suggest.translationOf`.
  */
 function assertForm(kind: string, form: ProviderForm): void {
 	const fail = (problem: string) => {
@@ -417,6 +422,17 @@ function assertForm(kind: string, form: ProviderForm): void {
 		fail(
 			`its form's suggest.html isn't a list of at most ${SUGGEST_KEYS_MAX} keys of 1 to ${SUGGEST_KEY_MAX} characters`,
 		);
+	}
+	const translationOf: unknown = form.suggest?.translationOf;
+	if (
+		translationOf !== undefined &&
+		!(
+			typeof translationOf === "string" &&
+			translationOf !== "" &&
+			translationOf.length <= TRANSLATION_OF_MAX
+		)
+	) {
+		fail(`its form's suggest.translationOf isn't a key of 1 to ${TRANSLATION_OF_MAX} characters`);
 	}
 	const names = new Set((form.fields ?? []).map((f) => f.name));
 	for (const field of form.fields ?? []) {

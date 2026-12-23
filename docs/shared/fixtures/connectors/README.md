@@ -319,12 +319,16 @@ then `200`), `token-invalid`, `dataset-missing`, `query-error` (a `languageField
 `BAD_CONFIG` with Sanity's description), `picker-types` (sorted; `sanity.*`, `system.*` and `translation.metadata`
 left out).
 
-Strapi (`connectors.md` §2.16 and §4), 27 cases on `https://cms.example.com`, collection `articles`: `v5-basic`,
+Strapi (`connectors.md` §2.16 and §4), 31 cases on `https://cms.example.com`, collection `articles`: `v5-basic`,
 `v4-refused` (the check answers in Strapi 4's `attributes` shape: `BAD_CONFIG`), `paging` (101 entries: pages of 100
 and 1), `max-limit-lower` (the server answers pages of 2: three entries over `pageCount` 2), `blocks-field`,
 `markdown-field` (a string, kept as it is), `media-relative-url` (`/uploads/…` made absolute; KB × 1,000; a PDF
 without dimensions), `media-absolute-url` (an S3 URL kept, and the ID from it), `media-signed-url` (a private bucket's signed URL: `url`
 kept with its query for the download, the ID from the URL without it, the same as `media-absolute-url`'s),
+`media-protocol-relative` (`//cdn.example.com/…`, in a media field and in a Blocks image, takes the base URL's `https`, D34),
+`media-field-wins-blocks` (one `hash` in a media field and in a Blocks image under another path: the
+image takes the field's `url` and ID), `missing-values` (omitted or wrongly typed media fields and metadata are
+`null`), `empty-page` (an empty page ends the read before `pageCount`),
 `media-has-document-id` (media objects carry `documentId` and stay files), `same-file-cover-and-blocks` (one ID),
 `relations` (a single relation, a list, `null` and `[]`), `components-and-dynamic-zone` (a component with its `id`
 and a media field, a repeatable component, dynamic-zone items with `__component`), `locale` (`localizations` left
@@ -335,7 +339,7 @@ not on the check), `populate-refused` (`BAD_CONFIG`, no request), `base-path-pre
 remedy), `guard-refused`, `redirect-refused` (`http` to `https`: the target cut to `https://cms.example.com`),
 `picker-locales`, `picker-locales-forbidden` (`403`: no items and the notice).
 
-Ghost (`connectors.md` §2.17 and §4), 20 cases on `https://blog.example.com`: `content-key-posts` (Ghost card markup
+Ghost (`connectors.md` §2.17 and §4), 26 cases on `https://blog.example.com`: `content-key-posts` (Ghost card markup
 and a feature-image caption in HTML, kept as given), `content-key-pages`, `members-only-hidden` (the Content API's
 empty `html` for a members-only post, written as given), `admin-key-posts`, `admin-email-only-sent` (status `sent`,
 `email_only` `true`), `admin-status-all` (no status filter: a draft and a scheduled post), `paging` (101 posts:
@@ -349,7 +353,12 @@ message echoes the token: `AUTH_FAILED`, the token never quoted), `check-unchang
 `not-ghost` (`404` with an HTML page: `NOT_FOUND` with the remedy), `guard-refused`, `redirect-refused` (a custom
 domain's Admin API redirected to `*.ghost.io`, which the message names), `redirect-key-withheld` (a Content API
 redirect whose `Location` carries `?key=`: the message names `https://www.example.com` only), `rate-limited`
-(`429`, `Retry-After: 2`, then `200`).
+(`429`, `Retry-After: 2`, then `200`), `not-ghost-200` (a `200` HTML page from the public domain: `NOT_FOUND` with the
+remedy), `rate-limit-no-retry-after` (`429` without `Retry-After`: a 2 s wait, then `200`), `bad-request-masked` (a
+`400` naming an e-mail address: `CONNECT_FAILED`, the address as `***`), `primary-tag-internal` (an internal tag listed
+first is never `primary_tag`; a post with only an internal tag has `null`), `content-key-status-null` (a Content API
+answer that carries `status` and `email_only`: both written `null`), `malformed-post` (a post without an `id`:
+`NOT_FOUND` with the remedy).
 
 ## Wave 5, train 5B: WordPress, WXR and list and reuse
 
@@ -593,10 +602,15 @@ Each mapping has one case per row of its node table, named after the row, then t
 `embedded-asset-other-unsafe-url`, `marks-all`,
 `marks-nesting`, `unsafe-links`, `unsafe-image-src`, `empty-trailing-paragraph`, `paragraph-only-embedded-entry`,
 `list-item-paragraphs`, `list-item-nested-list`, `table-header-row`, `table-cell-paragraphs`,
-`apostrophe-not-escaped`, `empty-document`; Sanity `list-levels`, `list-level-jump`, `list-level-shallower`, `list-mixed`, `inline-object`,
+`apostrophe-not-escaped`, `empty-document`, `list-item-heading-paragraph`, `list-item-paragraph-hr-paragraph`,
+`list-item-image-paragraph`, `list-item-text-around-list`, `table-cell-paragraph-hr-paragraph`, `empty-marked-text`,
+`empty-link`,
+`list-item-text-then-paragraph`, `list-item-unknown-node-with-list`, `list-item-embedded-entry-between-paragraphs`,
+`embedded-asset-other-unnamed`, `depth-cap-blockquotes`, `depth-cap-table`, `depth-cap-lists`; Sanity `list-levels`, `list-level-jump`, `list-level-shallower`, `list-mixed`, `inline-object`,
 `code-block-empty-language`,
-`unsafe-links`, `unsafe-image-src`, `newlines`, `custom-blocks-dropped`; Strapi `nested-list-first`, `unsafe-links`,
-`unsafe-image-src`, `modifiers-all`, `empty-paragraph`. The rows' cases are Contentful `document`, `paragraph`,
+`unsafe-links`, `unsafe-image-src`, `newlines`, `custom-blocks-dropped`, `empty-marked-span`, `empty-link`,
+`list-non-object-entry`; Strapi `depth-cap-lists`, `nested-list-first`, `unsafe-links`,
+`unsafe-image-src`, `modifiers-all`, `empty-paragraph`, `empty-marked-text`, `empty-link`. The rows' cases are Contentful `document`, `paragraph`,
 `headings`, `lists`, `blockquote`, `hr`, `table`, `embedded-asset-image`, `embedded-asset-other`, `hyperlink`,
 `asset-hyperlink`, `entry-hyperlink`, `embedded-entries`, `text-marks`, `unknown-node`; Sanity `block-normal`,
 `block-headings`, `block-blockquote`, `list-items`, `decorators`, `link-annotation`, `other-annotation`,

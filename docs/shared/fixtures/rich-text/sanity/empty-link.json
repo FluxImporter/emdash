@@ -1,0 +1,84 @@
+{
+	"blocks": [
+		{
+			"_type": "block",
+			"style": "normal",
+			"markDefs": [
+				{
+					"_key": "l1",
+					"_type": "link",
+					"href": "https://example.com/"
+				}
+			],
+			"children": [
+				{
+					"_type": "span",
+					"text": "",
+					"marks": [
+						"l1"
+					],
+					"_key": "s00"
+				}
+			],
+			"_key": "b0"
+		},
+		{
+			"_type": "block",
+			"style": "normal",
+			"markDefs": [
+				{
+					"_key": "l1",
+					"_type": "link",
+					"href": "https://example.com/"
+				}
+			],
+			"children": [
+				{
+					"_type": "span",
+					"text": "",
+					"marks": [
+						"l1",
+						"strong"
+					],
+					"_key": "s10"
+				}
+			],
+			"_key": "b1"
+		},
+		{
+			"_type": "block",
+			"style": "normal",
+			"markDefs": [
+				{
+					"_key": "l1",
+					"_type": "link",
+					"href": "https://example.com/"
+				}
+			],
+			"children": [
+				{
+					"_type": "span",
+					"text": "See ",
+					"marks": [],
+					"_key": "s20"
+				},
+				{
+					"_type": "span",
+					"text": "",
+					"marks": [
+						"l1"
+					],
+					"_key": "s21"
+				},
+				{
+					"_type": "span",
+					"text": ".",
+					"marks": [],
+					"_key": "s22"
+				}
+			],
+			"_key": "b2"
+		}
+	],
+	"assets": {}
+}

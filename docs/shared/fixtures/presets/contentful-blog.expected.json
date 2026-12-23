@@ -1,0 +1,110 @@
+{
+	"preset": "contentful",
+	"variant": "entries",
+	"records": [
+		{
+			"key": "post1",
+			"slug": {
+				"output": "choosing-a-desk-lamp"
+			},
+			"publishedAt": {
+				"output": "2026-11-01T08:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Choosing a desk lamp"
+				},
+				"content": {
+					"output": "<p>Light where you work.</p><p><img src=\"https://images.ctfassets.net/fluxspace001/heroAsset1/0f1e2d3c4b5a69788796a5b4c3d2e1f0/desk-lamp.jpg\" alt=\"A brass desk lamp on an oak desk\"></p>"
+				},
+				"summary": {
+					"output": "What to look for in a desk lamp."
+				},
+				"image": {
+					"output": {
+						"url": "https://images.ctfassets.net/fluxspace001/heroAsset1/0f1e2d3c4b5a69788796a5b4c3d2e1f0/desk-lamp.jpg",
+						"key": "a20d3b82127a95c081a571d24cfd3c5f9f645f206a448f94f7aab7cb3a01a6351",
+						"filename": "desk-lamp.jpg"
+					},
+					"alt": {
+						"output": "A brass desk lamp on an oak desk"
+					}
+				},
+				"author": {
+					"output": [
+						"author1"
+					]
+				},
+				"updated": {
+					"output": "2026-11-20T10:15:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"lamps"
+							]
+						},
+						{
+							"path": [
+								"desks"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "post2",
+			"slug": {
+				"output": "floor-lamps-reading"
+			},
+			"publishedAt": {
+				"output": "2026-11-02T09:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Floor lamps & reading"
+				},
+				"content": {
+					"output": "<p>Tall light for long books.</p>"
+				},
+				"summary": {
+					"output": null
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": [
+						"author1"
+					]
+				},
+				"updated": {
+					"output": "2026-11-18T08:00:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lighting"
+							]
+						},
+						{
+							"path": [
+								"Winter sale"
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

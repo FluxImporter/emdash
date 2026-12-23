@@ -6,13 +6,14 @@ the EmDash engine, so the two platforms are tested against the same outputs rath
 
 Every file here is generated, except these, which are **hand-written** and normative: this README, everything in
 `connectors/` (recorded API exchanges, `connectors/README.md`), everything in `rich-text/` (Wave 6's rich-text cases,
-`connectors/README.md`), everything in `oauth/` (OAuth vectors and recorded token exchanges, below) and the sample
-feeds `presets/*.xml`. Don't edit the generated files by hand. The script neither compares nor removes the
-hand-written ones; for `connectors/` it only checks that every `exchange.json` is valid JSON, that every
-`notion-blocks/<case>.json` has its `<case>.html`, that every `wxr/<case>.xml` has its `<case>.jsonl` (unless its
-`<case>.config.json` expects an error or is a picker case) and that every `mirror/<case>/` has `previous.jsonl`, `listing.json`,
-`fetched.jsonl` and `expected.jsonl`, for `rich-text/` that every `<case>.json` is valid JSON and has its
-`<case>.html`, and for `oauth/` that every `.json` file is valid JSON and that every `token/<case>/` has both
+`connectors/README.md`), everything in `oauth/` (OAuth vectors and recorded token exchanges, below), the sample
+feeds `presets/*.xml` and the sample connector outputs `presets/*.jsonl`. Don't edit the generated files by hand. The
+script neither compares nor removes the hand-written ones; for `connectors/` it only checks that every
+`exchange.json` is valid JSON, that every `notion-blocks/<case>.json` has its `<case>.html`, that every
+`wxr/<case>.xml` has its `<case>.jsonl` (unless its `<case>.config.json` expects an error or is a picker case) and
+that every `mirror/<case>/` has `previous.jsonl`, `listing.json`, `fetched.jsonl` and `expected.jsonl`, for
+`rich-text/` that every `<case>.json` is valid JSON and has its `<case>.html`, and for `oauth/` that every `.json`
+file is valid JSON and that every `token/<case>/` has both
 `exchange.json` and `expected.json`. The preset files themselves are in `docs/shared/presets/` (its README), and
 the script checks them before it writes anything.
 
@@ -59,7 +60,8 @@ protocols run the protocol layer of every token case).
 | `agent-tools.json` | The MCP tools an AI agent calls (`plugin/mcp.ts`): each tool's name, route, whether it is destructive, and its input schema. |
 | `published-at-cases.json` | The top-level `publishedAt` (`template-format.md` §11) read from one value: the UTC instant written (to the whole second), empty, or the record's error code, and whether the value named no timezone. |
 | `presets/<feed>.xml` | **Hand-written.** Sample feeds for the shared presets (`docs/shared/presets/`): `rss2-basic`, `rss2-no-guid`, `rss2-dates`, `rss2-podcast`, `rss1-rdf`, `atom-basic`, `atom-xhtml` and `not-a-feed` for `rss`; `merchant-rss`, `merchant-atom` and `merchant-prices` for `google-merchant`. |
-| `presets/<feed>.expected.json` | Generated: for each feed and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target) or error code, and each taxonomy role's terms. |
+| `presets/<case>.jsonl` | **Hand-written.** Sample connector outputs (API records, one per line) for the Wave 6 presets: `contentful-blog`, `contentful-custom` and `contentful-markdown-body` for `contentful`; `sanity-blog` and `sanity-custom` for `sanity`; `strapi-blog` and `strapi-markdown` for `strapi`; `ghost-posts`, `ghost-pages`, `ghost-members-hidden` and `ghost-single-public-tag` for `ghost`; and `not-a-cms`, tried against all four. |
+| `presets/<feed>.expected.json` | Generated: for each feed or `.jsonl` sample and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target) or error code, an image role's alt text when its mapping has `alt`, and each taxonomy role's terms. |
 | `preset-cases.json` | Generated: `applyPreset` (`engine/presets.ts`) on a preset, a variant and a collection's fields and taxonomies, and the template and `unmatched` roles it gives. |
 | `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`, and an attachment's `expiresAt` and `refresh`), empty, or the error code; and one HTML case with the images it gives (Wave 3). |
 | `children-cases.json` | Generated: child records (`template-format.md` §13.7): how a parent's array reads, `invalid_children`, the 1,000-children limit, a `$parent` key, the template problems, and whole runs on a fake site with their rows, counters, warnings and entry statuses (removal, the threshold, the cascade, retry, resume, dry run, rollback). |
@@ -81,8 +83,14 @@ protocols run the protocol layer of every token case).
 | `oauth/token/<case>/exchange.json`, `expected.json` | **Hand-written.** Recorded token-endpoint exchanges (client credentials, code exchange, refresh, Google revocation) and the token state, error or completion result each gives (`connectors.md` §10.3 to §10.7). |
 
 In `presets/<feed>.expected.json` a feed named `merchant-*` is read with `google-merchant`, any other with `rss`.
+A `.jsonl` sample named `contentful-*`, `sanity-*`, `strapi-*` or `ghost-*` is read with that preset. Any other
+`.jsonl` sample (`not-a-cms`) is read with all four, and its expected file is a list of the four outcomes in that
+order, each `{ "preset", "error": "PRESET_NO_MATCH" }` when the preset finds no records with `_id` and `_type`.
 The variant is the first that finds records with a value for each of its `requires` paths in the feed's first 20
 records (`chooseVariant`). A taxonomy role's terms are split as its mapping says; with `hierarchy` each term is a path.
+An image role whose mapping has `alt` adds `alt` beside its outcome: `{ "output": { "url", "key", … }, "alt": {
+"output": "A brass desk lamp" } }`, the alt text as the import reads it (trimmed, `null` when empty), or
+`{ "error": { "code" } }`.
 
 ### `jsonata-cases.json`
 

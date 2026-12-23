@@ -9,6 +9,7 @@ import type { TaxonomyDef } from "../engine/ports.js";
 import {
 	applyPreset,
 	chooseVariant,
+	offeredFor,
 	type PresetFile,
 	presetProblems,
 	variantSource,
@@ -77,16 +78,20 @@ export function available(presets: Presets | null): Presets {
 	return presets;
 }
 
-/** `presets/list`: each preset's id, label and description, in the extension's order. */
-export function listPresets(presets: Presets | null): {
+/**
+ * `presets/list`: each preset's id, label and description, in the extension's order. With
+ * `sourceKind`, only the presets offered for that kind (`offeredFor`, Wave 6 §3.1).
+ */
+export function listPresets(
+	presets: Presets | null,
+	sourceKind?: string,
+): {
 	presets: { id: string; label: string; description: string }[];
 } {
 	return {
-		presets: available(presets).files.map(({ id, label, description }) => ({
-			id,
-			label,
-			description,
-		})),
+		presets: available(presets)
+			.files.filter((p) => sourceKind === undefined || offeredFor(p, sourceKind))
+			.map(({ id, label, description }) => ({ id, label, description })),
 	};
 }
 

@@ -1,0 +1,44 @@
+{
+	"config": {
+		"url": "https://www.example.com"
+	},
+	"secrets": {
+		"contentKey": "abcdef0123456789abcdef0123"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "www.example.com",
+			"path": "/ghost/api/content/posts/",
+			"query": [
+				[
+					"limit",
+					"1"
+				],
+				[
+					"order",
+					"updated_at desc"
+				],
+				[
+					"fields",
+					"updated_at"
+				],
+				[
+					"key",
+					"abcdef0123456789abcdef0123"
+				]
+			],
+			"headers": {
+				"accept-version": "v5.0"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=utf-8"
+				},
+				"body": "<!doctype html><title>Lamps</title><p>The public site.</p>"
+			}
+		}
+	]
+}

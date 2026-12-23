@@ -1,0 +1,62 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "embedded-asset-block",
+				"data": {
+					"target": {
+						"sys": {
+							"type": "Link",
+							"linkType": "Asset",
+							"id": "blank1"
+						}
+					}
+				},
+				"content": []
+			},
+			{
+				"nodeType": "embedded-asset-block",
+				"data": {
+					"target": {
+						"sys": {
+							"type": "Link",
+							"linkType": "Asset",
+							"id": "blank2"
+						}
+					}
+				},
+				"content": []
+			},
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "After.",
+						"marks": [],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {
+		"blank1": {
+			"id": "contentful:00000000000000000000000000000000000000000000000000000000000000",
+			"url": "https://assets.ctfassets.net/fluxspace001/blank1/0/file",
+			"filename": "",
+			"type": "application/pdf",
+			"size": 10
+		},
+		"blank2": {
+			"id": "contentful:11111111111111111111111111111111111111111111111111111111111111",
+			"url": "ftp://files.example.com/file",
+			"filename": "",
+			"type": "application/pdf",
+			"size": 10
+		}
+	}
+}

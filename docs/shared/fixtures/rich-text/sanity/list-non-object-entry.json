@@ -1,0 +1,40 @@
+{
+	"blocks": [
+		{
+			"_key": "b1",
+			"_type": "block",
+			"style": "normal",
+			"listItem": "bullet",
+			"level": 1,
+			"markDefs": [],
+			"children": [
+				{
+					"_key": "sb1",
+					"_type": "span",
+					"text": "a",
+					"marks": []
+				}
+			]
+		},
+		null,
+		"stray",
+		7,
+		{
+			"_key": "b2",
+			"_type": "block",
+			"style": "normal",
+			"listItem": "bullet",
+			"level": 1,
+			"markDefs": [],
+			"children": [
+				{
+					"_key": "sb2",
+					"_type": "span",
+					"text": "b",
+					"marks": []
+				}
+			]
+		}
+	],
+	"assets": {}
+}

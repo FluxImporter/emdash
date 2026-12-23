@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compileExpression } from "../../src/engine/expressions.js";
 import {
 	applyPreset,
 	chooseVariant,
+	offeredFor,
 	type PresetFile,
 	type PresetVariant,
 	presetProblems,
@@ -118,6 +119,38 @@ describe("presetProblems", () => {
 		expect(published.ok ? published.value : published.message).toBe("2026-11-20T09:30:00Z");
 	});
 
+	it("every shipped preset loads without problems", () => {
+		const files = readdirSync(presetsDir)
+			.filter((name) => name.endsWith(".json"))
+			.sort();
+		expect(files).toEqual([
+			"contentful.json",
+			"ghost.json",
+			"google-merchant.json",
+			"rss.json",
+			"sanity.json",
+			"strapi.json",
+			"wordpress.json",
+		]);
+		for (const file of files) {
+			const p = readJson(new URL(file, presetsDir)) as PresetFile;
+			expect(presetProblems(p), file).toEqual([]);
+			expect(`${p.id}.json`).toBe(file);
+		}
+		// Wave 6 §6: each CMS preset is offered for its own connector only, with one variant that
+		// requires the metadata keys, keyed by `_id`.
+		for (const id of ["contentful", "sanity", "strapi", "ghost"]) {
+			const p = preset(id);
+			expect(p.sources, id).toEqual([id]);
+			expect(p.variants, id).toHaveLength(1);
+			const [variant] = p.variants as [PresetVariant];
+			expect(variant.requires, id).toEqual(["_id", "_type"]);
+			expect(variant.template.key, id).toEqual({ from: "_id" });
+			expect(variant.template.source, id).toEqual({ format: "jsonl" });
+			expect(variant.template.rules, id).toEqual({ mode: "upsert" });
+		}
+	});
+
 	it("names a field key that isn't a role, an unknown key and a left-out template key", () => {
 		const broken = structuredClone(RSS) as unknown as Record<string, unknown> & PresetFile;
 		(broken.variants[0] as PresetVariant).template.fields = {
@@ -157,6 +190,43 @@ describe("presetProblems: names and rules", () => {
 				"variants[0].template.rules.missing: a preset never sets it",
 			]),
 		);
+	});
+});
+
+describe("presetProblems: sources (Wave 6 §3.1)", () => {
+	it("accepts sources and refuses an empty list, 17 items or a bad kind", () => {
+		expect(presetProblems({ ...RSS, sources: ["contentful"] })).toEqual([]);
+		expect(presetProblems({ ...RSS, sources: ["url", "upload", "sftp", "s3-r2"] })).toEqual([]);
+		expect(presetProblems({ ...RSS, sources: Array(16).fill("url") })).toEqual([]);
+		expect(presetProblems({ ...RSS, sources: [] })).toEqual([
+			"sources: must list 1 to 16 source kinds",
+		]);
+		expect(presetProblems({ ...RSS, sources: Array(17).fill("url") })).toEqual([
+			"sources: must list 1 to 16 source kinds",
+		]);
+		expect(presetProblems({ ...RSS, sources: "url" })).toEqual([
+			"sources: must list 1 to 16 source kinds",
+		]);
+		expect(presetProblems({ ...RSS, sources: ["Bad Kind"] })).toEqual([
+			'sources[0]: "Bad Kind" is not url, upload or a source kind',
+		]);
+		expect(presetProblems({ ...RSS, sources: ["url", 5, "a".repeat(65)] })).toEqual([
+			"sources[1]: 5 is not url, upload or a source kind",
+			`sources[2]: "${"a".repeat(65)}" is not url, upload or a source kind`,
+		]);
+	});
+
+	it("a preset without sources is offered for every source; one with sources only for those kinds", () => {
+		for (const kind of ["url", "upload", "sftp", "s3", "graphql", "contentful"]) {
+			expect(offeredFor(RSS, kind)).toBe(true);
+		}
+		const ghost = { ...RSS, id: "ghost", sources: ["ghost"] };
+		expect(offeredFor(ghost, "ghost")).toBe(true);
+		expect(offeredFor(ghost, "url")).toBe(false);
+		expect(offeredFor(ghost, "upload")).toBe(false);
+		const both = { ...RSS, sources: ["url", "upload"] };
+		expect(offeredFor(both, "upload")).toBe(true);
+		expect(offeredFor(both, "sftp")).toBe(false);
 	});
 });
 
@@ -228,6 +298,21 @@ describe("applyPreset", () => {
 				c.expected,
 			);
 		}
+	});
+
+	it("preset-cases.json applies each CMS preset to the blog collection and to one with only a title", () => {
+		for (const id of ["contentful", "sanity", "strapi", "ghost"]) {
+			const collections = presetCases
+				.filter((c) => c.preset === id)
+				.map((c) => c.target.collection);
+			expect(collections, id).toEqual(["posts", "notes"]);
+		}
+		const titleOnly = presetCases.find(
+			(c) => c.preset === "contentful" && c.target.collection === "notes",
+		);
+		expect(titleOnly?.expected).toMatchObject({
+			unmatched: ["content", "summary", "image", "author", "updated", "tags"],
+		});
 	});
 
 	it("retypes a text role into a select field with ignoreCase", () => {

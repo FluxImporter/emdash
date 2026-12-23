@@ -1,0 +1,120 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "ghost",
+	"label": "Ghost posts and pages",
+	"description": "Posts or pages read from Ghost by the Ghost connector, with their tags, feature image, SEO fields and old address.",
+	"sources": ["ghost"],
+	"variants": [
+		{
+			"id": "posts",
+			"label": "Ghost posts and pages",
+			"requires": ["_id", "_type"],
+			"template": {
+				"version": 1,
+				"source": { "format": "jsonl" },
+				"key": { "from": "_id" },
+				"slug": { "from": "slug" },
+				"fields": {
+					"title": { "type": "text", "from": "title" },
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"from": "html"
+					},
+					"summary": { "type": "text", "expr": "custom_excerpt ? custom_excerpt : excerpt" },
+					"image": {
+						"type": "image",
+						"from": "feature_image",
+						"alt": { "from": "feature_image_alt" }
+					},
+					"image_caption": {
+						"type": "portableText",
+						"format": "html",
+						"allowedTags": ["a", "em", "strong"],
+						"from": "feature_image_caption"
+					},
+					"author": { "type": "text", "from": "primary_author" },
+					"source_url": { "type": "text", "from": "url" },
+					"canonical_url": { "type": "text", "from": "canonical_url" },
+					"seo_title": { "type": "text", "from": "meta_title" },
+					"seo_description": { "type": "text", "from": "meta_description" },
+					"featured": { "type": "boolean", "from": "featured" },
+					"updated": { "type": "date", "from": "_updatedAt" }
+				},
+				"taxonomies": {
+					"tags": { "expr": "[tags[visibility = \"public\"].name]", "create": true }
+				},
+				"publishedAt": { "from": "_publishedAt" },
+				"rules": { "mode": "upsert" }
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": ["title", "name", "headline"],
+			"wordpress": "post_title"
+		},
+		"content": {
+			"label": "Content",
+			"match": ["content", "body", "text", "article", "html"],
+			"wordpress": "post_content"
+		},
+		"summary": {
+			"label": "Summary",
+			"match": ["summary", "excerpt", "custom excerpt", "description", "teaser", "dek"],
+			"wordpress": "post_excerpt"
+		},
+		"image": {
+			"label": "Feature image",
+			"match": ["image", "feature image", "featured image", "cover", "thumbnail", "hero"],
+			"wordpress": "post_thumbnail"
+		},
+		"image_caption": {
+			"label": "Feature image caption",
+			"match": ["image caption", "feature image caption", "caption", "credit"],
+			"wordpress": "meta:feature_image_caption"
+		},
+		"author": { "label": "Author", "match": ["author", "byline", "writer", "creator"] },
+		"source_url": {
+			"label": "Old address",
+			"match": ["source url", "old url", "link", "url", "permalink"],
+			"wordpress": "meta:source_url"
+		},
+		"canonical_url": {
+			"label": "Canonical URL",
+			"match": ["canonical url", "canonical"],
+			"wordpress": "meta:canonical_url"
+		},
+		"seo_title": {
+			"label": "SEO title",
+			"match": ["seo title", "meta title"],
+			"wordpress": "meta:seo_title"
+		},
+		"seo_description": {
+			"label": "SEO description",
+			"match": ["seo description", "meta description"],
+			"wordpress": "meta:seo_description"
+		},
+		"featured": {
+			"label": "Featured",
+			"match": ["featured", "pinned", "sticky", "highlighted"],
+			"wordpress": "meta:featured"
+		},
+		"updated": {
+			"label": "Updated",
+			"match": ["updated", "modified", "last updated", "updated at"],
+			"wordpress": "meta:updated"
+		}
+	},
+	"taxonomies": {
+		"tags": {
+			"label": "Tags",
+			"match": ["tags", "tag", "topics", "keywords"],
+			"wordpress": "post_tag"
+		}
+	}
+}

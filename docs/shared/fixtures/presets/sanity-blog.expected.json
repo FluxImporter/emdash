@@ -1,0 +1,105 @@
+{
+	"preset": "sanity",
+	"variant": "documents",
+	"records": [
+		{
+			"key": "post-1",
+			"slug": {
+				"output": "choosing-a-desk-lamp"
+			},
+			"publishedAt": {
+				"output": "2026-11-01T09:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Choosing a desk lamp"
+				},
+				"content": {
+					"output": "<p>Light where you work.</p><h2>Height</h2><p>Set the shade just below eye level.</p>"
+				},
+				"summary": {
+					"output": "What to look for in a desk lamp."
+				},
+				"image": {
+					"output": {
+						"url": "https://cdn.sanity.io/images/flux0proj/production/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678-1600x900.jpg",
+						"key": "a4de52911d39f6a302b346cec329c77d1bfa746e0d640177bc5686d864e31f853",
+						"filename": "desk-lamp.jpg"
+					},
+					"alt": {
+						"output": "A brass desk lamp"
+					}
+				},
+				"author": {
+					"output": [
+						"author-1"
+					]
+				},
+				"updated": {
+					"output": "2026-11-20T10:15:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"lamps"
+							]
+						},
+						{
+							"path": [
+								"desks"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "post-2",
+			"slug": {
+				"output": "floor-lamps-and-reading"
+			},
+			"publishedAt": {
+				"output": "2026-11-02T09:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Floor lamps & reading"
+				},
+				"content": {
+					"output": "<p>Tall light for long books.</p>"
+				},
+				"summary": {
+					"output": null
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": [
+						"author-1"
+					]
+				},
+				"updated": {
+					"output": "2026-11-21T10:15:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"lamps"
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

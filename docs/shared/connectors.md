@@ -1528,7 +1528,7 @@ source".
 | `collection` | string | yes | The plural API ID (`articles`): `^[a-z0-9][a-z0-9-]{0,99}$`. Typed: an API token can't read the schema (below). |
 | `locale` | string | no | `^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,3}$`. A choice from `pro/strapi/locales`, `allowOther`, because a read-only token may not reach it. |
 | `status` | `"published"` \| `"draft"` | no, default `"published"` | A static choice. |
-| `populate` | string | no, default `*` | `*`, or a query-string fragment of `populate…=…` parameters only (`populate[cover]=true&populate[blocks][populate]=*`), at most 4,096 characters: split on `&`, each part a name and a value joined by `=`, the name percent-decoded `populate` or `populate[…`. Anything else is `BAD_CONFIG`, before any request. |
+| `populate` | string | no, default `*` | `*`, or a query-string fragment of `populate…=…` parameters only (`populate[cover]=true&populate[blocks][populate]=*`), at most 4,096 characters: split on `&`, each part a name and a value joined by `=`, the name percent-decoded `populate` or `populate[…`. Names and values are percent-decoded as `decodeURIComponent` decodes (a `+` stays a `+`; a bad escape is refused). Anything else is `BAD_CONFIG`, before any request. |
 | `token` | string, secret | no | An API token, Read-only being enough (<https://docs.strapi.io/cms/features/api-tokens>), 1 to 1,024 characters. Without it, the collection needs public `find` permission. |
 
 ```json
@@ -1553,7 +1553,8 @@ only, private ones in development. A guard refusal is `CONNECT_FAILED`, with the
 **Redirects.** None is followed (D15). A `3xx` is `CONNECT_FAILED`: "<url> redirects to <target>: enter that URL
 instead" (common for `http` to `https`, or a missing or extra path prefix). The target is the `Location` resolved
 against the request, cut to the base URL a user would type (its origin and the path before `/api/`, or the origin
-alone), with no query or fragment, and quoted through `quoteSafely`.
+alone), with no query or fragment, and quoted through `quoteSafely`. Where
+the path holds `/api/` more than once, the last one counts.
 
 **Picker** (section 2.8).
 
@@ -1566,8 +1567,8 @@ alone), with no query or fragment, and quoted through `quoteSafely`.
 1. The check of section 4 (one request).
 2. Entries: `GET <url>/api/<collection>?pagination[page]=<n>&pagination[pageSize]=100&sort[0]=id:asc` plus the
    `populate` parameters (`populate=*` by default, or each pair of the fragment), from `n` = 1 until `n` passes
-   `meta.pagination.pageCount` (<https://docs.strapi.io/cms/api/rest/sort-pagination>). A server whose
-   `api.rest.maxLimit` is lower answers a smaller `pageSize`; the connector follows `pageCount` either way. Relations,
+   `meta.pagination.pageCount` or a page's `data` is empty
+   (<https://docs.strapi.io/cms/api/rest/sort-pagination>). A server whose    `api.rest.maxLimit` is lower answers a smaller `pageSize`; the connector follows `pageCount` either way. Relations,
    media, components and dynamic zones are not populated by default
    (<https://docs.strapi.io/cms/api/rest/populate-select>); `populate=*` reaches one level, which reaches cover images,
    authors and categories. Deeper components need the `populate` fragment, which the docs explain.
@@ -1577,7 +1578,8 @@ alone), with no query or fragment, and quoted through `quoteSafely`.
 
 **Output keys.** The metadata keys (section 3.3): `_id` (the `documentId`, shared by a document's locales), `_type`
 (the collection), `_locale` (the entry's `locale`, or `null`), `_createdAt`, `_updatedAt`, `_publishedAt` (`createdAt`,
-`updatedAt`, `publishedAt` as Strapi gives them, `null` when absent), then every other top-level field in order of
+`updatedAt`, `publishedAt` as Strapi gives them, `null` when absent; `_locale` and the three times are also `null` when
+they aren't strings), then every other top-level field in order of
 first appearance over the whole fetch, `null` where an entry lacks it (`id`, `documentId`, `locale`, `localizations`
 and the three times left out).
 
@@ -1587,7 +1589,7 @@ tested before related documents):
 | Shape | Output |
 | --- | --- |
 | An array of Blocks nodes (a non-empty array whose every item is an object with a `type` in `paragraph`, `heading`, `list`, `quote`, `code`, `image` and a `children` array) | HTML, by the mapping of section 3.5 |
-| A media object (`url`, `mime` and `hash`) | an attachment object: `url` made absolute when it starts with `/` (the local upload provider's form) by string concatenation, not URL resolution: the base URL without a trailing `/`, then the path (`https://example.com/cms` or `https://example.com/cms/` and `/uploads/a.jpg` give `https://example.com/cms/uploads/a.jpg`, D34), else kept as given, query included, for the download; `id` `strapi:` + SHA-256 hex of that absolute URL without its query and fragment, followed by LF, so a private bucket's signed URL (`…?X-Amz-Signature=…`, new on every fetch) keeps one ID; `filename` `name`; `type` `mime`; `size` (Strapi gives KB: × 1,000, rounded); `width`, `height` when they are numbers; then `alt` (`alternativeText`) and `caption`, `null` when Strapi gives none |
+| A media object (`url`, `mime` and `hash`) | an attachment object: `url` made absolute when it starts with `/` (the local upload provider's form) by string concatenation, not URL resolution: the base URL without a trailing `/`, then the path (`https://example.com/cms` or `https://example.com/cms/` and `/uploads/a.jpg` give `https://example.com/cms/uploads/a.jpg`, D34). A `url` starting with `//` followed by neither `/` nor `\` is protocol-relative: it takes the base URL's scheme (`//cdn.example.com/a.jpg` gives `https://cdn.example.com/a.jpg` under an `https` base) and is never appended to the base URL. Any other `url` is kept as given. The resulting URL keeps its query for the download; `id` `strapi:` + SHA-256 hex of that absolute URL without its query and fragment, followed by LF, so a private bucket's signed URL (`…?X-Amz-Signature=…`, new on every fetch) keeps one ID; `filename` `name`; `type` `mime`; `size` (Strapi gives KB: × 1,000, rounded); `width`, `height` when they are numbers; then `alt` (`alternativeText`) and `caption`. A `name`, `size`, `alternativeText` or `caption` that Strapi omits or sends with another type gives `null` in `filename`, `size`, `alt` or `caption`, never `""` or a missing key |
 | A list of media objects | list of attachment objects |
 | A related document (an object with `documentId`) | its `documentId` |
 | A list of related documents | list of `documentId`s |
@@ -1596,7 +1598,7 @@ tested before related documents):
 
 The identity uses the absolute `url`, not the media `id`, because a Blocks `image` node's image object has `url` and
 `hash` but no `id` (`@strapi/blocks-react-renderer` types). So one file is one media item whether it appears in a
-media field, in Blocks, or both, and a replaced file (a new `hash`, so a new `url`) is a new one. Markdown and plain text are both strings, and a read-only token can't read which a field is; the preset maps
+media field, in Blocks, or both, and a replaced file (a new `hash`, so a new `url`) is a new one. A Blocks image whose `hash` a media field of the same page also holds takes that field's `url` and `id` (a private bucket signs only the field's URL). Markdown and plain text are both strings, and a read-only token can't read which a field is; the preset maps
 a body as HTML (the design appendix's D7; owner question 6).
 
 **Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
@@ -1695,8 +1697,8 @@ for none. Then Ghost's own fields under their own names, in this order, each `nu
 (HTML), `featured`, `visibility`, `access`, `status` (Admin) or `null`, `email_only` (Admin) or `null`, `url`,
 `canonical_url`, `meta_title`, `meta_description`, `og_image`, `og_title`, `og_description`, `twitter_image`,
 `twitter_title`, `twitter_description`, `tags` and `authors` (lists of `{ id, name, slug, visibility }` for tags and
-`{ id, name, slug }` for authors, in Ghost's order), `primary_tag` and `primary_author` (the first tag's and the first
-author's `name`, or `null`). **No e-mail address is written**: the Admin API's authors carry one, and it is dropped.
+`{ id, name, slug }` for authors, in Ghost's order), `primary_tag` and `primary_author` (the first public tag's and the
+first author's `name`, or `null`). **No e-mail address is written**: the Admin API's authors carry one, and it is dropped.
 Ghost's own `published_at` is not repeated: it is `_publishedAt`.
 
 **HTML.** `html` is written as Ghost gives it. Ghost renders it from Lexical or mobiledoc on its side, so neither editor
@@ -1707,6 +1709,17 @@ to the old site, which break once it is shut down; the docs say to move those fi
 
 **Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
 `{ "key": "_id", "referenceMatch": "key", "html": ["html"] }`.
+
+**Open cases** (pinned by `ghost/not-ghost-200`, `rate-limit-no-retry-after`, `bad-request-masked`, `primary-tag-internal`,
+`content-key-status-null` and `malformed-post`):
+
+- A `200` that isn't the Ghost API's JSON is `NOT_FOUND` with the `404` message: the usual cause is the public domain.
+  So is a page item that isn't an object, or a post without a string `id`.
+- A `429` without a `Retry-After` that parses waits 2 s, under the same limit of 3 waits.
+- Any other `4xx`, such as `400`, is `CONNECT_FAILED`, quoting Ghost's message, with each e-mail address in it as `***`.
+- `primary_tag` is the first public tag's `name`: an internal tag, one whose name starts with `#`, never is.
+- With the Content key, `status` and `email_only` are `null`, even when the answer holds them.
+- One response is read up to the larger of 8 MiB and the site's size limit, which applies to the bytes written.
 
 **Errors** (the body is `{ "errors": [{ "message", "type", … }] }`):
 
@@ -2741,6 +2754,18 @@ Where the tables above leave a choice, `docs/shared/fixtures/rich-text/` pins th
 - **Empty blocks.** A Contentful `blockquote`, a Sanity `blockquote` and a Strapi `quote` whose content writes no
   characters are skipped, as paragraphs and headings are. A table cell's empty paragraphs give an empty cell.
 - **Table cells.** A Contentful `table-header-cell` outside a header row stays a `<th>`, inside `<tbody>`.
+- **Order in list items and cells.** A Contentful list item or table cell writes its children in source order, except
+  nested lists, which go after everything else. Only two paragraphs that end up next to each other are joined with
+  `<br>`, and a node that writes nothing doesn't come between them. A heading, `<hr>`, figure or loose text is written
+  as it is, with no `<br>` around it.
+- **Empty text and links.** An empty text node writes nothing, even when marked or linked, and a link whose children
+  write nothing writes nothing.
+- **Nothing to label.** A non-image embedded asset with neither a title nor a file name writes nothing.
+- **Sanity entries that aren't objects** are skipped, and don't end a list.
+- **Depth.** Nesting past 200 node levels writes nothing: the whole element at the cap is omitted, not written empty.
+  A document's own blocks are level 1, and a text node is a level. So a list, list item, table, row or cell that the cap
+  leaves with nothing is left out, as is whatever that empties in turn; one that is empty in the source is written as
+  usual.
 - **Link schemes** are allowed, not denied: only a URL that starts with `http:`, `https:` or `mailto:` (in any case)
   is a link. So `vbscript:`, `JaVaScRiPt:`, and a `javascript:` URL with a space or tab before it keep their text, as
   a relative URL does.
@@ -3181,6 +3206,9 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   limit. 15 s per request and 120 s per fetch apply as for every API connector (section 6). A converted rich-text field
   over EmDash's 512 KiB HTML limit per field (`MAX_PORTABLE_TEXT_SOURCE_BYTES`) fails that record, not the fetch, as any
   oversized HTML does today.
+- **One answer** of a Wave 6 connector (Contentful, Sanity, Strapi, Ghost) is at most `max(8 MiB, maxBytes)` bytes, and
+  one of its picker requests at most 8 MiB. Past the cap the fetch or the picker is `TOO_LARGE`, naming the host, with
+  no further request.
 - **On Workers** every API connector builds its output in memory and returns it whole, within 128 MB per isolate. So
   from Wave 6, Pro's `providerFor` passes each connector `min(limits.maxBytes, limits.bufferBytes)` as `maxBytes` on
   Workers (`limits.bufferBytes` is the core's 32 MiB Workers cap), and `limits.maxBytes` on Node as before. Every API
@@ -3594,7 +3622,7 @@ contract differ, implementers follow this contract: D32 to D38 below record each
   under a subpath behind a proxy stores `/uploads/…` relative to its own root, and its admin prefixes the backend URL
   the same way. The attachment ID is the SHA-256 of that absolute URL without its query and fragment (fix round 2 of
   the review, 2026-12-23): Strapi's S3 provider with a private ACL serves signed URLs that change on every fetch, and
-  the ID must not. The download uses the URL as given. This replaces the design appendix §4.3's origin-only rule.
+  the ID must not. The download uses the URL as given. This replaces the design appendix §4.3's origin-only rule. A protocol-relative `url` (`//host/…`) is not such a path: it takes the base URL's scheme, and its ID is the SHA-256 of the resolved URL in the same way (ruling on the WordPress Pro Strapi review, 2026-12-23).
 - **D35 The Sanity language filter (Wave 6, coordinator ruling on review I5, 2026-12-23).** Without `baseLanguage`, a
   document that has no language field passes the filter (`!defined(<languageField>) || <languageField> == $language`):
   a dataset that translates field by field has none, and the base-language source keeps documents written before the

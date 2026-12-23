@@ -1,0 +1,92 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "strapi",
+	"label": "Strapi entries",
+	"description": "Entries of one collection read from Strapi 5 by the Strapi connector. Each role reads the usual field names of a blog collection: edit the expression for any other name.",
+	"sources": ["strapi"],
+	"variants": [
+		{
+			"id": "entries",
+			"label": "Strapi entries",
+			"requires": ["_id", "_type"],
+			"template": {
+				"version": 1,
+				"source": { "format": "jsonl" },
+				"key": { "from": "_id" },
+				"slug": { "expr": "slug ? slug : title" },
+				"fields": {
+					"title": { "type": "text", "expr": "title ? title : name ? name : headline" },
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"expr": "$type(content) = 'string' and content != '' ? content : $type(body) = 'string' and body != '' ? body : $type(blocks) = 'string' and blocks != '' ? blocks"
+					},
+					"summary": {
+						"type": "text",
+						"expr": "description ? description : excerpt ? excerpt : summary"
+					},
+					"image": {
+						"type": "image",
+						"expr": "cover ? cover : image ? image : featuredImage",
+						"alt": {
+							"expr": "($i := (cover ? cover : image ? image : featuredImage)[0]; $i.description ? $i.description : $i.alt)"
+						}
+					},
+					"author": { "type": "reference", "match": "key", "from": "author" },
+					"updated": { "type": "date", "from": "_updatedAt" }
+				},
+				"taxonomies": {
+					"tags": { "expr": "[tags]", "create": true }
+				},
+				"publishedAt": { "from": "_publishedAt" },
+				"rules": { "mode": "upsert" }
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": ["title", "name", "headline"],
+			"wordpress": "post_title"
+		},
+		"content": {
+			"label": "Content",
+			"match": ["content", "body", "text", "blocks", "article"],
+			"wordpress": "post_content"
+		},
+		"summary": {
+			"label": "Summary",
+			"match": ["summary", "excerpt", "description", "teaser", "dek"],
+			"wordpress": "post_excerpt"
+		},
+		"image": {
+			"label": "Image",
+			"match": [
+				"image",
+				"featured image",
+				"cover image",
+				"cover",
+				"thumbnail",
+				"picture",
+				"photo"
+			],
+			"wordpress": "post_thumbnail"
+		},
+		"author": { "label": "Author", "match": ["author", "byline", "writer", "creator"] },
+		"updated": {
+			"label": "Updated",
+			"match": ["updated", "modified", "last updated", "updated at"],
+			"wordpress": "meta:updated"
+		}
+	},
+	"taxonomies": {
+		"tags": {
+			"label": "Tags",
+			"match": ["tags", "tag", "topics", "keywords"],
+			"wordpress": "post_tag"
+		}
+	}
+}
