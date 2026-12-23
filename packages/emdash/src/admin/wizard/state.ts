@@ -52,6 +52,7 @@ export interface SourceChoice {
 	 */
 	paged?: PagedBlock;
 }
+
 /**
  * The source kind `presets/list` filters by (Wave 6 §3.1): the provider's kind for a provider
  * source, `upload` for a file the user uploaded or pasted, `url` for a URL source.
@@ -292,9 +293,16 @@ export function clearsDryRun(state: WizardState, action: WizardAction): boolean 
 	return true;
 }
 
-/** The rows `flagMissingKeys` checks: the key, the slug, the published date and each field. */
+/**
+ * The rows `flagMissingKeys` checks: the key, the slug, the published date, `translationOf` and
+ * each field.
+ */
 const isKeyedRow = (row: string) =>
-	row === "key" || row === "slug" || row === "publishedAt" || row.startsWith("field:");
+	row === "key" ||
+	row === "slug" ||
+	row === "publishedAt" ||
+	row === "translationOf" ||
+	row.startsWith("field:");
 
 /**
  * Marks "check" on each key, slug and field row whose source key the new sample lacks (review
@@ -331,10 +339,6 @@ function metaOf(
 	};
 }
 
-/** How the `translationOf` proposal reads in Map's details, as the suggester's rationales do. */
-const TRANSLATION_OF_RATIONALE =
-	"The source names it as the key a translation's source is read from";
-
 /**
  * The `translationOf` row the source's `suggest.translationOf` proposes (Wave 6 §3.2): only with a
  * translation locale, and only when the sample has that key; null otherwise. Never `suggest.key`
@@ -346,7 +350,7 @@ function translationOfProposal(state: WizardState): { mapping: RowMapping; meta:
 	if (!(state.columns ?? []).some((c) => c.key === hint)) return null;
 	return {
 		mapping: readingOfKey(hint, state.sourceBlock.format),
-		meta: { origin: "name", confidence: 1, rationale: TRANSLATION_OF_RATIONALE, check: false },
+		meta: { origin: "name", confidence: 1, check: false },
 	};
 }
 
@@ -395,8 +399,13 @@ function applySuggestion(state: WizardState, reply: SuggestReply, overwrite: boo
 		}
 		fill(`field:${f.field}`, mapping, metaOf(f, flagged.has(f.field)));
 	}
+	// Always filled: a proposal the sample no longer has a key for is cleared like any other.
 	const proposed = translationOfProposal(state);
-	if (proposed !== null) fill("translationOf", proposed.mapping, proposed.meta);
+	fill(
+		"translationOf",
+		proposed?.mapping ?? null,
+		proposed?.meta ?? { origin: "name", check: false },
+	);
 	return { rows, meta };
 }
 
@@ -487,7 +496,24 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				locale: action.locale,
 				translationLocale: action.translationLocale,
 			};
-			if (state.target?.collection === action.collection) return { ...state, target };
+			if (state.target?.collection === action.collection) {
+				// A translation ticked after Map suggested: the source's hint proposes the row now,
+				// since Map asks again only when nothing is mapped.
+				const next = { ...state, target };
+				const proposed = translationOfProposal(next);
+				if (
+					proposed === null ||
+					state.suggestion.status !== "done" ||
+					state.rows.translationOf !== undefined
+				) {
+					return next;
+				}
+				return {
+					...next,
+					rows: { ...state.rows, translationOf: proposed.mapping },
+					meta: { ...state.meta, translationOf: proposed.meta },
+				};
+			}
 			return {
 				...state,
 				target,

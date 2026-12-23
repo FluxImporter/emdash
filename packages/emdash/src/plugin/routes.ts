@@ -627,13 +627,14 @@ export const SCHEDULES_OVERVIEW_INPUT = z
  * `templates/suggest`'s `hints`: a provider form's `suggest` (connectors.md §2.8, `ProviderSuggest`),
  * which the wizard sends for a saved source. Strict: any other key or value is refused. `html`
  * (Wave 3) names the keys whose values are HTML, as the sample names them. `translationOf` (Wave 6)
- * isn't taken: the wizard proposes it itself and leaves it out.
+ * is accepted and ignored: the wizard proposes that row itself.
  */
 const suggestHints = z
 	.object({
 		key: z.string().min(1).max(1024).optional(),
 		referenceMatch: z.enum(["id", "slug", "key"]).optional(),
 		html: z.array(z.string().min(1).max(1024)).max(1000).optional(),
+		translationOf: z.string().min(1).max(256).optional(),
 	})
 	.strict();
 

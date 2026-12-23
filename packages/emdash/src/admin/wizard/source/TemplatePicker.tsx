@@ -210,7 +210,8 @@ function PresetPicker(
 				<Select
 					label={t(M.presetLabel)}
 					placeholder={t(M.presetPlaceholder)}
-					value={id}
+					// A choice another source kind listed shows as none.
+					value={chosen?.id ?? null}
 					disabled={props.busy}
 					{...(chosen === null ? {} : { description: chosen.description })}
 					onValueChange={(v: unknown) => setId(typeof v === "string" ? v : null)}

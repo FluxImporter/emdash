@@ -312,8 +312,7 @@ export const api = {
 	/**
 	 * Never sends `ai`: the route then uses the configured provider, if any, and warns of nothing
 	 * when the setting is "none" (spec "Suggestions"). The body is built field by field. `hints`: a
-	 * saved source's provider form's `suggest` (connectors.md §2.8), without `translationOf`, which
-	 * the wizard proposes itself (Wave 6 §3.2) and the route doesn't take.
+	 * saved source's provider form's `suggest` (connectors.md §2.8).
 	 */
 	suggest: (i: {
 		collection: string;
@@ -321,16 +320,14 @@ export const api = {
 		uploadId: string;
 		source?: SourceBlock;
 		hints?: ProviderSuggest | undefined;
-	}) => {
-		const { translationOf: _proposedByTheWizard, ...hints } = i.hints ?? {};
-		return callRoute<SuggestReply>("templates/suggest", {
+	}) =>
+		callRoute<SuggestReply>("templates/suggest", {
 			collection: i.collection,
 			locale: i.locale,
 			uploadId: i.uploadId,
 			...(i.source === undefined ? {} : { source: i.source }),
-			...(i.hints === undefined ? {} : { hints }),
-		});
-	},
+			...(i.hints === undefined ? {} : { hints: i.hints }),
+		}),
 	/**
 	 * The extension's presets (Wave 1 §2.5); `404 NO_PRESETS` without one. With `sourceKind`, those
 	 * offered for it (Wave 6 §3.1).

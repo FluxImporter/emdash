@@ -1199,14 +1199,14 @@ describe("MapStep: suggest.translationOf (Wave 6 §3.2)", () => {
 		expect(toTemplate(probe.state, "admin")).toMatchObject({
 			translationOf: { from: "_id", locale: "en" },
 		});
-		// `templates/suggest` takes only the hints it reads.
+		// The hints go as the form gives them; the route ignores `translationOf`.
 		expect(calls.filter((c) => c.route === "templates/suggest").map((c) => c.body)).toEqual([
 			{
 				collection: "posts",
 				locale: "fr",
 				uploadId: UPLOAD_ID,
 				source: { format: "jsonl" },
-				hints: { key: "_id", referenceMatch: "key" },
+				hints: suggest,
 			},
 		]);
 	});
@@ -1251,6 +1251,63 @@ describe("MapStep: suggest.translationOf (Wave 6 §3.2)", () => {
 			probe.dispatch({ type: "suggestionReceived", reply: apiReply(), overwriteUserRows: true }),
 		);
 		expect(probe.state.rows.translationOf).toEqual({ from: "_id" });
+	});
+
+	it("flags a proposal the next source's sample lacks, and the next suggestion clears it (review I1)", async () => {
+		routes({ "templates/suggest": () => apiReply() });
+		const suggest = { key: "_id", referenceMatch: "key", translationOf: "_translationOf" } as const;
+		renderMap(draft(suggest, apiColumns(true)));
+		await waitFor(() => expect(probe.state.suggestion.status).toBe("done"));
+		expect(probe.state.rows.translationOf).toEqual({ from: "_translationOf" });
+
+		// Back in Source: a Sanity source without `baseLanguage`, so no `_translationOf`.
+		act(() =>
+			probe.dispatch({
+				type: "sourceReady",
+				source: { kind: "saved", uploadId: UPLOAD_ID, label: "CMS", suggest },
+				sourceBlock: { format: "jsonl" },
+				columns: apiColumns(false),
+			}),
+		);
+		expect(probe.state.meta.translationOf?.check).toBe(true);
+		act(() => probe.dispatch({ type: "suggestionStarted" }));
+		act(() =>
+			probe.dispatch({ type: "suggestionReceived", reply: apiReply(), overwriteUserRows: false }),
+		);
+		expect(probe.state.rows.translationOf).toBeUndefined();
+		expect(probe.state.meta.translationOf).toBeUndefined();
+	});
+
+	it("keeps a template's translationOf when the sample lacks the hinted key", async () => {
+		routes({ "templates/suggest": () => apiReply() });
+		renderMap({
+			...draft({ key: "_id", translationOf: "_translationOf" }, apiColumns(false)),
+			rows: { key: { from: "_id" }, translationOf: { from: "Name" } },
+			meta: { key: USER, translationOf: { origin: "template", check: false } },
+		});
+		await fieldsLoaded();
+		act(() => probe.dispatch({ type: "suggestionStarted" }));
+		act(() =>
+			probe.dispatch({ type: "suggestionReceived", reply: apiReply(), overwriteUserRows: false }),
+		);
+		expect(probe.state.rows.translationOf).toEqual({ from: "Name" });
+	});
+
+	it("proposes the row when translation is ticked after Map suggested (review minor 1)", async () => {
+		routes({ "templates/suggest": () => apiReply() });
+		renderMap(draft({ key: "_id", translationOf: "_id" }, apiColumns(false), null));
+		await waitFor(() => expect(probe.state.suggestion.status).toBe("done"));
+		expect(probe.state.rows.translationOf).toBeUndefined();
+		act(() =>
+			probe.dispatch({
+				type: "targetChosen",
+				collection: "posts",
+				locale: "fr",
+				translationLocale: "en",
+			}),
+		);
+		expect(probe.state.rows.translationOf).toEqual({ from: "_id" });
+		expect(probe.state.rows.key).toEqual({ from: "_id" });
 	});
 });
 

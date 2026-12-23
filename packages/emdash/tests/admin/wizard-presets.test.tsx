@@ -188,7 +188,8 @@ describe("Start from a preset, by source kind (Wave 6 §3.1)", () => {
 	});
 	const SFTP = row("01", "Nightly feed", { kind: "sftp", config: { host: "sftp.example.com" } });
 	const BLOG = row("02", "Blog", { kind: "ghost", config: { url: "https://blog.example.com" } });
-	const URL_ROW = row("03", "Feed URL", { url: "https://example.com/feed.xml" });
+	const FEED_URL = "https://example.com/feed.xml";
+	const URL_ROW = row("03", "Feed URL", { url: FEED_URL });
 
 	/** `presets/list` as the core answers it: a preset with `sources` only for those kinds. */
 	function presetsFor(body: unknown) {
@@ -228,6 +229,40 @@ describe("Start from a preset, by source kind (Wave 6 §3.1)", () => {
 		expect(calls.filter((c) => c.route === "presets/list").map((c) => c.body)).toEqual([
 			{ sourceKind: "upload" },
 		]);
+	});
+
+	it("asks presets/list with sourceKind upload for pasted text, and url from the URL tab", async () => {
+		const { calls } = mockRoutes({
+			"templates/list": () => ({ items: [], hasMore: false }),
+			"sources/paste": () => ({ uploadId: UPLOAD_ID, bytes: 20 }),
+			"credentials/list": () => [],
+			"sources/create": () => URL_ROW,
+			"sources/fetch": (body) => ({
+				changed: true,
+				uploadId: fetchedId(body),
+				bytes: 10,
+				sha256: "x",
+			}),
+			"sources/sample": () => FEED_SAMPLE,
+			"presets/list": presetsFor,
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "Paste" }));
+		fireEvent.change(screen.getByRole("textbox", { name: "Text" }), {
+			target: { value: "<rss/>" },
+		});
+		await user.click(screen.getByRole("button", { name: "Use this text" }));
+		expect(await presetOptions(user)).toEqual(["RSS or Atom feed", "Google Merchant feed"]);
+
+		await user.click(screen.getByRole("tab", { name: "From a URL" }));
+		await user.type(screen.getByRole("textbox", { name: "Address" }), FEED_URL);
+		await user.click(screen.getByRole("button", { name: "Fetch" }));
+		await waitFor(() =>
+			expect(calls.filter((c) => c.route === "presets/list").map((c) => c.body)).toEqual([
+				{ sourceKind: "upload" },
+				{ sourceKind: "url" },
+			]),
+		);
 	});
 
 	it("the preset group lists the RSS preset for an SFTP source, and the Ghost preset only for a ghost source", async () => {
@@ -455,5 +490,39 @@ describe("Map with a preset chosen", () => {
 		);
 		await waitFor(() => expect(readState().rows).toHaveProperty("field:title"));
 		expect(readState().rows.translationOf).toEqual({ from: "link" });
+	});
+
+	it("proposes no translationOf with the preset's template without a translation locale", async () => {
+		mockRoutes({
+			"GET manifest": () => MANIFEST,
+			"GET collection:posts": () => ({
+				item: { slug: "posts", label: "Posts", fields: [fieldRow("title", "Title", "string", 0)] },
+			}),
+			"presets/apply": () => ({
+				variant: { id: "rss2", label: "RSS 2.0" },
+				source: RSS2_SOURCE,
+				template: TEMPLATE,
+				unmatched: [],
+				roles: {},
+			}),
+		});
+		renderAdmin(
+			<WizardProvider
+				initial={{
+					...DRAFT,
+					source: {
+						kind: "saved",
+						uploadId: UPLOAD_ID,
+						label: "CMS",
+						suggest: { key: "_id", translationOf: "link" },
+					},
+				}}
+			>
+				<MapStep />
+				<StateView />
+			</WizardProvider>,
+		);
+		await waitFor(() => expect(readState().rows).toHaveProperty("field:title"));
+		expect(readState().rows).not.toHaveProperty("translationOf");
 	});
 });
