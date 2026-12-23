@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EmDashUploads, uploadKey } from "../../src/emdash/uploads.js";
 import { JobError } from "../../src/engine/jobs.js";
 import { SourceMissingError } from "../../src/engine/ports.js";
@@ -34,6 +34,15 @@ import {
 	MemorySettings,
 	WrappingStorage,
 } from "./fakes.js";
+
+import {
+	CLIENT_CREDENTIAL,
+	CODE_CREDENTIAL,
+	fixtureTokens,
+	SHOPIFY_CREDENTIAL,
+	saveOAuth,
+	stubProtocol,
+} from "./oauth-fakes.js";
 
 const FEED = "https://feeds.example.com/products.csv";
 const BODY = "sku,Name\nA,One\n";
@@ -1333,5 +1342,60 @@ describe("noteFetchRecords", () => {
 		routes.set(FEED, () => new Response(`${BODY}B,Two\n`));
 		expect((await fetchSource(deps, "S1")).changed).toBe(true);
 		expect((await getSource(deps, "S1")).lastFetch).not.toHaveProperty("records");
+	});
+});
+
+describe("a URL source with an OAuth credential (connectors.md §10.1, §10.5)", () => {
+	it("refuses a source with an oauth2-client credential with PRO_REQUIRED and makes no request", async () => {
+		const { deps, routes, sent } = setup();
+		await saveOAuth(deps.settings as MemorySettings, "api", CLIENT_CREDENTIAL);
+		const fetchSpy = vi.fn(() => new Response(BODY));
+		routes.set(FEED, fetchSpy);
+		await createSource(deps, { name: "Feed", url: FEED, credential: "api" });
+		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({
+			code: "PRO_REQUIRED",
+			status: 403,
+		});
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(sent).toEqual([]);
+	});
+
+	it("sends the core's token as Bearer, and stores no token on the source", async () => {
+		const { deps, routes, sent } = setup();
+		const protocol = stubProtocol();
+		deps.context = { ...deps.context, oauth: protocol };
+		await saveOAuth(deps.settings as MemorySettings, "api", CODE_CREDENTIAL, fixtureTokens());
+		routes.set(FEED, () => new Response(BODY));
+		await createSource(deps, { name: "Feed", url: FEED, credential: "api" });
+		await fetchSource(deps, "S1");
+		expect(sent.map((r) => r.headers.authorization)).toEqual(["Bearer fixture-access"]);
+		expect(protocol.require).toHaveBeenCalledOnce();
+		expect(JSON.stringify(await getSource(deps, "S1"))).not.toContain("fixture-access");
+	});
+
+	it("refreshes once after a 401, then answers AUTH_FAILED (400) on a second", async () => {
+		const { deps, routes, sent } = setup();
+		const protocol = stubProtocol();
+		deps.context = { ...deps.context, oauth: protocol };
+		await saveOAuth(deps.settings as MemorySettings, "api", CODE_CREDENTIAL, fixtureTokens());
+		routes.set(FEED, () => new Response("no", { status: 401 }));
+		await createSource(deps, { name: "Feed", url: FEED, credential: "api" });
+		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({
+			code: "AUTH_FAILED",
+			status: 400,
+		});
+		expect(sent.map((r) => r.headers.authorization)).toEqual([
+			"Bearer fixture-access",
+			"Bearer new-access",
+		]);
+		expect(protocol.refresh).toHaveBeenCalledOnce();
+	});
+
+	it("refuses a Shopify sign-in on a URL source", async () => {
+		const { deps } = setup();
+		await saveOAuth(deps.settings as MemorySettings, "store", SHOPIFY_CREDENTIAL);
+		await expect(
+			createSource(deps, { name: "Feed", url: FEED, credential: "store" }),
+		).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
 	});
 });

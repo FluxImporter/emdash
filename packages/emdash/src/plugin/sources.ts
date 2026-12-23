@@ -33,11 +33,13 @@ import {
 	extensionKv,
 	isUrlKind,
 	nameAccepted,
+	type OAuthProtocol,
 	type ProviderContext,
 	type ProviderFetchInput,
 	type RefreshInput,
 	type SourceProvider,
 	type SourceProviders,
+	type TokenSource,
 } from "../sources/provider.js";
 import type { SourceFormat } from "../sources/reader.js";
 import { isSourceMissing } from "./agent.js";
@@ -45,8 +47,11 @@ import {
 	CREDENTIAL_NAME,
 	type CredentialSettings,
 	getCredential,
+	isOAuthCredential,
+	type OAuthCredential,
 	type StoredCredential,
 } from "./credentials.js";
+import { createTokenSource, openTokenSource, proRequired, type TokenDeps } from "./oauth/tokens.js";
 import { PAGE_SIZE, type Page, page, ServiceError, uploadInUse } from "./service.js";
 
 export interface SourceRow {
@@ -144,7 +149,8 @@ export interface SourceDeps {
 /** The plugin context a provider's `ProviderContext` narrows. */
 export interface ProviderContextSource {
 	kv: PluginContext["kv"];
-	settings: Pick<PluginContext["settings"], "get">;
+	/** The plugin's settings: the declared ones for the provider, the credentials for the core. */
+	settings: Pick<PluginContext["settings"], "get"> & CredentialSettings;
 	/** Read at each fetch. */
 	readonly siteUrl: string;
 	/** The settings `extensions.admin.settings` declares: the only ones a provider may read. */
@@ -154,6 +160,8 @@ export interface ProviderContextSource {
 	 * Required, so a context built without it fails the typecheck rather than every read.
 	 */
 	storage: UploadStorage;
+	/** The extension's OAuth protocol; without it a token source refuses `PRO_REQUIRED`. */
+	oauth?: OAuthProtocol | undefined;
 }
 
 /** A URL source takes `url` and `credential`; a provider's source (`kind`) takes `config`. */
@@ -220,6 +228,8 @@ const STATUS: Record<UrlSourceErrorCode, number> = {
 	PAGING_OTHER_HOST: 400,
 	// Ruling 33: a page that can't be read as the template says, as an unpaged source's is.
 	INVALID_SOURCE: 400,
+	// Wave 5: the server refused a fresh OAuth token too; the admin reconnects.
+	AUTH_FAILED: 400,
 };
 
 /** The `sources` storage collection declared in the plugin definition. */
@@ -315,14 +325,38 @@ function namedCredentials(config: Record<string, unknown> | undefined): [string,
 	return entries as [string, string][];
 }
 
-/** Every credential the config names exists; `BAD_CONFIG` otherwise. */
+/**
+ * Every credential the config names exists, and fits where it is named (connectors.md §2.8): a
+ * provider's `credential` field takes only a credential of its kinds and, when it sets one, its
+ * profile; any other entry takes no OAuth credential. `BAD_CONFIG` otherwise.
+ */
 async function assertConfigCredentials(
 	deps: SourceDeps,
 	config: Record<string, unknown>,
+	provider: SourceProvider,
 ): Promise<void> {
-	for (const [, name] of namedCredentials(config)) {
-		if (!(await getCredential(deps.settings, name))) {
-			throw badConfig(`Credential "${name}" not found`);
+	const fields = new Map(
+		(provider.form?.fields ?? []).filter((f) => f.type === "credential").map((f) => [f.name, f]),
+	);
+	for (const [secret, name] of namedCredentials(config)) {
+		const stored = await getCredential(deps.settings, name);
+		if (!stored) throw badConfig(`Credential "${name}" not found`);
+		const field = fields.get(secret);
+		if (field) {
+			const kinds: readonly string[] = field.kinds ?? [];
+			const fits =
+				isOAuthCredential(stored) &&
+				kinds.includes(stored.kind) &&
+				(field.profile === undefined || stored.profile === field.profile);
+			if (!fits) {
+				throw badConfig(
+					`Credential "${name}" isn't ${field.profile === undefined ? "an" : `a ${field.profile}`} OAuth 2.0 credential of the kind ${field.label} takes`,
+				);
+			}
+		} else if (isOAuthCredential(stored)) {
+			throw badConfig(
+				`Credential "${name}" is an OAuth 2.0 credential, which only a sign-in field can use`,
+			);
 		}
 	}
 }
@@ -450,12 +484,20 @@ async function assertNameFree(deps: SourceDeps, name: string, self?: string): Pr
 
 const SECRET_NOT_HEADER = (name: string) =>
 	`Credential "${name}" is a secret, which a URL source cannot send; use a header credential`;
+const SHOPIFY_NOT_URL = (name: string) =>
+	`Credential "${name}" is a Shopify sign-in; use the shopify source for a Shopify store`;
 
-/** A URL source's credential exists and is a header credential. */
+/**
+ * A URL source's credential exists and is a header credential or an OAuth one it can send as a
+ * Bearer token (connectors.md §10.1: any but the `shopify` profile).
+ */
 async function assertCredential(deps: SourceDeps, name: string): Promise<void> {
 	const credential = await getCredential(deps.settings, name);
 	if (!credential) throw new ServiceError("NOT_FOUND", `Credential "${name}" not found`, 404);
 	if (credential.kind === "secret") throw invalid(SECRET_NOT_HEADER(name));
+	if (isOAuthCredential(credential) && credential.profile === "shopify") {
+		throw invalid(SHOPIFY_NOT_URL(name));
+	}
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -514,7 +556,7 @@ async function createProviderSource(
 		parsedConfig(provider, input.config ?? {}),
 	);
 	await assertNameFree(deps, input.name);
-	await assertConfigCredentials(deps, config);
+	await assertConfigCredentials(deps, config, provider);
 	const at = iso(deps.now());
 	const row: SourceRow = {
 		id: deps.newId(),
@@ -558,7 +600,7 @@ export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): 
 	if (config !== undefined && provider !== undefined) {
 		config = await checkedFileFields(deps, provider, config, first.value.config);
 	}
-	if (config !== undefined) await assertConfigCredentials(deps, config);
+	if (config !== undefined && provider) await assertConfigCredentials(deps, config, provider);
 	// Each attempt rebuilds the row from the newest one, so a fetch or rename that landed meanwhile
 	// is kept, and a row deleted meanwhile stays deleted.
 	let current: Versioned = first;
@@ -825,7 +867,18 @@ async function fetchUrl(
 			409,
 		);
 	}
-	const credential = stored && { header: stored.header, value: stored.value };
+	if (isOAuthCredential(stored) && stored.profile === "shopify") {
+		throw new ServiceError("BAD_CONFIG", SHOPIFY_NOT_URL(source.credential as string), 400);
+	}
+	// Connectors.md §10.5: an OAuth credential is sent as a Bearer token from the core's source;
+	// without the protocol it is refused before any request.
+	const bearer =
+		isOAuthCredential(stored) && source.credential !== undefined
+			? tokenSourceOf(deps, source.credential, stored, deps.now() + deps.limits.totalMs)
+			: undefined;
+	if (bearer && !deps.context.oauth) throw proRequired();
+	const credential =
+		stored?.kind === "header" ? { header: stored.header, value: stored.value } : undefined;
 	return downloadSource(
 		{
 			storage: deps.storage,
@@ -839,6 +892,7 @@ async function fetchUrl(
 			force,
 			...(paged ? { paged } : {}),
 			...(credential ? { credential } : {}),
+			...(bearer ? { bearer } : {}),
 			...(source.lastFetch ? { previous: source.lastFetch } : {}),
 		},
 	);
@@ -909,9 +963,13 @@ function checkResult(
  * `fetch` is the guarded fetch over the core's own net options (`extensionFetch`), so the site's
  * `allowPrivateNetwork` applies to a provider as to a URL source.
  */
-export function providerContext(source: ProviderContextSource, net: NetOptions): ProviderContext {
+export function providerContext(
+	source: ProviderContextSource,
+	net: NetOptions,
+	opts: TokenSourceOptions = {},
+): ProviderContext {
 	const { settings, settingKeys, storage } = source;
-	return Object.freeze({
+	const context: ProviderContext = Object.freeze({
 		kv: extensionKv(source),
 		settings: Object.freeze({
 			get: <T>(key: string) =>
@@ -927,7 +985,60 @@ export function providerContext(source: ProviderContextSource, net: NetOptions):
 		fetch: extensionFetch(net),
 		// The picker reader (connectors.md §2.8).
 		readFile: (value: unknown) => openFileField(storage, value),
+		// A picker's: it answers 503 while another request refreshes (connectors.md §10.5).
+		tokenSource: (credential: string) =>
+			openTokenSource(
+				tokenDeps(source, net, () => context, { ...opts, wait: false }),
+				credential,
+			),
 	});
+	return context;
+}
+
+/** A fetch's limits on its token sources, and the credential store when it isn't the context's. */
+interface TokenSourceOptions {
+	deadline?: number;
+	now?: () => number;
+	credentials?: CredentialSettings;
+	wait?: boolean;
+}
+
+/** The core's token-source dependencies over a provider context's parts (connectors.md §10.5). */
+function tokenDeps(
+	source: ProviderContextSource,
+	net: NetOptions,
+	context: () => ProviderContext,
+	opts: TokenSourceOptions,
+): TokenDeps {
+	return {
+		kv: source.kv,
+		settings: opts.credentials ?? source.settings,
+		protocol: source.oauth,
+		context,
+		fetch: extensionFetch(net),
+		...(opts.now ? { now: opts.now } : {}),
+		...(opts.deadline === undefined ? {} : { deadline: opts.deadline }),
+		...(opts.wait === undefined ? {} : { wait: opts.wait }),
+	};
+}
+
+/**
+ * A fetch's token source for the stored OAuth credential `name`, carrying its kind and profile:
+ * its writes stop by the fetch's deadline.
+ */
+function tokenSourceOf(
+	deps: SourceDeps,
+	name: string,
+	credential: Pick<OAuthCredential, "kind" | "profile">,
+	deadline: number,
+): TokenSource {
+	const opts = { deadline, now: deps.now, credentials: deps.settings };
+	const context = providerContext(deps.context, deps.net, opts);
+	return createTokenSource(
+		tokenDeps(deps.context, deps.net, () => context, opts),
+		name,
+		credential,
+	);
 }
 
 /**
@@ -1007,7 +1118,9 @@ export async function attachmentRefreshOf(
 	const inputs = async (): Promise<Omit<RefreshInput, "refresh">> => {
 		const secrets: Record<string, string> = {};
 		for (const [secret, name] of namedCredentials(config)) {
-			secrets[secret] = (await storedCredential(deps, name)).value;
+			const stored = await storedCredential(deps, name);
+			// An OAuth credential has no value; refreshing a link gets no token in Wave 5.
+			if (!isOAuthCredential(stored)) secrets[secret] = stored.value;
 		}
 		return {
 			config: frozenCopy(config),
@@ -1034,10 +1147,19 @@ async function fetchFromProvider(
 ): Promise<DownloadResult & { pin?: Record<string, string> }> {
 	const provider = providerOf(deps, source.kind as string);
 	const config = source.config ?? {};
+	// The provider's own total (`totalMs`, checked when it registered) replaces the core's.
+	const limits =
+		provider.totalMs === undefined ? deps.limits : { ...deps.limits, totalMs: provider.totalMs };
+	const deadline = deps.now() + limits.totalMs;
 	const secrets: Record<string, string> = {};
+	// Connectors.md §2.5: an entry naming an OAuth credential gets a token source, not a value.
+	const tokens: Record<string, TokenSource> = {};
 	for (const [secret, name] of namedCredentials(config)) {
-		secrets[secret] = (await storedCredential(deps, name)).value;
+		const stored = await storedCredential(deps, name);
+		if (isOAuthCredential(stored)) tokens[secret] = tokenSourceOf(deps, name, stored, deadline);
+		else secrets[secret] = stored.value;
 	}
+	if (Object.keys(tokens).length > 0 && !deps.context.oauth) throw proRequired();
 	const uploads = new EmDashUploads(deps.storage);
 	const previous =
 		source.lastFetch && !force && (await uploads.exists(source.lastFetch.uploadId))
@@ -1090,10 +1212,7 @@ async function fetchFromProvider(
 	const readFile: ProviderFetchInput["readFile"] = (field) =>
 		openFileField(deps.storage, Object.hasOwn(config, field) ? config[field] : undefined);
 	// Frozen copies, so a provider can neither change the stored row nor the core's limits. Made
-	// before the provider runs, so a copy that fails is the core's error, not the provider's. A
-	// provider's own total (`totalMs`, checked when it registered) replaces the core's.
-	const limits =
-		provider.totalMs === undefined ? deps.limits : { ...deps.limits, totalMs: provider.totalMs };
+	// before the provider runs, so a copy that fails is the core's error, not the provider's.
 	const input: ProviderFetchInput = {
 		config: frozenCopy(config),
 		secrets,
@@ -1102,9 +1221,14 @@ async function fetchFromProvider(
 		stage,
 		limits: frozenCopy(limits),
 		now: deps.now,
-		context: providerContext(deps.context, deps.net),
+		context: providerContext(deps.context, deps.net, {
+			deadline,
+			now: deps.now,
+			credentials: deps.settings,
+		}),
 		readPrevious,
 		readFile,
+		tokens: Object.freeze(tokens),
 	};
 	let result: DownloadResult & { pin?: unknown };
 	try {

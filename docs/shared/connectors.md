@@ -652,12 +652,16 @@ Wave 5 adds (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations
   name, and refuses to use it with `PRO_REQUIRED` (section 7).
 - **Token sources.** The connector never reads an OAuth credential's fields or tokens.
   - EmDash: `ProviderFetchInput.tokens: Record<string, TokenSource>`, one per `credential` field whose credential is
-    an OAuth kind, keyed by the field's name. `ProviderContext.tokenSource(name)` serves picker routes.
-    `ProviderContext` gains nothing else for credentials; Wave 5's file fields add the picker reader (below).
-  - A `TokenSource` has `get()`, which answers an access token (refreshing it first when needed, section 10.5), and
-    `invalidate()`, which a source calls once after a `401`.
-  - It also carries the credential's `kind` and `profile`, so a connector can refuse a credential made for another
-    provider, and, for the `shopify` profile only, `shop?: string`: the credential's shop as section 10.2 stores it
+    an OAuth kind, keyed by the field's name. `ProviderContext.tokenSource(name)` serves picker routes; it answers a
+    promise, because it reads the credential's kind and profile first (`PRO_REQUIRED` without the protocol,
+    `CREDENTIAL_MISSING` or `BAD_CONFIG` for a name that isn't an OAuth credential). `ProviderContext` gains nothing
+    else for credentials; Wave 5's file fields add the picker reader (below).
+  - A `TokenSource` carries the credential's `kind` (`"oauth2-client"` or `"oauth2-code"`) and `profile`
+    (`"generic"`, `"google"` or `"shopify"`), read-only, so a connector can refuse a credential it can't use before
+    sending anything: GraphQL refuses a `shopify` one, whose token is the shop's admin token, with `BAD_CONFIG`
+    (section 2.10). It has `get()`, which answers an access token (refreshing it first when needed, section 10.5),
+    and `invalidate()`, which a source calls once after a `401`.
+  - For the `shopify` profile only, it also carries `shop?: string`: the credential's shop as section 10.2 stores it
     (lower-cased), so the Shopify connector can refuse a credential made for another store (section 2.19.8, D51).
   - The URL source's fetcher sends `Authorization: Bearer <token>` on every page, and after a `401` calls
     `invalidate()` once.
@@ -4705,8 +4709,9 @@ a local development site can connect to a provider that accepts a `localhost` re
 
 ### 10.5 Using and refreshing tokens
 
-The core owns the token source. Providers and the URL source get a `TokenSource` (`get()`, `invalidate()`); a picker
-route gets one from `ProviderContext.tokenSource(name)`. The extension never touches storage.
+The core owns the token source. Providers and the URL source get a `TokenSource` (`kind`, `profile`, `get()`,
+`invalidate()`, section 2.8); a picker route gets one from `ProviderContext.tokenSource(name)`. The extension never
+touches storage.
 
 **`get()`** first calls the protocol's `require(context)`, the licence gate, so the free URL source can't use or refresh
 a token without an active licence. It then answers the stored access token while `expiresAt` is more than 60 s away

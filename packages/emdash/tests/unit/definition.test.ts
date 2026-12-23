@@ -27,6 +27,9 @@ const ROUTES = [
 	"sources/overview",
 	"sources/kinds",
 	"credentials/set",
+	"oauth/start",
+	"oauth/complete",
+	"oauth/disconnect",
 	"credentials/delete",
 	"credentials/list",
 	"jobs/create",
@@ -154,8 +157,15 @@ describe("createPlugin", () => {
 	});
 
 	it("declares every API route with import:execute, but for the public push trigger", () => {
-		expect(Object.keys(plugin.routes).sort()).toEqual([...ROUTES, "schedules/trigger"].sort());
+		expect(Object.keys(plugin.routes).sort()).toEqual(
+			[...ROUTES, "schedules/trigger", "oauth/callback", "push"].sort(),
+		);
 		for (const name of ROUTES) expect(plugin.routes[name]?.permission).toBe("import:execute");
+		// Wave 5: the sign-in callback and the dormant push route are public, with no permission.
+		for (const name of ["oauth/callback", "push"]) {
+			expect(plugin.routes[name]).toMatchObject({ public: true, response: "raw" });
+			expect(plugin.routes[name]).not.toHaveProperty("permission");
+		}
 		// Task 33: checked by its token alone; no role, so no permission.
 		expect(plugin.routes["schedules/trigger"]).toMatchObject({ public: true, methods: ["POST"] });
 		expect(plugin.routes["schedules/trigger"]).not.toHaveProperty("permission");

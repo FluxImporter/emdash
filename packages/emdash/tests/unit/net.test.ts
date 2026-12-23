@@ -14,6 +14,7 @@ import {
 	nodeResolver,
 	type PostInit,
 	parseSourceUrl,
+	RequestNotSentError,
 	type Resolver,
 	URL_MAX_LENGTH,
 	UrlSourceError,
@@ -1052,5 +1053,41 @@ describe("allowPrivateNetwork", () => {
 
 	it("is off when fluxImporterRoutes() did not set it", () => {
 		expect(allowPrivateNetwork()).toBe(false);
+	});
+});
+
+describe("RequestNotSentError (connectors.md §10.5)", () => {
+	const GET = { method: "GET" as const, headers: {} };
+	const failing = (cause: unknown) =>
+		extensionFetch({
+			resolver: async () => ["93.184.215.14"],
+			allowPrivateNetwork: false,
+			fetch: async () => {
+				throw new TypeError("fetch failed", { cause });
+			},
+		});
+
+	it("marks a DNS or connect failure as never sent", async () => {
+		for (const code of ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED"]) {
+			const error = await failing({ code })("https://api.example/x", GET).catch((e: unknown) => e);
+			expect(error, code).toBeInstanceOf(RequestNotSentError);
+			expect((error as Error).name).toBe("RequestNotSentError");
+		}
+		const all = await failing({
+			errors: [{ code: "ECONNREFUSED" }, { code: "ECONNREFUSED" }],
+		})("https://api.example/x", GET).catch((e: unknown) => e);
+		expect(all).toBeInstanceOf(RequestNotSentError);
+	});
+
+	it("leaves a failure after sending as it is", async () => {
+		for (const cause of [{ code: "ECONNRESET" }, { code: "UND_ERR_SOCKET" }, undefined]) {
+			const error = await failing(cause)("https://api.example/x", GET).catch((e: unknown) => e);
+			expect(error).not.toBeInstanceOf(RequestNotSentError);
+			expect(error).toBeInstanceOf(TypeError);
+		}
+		const mixed = await failing({
+			errors: [{ code: "ECONNREFUSED" }, { code: "ECONNRESET" }],
+		})("https://api.example/x", GET).catch((e: unknown) => e);
+		expect(mixed).not.toBeInstanceOf(RequestNotSentError);
 	});
 });

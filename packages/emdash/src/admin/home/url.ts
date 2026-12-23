@@ -13,3 +13,16 @@ export function writeTab(tab: TabId): void {
 	url.searchParams.set("tab", tab);
 	window.history.replaceState(window.history.state, "", url.href);
 }
+
+/** Where a finished sign-in lands, its query stripped: the Sources tab (connectors.md §10.3). */
+export const SOURCES_PATH = "/_emdash/admin/plugins/fluximporter/imports?tab=sources";
+
+/** The `sessionStorage` key holding a sign-in's `{ state, tabSecret }` in the tab that started it. */
+export const oauthStorageKey = (state: string) => `fluximporter.oauth.${state}`;
+
+/** Sends the whole window to `url` (a provider's sign-in page). A function, so tests can stub it. */
+export const browser = {
+	navigate(url: string): void {
+		window.location.assign(url);
+	},
+};

@@ -17,8 +17,14 @@ import {
 	ONLY_KEY_MAX,
 	type RecordStatus,
 } from "../engine/types.js";
+import { extensionFetch } from "../sources/net.js";
 import { PAGING_MAX_PAGES, PAGING_MAX_SIZE } from "../sources/paging.js";
-import { type ProviderForm, SOURCE_KIND, type SourceProviders } from "../sources/provider.js";
+import {
+	type OAuthProtocol,
+	type ProviderForm,
+	SOURCE_KIND,
+	type SourceProviders,
+} from "../sources/provider.js";
 import { SOURCE_FORMATS, XLSX_MAX_ROWS } from "../sources/reader.js";
 import {
 	type AgentDeps,
@@ -39,6 +45,7 @@ import {
 	HEADER_NAME,
 	HEADER_VALUE,
 	listCredentials,
+	type OAuthCredentialInput,
 	SECRET_VALUE,
 	setCredential,
 } from "./credentials.js";
@@ -46,6 +53,8 @@ import { clearDryRuns } from "./dry-runs.js";
 import { ENTRY_INFO_MAX_IDS, entriesInfo } from "./entry-info.js";
 import { resolveJobTemplate } from "./job-templates.js";
 import { NOTIFY_MAX_RECIPIENTS, recipientsProblem } from "./notify.js";
+import { oauthRoutes, type SignInDeps } from "./oauth/routes.js";
+import { oauthRedirectUri } from "./oauth/state.js";
 import { schedulesOverview, sourcesOverview } from "./overviews.js";
 import {
 	type ApplyPresetDeps,
@@ -55,6 +64,7 @@ import {
 	listPresets,
 	type Presets,
 } from "./presets.js";
+import { pushRoute } from "./push-route.js";
 import { withRuntime } from "./runtime.js";
 import {
 	armPump,
@@ -101,7 +111,16 @@ import {
 	stagePaste,
 	XLSX_PASTE_MESSAGE,
 } from "./service.js";
-import { boundProvidersOf, buildServices, createJobFrom, type Services } from "./services.js";
+import {
+	boundOAuthOf,
+	boundProvidersOf,
+	buildServices,
+	contextSourceOf,
+	coreNet,
+	createJobFrom,
+	runtimeUploadStorage,
+	type Services,
+} from "./services.js";
 import {
 	clearLastImport,
 	createSource,
@@ -381,6 +400,22 @@ function scheduleDeps(ctx: RouteContext<unknown>, services: RouteServices): Sche
 	};
 }
 
+/** The sign-in routes' dependencies for one request: the core's KV and the bound protocol. */
+function signInDeps(ctx: RouteContext<unknown>): SignInDeps {
+	const source = contextSourceOf(ctx, runtimeUploadStorage);
+	const net = coreNet();
+	return {
+		kv: ctx.kv,
+		settings: ctx.settings,
+		protocol: source.oauth,
+		context: () => providerContext(source, net),
+		fetch: extensionFetch(net),
+		siteUrl: siteUrlOf(ctx),
+		dev: import.meta.env.DEV,
+		warn: (message) => ctx.log.warn(message),
+	};
+}
+
 /** `ctx.site.url` (EmDash's configured site address); undefined without one. */
 function siteUrlOf(ctx: Pick<RouteContext<unknown>, "site">): string | undefined {
 	// Read defensively: a context built by hand (a test, a queue handler) may lack `site`.
@@ -444,9 +479,23 @@ export function toRouteError(e: unknown): unknown {
 	return e;
 }
 
-/** `sources/kinds`: each provider's kind, label (its form's, else the kind) and form, by kind. */
-export function sourceKinds(providers: SourceProviders = new Map()): {
+/** What the admin needs to offer OAuth 2.0 credentials (connectors.md §10.2), with Pro only. */
+export interface OAuthAvailability {
+	profiles: OAuthProtocol["profiles"];
+	/** The redirect URL to register; null when the site's URL can't take one. */
+	redirectUri: string | null;
+}
+
+/**
+ * `sources/kinds`: each provider's kind, label (its form's, else the kind) and form, by kind;
+ * and whether OAuth 2.0 credentials can be offered, with the redirect URL to register.
+ */
+export function sourceKinds(
+	providers: SourceProviders = new Map(),
+	oauth?: { protocol: OAuthProtocol | undefined; siteUrl: string | undefined; dev: boolean },
+): {
 	kinds: { kind: string; label: string; form: ProviderForm | null }[];
+	oauth?: OAuthAvailability;
 } {
 	const kinds = [...providers.values()].map((p) => ({
 		kind: p.kind,
@@ -454,7 +503,25 @@ export function sourceKinds(providers: SourceProviders = new Map()): {
 		form: p.form ?? null,
 	}));
 	kinds.sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
-	return { kinds };
+	const protocol = oauth?.protocol;
+	// Left out without Pro, so the answer is the one older cores gave.
+	if (!protocol) return { kinds };
+	let redirectUri: string | null = null;
+	try {
+		if (oauth.siteUrl !== undefined) redirectUri = oauthRedirectUri(oauth.siteUrl, oauth.dev);
+	} catch {
+		// The admin shows the BAD_CONFIG message instead (oauth/start answers it).
+	}
+	return {
+		kinds,
+		oauth: {
+			profiles: {
+				"oauth2-client": [...protocol.profiles["oauth2-client"]],
+				"oauth2-code": [...protocol.profiles["oauth2-code"]],
+			},
+			redirectUri,
+		},
+	};
 }
 
 /** Builds the engine's dependencies for one request and maps service errors to HTTP errors. */
@@ -1110,6 +1177,26 @@ function agentRoute<T>(
 	);
 }
 
+/**
+ * `credentials/set` for the OAuth kinds (connectors.md §10.2): bounded strings here, the rules in
+ * `setCredential`. Never tokens: only the core's completion and refresh write those.
+ */
+const OAUTH_CREDENTIAL_INPUT = z
+	.object({
+		name: credentialName,
+		kind: z.enum(["oauth2-client", "oauth2-code"]),
+		profile: z.enum(["generic", "google", "shopify"]).optional(),
+		authorizeUrl: z.string().max(2048).optional(),
+		tokenUrl: z.string().max(2048).optional(),
+		shop: z.string().max(255).optional(),
+		clientId: z.string().min(1).max(512),
+		clientSecret: z.string().max(4096).optional(),
+		scope: z.string().max(2048).optional(),
+		audience: z.string().max(512).optional(),
+		clientAuth: z.enum(["basic", "post", "none"]).optional(),
+	})
+	.strict();
+
 export const routes: Record<string, PluginRoute> = {
 	"sources/sample": route(
 		z.object({
@@ -1139,17 +1226,29 @@ export const routes: Record<string, PluginRoute> = {
 		z.union([
 			z.object({ name: credentialName, kind: z.literal("secret"), value: secretValue }),
 			z.object({ name: credentialName, header: headerName, value: headerValue }),
+			OAUTH_CREDENTIAL_INPUT,
 		]),
 		(ctx) =>
-			withServices(ctx, () =>
-				setCredential(
-					ctx.settings,
-					ctx.input.name,
-					"kind" in ctx.input
-						? { kind: "secret", value: ctx.input.value }
-						: { kind: "header", header: ctx.input.header, value: ctx.input.value },
-				),
-			),
+			withServices(ctx, () => {
+				const input = ctx.input;
+				if ("header" in input) {
+					return setCredential(ctx.settings, input.name, {
+						kind: "header",
+						header: input.header,
+						value: input.value,
+					});
+				}
+				if (input.kind === "secret") {
+					return setCredential(ctx.settings, input.name, { kind: "secret", value: input.value });
+				}
+				// Connectors.md §10.2: the fields are checked by `setCredential`; the URLs against the
+				// site's own network rules.
+				const { name, ...credential } = input;
+				return setCredential(ctx.settings, name, credential as OAuthCredentialInput, {
+					dev: import.meta.env.DEV,
+					allowPrivateNetwork: allowPrivateNetwork(),
+				});
+			}),
 	),
 
 	"credentials/delete": route(z.object({ name: credentialName }), (ctx) =>
@@ -1252,7 +1351,13 @@ export const routes: Record<string, PluginRoute> = {
 
 	// The source kinds the admin can create, with the forms that ask for their config. Not an MCP
 	// tool: the agent reads sources through list_sources.
-	"sources/kinds": route(z.object({}), async (ctx) => sourceKinds(boundProvidersOf(ctx))),
+	"sources/kinds": route(z.object({}), async (ctx) =>
+		sourceKinds(boundProvidersOf(ctx), {
+			protocol: boundOAuthOf(ctx),
+			siteUrl: siteUrlOf(ctx),
+			dev: import.meta.env.DEV,
+		}),
+	),
 
 	"jobs/create": withTemplateBody(
 		route(createInput, (ctx) =>
@@ -1649,6 +1754,12 @@ export const routes: Record<string, PluginRoute> = {
 	),
 
 	"schedules/trigger": pushTrigger,
+
+	// Wave 5 (connectors.md §10.3): sign-in with OAuth 2.0; the callback is public.
+	...oauthRoutes(signInDeps),
+
+	// Wave 5 design appendix §10.4: dormant until train 5D, declared now for one consent.
+	push: pushRoute,
 
 	// M6d: the agent's view of schedules: codes only, no reconciliation (spec Ruling 39).
 	"schedules/overview": {

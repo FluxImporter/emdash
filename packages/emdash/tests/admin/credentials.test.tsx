@@ -1,0 +1,246 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HomeProvider } from "../../src/admin/home/Home.js";
+import { SourcesTab } from "../../src/admin/home/sources/SourcesTab.js";
+import { browser, oauthStorageKey, SOURCES_PATH } from "../../src/admin/home/url.js";
+import { mockRoutes, type RouteHandler, renderAdmin } from "./harness.js";
+import { sourceRow } from "./home-fixtures.js";
+
+const page = <T,>(items: T[]) => ({ items, hasMore: false });
+const REDIRECT = "https://site.example.com/_emdash/api/plugins/fluximporter/oauth/callback";
+
+/** What `sources/kinds` answers with Pro: OAuth 2.0 offered, with the redirect URL. */
+const PRO_KINDS = {
+	kinds: [],
+	oauth: {
+		profiles: {
+			"oauth2-client": ["generic", "shopify"],
+			"oauth2-code": ["generic", "google", "shopify"],
+		},
+		redirectUri: REDIRECT,
+	},
+};
+
+const SIGN_IN = {
+	name: "sheets-login",
+	kind: "oauth2-code",
+	profile: "google",
+	connected: false,
+};
+
+function setup(table: Record<string, RouteHandler>) {
+	const routes = mockRoutes({
+		"sources/list": () => page([sourceRow()]),
+		"credentials/list": () => [],
+		"schedules/list": () => page([]),
+		"sources/kinds": () => PRO_KINDS,
+		...table,
+	});
+	const view = renderAdmin(
+		<HomeProvider>
+			<SourcesTab />
+		</HomeProvider>,
+	);
+	return { ...routes, ...view };
+}
+
+const bodies = (calls: { route: string; body: unknown }[], route: string) =>
+	calls.filter((c) => c.route === route).map((c) => c.body);
+
+afterEach(() => {
+	window.sessionStorage.clear();
+	window.history.replaceState(null, "", "/");
+});
+
+describe("OAuth credentials", () => {
+	it("offers only header and secret credentials without Pro, and never asks for OAuth", async () => {
+		const { user } = setup({ "sources/kinds": () => ({ kinds: [] }) });
+		await user.click(await screen.findByRole("button", { name: "Add a credential" }));
+		const dialog = await screen.findByRole("dialog");
+		await waitFor(() =>
+			expect(
+				within(dialog)
+					.getAllByRole("radio")
+					.map((r) => r.closest("label")?.textContent),
+			).toEqual(["Sent as a header", "Secret"]),
+		);
+		expect(within(dialog).queryByRole("radio", { name: "OAuth 2.0 (sign in)" })).toBeNull();
+	});
+
+	it("saves a generic sign-in credential with its URLs, client and scope", async () => {
+		const { user, calls } = setup({ "credentials/set": () => ({ saved: true }) });
+		await user.click(await screen.findByRole("button", { name: "Add a credential" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.click(await within(dialog).findByRole("radio", { name: "OAuth 2.0 (sign in)" }));
+		await user.type(within(dialog).getByLabelText("Name"), "crm-login");
+		await user.type(
+			within(dialog).getByLabelText("Authorisation URL"),
+			"https://auth.example.com/authorize",
+		);
+		await user.type(within(dialog).getByLabelText("Token URL"), "https://auth.example.com/token");
+		await user.type(within(dialog).getByLabelText("Client ID"), "flux-fixture-client");
+		await user.type(within(dialog).getByLabelText("Client secret"), "test-secret-not-real");
+		await user.type(within(dialog).getByLabelText("Scope"), "read write");
+		expect(within(dialog).getByText(REDIRECT)).toBeVisible();
+		await user.click(within(dialog).getByRole("button", { name: "Save credential" }));
+		await waitFor(() =>
+			expect(bodies(calls, "credentials/set")).toEqual([
+				{
+					name: "crm-login",
+					kind: "oauth2-code",
+					profile: "generic",
+					clientId: "flux-fixture-client",
+					clientSecret: "test-secret-not-real",
+					tokenUrl: "https://auth.example.com/token",
+					scope: "read write",
+					authorizeUrl: "https://auth.example.com/authorize",
+				},
+			]),
+		);
+	});
+
+	it("asks a Shopify client-credentials credential for its shop, not for URLs", async () => {
+		const { user, calls } = setup({ "credentials/set": () => ({ saved: true }) });
+		await user.click(await screen.findByRole("button", { name: "Add a credential" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.click(
+			await within(dialog).findByRole("radio", { name: "OAuth 2.0 (client credentials)" }),
+		);
+		await user.click(within(dialog).getByRole("combobox", { name: "Provider" }));
+		await user.click(await screen.findByRole("option", { name: "Shopify" }));
+		expect(within(dialog).queryByLabelText("Token URL")).toBeNull();
+		await user.type(within(dialog).getByLabelText("Name"), "shop-app");
+		await user.type(within(dialog).getByLabelText("Shop domain"), "Fixture-Shop.myshopify.com");
+		await user.type(within(dialog).getByLabelText("Client ID"), "flux-fixture-client");
+		await user.type(within(dialog).getByLabelText("Client secret"), "test-secret-not-real");
+		await user.click(within(dialog).getByRole("button", { name: "Save credential" }));
+		await waitFor(() =>
+			expect(bodies(calls, "credentials/set")).toEqual([
+				{
+					name: "shop-app",
+					kind: "oauth2-client",
+					profile: "shopify",
+					clientId: "flux-fixture-client",
+					clientSecret: "test-secret-not-real",
+					shop: "fixture-shop.myshopify.com",
+				},
+			]),
+		);
+	});
+
+	it("lists a sign-in credential's provider and status, with Connect", async () => {
+		setup({
+			"credentials/list": () => [
+				SIGN_IN,
+				{ ...SIGN_IN, name: "crm-login", profile: "generic", connected: true },
+				{ ...SIGN_IN, name: "old-login", needsReconnect: true },
+			],
+		});
+		expect(
+			await screen.findByText("OAuth 2.0 (sign in), Google · not connected · not used yet"),
+		).toBeVisible();
+		expect(
+			screen.getByText(
+				"OAuth 2.0 (sign in), Other (any OAuth 2.0 server) · connected · not used yet",
+			),
+		).toBeVisible();
+		expect(
+			screen.getByText("OAuth 2.0 (sign in), Google · needs to sign in again · not used yet"),
+		).toBeVisible();
+		expect(
+			await screen.findByRole("button", { name: "Connect the credential sheets-login" }),
+		).toHaveTextContent("Connect");
+		expect(
+			screen.getByRole("button", { name: "Reconnect the credential crm-login" }),
+		).toBeVisible();
+		expect(
+			screen.getByRole("button", { name: "Disconnect the credential crm-login" }),
+		).toBeVisible();
+		expect(
+			screen.queryByRole("button", { name: "Disconnect the credential sheets-login" }),
+		).toBeNull();
+	});
+
+	it("Connect posts oauth/start, keeps the state and tab secret in sessionStorage, and navigates to the answer", async () => {
+		const navigate = vi.spyOn(browser, "navigate").mockImplementation(() => {});
+		const { user, calls } = setup({
+			"credentials/list": () => [SIGN_IN],
+			"oauth/start": () => ({
+				authorizeUrl: "https://accounts.example.com/o/oauth2/auth?state=fixture-state",
+				state: "fixture-state",
+				tabSecret: "fixture-tab-secret",
+			}),
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Connect the credential sheets-login" }),
+		);
+		await waitFor(() =>
+			expect(navigate).toHaveBeenCalledWith(
+				"https://accounts.example.com/o/oauth2/auth?state=fixture-state",
+			),
+		);
+		expect(bodies(calls, "oauth/start")).toEqual([{ credential: "sheets-login" }]);
+		expect(
+			JSON.parse(window.sessionStorage.getItem(oauthStorageKey("fixture-state")) ?? ""),
+		).toEqual({ state: "fixture-state", tabSecret: "fixture-tab-secret" });
+	});
+
+	it("Disconnect posts oauth/disconnect", async () => {
+		const { user, calls } = setup({
+			"credentials/list": () => [{ ...SIGN_IN, connected: true }],
+			"oauth/disconnect": () => ({ disconnected: true }),
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Disconnect the credential sheets-login" }),
+		);
+		await waitFor(() =>
+			expect(bodies(calls, "oauth/disconnect")).toEqual([{ credential: "sheets-login" }]),
+		);
+	});
+
+	it("on ?oauth=complete it posts complete for a state it started, shows Connected, and strips the query", async () => {
+		window.sessionStorage.setItem(
+			oauthStorageKey("fixture-state"),
+			JSON.stringify({ state: "fixture-state", tabSecret: "fixture-tab-secret" }),
+		);
+		window.history.replaceState(null, "", `${SOURCES_PATH}&oauth=complete&state=fixture-state`);
+		const { calls } = setup({ "oauth/complete": () => ({ result: "connected" }) });
+		expect(
+			await screen.findByText("Connected. The credential can now be used by sources."),
+		).toBeVisible();
+		expect(bodies(calls, "oauth/complete")).toEqual([
+			{ state: "fixture-state", tabSecret: "fixture-tab-secret" },
+		]);
+		expect(window.location.pathname + window.location.search).toBe(SOURCES_PATH);
+		expect(window.sessionStorage.getItem(oauthStorageKey("fixture-state"))).toBeNull();
+	});
+
+	it("shows a refused completion's result in words", async () => {
+		window.sessionStorage.setItem(
+			oauthStorageKey("fixture-state"),
+			JSON.stringify({ state: "fixture-state", tabSecret: "fixture-tab-secret" }),
+		);
+		window.history.replaceState(null, "", `${SOURCES_PATH}&oauth=complete&state=fixture-state`);
+		setup({ "oauth/complete": () => ({ result: "invalid_grant" }) });
+		expect(
+			await screen.findByText("The provider refused the sign-in code. Connect again."),
+		).toBeVisible();
+	});
+
+	it("ignores a state this tab didn't start", async () => {
+		window.history.replaceState(null, "", `${SOURCES_PATH}&oauth=complete&state=foreign-state`);
+		const { calls } = setup({});
+		expect(await screen.findByRole("heading", { level: 2, name: "Credentials" })).toBeVisible();
+		expect(bodies(calls, "oauth/complete")).toEqual([]);
+		expect(window.location.search).toContain("state=foreign-state");
+	});
+
+	it("shows a failed callback's result and strips the query", async () => {
+		window.history.replaceState(null, "", `${SOURCES_PATH}&oauth=denied&state=fixture-state`);
+		setup({});
+		expect(
+			await screen.findByText("The sign-in was cancelled or refused at the provider."),
+		).toBeVisible();
+		expect(window.location.pathname + window.location.search).toBe(SOURCES_PATH);
+	});
+});

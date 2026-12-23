@@ -2,6 +2,8 @@ import type { PluginContext } from "emdash";
 import type { KvCollection } from "../engine/ports.js";
 import { isPurging } from "../engine/rollback.js";
 import type { EngineDeps, Job, JobStatus } from "../engine/types.js";
+import { sweepStates } from "./oauth/state.js";
+import { type CoreKv, OAUTH_LOCK_MS, OAUTH_LOCK_PREFIX } from "./oauth/tokens.js";
 import type { ScheduleRow } from "./schedules.js";
 
 export const RETENTION_TASK = "retention";
@@ -380,4 +382,26 @@ export async function syncRetentionTask(
 export async function ensureRetentionScheduled(ctx: Pick<PluginContext, "cron">): Promise<void> {
 	if (!ctx.cron) return;
 	await syncRetentionTask(ctx.cron, await ctx.cron.list());
+}
+
+/**
+ * The OAuth half of the sweep (connectors.md §10.3, §10.5): EmDash's KV has no TTL, so expired
+ * state records (600 s) and locks whose holder died (90 s) are deleted here. A lock is deleted by
+ * compare-and-delete on the revision read, so one taken over meanwhile stays.
+ */
+export async function sweepOAuth(
+	kv: CoreKv,
+	now: number,
+): Promise<{ states: number; locks: number }> {
+	const states = await sweepStates(kv, now);
+	let locks = 0;
+	for (const item of await kv.list(OAUTH_LOCK_PREFIX)) {
+		const read = await kv.getVersioned<{ at?: unknown }>(item.key);
+		const at = read?.value?.at;
+		if (read && !(typeof at === "number" && now - at <= OAUTH_LOCK_MS)) {
+			const deleted = await kv.compareAndDelete(item.key, read.revision);
+			if (deleted.applied) locks++;
+		}
+	}
+	return { states, locks };
 }

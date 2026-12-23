@@ -3,9 +3,11 @@ import { apiFetch, parseApiResponse } from "emdash/plugin-utils";
 import type { Fence } from "../emdash/fence.js";
 import type { Remap } from "../engine/remap.js";
 import type { Job, JobStatus, RecordRow, RecordStatus } from "../engine/types.js";
-import type { CredentialInfo } from "../plugin/credentials.js";
+import type { CredentialInfo, OAuthCredentialInput } from "../plugin/credentials.js";
 import type { EntryInfo } from "../plugin/entry-info.js";
+import type { OAuthResult } from "../plugin/oauth/state.js";
 import type { ApplyPresetReply } from "../plugin/presets.js";
+import type { OAuthAvailability } from "../plugin/routes.js";
 import type {
 	CreateScheduleInput,
 	ScheduleView,
@@ -276,7 +278,9 @@ export const api = {
 			| { name: string; url: string; credential?: string }
 			| { name: string; kind: string; config: Record<string, unknown> },
 	) => callRoute<SourceRow>("sources/create", i),
-	sourceKinds: () => callRoute<{ kinds: SourceKindInfo[] }>("sources/kinds", {}),
+	/** With Pro, `oauth` says which OAuth 2.0 profiles it signs in with and the redirect URL. */
+	sourceKinds: () =>
+		callRoute<{ kinds: SourceKindInfo[]; oauth?: OAuthAvailability }>("sources/kinds", {}),
 	/**
 	 * Asks a choice field's route (an extension's, such as `pro/airtable/bases`) for its items, with
 	 * the picker request of connectors.md §2.8. A POST with `X-EmDash-Request: 1`, as every call.
@@ -329,8 +333,17 @@ export const api = {
 	setCredential: (
 		i:
 			| { name: string; header: string; value: string }
-			| { name: string; kind: "secret"; value: string },
+			| { name: string; kind: "secret"; value: string }
+			| ({ name: string } & OAuthCredentialInput),
 	) => callRoute<CredentialInfo>("credentials/set", i),
+	/** Starts a sign-in (connectors.md §10.3): the address to send the whole window to. */
+	oauthStart: (i: { credential: string }) =>
+		callRoute<{ authorizeUrl: string; state: string; tabSecret: string }>("oauth/start", i),
+	/** Completes a sign-in this tab started, with the tab secret kept in `sessionStorage`. */
+	oauthComplete: (i: { state: string; tabSecret: string }) =>
+		callRoute<{ result: OAuthResult; code?: string; message?: string }>("oauth/complete", i),
+	oauthDisconnect: (i: { credential: string }) =>
+		callRoute<{ disconnected: true }>("oauth/disconnect", i),
 	deleteCredential: (i: { name: string }) => callRoute<{ deleted: true }>("credentials/delete", i),
 	listSchedules: (i: { cursor?: string }, signal?: AbortSignal) =>
 		callRoute<Page<ScheduleView>>("schedules/list", i, signal),

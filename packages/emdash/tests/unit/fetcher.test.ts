@@ -1022,3 +1022,130 @@ describe("downloadSource with paging", () => {
 		expect(result.fetch.pages).toBe(1);
 	});
 });
+
+describe("downloadSource with an OAuth token (connectors.md §10.5)", () => {
+	const API = "https://api.example.com";
+	const json = (body: unknown, headers: Record<string, string> = {}, status = 200) =>
+		new Response(JSON.stringify(body), {
+			status,
+			headers: { "content-type": "application/json", ...headers },
+		});
+
+	/** A token source handing out t1, then t2, t3… on each invalidate(). */
+	function tokens() {
+		let n = 1;
+		return {
+			kind: "oauth2-code" as const,
+			profile: "generic" as const,
+			get: vi.fn(async () => `t${n}`),
+			invalidate: vi.fn(async () => `t${++n}`),
+		};
+	}
+
+	function api(pages: (url: URL, auth: string | null) => Response) {
+		const storage = new FakeStorage();
+		const auth: Array<string | null> = [];
+		const deps: FetcherDeps = {
+			storage,
+			net: {
+				allowPrivateNetwork: false,
+				resolver: async () => ["93.184.215.14"],
+				fetch: async (input, init) => {
+					const url = new URL(String(input));
+					const header = new Headers(init?.headers).get("authorization");
+					auth.push(header);
+					if (url.origin !== API) return json([]);
+					return pages(url, header);
+				},
+			},
+			limits: { maxBytes: 10_000, headersMs: 15_000, totalMs: 120_000, bufferBytes: 5_000 },
+			workers: false,
+			now: () => NOW,
+		};
+		return { deps, auth };
+	}
+
+	const PAGED = {
+		paged: { paging: { kind: "link" as const }, format: "json" as const, records: "items" },
+	};
+
+	it("the URL source sends Bearer on every page and calls invalidate once after 401", async () => {
+		let refused = false;
+		const { deps, auth } = api((url, header) => {
+			const p = Number(url.searchParams.get("p") ?? "1");
+			if (header === "Bearer t1" && !refused) {
+				refused = true;
+				return json({ error: "expired" }, {}, 401);
+			}
+			return json({ items: [p] }, p < 2 ? { link: "</c?p=2>; rel=next" } : {});
+		});
+		const source = tokens();
+		const result = await downloadSource(deps, {
+			url: `${API}/c?p=1`,
+			force: false,
+			bearer: source,
+			...PAGED,
+		});
+		expect(auth).toEqual(["Bearer t1", "Bearer t2", "Bearer t2"]);
+		expect(source.invalidate).toHaveBeenCalledOnce();
+		expect(result.fetch.pages).toBe(2);
+	});
+
+	it("a second 401 is AUTH_FAILED, quoting no token", async () => {
+		const { deps, auth } = api(() => json({ error: "nope Bearer t2" }, {}, 401));
+		const source = tokens();
+		const error = await failure(
+			downloadSource(deps, { url: `${API}/c`, force: false, bearer: source }),
+		);
+		expect(error.code).toBe("AUTH_FAILED");
+		expect(error.message).not.toMatch(/t1|t2/);
+		expect(auth).toEqual(["Bearer t1", "Bearer t2"]);
+		expect(source.invalidate).toHaveBeenCalledOnce();
+	});
+
+	it("invalidates once per fetch: a later page's 401 after the retry fails", async () => {
+		const { deps, auth } = api((url, header) => {
+			const p = Number(url.searchParams.get("p") ?? "1");
+			if (p === 1 && header === "Bearer t1") return json({}, {}, 401);
+			if (p === 2) return json({}, {}, 401);
+			return json({ items: [p] }, { link: "</c?p=2>; rel=next" });
+		});
+		const error = await failure(
+			downloadSource(deps, { url: `${API}/c?p=1`, force: false, bearer: tokens(), ...PAGED }),
+		);
+		expect(error.code).toBe("AUTH_FAILED");
+		expect(auth).toEqual(["Bearer t1", "Bearer t2", "Bearer t2"]);
+	});
+
+	it("drops the token on a redirect to another origin", async () => {
+		const { deps, auth } = api(
+			() => new Response(null, { status: 302, headers: { location: "https://cdn.example.com/x" } }),
+		);
+		await downloadSource(deps, { url: `${API}/c`, force: false, bearer: tokens() }).catch(() => {});
+		expect(auth).toEqual(["Bearer t1", null]);
+	});
+
+	it("a token source's refusal is the fetch's, before any request", async () => {
+		const { deps, auth } = api(() => json({ items: [] }));
+		const refusal = Object.assign(new Error("needs Flux Importer Pro"), { code: "PRO_REQUIRED" });
+		await expect(
+			downloadSource(deps, {
+				url: `${API}/c`,
+				force: false,
+				bearer: {
+					kind: "oauth2-code",
+					profile: "generic",
+					get: async () => Promise.reject(refusal),
+					invalidate: vi.fn(),
+				},
+			}),
+		).rejects.toBe(refusal);
+		expect(auth).toEqual([]);
+	});
+
+	it("an unpaged source sends the token and its validators together", async () => {
+		const { deps, auth } = api(() => json({ items: [1] }));
+		await downloadSource(deps, { url: `${API}/c`, force: false, bearer: tokens() });
+		expect(auth).toEqual(["Bearer t1"]);
+	});
+});

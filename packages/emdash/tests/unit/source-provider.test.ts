@@ -11,6 +11,7 @@ import {
 	ProviderError,
 	type ProviderFetchInput,
 	type ProviderForm,
+	type ProviderFormField,
 	type RefreshInput,
 	type SourceProvider,
 } from "../../src/index.js";
@@ -39,6 +40,14 @@ import {
 } from "../../src/sources/provider.js";
 import { FakeStorage, MemoryKv, MemoryPluginKv, MemorySettings } from "./fakes.js";
 import { streamOf } from "./helpers.js";
+import {
+	CLIENT_CREDENTIAL,
+	CODE_CREDENTIAL,
+	fixtureTokens,
+	SHOPIFY_CREDENTIAL,
+	saveOAuth,
+	stubProtocol,
+} from "./oauth-fakes.js";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const AT = "2026-10-26T09:00:00.000Z";
@@ -2153,5 +2162,115 @@ describe("source providers through the plugin's routes", () => {
 		expect(await call("sources/update", { id: row.id, config: { body: "y" } })).toMatchObject({
 			config: { body: "y" },
 		});
+	});
+});
+
+describe("a provider's OAuth credential field (connectors.md §2.8)", () => {
+	const field = (over: Partial<ProviderFormField> = {}): ProviderFormField => ({
+		name: "credential",
+		label: "Sign-in",
+		type: "credential",
+		kinds: ["oauth2-code", "oauth2-client"],
+		...over,
+	});
+	const withField = (f: ProviderFormField) => {
+		const fake = fakeProvider();
+		fake.provider.form = {
+			label: "Fake",
+			fields: [{ name: "body", label: "Body", type: "text" }, f],
+		};
+		return fake;
+	};
+
+	it("a provider gets tokens keyed by credential field, for OAuth credentials only", async () => {
+		const fake = withField(field());
+		let input: ProviderFetchInput | undefined;
+		fake.behave.fetch = async (i) => {
+			input = i;
+			throw new ProviderError("BAD_CONFIG", "stop");
+		};
+		const { deps } = setup({ providers: [fake.provider] });
+		const protocol = stubProtocol();
+		deps.context = { ...deps.context, oauth: protocol };
+		await saveOAuth(deps.settings as MemorySettings, "api", CODE_CREDENTIAL, fixtureTokens());
+		await setCredential(deps.settings, "plain", { kind: "header", header: "X-Key", value: "k1" });
+		await createSource(deps, {
+			name: "A",
+			kind: "fake",
+			config: { body: "x", credentials: { credential: "api", other: "plain" } },
+		});
+		await fetchSource(deps, "S1").catch(() => {});
+		expect(Object.keys(input?.tokens ?? {})).toEqual(["credential"]);
+		expect(input?.secrets).toEqual({ other: "k1" });
+		const token = input?.tokens.credential;
+		expect(token).toMatchObject({ kind: "oauth2-code", profile: "generic" });
+		expect(await token?.get()).toBe("fixture-access");
+		expect(JSON.stringify(input?.secrets)).not.toContain("not-real");
+	});
+
+	it("a credential field refuses a credential of another kind or profile", async () => {
+		const { deps } = setup({
+			providers: [withField(field({ kinds: ["oauth2-code"], profile: "google" })).provider],
+		});
+		await setCredential(deps.settings, "plain-secret", { kind: "secret", value: "s" });
+		await saveOAuth(deps.settings as MemorySettings, "client", CLIENT_CREDENTIAL);
+		await saveOAuth(deps.settings as MemorySettings, "store", SHOPIFY_CREDENTIAL);
+		for (const name of ["plain-secret", "client", "store"]) {
+			await expect(
+				createSource(deps, {
+					name: `S-${name}`,
+					kind: "fake",
+					config: { body: "x", credentials: { credential: name } },
+				}),
+			).rejects.toMatchObject({ code: "BAD_CONFIG", status: 400 });
+		}
+	});
+
+	it("an OAuth credential named in a plain secret entry is BAD_CONFIG", async () => {
+		const { deps } = setup({ providers: [withField(field()).provider] });
+		await saveOAuth(deps.settings as MemorySettings, "api", CODE_CREDENTIAL);
+		await expect(
+			createSource(deps, {
+				name: "A",
+				kind: "fake",
+				config: { body: "x", credentials: { password: "api" } },
+			}),
+		).rejects.toMatchObject({ code: "BAD_CONFIG" });
+	});
+
+	it("a fetch naming an OAuth credential without a protocol fails PRO_REQUIRED before the provider runs", async () => {
+		const fake = withField(field());
+		const { deps } = setup({ providers: [fake.provider] });
+		await saveOAuth(deps.settings as MemorySettings, "api", CODE_CREDENTIAL, fixtureTokens());
+		await createSource(deps, {
+			name: "A",
+			kind: "fake",
+			config: { body: "x", credentials: { credential: "api" } },
+		});
+		await expect(fetchSource(deps, "S1")).rejects.toMatchObject({
+			code: "PRO_REQUIRED",
+			status: 403,
+		});
+		expect(fake.calls).toEqual([]);
+	});
+
+	it("the provider context's tokenSource carries kind and profile, and refuses a plain credential", async () => {
+		const { deps } = setup();
+		deps.context = { ...deps.context, oauth: stubProtocol() };
+		await saveOAuth(deps.settings as MemorySettings, "store", SHOPIFY_CREDENTIAL, fixtureTokens());
+		await setCredential(deps.settings, "plain", { kind: "header", header: "X-Key", value: "k1" });
+		const context = providerContext(deps.context, deps.net);
+		expect(await context.tokenSource("store")).toMatchObject({
+			kind: "oauth2-code",
+			profile: "shopify",
+		});
+		await expect(context.tokenSource("plain")).rejects.toMatchObject({ code: "BAD_CONFIG" });
+	});
+
+	it("refuses a credential field without kinds, or with an unknown profile", () => {
+		for (const bad of [field({ kinds: [] }), field({ profile: "github" })]) {
+			const fake = withField(bad);
+			expect(() => providerRegistry([fake.provider])).toThrow(/credential field/);
+		}
 	});
 });

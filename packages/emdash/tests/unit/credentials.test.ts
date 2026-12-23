@@ -4,11 +4,21 @@ import {
 	deleteCredential,
 	getCredential,
 	listCredentials,
+	oauthIdentity,
 	SECRET_VALUE,
 	setCredential,
 } from "../../src/plugin/credentials.js";
 import { ServiceError } from "../../src/plugin/service.js";
 import { MemorySettings } from "./fakes.js";
+import {
+	CLIENT_CREDENTIAL,
+	CODE_CREDENTIAL,
+	fixtureTokens,
+	GOOGLE_CREDENTIAL,
+	SHOPIFY_CREDENTIAL,
+	saveOAuth,
+	tokensOf,
+} from "./oauth-fakes.js";
 
 const BEARER = { kind: "header" as const, header: "Authorization", value: "Bearer s3cret-token" };
 const API_KEY = { kind: "header" as const, header: "X-Api-Key", value: "k-123" };
@@ -196,5 +206,140 @@ describe("credentials", () => {
 			{ name: "sftp-key", kind: "secret" },
 		]);
 		expect(JSON.stringify(list)).not.toContain("PRIVATE");
+	});
+});
+
+describe("OAuth credentials (connectors.md §10.2)", () => {
+	it("lists an oauth2-code credential without secrets", async () => {
+		const settings = new MemorySettings();
+		await saveOAuth(settings, "api", CODE_CREDENTIAL);
+		await saveOAuth(settings, "api2", CODE_CREDENTIAL, fixtureTokens());
+		await saveOAuth(settings, "client", CLIENT_CREDENTIAL, fixtureTokens());
+		const list = await listCredentials(settings);
+		expect(list).toContainEqual(
+			expect.objectContaining({
+				name: "api",
+				kind: "oauth2-code",
+				profile: "generic",
+				connected: false,
+			}),
+		);
+		expect(list).toContainEqual({
+			name: "api2",
+			kind: "oauth2-code",
+			profile: "generic",
+			connected: true,
+			connectedAt: fixtureTokens().connectedAt,
+			expiresAt: fixtureTokens().expiresAt,
+			scope: "catalog.read",
+		});
+		expect(list).toContainEqual({ name: "client", kind: "oauth2-client", profile: "generic" });
+		expect(JSON.stringify(list)).not.toMatch(
+			/fixture-client-secret|fixture-access|fixture-refresh|not-real/,
+		);
+	});
+
+	it("drops tokens when tokenUrl, clientId, scope, shop or profile changes, and keeps them for a new clientSecret", async () => {
+		const settings = new MemorySettings();
+		for (const [name, change] of [
+			["a", { clientId: "other" }],
+			["b", { tokenUrl: "https://auth.example.com/other" }],
+			["c", { scope: "catalog.write" }],
+			["d", { authorizeUrl: "https://auth.example.com/other" }],
+		] as const) {
+			await saveOAuth(settings, name, CODE_CREDENTIAL, fixtureTokens());
+			await setCredential(settings, name, { ...CODE_CREDENTIAL, ...change });
+			expect(await tokensOf(settings, name), name).toBeUndefined();
+		}
+		await saveOAuth(settings, "store", SHOPIFY_CREDENTIAL, fixtureTokens());
+		await setCredential(settings, "store", { ...SHOPIFY_CREDENTIAL, shop: "other.myshopify.com" });
+		expect(await tokensOf(settings, "store")).toBeUndefined();
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
+		await setCredential(settings, "sheets", { ...CODE_CREDENTIAL });
+		expect(await tokensOf(settings, "sheets")).toBeUndefined();
+
+		await saveOAuth(settings, "api2", CODE_CREDENTIAL, fixtureTokens());
+		await setCredential(settings, "api2", {
+			...CODE_CREDENTIAL,
+			clientSecret: "new-secret-not-real",
+		});
+		expect((await tokensOf(settings, "api2"))?.accessToken).toBe("fixture-access");
+		const stored = await getCredential(settings, "api2");
+		expect(stored?.kind === "oauth2-code" && stored.clientSecret).toBe("new-secret-not-real");
+	});
+
+	it("keeps the stored client secret when an edit leaves it out", async () => {
+		const settings = new MemorySettings();
+		await saveOAuth(settings, "api", CODE_CREDENTIAL, fixtureTokens());
+		const { clientSecret: _s, ...withoutSecret } = CODE_CREDENTIAL;
+		await setCredential(settings, "api", withoutSecret);
+		const stored = await getCredential(settings, "api");
+		expect(stored?.kind === "oauth2-code" && stored.clientSecret).toBe(
+			"test-client-secret-not-real",
+		);
+		expect((await tokensOf(settings, "api"))?.accessToken).toBe("fixture-access");
+	});
+
+	it("fixes the scope of google and shopify into the identity, and applies each profile's defaults", async () => {
+		const settings = new MemorySettings();
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL);
+		await saveOAuth(settings, "pub", {
+			kind: "oauth2-code",
+			authorizeUrl: "https://auth.example.com/a",
+			tokenUrl: "https://auth.example.com/t",
+			clientId: "public-client",
+		});
+		expect(await getCredential(settings, "sheets")).toMatchObject({ clientAuth: "post" });
+		expect(await getCredential(settings, "pub")).toMatchObject({
+			profile: "generic",
+			clientAuth: "none",
+		});
+		const google = await getCredential(settings, "sheets");
+		const withScope = { ...google, scope: "anything" } as typeof google;
+		expect(await oauthIdentity(withScope!)).toBe(await oauthIdentity(google!));
+	});
+
+	it("refuses fields that break a rule with BAD_CONFIG, quoting no secret", async () => {
+		const settings = new MemorySettings();
+		const bad: Record<string, unknown>[] = [
+			{ ...CODE_CREDENTIAL, tokenUrl: "http://auth.example.com/t" },
+			{ ...CODE_CREDENTIAL, authorizeUrl: "http://auth.example.com/a" },
+			{ ...CODE_CREDENTIAL, tokenUrl: "https://10.0.0.1/t" },
+			{ ...CODE_CREDENTIAL, tokenUrl: "https://localhost/t" },
+			{ ...CODE_CREDENTIAL, clientId: "" },
+			{ ...SHOPIFY_CREDENTIAL, shop: "evil.example.com" },
+			{ ...GOOGLE_CREDENTIAL, clientSecret: undefined },
+			{ ...CLIENT_CREDENTIAL, clientSecret: undefined },
+			{ ...CLIENT_CREDENTIAL, profile: "google" },
+			{ ...CODE_CREDENTIAL, clientAuth: "jwt" },
+		];
+		for (const input of bad) {
+			const error = await setCredential(settings, "x", input as never).catch((e: unknown) => e);
+			expect(error, JSON.stringify(input)).toMatchObject({ code: "BAD_CONFIG", status: 400 });
+			expect(String((error as Error).message)).not.toContain("not-real");
+		}
+		expect(await listCredentials(settings)).toEqual([]);
+	});
+
+	it("accepts http localhost URLs in development only", async () => {
+		const settings = new MemorySettings();
+		const local = {
+			...CODE_CREDENTIAL,
+			authorizeUrl: "http://localhost:9000/a",
+			tokenUrl: "http://localhost:9000/t",
+		};
+		await expect(setCredential(settings, "x", local)).rejects.toMatchObject({ code: "BAD_CONFIG" });
+		await expect(
+			setCredential(settings, "x", local, { dev: true, allowPrivateNetwork: true }),
+		).resolves.toMatchObject({ kind: "oauth2-code" });
+	});
+
+	it("reads an older entry kind it doesn't know as no credential", async () => {
+		const settings = new MemorySettings();
+		settings.put(
+			CREDENTIALS_SETTING,
+			JSON.stringify({ odd: { kind: "oauth2-code", profile: "generic", clientId: "x" } }),
+		);
+		expect(await listCredentials(settings)).toEqual([]);
 	});
 });
