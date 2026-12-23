@@ -328,11 +328,14 @@ export const api = {
 			...(i.source === undefined ? {} : { source: i.source }),
 			...(i.hints === undefined ? {} : { hints: i.hints }),
 		}),
-	/** The extension's presets (Wave 1 §2.5); `404 NO_PRESETS` without one. */
-	presets: () =>
+	/**
+	 * The extension's presets (Wave 1 §2.5); `404 NO_PRESETS` without one. With `sourceKind`, those
+	 * offered for it (Wave 6 §3.1).
+	 */
+	presets: (sourceKind?: string) =>
 		callRoute<{ presets: { id: string; label: string; description: string }[] }>(
 			"presets/list",
-			{},
+			sourceKind === undefined ? {} : { sourceKind },
 		),
 	/** The variant and source block; with a collection and locale also the template. */
 	applyPreset: (i: { presetId: string; uploadId: string; collection?: string; locale?: string }) =>

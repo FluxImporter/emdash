@@ -1019,6 +1019,27 @@ describe("provider hardening", () => {
 		}
 	});
 
+	it("refuses a suggest.translationOf that isn't a 1-256 character string at registration", () => {
+		const { provider } = fakeProvider();
+		const hinted = (suggest: unknown) =>
+			({
+				...provider,
+				kind: "contentful",
+				form: { label: "Contentful", fields: [], suggest },
+			}) as SourceProvider;
+		for (const translationOf of ["_id", "_translationOf", "a".repeat(256)]) {
+			expect(() => providerRegistry([hinted({ key: "_id", translationOf })])).not.toThrow();
+		}
+		for (const translationOf of ["", "a".repeat(257), 5, null, ["_id"]]) {
+			expect(
+				() => providerRegistry([hinted({ translationOf })]),
+				JSON.stringify(translationOf),
+			).toThrow(
+				"fluximporter: source provider \"contentful\": its form's suggest.translationOf isn't a key of 1 to 256 characters",
+			);
+		}
+	});
+
 	it("caps the sources/create and sources/update bodies at 256 KiB", () => {
 		const plugin = createPlugin({}, {});
 		expect(SOURCE_BODY_MAX_BYTES).toBe(256 * 1024);

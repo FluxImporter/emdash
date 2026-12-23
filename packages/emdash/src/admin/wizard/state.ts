@@ -42,6 +42,8 @@ export interface SourceChoice {
 	bytes?: number;
 	/** A URL source's ID (Task 32): only a URL source pages, and it can be fetched again. */
 	sourceId?: string;
+	/** A saved source's provider kind (`sftp`, `ghost`); absent for a URL source. */
+	providerKind?: string;
 	/** A saved source's provider form's `suggest` (connectors.md §2.8), sent with each ask. */
 	suggest?: ProviderSuggest;
 	/**
@@ -50,6 +52,16 @@ export interface SourceChoice {
 	 */
 	paged?: PagedBlock;
 }
+
+/**
+ * The source kind `presets/list` filters by (Wave 6 §3.1): the provider's kind for a provider
+ * source, `upload` for a file the user uploaded or pasted, `url` for a URL source.
+ */
+export function presetSourceKind(source: SourceChoice): string {
+	if (source.providerKind !== undefined) return source.providerKind;
+	return source.kind === "upload" || source.kind === "paste" ? "upload" : "url";
+}
+
 /** What a paged fetch's merged file depends on, from the source block. */
 export type PagedBlock = Pick<SourceBlock, "format" | "records" | "paging">;
 export interface ProposedField {
@@ -281,9 +293,16 @@ export function clearsDryRun(state: WizardState, action: WizardAction): boolean 
 	return true;
 }
 
-/** The rows `flagMissingKeys` checks: the key, the slug, the published date and each field. */
+/**
+ * The rows `flagMissingKeys` checks: the key, the slug, the published date, `translationOf` and
+ * each field.
+ */
 const isKeyedRow = (row: string) =>
-	row === "key" || row === "slug" || row === "publishedAt" || row.startsWith("field:");
+	row === "key" ||
+	row === "slug" ||
+	row === "publishedAt" ||
+	row === "translationOf" ||
+	row.startsWith("field:");
 
 /**
  * Marks "check" on each key, slug and field row whose source key the new sample lacks (review
@@ -317,6 +336,21 @@ function metaOf(
 		confidence: s.confidence,
 		rationale: s.rationale,
 		check: s.confidence < 0.5 || flagged,
+	};
+}
+
+/**
+ * The `translationOf` row the source's `suggest.translationOf` proposes (Wave 6 §3.2): only with a
+ * translation locale, and only when the sample has that key; null otherwise. Never `suggest.key`
+ * in its place: a Sanity translation's own `_id` isn't in the default locale.
+ */
+function translationOfProposal(state: WizardState): { mapping: RowMapping; meta: RowMeta } | null {
+	const hint = state.source?.suggest?.translationOf;
+	if (hint === undefined || state.target?.translationLocale == null) return null;
+	if (!(state.columns ?? []).some((c) => c.key === hint)) return null;
+	return {
+		mapping: readingOfKey(hint, state.sourceBlock.format),
+		meta: { origin: "name", confidence: 1, check: false },
 	};
 }
 
@@ -365,6 +399,13 @@ function applySuggestion(state: WizardState, reply: SuggestReply, overwrite: boo
 		}
 		fill(`field:${f.field}`, mapping, metaOf(f, flagged.has(f.field)));
 	}
+	// Always filled: a proposal the sample no longer has a key for is cleared like any other.
+	const proposed = translationOfProposal(state);
+	fill(
+		"translationOf",
+		proposed?.mapping ?? null,
+		proposed?.meta ?? { origin: "name", check: false },
+	);
 	return { rows, meta };
 }
 
@@ -455,7 +496,24 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				locale: action.locale,
 				translationLocale: action.translationLocale,
 			};
-			if (state.target?.collection === action.collection) return { ...state, target };
+			if (state.target?.collection === action.collection) {
+				// A translation ticked after Map suggested: the source's hint proposes the row now,
+				// since Map asks again only when nothing is mapped.
+				const next = { ...state, target };
+				const proposed = translationOfProposal(next);
+				if (
+					proposed === null ||
+					state.suggestion.status !== "done" ||
+					state.rows.translationOf !== undefined
+				) {
+					return next;
+				}
+				return {
+					...next,
+					rows: { ...state.rows, translationOf: proposed.mapping },
+					meta: { ...state.meta, translationOf: proposed.meta },
+				};
+			}
 			return {
 				...state,
 				target,
@@ -508,6 +566,12 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 		case "presetApplied": {
 			if (state.preset === null) return state;
 			const { rows, meta, children } = fromTemplate(action.template);
+			// A preset leaves `translationOf` out (§2.2): the source's hint proposes it.
+			const proposed = translationOfProposal(state);
+			if (proposed !== null) {
+				rows.translationOf = proposed.mapping;
+				meta.translationOf = proposed.meta;
+			}
 			return {
 				...state,
 				rows,

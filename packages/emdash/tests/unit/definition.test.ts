@@ -329,6 +329,9 @@ describe("createPlugin", () => {
 			{ key: "_id", html: ["_content"] },
 			{ html: [] },
 			{ html: ["`Body.html`", "_content"] },
+			// Wave 6: suggest.translationOf, accepted and ignored (the wizard proposes the row).
+			{ key: "_id", referenceMatch: "key", translationOf: "_id" },
+			{ translationOf: "x".repeat(256) },
 		]) {
 			expect(input.safeParse({ ...ok, hints }).success, JSON.stringify(hints)).toBe(true);
 		}
@@ -347,6 +350,9 @@ describe("createPlugin", () => {
 			{ html: ["x".repeat(1025)] },
 			{ html: Array.from({ length: 1001 }, (_, i) => `k${i}`) },
 			{ key: "_id", other: true },
+			{ translationOf: "" },
+			{ translationOf: 5 },
+			{ translationOf: "x".repeat(257) },
 		]) {
 			expect(input.safeParse({ ...ok, hints }).success, JSON.stringify(hints)).toBe(false);
 		}
