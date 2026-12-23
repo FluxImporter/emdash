@@ -612,6 +612,62 @@ describe("child records", () => {
 		expect(entries(deps, "sessions")).toHaveLength(4);
 	});
 
+	it("resumes a cascade after a lost release at the next free index, keeping every row", async () => {
+		const { deps } = makeDeps();
+		const t = template({
+			sessions: { missing: "trash" },
+			extra: { rules: { owner: "courses", missing: { action: "trash", maxPercent: 100 } } },
+		});
+		const five = ["1", "2", "3", "4", "5"].map((id) => session(id));
+		const c102: Course = { id: "C-102", title: "CPR", sessions: [session("1")] };
+		await run(deps, [{ ...C101, sessions: five }, c102], { template: t });
+		const job = await start(deps, [c102], { template: t });
+		let stored = job;
+		while (stored.missing?.stage !== "act") stored = await runBatch(deps, job.id, "h", 2);
+		// Batch A removes the parent and child 0, then stops.
+		stored = await runBatch(deps, job.id, "h", 2);
+		const from = stored.missing?.fromSeq ?? 0;
+		expect(stored.missing?.cascade).toMatchObject({ seq: from, next: 1 });
+		const saved = await deps.jobs.get(job.id);
+		// Batch B removes children 1 and 2; its release is lost.
+		await runBatch(deps, job.id, "h", 2);
+		if (saved) await deps.jobs.put(job.id, saved);
+		// Batch C repairs and finishes.
+		const done = await runToEnd(deps, job.id);
+		expect(done.counters).toMatchObject({ removed: 1, childrenRemoved: 5 });
+		const rows = (await rowsOf(deps, job.id)).filter((r) => r.seq > from - 0.5);
+		expect(rows.map((r) => [r.seq, r.sourceKey, r.status])).toEqual([
+			[cascadeSeq(from, 0), "C-101-1", "removed"],
+			[cascadeSeq(from, 1), "C-101-2", "removed"],
+			[cascadeSeq(from, 2), "C-101-3", "removed"],
+			[cascadeSeq(from, 3), "C-101-4", "removed"],
+			[cascadeSeq(from, 4), "C-101-5", "removed"],
+			[from, "C-101", "removed"],
+		]);
+		const { rollback } = await createRollback(deps, { id: job.id });
+		expect((await runToEnd(deps, rollback.id)).status).toBe("completed");
+		expect(entries(deps, "courses")).toHaveLength(2);
+		expect(entries(deps, "sessions")).toHaveLength(6);
+	});
+
+	it("leaves a child the feed lists under another parent when its old parent is removed", async () => {
+		const { deps } = makeDeps();
+		deps.content.failWrite = (data) =>
+			data.seats === 99 ? new ContentWriteError("emdash_validation", "boom") : null;
+		const t = template({
+			sessions: { missing: "trash", key: { from: "id" } },
+			extra: { rules: { owner: "courses", missing: { action: "trash", maxPercent: 100 } } },
+		});
+		await run(deps, [C101, { id: "C-102", title: "CPR", sessions: [] }], { template: t });
+		// Session 1 moves to C-102 and its write fails; C-101 leaves the feed.
+		const job = await run(deps, [{ id: "C-102", title: "CPR", sessions: [session("1", 99)] }], {
+			template: t,
+		});
+		const removed = (await rowsOf(deps, job.id)).filter((r) => r.status === "removed");
+		expect(removed.map((r) => r.sourceKey)).toEqual(["2", "C-101"]);
+		expect(entryByKey(deps, "sessions", "1")?.trashed).toBe(false);
+	});
+
 	it("counts only departed children whose entry still exists, and unlinks a gone one", async () => {
 		const { deps } = makeDeps();
 		const t = template({ sessions: { missing: "trash" } });
@@ -728,6 +784,23 @@ describe("child records", () => {
 			expect(out.job?.counters.childrenRemoved).toBe(10);
 			expect(out.decided).toBeLessThanOrEqual(10);
 			expect(out.most).toBeLessThan(900);
+		}
+		// The worst mix: an unpublish map, 120 parents whose children are all in the feed, then
+		// ten departures, each under its own parent.
+		{
+			const { deps } = makeDeps();
+			const t = template({ sessions: { missing: "unpublish" } });
+			const courses = Array.from({ length: 130 }, (_, i) => ({
+				id: `C-${i}`,
+				title: `Course ${i}`,
+				sessions: [session("1")],
+			}));
+			await run(deps, courses, { template: t, batchSize: 500 });
+			const later = courses.map((c, i) => (i < 120 ? c : { ...c, sessions: [] }));
+			const job = await start(deps, later, { template: t, batchSize: 500 });
+			const out = await stepBatches(deps, job.id);
+			expect(out.job?.counters.childrenRemoved).toBe(10);
+			expect(out.most).toBeLessThan(700);
 		}
 	}, 60_000);
 

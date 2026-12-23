@@ -487,6 +487,12 @@ async function repair(
 		}
 		cursor = page.hasMore ? page.cursor : undefined;
 	} while (cursor !== undefined);
+	// The pending cascade's parent is counted already, so its row above was passed over: the
+	// cascaded rows a lost release left still move its next index past them.
+	const cascade = phase?.cascade;
+	if (cascade !== undefined && children?.seq === cascade.seq) {
+		cascade.next = Math.max(cascade.next, children.next);
+	}
 	return settled;
 }
 
@@ -1080,7 +1086,7 @@ async function cascade(
 		do {
 			const page = await childLinks(deps, cache, ref, cursor);
 			const candidates = page.items.map((i) => i.data).filter((l) => isCandidate(l, job));
-			const { decided } = await childSeen(
+			const { imported, decided } = await childSeen(
 				deps,
 				job,
 				m.fromSeq,
@@ -1089,7 +1095,8 @@ async function cascade(
 				cache,
 			);
 			for (const child of candidates) {
-				if (decided.has(child.sourceKey)) continue;
+				// A child this feed lists (under another parent, its write failed or locked) stays.
+				if (imported.has(child.sourceKey) || decided.has(child.sourceKey)) continue;
 				if (work.units >= limit || cache.budget - cache.spent < ACT_RESERVE) return false;
 				if (pending.next + 1 >= CASCADE_SLOTS) {
 					throw new Error(`Entry ${pending.entryId} has more children than one cascade can take`);
@@ -1225,7 +1232,7 @@ function stepParent(
  * Pages the job's first-pass rows from `step.nextSeq` and hands each parent the step judges to
  * `each`; a parent with a keyless child gets the job warning instead (§13.4 "Which parents").
  * `each` returns false to stop the batch at that parent, which the next batch reads again; so
- * does a spent budget, before the next parent.
+ * does a budget below `reserve()` before any parent but the call's first.
  */
 async function eachParent(
 	deps: EngineDeps,
@@ -1234,7 +1241,10 @@ async function eachParent(
 	name: string,
 	cache: LookupCache,
 	each: (row: RecordRow & { sourceKey: string; entryId: string }) => Promise<boolean>,
+	reserve: () => number = () => 0,
 ): Promise<Outcome> {
+	let taken = 0;
+	const room = () => taken === 0 || (!cache.exhausted && cache.budget - cache.spent >= reserve());
 	for (let pages = 0; pages < MISSING_PAGES_PER_BATCH; pages++) {
 		cache.spend(COST_CALL);
 		const page = await deps.records.query({
@@ -1245,8 +1255,10 @@ async function eachParent(
 		for (const { data: row } of page.items) {
 			const parent = stepParent(row, step, name);
 			if (parent?.children?.maps[name] === "keyless") addWarning(job, KEYLESS_CHILD_WARNING);
-			else if (parent !== null && (cache.exhausted || !(await each(parent))))
-				return { done: false };
+			else if (parent !== null) {
+				if (!room() || !(await each(parent))) return { done: false };
+				taken++;
+			}
 			step.nextSeq = Math.floor(row.seq) + 1;
 		}
 		if (!page.hasMore) return { done: true };
@@ -1330,7 +1342,8 @@ async function childCount(
  * The act stage of a map (§13.4): each candidate child of a parent read that no child of the map
  * had the key of is decided as the missing phase decides an entry, with the map's action, one
  * row each after the step's earlier rows, within the batch's shared limit, and only with room in
- * the budget for one more (`ACT_RESERVE`).
+ * the budget for one more (`ACT_RESERVE`); it takes another parent only with room for the
+ * batch's remaining decides.
  */
 async function childAct(
 	deps: EngineDeps,
@@ -1344,26 +1357,38 @@ async function childAct(
 ): Promise<Outcome> {
 	const action: MissingAction = map.missing === "unpublish" ? "unpublish" : "trash";
 	work.units += await repair(deps, job, step, cache, true);
-	const out = await eachParent(deps, job, step, name, cache, async (row) => {
-		const ref = parentRef(job.template, name, map, row.entryId);
-		let cursor: string | undefined;
-		do {
-			const page = await childLinks(deps, cache, ref, cursor);
-			const candidates = page.items.map((i) => i.data).filter((l) => isCandidate(l, job));
-			const keys = candidates.map((l) => l.sourceKey);
-			const seen = await childSeen(deps, job, step.fromSeq, name, keys, cache);
-			for (const link of candidates) {
-				if (seen.imported.has(link.sourceKey) || seen.decided.has(link.sourceKey)) continue;
-				if (work.units >= limit || cache.budget - cache.spent < ACT_RESERVE) return false;
-				const ctx = childCtx({ deps, cache }, job, name, map, row, link, action, step);
-				await decideNew(ctx, step.fromSeq + step.rows);
-				step.rows++;
-				work.units++;
-			}
-			cursor = page.hasMore ? page.cursor : undefined;
-		} while (cursor !== undefined);
-		return true;
-	});
+	// As the missing phase's act stage reserves a page of decides (`fits`): another parent only
+	// with room for the batch's remaining decides, so parents whose children are all in the feed
+	// can't spend the budget the decides after them need.
+	const reserve = () => ACT_RESERVE * Math.max(1, limit - work.units);
+	const out = await eachParent(
+		deps,
+		job,
+		step,
+		name,
+		cache,
+		async (row) => {
+			const ref = parentRef(job.template, name, map, row.entryId);
+			let cursor: string | undefined;
+			do {
+				const page = await childLinks(deps, cache, ref, cursor);
+				const candidates = page.items.map((i) => i.data).filter((l) => isCandidate(l, job));
+				const keys = candidates.map((l) => l.sourceKey);
+				const seen = await childSeen(deps, job, step.fromSeq, name, keys, cache);
+				for (const link of candidates) {
+					if (seen.imported.has(link.sourceKey) || seen.decided.has(link.sourceKey)) continue;
+					if (work.units >= limit || cache.budget - cache.spent < ACT_RESERVE) return false;
+					const ctx = childCtx({ deps, cache }, job, name, map, row, link, action, step);
+					await decideNew(ctx, step.fromSeq + step.rows);
+					step.rows++;
+					work.units++;
+				}
+				cursor = page.hasMore ? page.cursor : undefined;
+			} while (cursor !== undefined);
+			return true;
+		},
+		reserve,
+	);
 	if (out.done) nextMap(step);
 	return out;
 }

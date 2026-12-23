@@ -651,6 +651,15 @@ function runCases(): RunCase[] {
 			],
 		},
 		{
+			name: "the cascade leaves a child the feed lists under another parent, whose write failed",
+			template: template({ sessions: { ...byId, missing: "trash" }, rules: owned("trash") }),
+			steps: [
+				{ run: [C101, course("C-102", { sessions: [] })] },
+				{ refuse: { seats: 99 } },
+				{ run: [course("C-102", { sessions: [session("1", 99)] })] },
+			],
+		},
+		{
 			name: "a resume in the middle of a parent's children (after the first batch)",
 			template: template(),
 			steps: [

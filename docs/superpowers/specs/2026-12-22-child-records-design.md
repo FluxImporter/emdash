@@ -59,13 +59,14 @@ stored parent with the new one.
 
 - **Cascade**, inside the missing phase's act stage. The parent is decided first, at its whole seq `S`. Only once its
   row is `removed` (or `planned` in a dry run) do its children through each map whose `missing` isn't `leave` follow,
-  each with the milder of the two actions, under the parent's threshold. A parent left alone (a plugin refuses its
+  each with the milder of the two actions, under the parent's threshold. A child this job read under another parent
+  (moved, its write failed or locked, so its link still names the old parent) is in the feed and stays. A parent left alone (a plugin refuses its
   trash, it changed or is locked) keeps its children untouched, with no rows. The children's rows take seqs just below
   the parent's, `S - 1/64 + (i + 1) / 2^26` (`cascadeSeq`), above any record's children (`childSeq` stays below
   1000/1024), so a rollback, which undoes newest first, restores the parent before its children. A batch may stop
   part way through them, at its limit or without `ACT_RESERVE` left in its budget: `missing.cascade` keeps the parent
   (its seq, key, entry and the next index), and the next batch finishes them before it reads another page. Crash
-  repair rebuilds that cursor from the rows a lost release left. Since the parent goes first, a parent that changes
+  repair rebuilds that cursor from the rows a lost release left, and moves a pending cascade's next index past them. Since the parent goes first, a parent that changes
   between two batches of its cascade has already been removed, and its remaining children still follow it.
 - **The child step** (`Job.childMissing`), after the missing phase, or after the first pass when there is none, and
   after a retry (which starts a new pass: `Job.childPass` + 1). The job stays in phase `missing` while it runs; a step
@@ -83,8 +84,10 @@ stored parent with the new one.
   but no `parentSeq`, which is how "seen" tells them from the rows a parent's processing wrote.
 - **Bounded work.** One batch of the child step shares one count of entries read or decided across its stages and
   maps, within the batch's limit (`missingAct` on Workers, 10). It moves to another stage, and decides each child,
-  only with `ACT_RESERVE` left in the lookup budget, and stops paging parents once the budget is spent, so a batch
-  stays under D1's 900-query target whatever stages it spans.
+  only with `ACT_RESERVE` left in the lookup budget. The count stage stops paging parents once the budget is spent;
+  the act stage takes another parent only with `ACT_RESERVE` left for each of the batch's remaining decides, as the
+  missing phase's act stage reserves a page of decides. So a batch stays under D1's 900-query target whatever stages
+  it spans and wherever its departures sit.
 
 "Seen" means a first-pass child row of the same map has the key, so a child that moved to another parent isn't
 removed. The missing phase's own seen query now ignores child rows, whose keys live in other collections.
