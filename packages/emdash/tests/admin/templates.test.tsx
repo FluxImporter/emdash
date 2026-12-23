@@ -1086,6 +1086,103 @@ describe("The Import template dialog's re-map step", () => {
 		expect(dialog.contains(document.activeElement)).toBe(true);
 	});
 
+	describe("child maps (template-format.md §6, Task 42)", () => {
+		const COURSES_SITE = {
+			...BOOKS_SITE,
+			collections: {
+				...BOOKS_SITE.collections,
+				courses: { label: "Courses", labelSingular: "Course", supports: [], fields: {} },
+				sessions: { label: "Sessions", labelSingular: "Session", supports: [], fields: {} },
+			},
+		};
+		const reference = (slug: string, label: string, target: string, sortOrder: number) => ({
+			...bookField(slug, label, "reference", sortOrder),
+			validation: { targetCollection: target, relation: `${slug}_rel` },
+		});
+		const routes = {
+			"GET manifest": () => COURSES_SITE,
+			"GET collection:courses": () => ({
+				item: {
+					slug: "courses",
+					label: "Courses",
+					fields: [bookField("title", "Title", "string", 0)],
+				},
+			}),
+			"GET collection:sessions": () => ({
+				item: {
+					slug: "sessions",
+					label: "Sessions",
+					fields: [
+						bookField("title", "Title", "string", 0),
+						bookField("starts_at", "Starts at", "datetime", 1),
+						bookField("seats", "Seats", "number", 2),
+						reference("course", "Course", "courses", 3),
+						// Links to books: never the parent link of a course's sessions.
+						reference("book", "Book", "books", 4),
+					],
+				},
+			}),
+		};
+		const file = readFixture("wordpress-courses-json.json");
+		const pinned = readFixture("wordpress-courses-json.remap.json") as {
+			needs: unknown;
+			remap: unknown;
+		};
+
+		it("answers the courses fixture with its pinned re-map, children included", async () => {
+			const { user, spy } = await remapStep(file, pinned.needs, routes);
+			await choose(user, "Collection", "Courses");
+			await choose(user, "Field for post_title", "Title");
+			const group = screen.getByRole("group", { name: "Child records sessions" });
+			const go = screen.getByRole("button", { name: "Import" });
+			expect(go).toBeDisabled();
+			// The parent's collection isn't offered for its children.
+			await user.click(within(group).getByRole("combobox", { name: "Import children as" }));
+			const listbox = await screen.findByRole("listbox");
+			expect(within(listbox).queryByRole("option", { name: "Courses" })).toBeNull();
+			await user.click(within(listbox).getByRole("option", { name: "Sessions" }));
+			await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+			await within(group).findByRole("combobox", { name: "Child field for meta:seats" });
+			await user.click(within(group).getByRole("combobox", { name: "Link to the parent through" }));
+			const links = await screen.findByRole("listbox");
+			expect(
+				within(links)
+					.getAllByRole("option")
+					.map((o) => o.textContent),
+			).toEqual(["Course"]);
+			await user.click(within(links).getByRole("option", { name: "Course" }));
+			await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+			await choose(user, "Child field for post_title", "Title");
+			await choose(user, "Child field for meta:starts_at", "Starts at");
+			expect(go).toBeDisabled();
+			await choose(user, "Child field for meta:seats", "Seats");
+			expect(go).toBeEnabled();
+			await user.click(go);
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+			expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ remap: pinned.remap }));
+		});
+
+		it("drops a child map", async () => {
+			const { user, spy } = await remapStep(file, pinned.needs, routes);
+			await choose(user, "Collection", "Courses");
+			await choose(user, "Field for post_title", "Title");
+			await choose(user, "Import children as", "Leave these child records out");
+			expect(screen.queryByRole("combobox", { name: "Link to the parent through" })).toBeNull();
+			await user.click(screen.getByRole("button", { name: "Import" }));
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+			expect(spy).toHaveBeenLastCalledWith(
+				expect.objectContaining({
+					remap: {
+						collection: "courses",
+						locale: "en",
+						fields: { post_title: "title" },
+						children: { sessions: null },
+					},
+				}),
+			);
+		});
+	});
+
 	it("keeps focus on Import while the re-map is sent", async () => {
 		let answer!: (value: unknown) => void;
 		const { user } = await remapStep(WP_FILE, WP_NEEDS, {
