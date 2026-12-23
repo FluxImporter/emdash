@@ -304,6 +304,38 @@ describe("listItem (M7b)", () => {
 		expect(listItem(job("N", 1), undefined, NOW)).not.toHaveProperty("missingAction");
 	});
 
+	it("counts children apart, naming the maps, only for a template with children (Task 42)", () => {
+		const children = {
+			sessions: {
+				from: "sessions",
+				collection: "sessions",
+				key: { from: "id" },
+				fields: {},
+				parent: "course",
+			},
+			tutors: {
+				from: "tutors",
+				collection: "tutors",
+				key: { from: "id" },
+				fields: {},
+				parent: "course",
+			},
+		};
+		const withChildren = job("C", 1, {
+			template: { ...job("T", 1).template, children } as Job["template"],
+			counters: { ...jobRow("C").counters, childrenCreated: 4, childrenRemoved: 1 },
+		});
+		expect(listItem(withChildren, undefined, NOW).children).toEqual({
+			maps: ["sessions", "tutors"],
+			created: 4,
+			updated: 0,
+			removed: 1,
+		});
+		expect(listItem(job("N", 1), undefined, NOW)).not.toHaveProperty("children");
+		const rollback = { ...withChildren, kind: "rollback" as const };
+		expect(listItem(rollback, undefined, NOW)).not.toHaveProperty("children");
+	});
+
 	it("marks rollbackable exactly as rollbackRefusal: a completed journalled import only", () => {
 		const rollbackable = job("OK", 1);
 		const refused: Job[] = [

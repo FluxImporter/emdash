@@ -3,7 +3,9 @@ import { type EngineDeps, fromMissing, type RecordRow, type RecordStatus } from 
 /**
  * The log's columns. `record` is the source record's number (seq + 1): on a rollback job's rows
  * the number of the import record it reverts. M5c: a row of the missing phase reads no record,
- * so its `record` cell is empty (spec Ruling 36).
+ * so its `record` cell is empty (spec Ruling 36). Task 42: `map` and `parent_key` name a child's
+ * map and its parent's key (template-format.md §13.3), empty on a record's row; they come last,
+ * so a reader of the earlier columns by position reads them as before.
  */
 export const LOG_COLUMNS = [
 	"record",
@@ -15,6 +17,8 @@ export const LOG_COLUMNS = [
 	"error_field",
 	"message",
 	"warnings",
+	"map",
+	"parent_key",
 ] as const;
 
 const PAGE = 100;
@@ -46,6 +50,8 @@ export function recordsToCsvLines(rows: RecordRow[], missingFrom?: number): stri
 				r.warnings
 					?.map((w) => [w.field, w.code, w.message].filter((part) => part !== undefined).join(": "))
 					.join("; "),
+				r.childMap,
+				r.parentKey,
 			]
 				.map(csvCell)
 				.join(",");

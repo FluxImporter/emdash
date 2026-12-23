@@ -55,9 +55,9 @@ describe("recordsToCsvLines", () => {
 			row(2, { status: "planned", action: "update" }),
 		]);
 		expect(lines).toBe(
-			"1,created,S0,e0,,,,,\r\n" +
-				'2,failed,S1,,,invalid_number,price,"""x"" is not a number; The slug would be empty",\r\n' +
-				"3,planned,S2,e2,update,,,,\r\n",
+			"1,created,S0,e0,,,,,,,\r\n" +
+				'2,failed,S1,,,invalid_number,price,"""x"" is not a number; The slug would be empty",,,\r\n' +
+				"3,planned,S2,e2,update,,,,,,\r\n",
 		);
 	});
 
@@ -71,16 +71,53 @@ describe("recordsToCsvLines", () => {
 			}),
 		]);
 		expect(lines).toBe(
-			"1,created,S0,e0,,,,,body: unknown_markup: Kept the text of 1 <table> element; warnings_truncated: 3 more warnings\r\n",
+			"1,created,S0,e0,,,,,body: unknown_markup: Kept the text of 1 <table> element; warnings_truncated: 3 more warnings,,\r\n",
 		);
+	});
+});
+
+describe("child rows in the log (Task 42)", () => {
+	it("names a child's map and parent key, and gives its parent's record number", () => {
+		const lines = recordsToCsvLines([
+			row(5, { sourceKey: "C-101" }),
+			row(5 + 1 / 1024, {
+				sourceKey: "C-101-1",
+				parentSeq: 5,
+				childMap: "sessions",
+				parentKey: "C-101",
+			}),
+		]);
+		expect(lines).toBe(
+			"6,created,C-101,e5,,,,,,,\r\n" + "6,created,C-101-1,e5.0009765625,,,,,,sessions,C-101\r\n",
+		);
+	});
+
+	it("names the map and parent of a child step's row, which reads no record", () => {
+		const lines = recordsToCsvLines(
+			[
+				row(8, {
+					status: "removed",
+					action: "trash",
+					sourceKey: "C-101-2",
+					childMap: "sessions",
+					parentKey: "C-101",
+				}),
+			],
+			8,
+		);
+		expect(lines).toBe(",removed,C-101-2,e8,trash,,,,,sessions,C-101\r\n");
+	});
+
+	it("ends the header with map and parent_key", () => {
+		expect(LOG_COLUMNS.slice(-2)).toEqual(["map", "parent_key"]);
 	});
 });
 
 describe("missing-phase rows in the log (M5c)", () => {
 	it("leaves the record cell empty from the job's missing.fromSeq on", () => {
 		const lines = recordsToCsvLines([row(0), row(1, { status: "removed", action: "trash" })], 1);
-		expect(lines).toBe("1,created,S0,e0,,,,,\r\n,removed,S1,e1,trash,,,,\r\n");
-		expect(recordsToCsvLines([row(1)])).toBe("2,created,S1,e1,,,,,\r\n");
+		expect(lines).toBe("1,created,S0,e0,,,,,,,\r\n,removed,S1,e1,trash,,,,,,\r\n");
+		expect(recordsToCsvLines([row(1)])).toBe("2,created,S1,e1,,,,,,,\r\n");
 	});
 
 	it("is applied by buildLogCsv's missingFrom", async () => {
@@ -88,7 +125,7 @@ describe("missing-phase rows in the log (M5c)", () => {
 		await deps.records.put(recordKey("j1", 0), row(0));
 		await deps.records.put(recordKey("j1", 1), row(1, { status: "removed", action: "unpublish" }));
 		const lines = (await buildLogCsv(deps, "j1", { missingFrom: 1 })).split("\r\n");
-		expect(lines.slice(1, 3)).toEqual(["1,created,S0,e0,,,,,", ",removed,S1,e1,unpublish,,,,"]);
+		expect(lines.slice(1, 3)).toEqual(["1,created,S0,e0,,,,,,,", ",removed,S1,e1,unpublish,,,,,,"]);
 	});
 });
 
@@ -170,6 +207,6 @@ describe("buildLogCsv", () => {
 		await deps.records.put(recordKey("j1", 0), row(0));
 		await deps.records.put(recordKey("j1", 1), row(1, { status: "failed" }));
 		const csv = await buildLogCsv(deps, "j1", { status: "failed" });
-		expect(csv.trimEnd().split("\r\n").slice(1)).toEqual(["2,failed,S1,e1,,,,,"]);
+		expect(csv.trimEnd().split("\r\n").slice(1)).toEqual(["2,failed,S1,e1,,,,,,,"]);
 	});
 });

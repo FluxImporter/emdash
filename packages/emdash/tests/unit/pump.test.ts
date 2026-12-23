@@ -237,6 +237,28 @@ describe('pumpTick (spec "The pump")', () => {
 		},
 	);
 
+	it("records a run's children counts with its maps, only for a template with children (Task 42)", async () => {
+		const t = await setup();
+		const children = {
+			sessions: {
+				from: "sessions",
+				collection: "sessions",
+				key: { from: "id" },
+				fields: {},
+				parent: "course",
+			},
+		};
+		const template = { ...PLAIN, children } as unknown as Job["template"];
+		const counters = { ...jobRow("x").counters, childrenCreated: 4, childrenUpdated: 2 };
+		await t.base.jobs.put("J1", finished("J1", { counters, template }));
+		await t.base.jobs.put("J2", finished("J2", { counters: jobRow("x").counters }));
+		await pumpTick(t.deps);
+		const row = await t.row();
+		const byJob = Object.fromEntries(row.runs.map((r) => [r.jobId, r]));
+		expect(byJob.J1?.children).toEqual({ maps: ["sessions"], created: 4, updated: 2, removed: 0 });
+		expect(byJob.J2).not.toHaveProperty("children");
+	});
+
 	it("repeats a rollback's pause and marks the run rolled back (plan Ruling 12)", async () => {
 		const t = await setup();
 		await t.base.jobs.put("R1", jobRow("R1", { kind: "rollback", createdAt: AT }));

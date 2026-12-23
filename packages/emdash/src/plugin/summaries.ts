@@ -304,12 +304,41 @@ export interface JobListItem {
 	/** `job.error.code` only. */
 	errorCode?: string;
 	/**
+	 * Task 42: an import of a template with children counts them apart (template-format.md
+	 * §13.3), with the names of its child maps, so the list words them. Absent otherwise.
+	 */
+	children?: ChildCounts;
+	/**
 	 * Task 34: the job's file is still its source's latest staged file (`stagedFileOf`), so "Run
 	 * again on the same file" can read it. Absent otherwise.
 	 */
 	staged?: true;
 	createdAt: string;
 	updatedAt: string;
+}
+
+/** A job's children counters and the names of its child maps, in the template's order. */
+export interface ChildCounts {
+	maps: string[];
+	created: number;
+	updated: number;
+	removed: number;
+}
+
+/**
+ * The children counters of an import whose template has children (Task 42); undefined for a
+ * rollback and for a template without them.
+ */
+export function childCountsOf(job: Job): ChildCounts | undefined {
+	const maps = job.template.children;
+	if (job.kind === "rollback" || maps === undefined) return undefined;
+	const c = job.counters;
+	return {
+		maps: Object.keys(maps),
+		created: c.childrenCreated ?? 0,
+		updated: c.childrenUpdated ?? 0,
+		removed: c.childrenRemoved ?? 0,
+	};
 }
 
 /** What `jobs/clear-dry-runs` answers (M7b Task 5). */
@@ -337,6 +366,7 @@ export function listItem(
 	const { counters } = job;
 	const progress = progressOf(job);
 	const missingAction = job.kind === "rollback" ? undefined : job.template.rules?.missing?.action;
+	const children = childCountsOf(job);
 	return {
 		id: job.id,
 		kind: job.kind ?? "import",
@@ -366,6 +396,7 @@ export function listItem(
 		},
 		...(missingAction === undefined ? {} : { missingAction }),
 		...(job.error === null ? {} : { errorCode: job.error.code }),
+		...(children === undefined ? {} : { children }),
 		...(staged ? { staged: true as const } : {}),
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
