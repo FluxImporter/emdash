@@ -1,0 +1,93 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "sanity",
+	"label": "Sanity documents",
+	"description": "Documents of one type read from Sanity by the Sanity connector. Each role reads the usual field names of a blog schema: edit the expression for any other name.",
+	"sources": ["sanity"],
+	"variants": [
+		{
+			"id": "documents",
+			"label": "Sanity documents",
+			"requires": ["_id", "_type"],
+			"template": {
+				"version": 1,
+				"source": { "format": "jsonl" },
+				"key": { "from": "_id" },
+				"slug": { "expr": "slug ? slug : title" },
+				"fields": {
+					"title": { "type": "text", "expr": "title ? title : name ? name : headline" },
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"expr": "body ? body : content ? content : text"
+					},
+					"summary": {
+						"type": "text",
+						"expr": "excerpt ? excerpt : description ? description : summary"
+					},
+					"image": {
+						"type": "image",
+						"expr": "mainImage ? mainImage : image ? image : coverImage",
+						"alt": {
+							"expr": "($i := (mainImage ? mainImage : image ? image : coverImage)[0]; $i.description ? $i.description : $i.alt)"
+						}
+					},
+					"author": { "type": "reference", "match": "key", "from": "author" },
+					"updated": { "type": "date", "from": "_updatedAt" }
+				},
+				"taxonomies": {
+					"tags": { "expr": "[tags]", "create": true }
+				},
+				"publishedAt": { "expr": "publishedAt ? publishedAt : _createdAt" },
+				"rules": { "mode": "upsert" }
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": ["title", "name", "headline"],
+			"wordpress": "post_title"
+		},
+		"content": {
+			"label": "Content",
+			"match": ["content", "body", "text", "rich text", "article"],
+			"wordpress": "post_content"
+		},
+		"summary": {
+			"label": "Summary",
+			"match": ["summary", "excerpt", "description", "teaser", "dek"],
+			"wordpress": "post_excerpt"
+		},
+		"image": {
+			"label": "Image",
+			"match": [
+				"image",
+				"featured image",
+				"main image",
+				"cover image",
+				"cover",
+				"thumbnail",
+				"picture",
+				"photo"
+			],
+			"wordpress": "post_thumbnail"
+		},
+		"author": { "label": "Author", "match": ["author", "byline", "writer", "creator"] },
+		"updated": {
+			"label": "Updated",
+			"match": ["updated", "modified", "last updated", "updated at"],
+			"wordpress": "meta:updated"
+		}
+	},
+	"taxonomies": {
+		"tags": {
+			"label": "Tags",
+			"match": ["tags", "tag", "topics", "keywords"],
+			"wordpress": "post_tag"
+		}
+	}
+}

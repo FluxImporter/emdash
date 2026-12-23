@@ -1514,6 +1514,112 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 	});
 });
 
+/** The Wave 6 preset samples (design appendix §6.3): connector outputs, one JSON object a line. */
+const WAVE_6_SAMPLES = [
+	"contentful-blog",
+	"contentful-custom",
+	"contentful-markdown-body",
+	"sanity-blog",
+	"sanity-custom",
+	"strapi-blog",
+	"strapi-markdown",
+	"ghost-posts",
+	"ghost-pages",
+	"ghost-members-hidden",
+	"ghost-single-public-tag",
+	"not-a-cms",
+];
+
+interface SampleRecord {
+	key: unknown;
+	slug?: unknown;
+	publishedAt?: unknown;
+	fields: Record<string, { output?: unknown; alt?: unknown; error?: unknown }>;
+	taxonomies?: Record<string, { output?: unknown; error?: unknown }>;
+}
+interface SampleExpected {
+	preset: string;
+	variant?: string;
+	error?: string;
+	records?: SampleRecord[];
+}
+
+const readSample = (name: string): unknown =>
+	JSON.parse(readFileSync(new URL(`presets/${name}.expected.json`, fixtures), "utf8"));
+const presetFile = (id: string) =>
+	JSON.parse(readFileSync(new URL(`${id}.json`, presets), "utf8")) as {
+		variants: { template: { fields: Record<string, { expr?: string; from?: string }> } }[];
+	};
+
+describe("presets/ (Wave 6: Contentful, Sanity, Strapi, Ghost samples)", () => {
+	it("holds the listed .jsonl samples, each with its expected file", () => {
+		const names = readdirSync(new URL("presets/", fixtures));
+		const samples = names.filter((n) => n.endsWith(".jsonl")).map((n) => n.replace(/\.jsonl$/, ""));
+		expect(samples.sort()).toEqual([...WAVE_6_SAMPLES].sort());
+		for (const name of WAVE_6_SAMPLES) expect(names).toContain(`${name}.expected.json`);
+		for (const name of WAVE_6_SAMPLES.filter((n) => n !== "not-a-cms")) {
+			const expected = readSample(name) as SampleExpected;
+			expect(expected.preset, name).toBe(name.split("-")[0]);
+			expect(expected.records?.length, name).toBeGreaterThan(0);
+		}
+	});
+
+	it("ghost-posts maps title, html, the public tags as a list, feature_image with its alt, url to source_url, and publishedAt to the post's instant", () => {
+		const expected = readSample("ghost-posts") as SampleExpected;
+		expect(expected.variant).toBe("posts");
+		const [first] = expected.records as [SampleRecord];
+		expect(first.publishedAt).toEqual({ output: "2026-11-20T09:30:00.000Z" });
+		expect(first.fields.title).toEqual({ output: "Choosing a desk lamp" });
+		expect(first.fields.content?.output).toMatch(/^<p>Light where you work\.<\/p><figure /);
+		expect(first.taxonomies?.tags).toEqual({
+			output: [{ path: ["Lamps"] }, { path: ["Desks"] }],
+		});
+		expect(first.fields.image).toEqual({
+			output: {
+				url: "https://blog.example.com/content/images/2026/11/desk-lamp.jpg",
+				key: expect.stringMatching(/^u[0-9a-f]{64}$/),
+			},
+			alt: { output: "A brass desk lamp" },
+		});
+		expect(first.fields.source_url).toEqual({
+			output: "https://blog.example.com/choosing-a-desk-lamp/",
+		});
+	});
+
+	it("ghost-single-public-tag gives a list of one term, not a split string", () => {
+		const expected = readSample("ghost-single-public-tag") as SampleExpected;
+		for (const record of expected.records ?? []) {
+			expect(record.taxonomies?.tags).toEqual({ output: [{ path: ["Lamps, desks & shades"] }] });
+		}
+	});
+
+	it("contentful-custom leaves content and image unmatched and names their expressions", () => {
+		const expected = readSample("contentful-custom") as SampleExpected;
+		for (const record of expected.records ?? []) {
+			expect(record.fields.title?.output).toEqual(expect.any(String));
+			expect(record.fields.content).toEqual({ output: null });
+			expect(record.fields.image).toEqual({ output: null, alt: { output: null } });
+		}
+		// The expressions the wizard shows, ready to edit, name every usual field (§6.2).
+		const { fields } = presetFile("contentful").variants[0]?.template ?? { fields: {} };
+		for (const name of ["body", "content", "richText", "text"]) {
+			expect(fields.content?.expr).toContain(name);
+		}
+		for (const name of ["heroImage", "featuredImage", "image", "coverImage"]) {
+			expect(fields.image?.expr).toContain(name);
+		}
+	});
+
+	it("not-a-cms gives PRESET_NO_MATCH for each of the four", () => {
+		expect(readSample("not-a-cms")).toEqual(
+			["contentful", "sanity", "strapi", "ghost"].map((preset) => ({
+				preset,
+				error: "PRESET_NO_MATCH",
+			})),
+		);
+	});
+});
+
 describe("rich-text/ (Wave 6: Contentful, Sanity, Strapi)", () => {
 	it.each(Object.entries(RICH_TEXT_CASES))(
 		"%s holds a case per row of its node table and the extra cases, each with its HTML",

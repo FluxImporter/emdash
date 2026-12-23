@@ -470,5 +470,644 @@
 				"updated"
 			]
 		}
+	},
+	{
+		"preset": "contentful",
+		"variant": "entries",
+		"target": {
+			"collection": "posts",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "excerpt",
+					"label": "Excerpt",
+					"type": "text"
+				},
+				{
+					"slug": "body",
+					"label": "Body",
+					"type": "portableText"
+				},
+				{
+					"slug": "featured_image",
+					"label": "Featured image",
+					"type": "image"
+				},
+				{
+					"slug": "source_url",
+					"label": "Source URL",
+					"type": "url"
+				},
+				{
+					"slug": "flux_source_id",
+					"label": "Source ID",
+					"type": "string"
+				}
+			],
+			"taxonomies": [
+				{
+					"name": "tags",
+					"label": "Tags"
+				}
+			]
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"collection": "posts",
+				"locale": "en",
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"expr": "slug ? slug : title"
+				},
+				"fields": {
+					"title": {
+						"expr": "title ? title : name ? name : headline",
+						"type": "text"
+					},
+					"body": {
+						"expr": "body ? body : content ? content : richText ? richText : text",
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop"
+					},
+					"excerpt": {
+						"expr": "description ? description : excerpt ? excerpt : summary",
+						"type": "text"
+					},
+					"featured_image": {
+						"expr": "heroImage ? heroImage : featuredImage ? featuredImage : image ? image : coverImage",
+						"type": "image",
+						"alt": {
+							"expr": "($i := (heroImage ? heroImage : featuredImage ? featuredImage : image ? image : coverImage)[0]; $i.description ? $i.description : $i.alt)"
+						}
+					}
+				},
+				"taxonomies": {
+					"tags": {
+						"expr": "[tags ? tags : _tags]",
+						"create": true
+					}
+				},
+				"publishedAt": {
+					"expr": "publishDate ? publishDate : publishedAt ? publishedAt : date ? date : _createdAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"author",
+				"updated"
+			]
+		}
+	},
+	{
+		"preset": "contentful",
+		"variant": "entries",
+		"target": {
+			"collection": "notes",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				}
+			],
+			"taxonomies": []
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"collection": "notes",
+				"locale": "en",
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"expr": "slug ? slug : title"
+				},
+				"fields": {
+					"title": {
+						"expr": "title ? title : name ? name : headline",
+						"type": "text"
+					}
+				},
+				"publishedAt": {
+					"expr": "publishDate ? publishDate : publishedAt ? publishedAt : date ? date : _createdAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"content",
+				"summary",
+				"image",
+				"author",
+				"updated",
+				"tags"
+			]
+		}
+	},
+	{
+		"preset": "sanity",
+		"variant": "documents",
+		"target": {
+			"collection": "posts",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "excerpt",
+					"label": "Excerpt",
+					"type": "text"
+				},
+				{
+					"slug": "body",
+					"label": "Body",
+					"type": "portableText"
+				},
+				{
+					"slug": "featured_image",
+					"label": "Featured image",
+					"type": "image"
+				},
+				{
+					"slug": "source_url",
+					"label": "Source URL",
+					"type": "url"
+				},
+				{
+					"slug": "flux_source_id",
+					"label": "Source ID",
+					"type": "string"
+				}
+			],
+			"taxonomies": [
+				{
+					"name": "tags",
+					"label": "Tags"
+				}
+			]
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"collection": "posts",
+				"locale": "en",
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"expr": "slug ? slug : title"
+				},
+				"fields": {
+					"title": {
+						"expr": "title ? title : name ? name : headline",
+						"type": "text"
+					},
+					"body": {
+						"expr": "body ? body : content ? content : text",
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop"
+					},
+					"excerpt": {
+						"expr": "excerpt ? excerpt : description ? description : summary",
+						"type": "text"
+					},
+					"featured_image": {
+						"expr": "mainImage ? mainImage : image ? image : coverImage",
+						"type": "image",
+						"alt": {
+							"expr": "($i := (mainImage ? mainImage : image ? image : coverImage)[0]; $i.description ? $i.description : $i.alt)"
+						}
+					}
+				},
+				"taxonomies": {
+					"tags": {
+						"expr": "[tags]",
+						"create": true
+					}
+				},
+				"publishedAt": {
+					"expr": "publishedAt ? publishedAt : _createdAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"author",
+				"updated"
+			]
+		}
+	},
+	{
+		"preset": "sanity",
+		"variant": "documents",
+		"target": {
+			"collection": "notes",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				}
+			],
+			"taxonomies": []
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"collection": "notes",
+				"locale": "en",
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"expr": "slug ? slug : title"
+				},
+				"fields": {
+					"title": {
+						"expr": "title ? title : name ? name : headline",
+						"type": "text"
+					}
+				},
+				"publishedAt": {
+					"expr": "publishedAt ? publishedAt : _createdAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"content",
+				"summary",
+				"image",
+				"author",
+				"updated",
+				"tags"
+			]
+		}
+	},
+	{
+		"preset": "strapi",
+		"variant": "entries",
+		"target": {
+			"collection": "posts",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "excerpt",
+					"label": "Excerpt",
+					"type": "text"
+				},
+				{
+					"slug": "body",
+					"label": "Body",
+					"type": "portableText"
+				},
+				{
+					"slug": "featured_image",
+					"label": "Featured image",
+					"type": "image"
+				},
+				{
+					"slug": "source_url",
+					"label": "Source URL",
+					"type": "url"
+				},
+				{
+					"slug": "flux_source_id",
+					"label": "Source ID",
+					"type": "string"
+				}
+			],
+			"taxonomies": [
+				{
+					"name": "tags",
+					"label": "Tags"
+				}
+			]
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"collection": "posts",
+				"locale": "en",
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"expr": "slug ? slug : title"
+				},
+				"fields": {
+					"title": {
+						"expr": "title ? title : name ? name : headline",
+						"type": "text"
+					},
+					"body": {
+						"expr": "$type(content) = 'string' and content != '' ? content : $type(body) = 'string' and body != '' ? body : $type(blocks) = 'string' and blocks != '' ? blocks",
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop"
+					},
+					"excerpt": {
+						"expr": "description ? description : excerpt ? excerpt : summary",
+						"type": "text"
+					},
+					"featured_image": {
+						"expr": "cover ? cover : image ? image : featuredImage",
+						"type": "image",
+						"alt": {
+							"expr": "($i := (cover ? cover : image ? image : featuredImage)[0]; $i.description ? $i.description : $i.alt)"
+						}
+					}
+				},
+				"taxonomies": {
+					"tags": {
+						"expr": "[tags]",
+						"create": true
+					}
+				},
+				"publishedAt": {
+					"from": "_publishedAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"author",
+				"updated"
+			]
+		}
+	},
+	{
+		"preset": "strapi",
+		"variant": "entries",
+		"target": {
+			"collection": "notes",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				}
+			],
+			"taxonomies": []
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"collection": "notes",
+				"locale": "en",
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"expr": "slug ? slug : title"
+				},
+				"fields": {
+					"title": {
+						"expr": "title ? title : name ? name : headline",
+						"type": "text"
+					}
+				},
+				"publishedAt": {
+					"from": "_publishedAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"content",
+				"summary",
+				"image",
+				"author",
+				"updated",
+				"tags"
+			]
+		}
+	},
+	{
+		"preset": "ghost",
+		"variant": "posts",
+		"target": {
+			"collection": "posts",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "excerpt",
+					"label": "Excerpt",
+					"type": "text"
+				},
+				{
+					"slug": "body",
+					"label": "Body",
+					"type": "portableText"
+				},
+				{
+					"slug": "featured_image",
+					"label": "Featured image",
+					"type": "image"
+				},
+				{
+					"slug": "source_url",
+					"label": "Source URL",
+					"type": "url"
+				},
+				{
+					"slug": "flux_source_id",
+					"label": "Source ID",
+					"type": "string"
+				}
+			],
+			"taxonomies": [
+				{
+					"name": "tags",
+					"label": "Tags"
+				}
+			]
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"collection": "posts",
+				"locale": "en",
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"from": "slug"
+				},
+				"fields": {
+					"title": {
+						"from": "title",
+						"type": "text"
+					},
+					"body": {
+						"from": "html",
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop"
+					},
+					"excerpt": {
+						"expr": "custom_excerpt ? custom_excerpt : excerpt",
+						"type": "text"
+					},
+					"featured_image": {
+						"from": "feature_image",
+						"type": "image",
+						"alt": {
+							"from": "feature_image_alt"
+						}
+					},
+					"source_url": {
+						"from": "url",
+						"type": "text"
+					}
+				},
+				"taxonomies": {
+					"tags": {
+						"expr": "[tags[visibility = \"public\"].name]",
+						"create": true
+					}
+				},
+				"publishedAt": {
+					"from": "_publishedAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"image_caption",
+				"author",
+				"canonical_url",
+				"seo_title",
+				"seo_description",
+				"featured",
+				"updated"
+			]
+		}
+	},
+	{
+		"preset": "ghost",
+		"variant": "posts",
+		"target": {
+			"collection": "notes",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				}
+			],
+			"taxonomies": []
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"collection": "notes",
+				"locale": "en",
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"from": "slug"
+				},
+				"fields": {
+					"title": {
+						"from": "title",
+						"type": "text"
+					}
+				},
+				"publishedAt": {
+					"from": "_publishedAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"content",
+				"summary",
+				"image",
+				"image_caption",
+				"author",
+				"source_url",
+				"canonical_url",
+				"seo_title",
+				"seo_description",
+				"featured",
+				"updated",
+				"tags"
+			]
+		}
 	}
 ]

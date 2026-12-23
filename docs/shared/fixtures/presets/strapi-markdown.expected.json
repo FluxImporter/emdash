@@ -1,0 +1,43 @@
+{
+	"preset": "strapi",
+	"variant": "entries",
+	"records": [
+		{
+			"key": "q9r8s7t6u5v4w3x2y1z0a9b8",
+			"slug": {
+				"output": "cleaning-a-lamp-shade"
+			},
+			"publishedAt": {
+				"output": "2026-11-06T09:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Cleaning a lamp shade"
+				},
+				"content": {
+					"output": "## Before you start\n\nUnplug the lamp and let the bulb **cool down**.\n\n- a soft brush\n- a damp cloth"
+				},
+				"summary": {
+					"output": "Dust first, then a damp cloth."
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": null
+				},
+				"updated": {
+					"output": "2026-11-06T09:00:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": null
+				}
+			}
+		}
+	]
+}

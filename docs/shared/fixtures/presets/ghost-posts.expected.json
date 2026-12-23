@@ -1,0 +1,130 @@
+{
+	"preset": "ghost",
+	"variant": "posts",
+	"records": [
+		{
+			"key": "6741b2c3d4e5f6a7b8c9d001",
+			"slug": {
+				"output": "choosing-a-desk-lamp"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Choosing a desk lamp"
+				},
+				"content": {
+					"output": "<p>Light where you work.</p><figure class=\"kg-card kg-image-card\"><img src=\"https://blog.example.com/content/images/2026/11/desk-lamp.jpg\" class=\"kg-image\" alt=\"A brass desk lamp\" loading=\"lazy\" width=\"1600\" height=\"900\"></figure>"
+				},
+				"summary": {
+					"output": "What to look for in a desk lamp."
+				},
+				"image": {
+					"output": {
+						"url": "https://blog.example.com/content/images/2026/11/desk-lamp.jpg",
+						"key": "u4e9272083fb90c980692e2e5300c8f100787b490228d64bef2086d0b95bfca9b"
+					},
+					"alt": {
+						"output": "A brass desk lamp"
+					}
+				},
+				"image_caption": {
+					"output": "Photo by <a href=\"https://example.com/ada\">Ada</a>"
+				},
+				"author": {
+					"output": "Ada Lamp"
+				},
+				"source_url": {
+					"output": "https://blog.example.com/choosing-a-desk-lamp/"
+				},
+				"canonical_url": {
+					"output": null
+				},
+				"seo_title": {
+					"output": "Choosing a desk lamp | Lamps"
+				},
+				"seo_description": {
+					"output": "A guide to desk lamps."
+				},
+				"featured": {
+					"output": true
+				},
+				"updated": {
+					"output": "2026-11-21T10:15:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps"
+							]
+						},
+						{
+							"path": [
+								"Desks"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "6741b2c3d4e5f6a7b8c9d002",
+			"slug": {
+				"output": "floor-lamps-and-reading"
+			},
+			"publishedAt": {
+				"output": "2026-11-02T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Floor lamps & reading"
+				},
+				"content": {
+					"output": "<p>Tall light for long books.</p>"
+				},
+				"summary": {
+					"output": "Tall light for long books."
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"image_caption": {
+					"output": null
+				},
+				"author": {
+					"output": "Ada Lamp"
+				},
+				"source_url": {
+					"output": "https://blog.example.com/floor-lamps-and-reading/"
+				},
+				"canonical_url": {
+					"output": "https://old.example.com/floor-lamps"
+				},
+				"seo_title": {
+					"output": null
+				},
+				"seo_description": {
+					"output": null
+				},
+				"featured": {
+					"output": false
+				},
+				"updated": {
+					"output": "2026-11-22T08:00:00.000Z"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": null
+				}
+			}
+		}
+	]
+}

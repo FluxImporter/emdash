@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compileExpression } from "../../src/engine/expressions.js";
 import {
@@ -64,6 +64,37 @@ describe("presetProblems", () => {
 	it("accepts the shipped presets", () => {
 		expect(presetProblems(RSS)).toEqual([]);
 		expect(presetProblems(MERCHANT)).toEqual([]);
+	});
+
+	it("every shipped preset loads without problems", () => {
+		const files = readdirSync(presetsDir)
+			.filter((name) => name.endsWith(".json"))
+			.sort();
+		expect(files).toEqual([
+			"contentful.json",
+			"ghost.json",
+			"google-merchant.json",
+			"rss.json",
+			"sanity.json",
+			"strapi.json",
+		]);
+		for (const file of files) {
+			const p = readJson(new URL(file, presetsDir)) as PresetFile;
+			expect(presetProblems(p), file).toEqual([]);
+			expect(`${p.id}.json`).toBe(file);
+		}
+		// Wave 6 §6: each CMS preset is offered for its own connector only, with one variant that
+		// requires the metadata keys, keyed by `_id`.
+		for (const id of ["contentful", "sanity", "strapi", "ghost"]) {
+			const p = preset(id);
+			expect(p.sources, id).toEqual([id]);
+			expect(p.variants, id).toHaveLength(1);
+			const [variant] = p.variants as [PresetVariant];
+			expect(variant.requires, id).toEqual(["_id", "_type"]);
+			expect(variant.template.key, id).toEqual({ from: "_id" });
+			expect(variant.template.source, id).toEqual({ format: "jsonl" });
+			expect(variant.template.rules, id).toEqual({ mode: "upsert" });
+		}
 	});
 
 	it("names a field key that isn't a role, an unknown key and a left-out template key", () => {
@@ -213,6 +244,21 @@ describe("applyPreset", () => {
 				c.expected,
 			);
 		}
+	});
+
+	it("preset-cases.json applies each CMS preset to the blog collection and to one with only a title", () => {
+		for (const id of ["contentful", "sanity", "strapi", "ghost"]) {
+			const collections = presetCases
+				.filter((c) => c.preset === id)
+				.map((c) => c.target.collection);
+			expect(collections, id).toEqual(["posts", "notes"]);
+		}
+		const titleOnly = presetCases.find(
+			(c) => c.preset === "contentful" && c.target.collection === "notes",
+		);
+		expect(titleOnly?.expected).toMatchObject({
+			unmatched: ["content", "summary", "image", "author", "updated", "tags"],
+		});
 	});
 
 	it("retypes a text role into a select field with ignoreCase", () => {

@@ -9,6 +9,10 @@ template. These files are normative for both platforms (Wave 1 design appendix,
 | --- | --- |
 | `rss.json` | RSS 2.0, RSS 1.0 (RDF) and Atom 1.0 feeds (appendix §5.1). |
 | `google-merchant.json` | Google Merchant product feeds in RSS 2.0 or Atom (appendix §5.2). |
+| `contentful.json` | Entries read by the Contentful connector (`connectors.md` §2.14; Wave 6 appendix §6.2). |
+| `sanity.json` | Documents read by the Sanity connector (`connectors.md` §2.15; Wave 6 appendix §6.2). |
+| `strapi.json` | Entries read by the Strapi connector (`connectors.md` §2.16; Wave 6 appendix §6.2). |
+| `ghost.json` | Posts and pages read by the Ghost connector (`connectors.md` §2.17; Wave 6 appendix §6.1). |
 
 The files are written by hand. Each Pro plugin ships a byte-for-byte copy, pinned to the emdash commit it came from
 (`packages/emdash-pro/src/presets/` in the Pro repo, `presets/` in WordPress Pro), and a test there compares the copy
@@ -145,3 +149,40 @@ expression rather than a `from` path, because of how the XML reader gives record
 
 `docs/shared/fixtures/presets/` holds sample feeds for both presets, and `<feed>.expected.json` what each preset gives
 for them on EmDash.
+
+## How the shipped presets read their records
+
+Wave 6 (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-6-design.md` §6). The Contentful,
+Sanity, Strapi and Ghost presets read the API records their connectors write (`connectors.md` §3.3, §2.14 to §2.17),
+staged as JSON Lines. Each sets `sources` to its connector's kind and has one variant, which reads
+`{ "format": "jsonl" }`, requires `_id` and `_type` (so any other JSON Lines file is `PRESET_NO_MATCH`), and keys
+records by `_id` with `rules` `{ "mode": "upsert" }`.
+
+- **Ghost** has a fixed schema, so every role reads one Ghost field by name: `title`, `html` as HTML with its images
+  imported, `custom_excerpt` else `excerpt`, `feature_image` with `feature_image_alt` as its alt text,
+  `feature_image_caption` as HTML keeping only `a`, `em` and `strong`, `primary_author`, `url` (the old address, for
+  redirects) into `source_url`, `canonical_url`, `meta_title` and `meta_description` into `seo_title` and
+  `seo_description`, `featured`, `_updatedAt` into `updated`, and `_publishedAt` as `publishedAt`. The slug is
+  Ghost's `slug`.
+- **Contentful, Sanity and Strapi** models are the user's own. Each role reads the first non-empty of the usual field
+  names by expression (`title ? title : name ? name : headline`), so a typical blog model maps in one step and a role
+  whose names a model doesn't use reads nothing; the wizard shows its expression, ready to edit (Wave 1 appendix
+  §2.4). The names are those of the Wave 6 appendix §6.2: the slug is `slug`, else `title`; `publishedAt` is
+  Contentful's `publishDate`, `publishedAt`, `date`, else `_createdAt`, Sanity's `publishedAt`, else `_createdAt`,
+  and Strapi's `_publishedAt`. Strapi's `content`, `body` and `blocks` are read only when they are text, so a dynamic
+  zone named `content` is passed over.
+- An image role's alt text is the attachment's `description`, else its `alt` (Contentful assets carry a
+  `description`, Sanity and Strapi images an `alt`), read from the same field as the image.
+- `author` is a `reference` with `match: "key"`: it links to entries imported from the author type with key `_id`.
+  References resolve within a locale, so authors are imported first, in each locale a translated site uses.
+- Taxonomy expressions wrap their result in `[…]`, so a single match is still a list: a lone string would be split on
+  `,` by the taxonomy mapping, and Ghost's one tag `Lamps, desks & shades` would become two terms. Ghost's tags are
+  `[tags[visibility = "public"].name]`, which leaves out its `#internal` tags; Contentful's are `[tags]` when the entry
+  has them, else `[_tags]` (its Contentful tags); Sanity's and Strapi's are `[tags]`, a list of strings. Linked
+  category entries are references, not terms (Wave 6 appendix D6).
+- `content` is mapped as HTML. A Contentful `Text` body or a Strapi Markdown body reads as one paragraph with
+  literal Markdown until its format is switched to Markdown by hand; Contentful's `_fieldTypes` shows which fields are
+  `Text` (Wave 6 appendix D7).
+
+`docs/shared/fixtures/presets/` holds a sample connector output for each (`<case>.jsonl`) and what its preset gives
+(`<case>.expected.json`).
