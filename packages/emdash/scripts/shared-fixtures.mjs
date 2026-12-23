@@ -72,6 +72,7 @@ export {
 	variantSource,
 } from "./src/engine/presets.ts";
 export { recordKeyOf, slugify } from "./src/engine/template.ts";
+export { mediaMapKey } from "./src/engine/media.ts";
 export { resolvePath } from "./src/sources/paths.ts";
 export { z as zod } from "astro/zod";
 `;
@@ -1128,7 +1129,9 @@ files.set("value-cases.json", json(valueCases));
 // ---------------------------------------------------------------------------------------------
 // media-cases.json: an `image` or `file` mapping's value (template-format.md §12.2) as
 // fieldConverter reads it: the media request it gives (the normalized URL and the media map key,
-// `u` or `a` and a SHA-256 in hex), empty, or the error code.
+// `u` or `a` and a SHA-256 in hex, and an attachment's `expiresAt` and `refresh`), empty, or the
+// error code. Wave 3 adds an HTML case: the images a `portableText` mapping's HTML gives, an
+// `<img>` with `data-flux-attachment-id` keyed by its attachment.
 // ---------------------------------------------------------------------------------------------
 
 const ATTACHMENT = {
@@ -1137,6 +1140,12 @@ const ATTACHMENT = {
 	filename: "Desk.png",
 	type: "image/png",
 	size: 48213,
+};
+const NOTION_ATTACHMENT = {
+	id: "notion:b:7f1c",
+	url: "https://prod-files-secure.s3.us-west-2.amazonaws.com/a/b/photo.png?X-Amz-Signature=1",
+	expiresAt: "2026-12-01T13:00:00.000Z",
+	refresh: "block:7f1c",
 };
 const MEDIA_INPUTS = [
 	"https://cdn.example.com/products/desk.png",
@@ -1155,6 +1164,10 @@ const MEDIA_INPUTS = [
 	{ id: "attBlank", url: "  " },
 	{ id: "😀".repeat(200), url: "https://cdn.example.com/emoji.png" },
 	{ id: "attOdd", url: "https://cdn.example.com/odd.png", filename: 5, size: "3", type: null },
+	// Wave 3 (§12.2): an expiring link with its refresh reference rides along with the request,
+	// and a `refresh` of 501 characters fails as a bad `id` does.
+	NOTION_ATTACHMENT,
+	{ ...NOTION_ATTACHMENT, refresh: "r".repeat(501) },
 ];
 
 const mediaConvert = engine.fieldConverter(
@@ -1172,7 +1185,46 @@ const mediaCases = MEDIA_INPUTS.map((input) => {
 	const r = mediaConvert(input);
 	if (!r.ok) return { input, output: { error: { code: r.code } } };
 	if (r.value === null) return { input, output: { empty: true } };
-	return { input, output: { url: r.value.url, key: r.value.key } };
+	const { url, key, expiresAt, refresh } = r.value;
+	return {
+		input,
+		output: {
+			url,
+			key,
+			...(expiresAt === undefined ? {} : { expiresAt }),
+			...(refresh === undefined ? {} : { refresh }),
+		},
+	};
+});
+// The HTML case: one image per attachment id whatever its signed URL, a ref without an id
+// counting for nothing, and no `data-flux-*` attribute in what is stored.
+const MEDIA_HTML =
+	`<p><img src="${NOTION_ATTACHMENT.url}" alt="Desk" data-flux-attachment-id="notion:b:7f1c"` +
+	` data-flux-attachment-ref="block:7f1c" data-flux-attachment-expires="2026-12-01T13:00:00.000Z">` +
+	`<img src="https://prod-files-secure.s3.us-west-2.amazonaws.com/a/b/photo.png?X-Amz-Signature=2"` +
+	` data-flux-attachment-id="notion:b:7f1c">` +
+	`<img src="https://cdn.example.com/b.png" data-flux-attachment-ref="block:orphan"></p>`;
+const htmlConverted = engine.convertPortableText(MEDIA_HTML, {
+	format: "html",
+	baseUrl: null,
+	images: "import",
+	imageErrors: "drop",
+	unknownMarkup: "warn",
+});
+if (htmlConverted.draft === null || JSON.stringify(htmlConverted.draft).includes("data-flux")) {
+	throw new Error("media-cases.json: the HTML case kept a data-flux attribute or gave nothing");
+}
+mediaCases.push({
+	html: MEDIA_HTML,
+	output: {
+		images: htmlConverted.draft.images.map((image) => ({
+			url: image.url,
+			key: image.key ?? engine.mediaMapKey(image.url),
+			alt: image.alt,
+			...(image.expiresAt === undefined ? {} : { expiresAt: image.expiresAt }),
+			...(image.refresh === undefined ? {} : { refresh: image.refresh }),
+		})),
+	},
 });
 files.set("media-cases.json", json(mediaCases));
 

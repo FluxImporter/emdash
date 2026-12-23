@@ -13,7 +13,14 @@ import {
 	Parser,
 	type TreeAdapter,
 } from "parse5";
-import { MAX_ALT_LENGTH, normalizeMediaUrl } from "./media.js";
+import {
+	attachmentMapKey,
+	expiryOf,
+	isAttachmentId,
+	isRefreshRef,
+	MAX_ALT_LENGTH,
+	normalizeMediaUrl,
+} from "./media.js";
 import type { JsonValue } from "./values.js";
 
 /** `portableText` mappings a template may have, so a record converts at most this many. */
@@ -133,13 +140,50 @@ export type PortableTextIssue = { code: PortableTextCode; message: string };
  */
 const MAX_MARKUP_ISSUES = 19;
 
-/** One distinct image URL of a field; slots index into the field's list. */
+/**
+ * One distinct image of a field, by its identity (`imageIdentity`): its attachment's media key
+ * when it has a valid `data-flux-attachment-id`, else its URL. Slots index into the field's list.
+ */
 export type PortableTextImage = {
-	/** Normalized (`normalizeMediaUrl`), the media map key's input. */
+	/** Normalized (`normalizeMediaUrl`): the media map key's input without an attachment id. */
 	url: string;
-	/** The alt of the URL's first image, the library default for a new item. */
+	/** The alt of the first image, the library default for a new item. */
 	alt: string | null;
+	/**
+	 * Wave 3 (template-format.md section 12.2): the media map key of the image's
+	 * `data-flux-attachment-id` (`attachmentMapKey`), whatever its signed URL.
+	 */
+	key?: string;
+	/** Its `data-flux-attachment-ref` (1 to 500 characters), with an attachment id only. */
+	refresh?: string;
+	/** Its `data-flux-attachment-expires` (ISO 8601 with a zone), with an attachment id only. */
+	expiresAt?: string;
 };
+
+/** What an image is known by: its attachment's media key, else its URL. */
+export function imageIdentity(image: PortableTextImage): string {
+	return image.key ?? image.url;
+}
+
+/**
+ * An `<img>`'s attachment data (Wave 3): with a `data-flux-attachment-id` of 1 to 200 characters,
+ * its media key, and its `data-flux-attachment-ref` and `data-flux-attachment-expires` when they
+ * are valid (`isRefreshRef`, `expiryOf`). Nothing without the id. The attributes are only read:
+ * Portable Text keeps no `<img>` attribute, so none is stored.
+ */
+function attachmentData(
+	element: Element,
+): Pick<PortableTextImage, "key" | "refresh" | "expiresAt"> {
+	const id = attr(element, "data-flux-attachment-id");
+	if (!isAttachmentId(id)) return {};
+	const refresh = attr(element, "data-flux-attachment-ref");
+	const expiresAt = attr(element, "data-flux-attachment-expires");
+	return {
+		key: attachmentMapKey(id),
+		...(isRefreshRef(refresh) ? { refresh } : {}),
+		...(expiresAt !== null && expiryOf(expiresAt) !== null ? { expiresAt } : {}),
+	};
+}
 
 /** A Portable Text block as JSON; an image block holds `slot` until resolution gives it `asset`. */
 export type DraftBlock = { [key: string]: JsonValue };
@@ -1265,11 +1309,13 @@ class Walker {
 			alt = alt.slice(0, MAX_ALT_LENGTH);
 			this.altCut++;
 		}
-		let slot = this.slots.get(resolved.url);
+		const image = { url: resolved.url, alt: alt === "" ? null : alt, ...attachmentData(element) };
+		const identity = imageIdentity(image);
+		let slot = this.slots.get(identity);
 		if (slot === undefined) {
 			slot = this.images.length;
-			this.slots.set(resolved.url, slot);
-			this.images.push({ url: resolved.url, alt: alt === "" ? null : alt });
+			this.slots.set(identity, slot);
+			this.images.push(image);
 		}
 		const link = this.links[this.links.length - 1] ?? null;
 		const out: ImageOut = {

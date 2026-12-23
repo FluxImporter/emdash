@@ -12,8 +12,11 @@ import {
 	mediaMapKey,
 	obtainMedia,
 	obtainRecordMedia,
+	REFRESH_LEAD_MS,
+	REFRESH_STATUSES,
 } from "../../src/engine/media.js";
 import { ContentWriteError, type MediaInfo, MediaUploadError } from "../../src/engine/ports.js";
+import { cachedRefresher } from "../../src/engine/refresh.js";
 import { COST_CALL, COST_MEDIA, type LinkError, LookupCache } from "../../src/engine/resolve.js";
 import { MediaError } from "../../src/sources/media-fetch.js";
 import { makeDeps } from "./fakes.js";
@@ -617,6 +620,223 @@ describe("attachments (template-format.md section 12.2)", () => {
 		expect(
 			await resolveMedia(deps, new LookupCache(), ctx, "photo", attachment("att1", broken)),
 		).toEqual(failed("media_http_error", "The server answered HTTP 500"));
+	});
+});
+
+describe("expiring attachments (template-format.md section 12.2, Wave 3)", () => {
+	const OLD = "https://prod-files.test/a.png?sig=old";
+	const FRESH = "https://prod-files.test/a.png?sig=fresh";
+	const NOW = Date.parse("2026-10-07T10:00:00Z");
+
+	/** An attachment request with a refresh reference, expiring `in` ms from the test clock. */
+	const expiring = (inMs: number | null, over: Partial<MediaRequest> = {}) =>
+		attachment("notion:b:b1", OLD, {
+			refreshRef: "block:b1",
+			...(inMs === null ? {} : { expiresAt: new Date(NOW + inMs).toISOString() }),
+			...over,
+		});
+
+	/** A refresher answering `links[ref]` (null when absent), recording each ref asked. */
+	function refresher(links: Record<string, string | null> = { "block:b1": FRESH }) {
+		const asked: string[] = [];
+		return {
+			asked,
+			refresher: cachedRefresher(async (ref) => {
+				asked.push(ref);
+				const url = links[ref] ?? null;
+				return url === null ? null : { url };
+			}),
+		};
+	}
+
+	const refused = (status: number) => ({
+		body: "",
+		error: new MediaError("media_http_error", `The server answered HTTP ${status}`, status),
+	});
+
+	it("an expired attachment is refreshed once, then downloaded", async () => {
+		const { deps, ctx, cache } = setup();
+		deps.mediaFetcher.files.set(FRESH, { body: PNG, contentType: "image/png" });
+		const { asked, refresher: r } = refresher();
+		cache.refresher = r;
+		const resolved = await resolveMedia(deps, cache, ctx, "photo", expiring(-1000));
+		expect(resolved).toMatchObject({ ok: true, downloaded: true, item: { id: "m1" } });
+		expect(deps.mediaFetcher.urls()).toEqual([FRESH]);
+		expect(asked).toEqual(["block:b1"]);
+		expect(await deps.mediaMap.get(attachmentMapKey("notion:b:b1"))).toMatchObject({
+			url: FRESH,
+			mediaId: "m1",
+		});
+	});
+
+	it("refreshes a link with less than REFRESH_LEAD_MS left, and not one with more", async () => {
+		const { deps, ctx } = setup();
+		deps.mediaFetcher.files.set(FRESH, { body: PNG, contentType: "image/png" });
+		deps.mediaFetcher.files.set(OLD, { body: PNG2, contentType: "image/png" });
+		const soon = refresher();
+		const soonCache = new LookupCache();
+		soonCache.refresher = soon.refresher;
+		await resolveMedia(deps, soonCache, ctx, "photo", expiring(REFRESH_LEAD_MS - 1));
+		expect(soon.asked).toEqual(["block:b1"]);
+		const later = refresher();
+		const laterCache = new LookupCache();
+		laterCache.refresher = later.refresher;
+		const other = expiring(REFRESH_LEAD_MS, { key: attachmentMapKey("notion:b:b2") });
+		await resolveMedia(deps, laterCache, ctx, "photo", other);
+		expect(later.asked).toEqual([]);
+		expect(deps.mediaFetcher.urls()).toEqual([FRESH, OLD]);
+	});
+
+	it("a 403 on download refreshes once and retries", async () => {
+		const { deps, ctx, cache } = setup();
+		deps.mediaFetcher.files.set(OLD, refused(403));
+		deps.mediaFetcher.files.set(FRESH, { body: PNG, contentType: "image/png" });
+		const { asked, refresher: r } = refresher();
+		cache.refresher = r;
+		expect(await resolveMedia(deps, cache, ctx, "photo", expiring(null))).toMatchObject({
+			ok: true,
+			downloaded: true,
+		});
+		expect(deps.mediaFetcher.urls()).toEqual([OLD, FRESH]);
+		expect(asked).toEqual(["block:b1"]);
+		expect(cache.mediaDownloads).toBe(1);
+	});
+
+	it("a second refusal after the refresh says the link may have expired", async () => {
+		for (const status of REFRESH_STATUSES) {
+			const { deps, ctx, cache } = setup();
+			deps.mediaFetcher.files.set(OLD, refused(status));
+			deps.mediaFetcher.files.set(FRESH, refused(status));
+			const { asked, refresher: r } = refresher();
+			cache.refresher = r;
+			expect(await resolveMedia(deps, cache, ctx, "photo", expiring(null))).toEqual(
+				failed("media_http_error", `The server answered HTTP ${status}. ${EXPIRED}`),
+			);
+			expect(deps.mediaFetcher.urls()).toEqual([OLD, FRESH]);
+			expect(asked).toEqual(["block:b1"]);
+		}
+	});
+
+	it("an expired link refreshed before its download is not refreshed again when refused", async () => {
+		const { deps, ctx, cache } = setup();
+		deps.mediaFetcher.files.set(FRESH, refused(401));
+		const { asked, refresher: r } = refresher();
+		cache.refresher = r;
+		expect(await resolveMedia(deps, cache, ctx, "photo", expiring(-1))).toEqual(
+			failed("media_http_error", `The server answered HTTP 401. ${EXPIRED}`),
+		);
+		expect(deps.mediaFetcher.urls()).toEqual([FRESH]);
+		expect(asked).toEqual(["block:b1"]);
+	});
+
+	it("without a refresher the expired-link message stays as Wave 1 wrote it", async () => {
+		for (const status of [400, 401, 403, 404, 410]) {
+			const { deps, ctx, cache } = setup();
+			deps.mediaFetcher.files.set(OLD, refused(status));
+			const hint = [403, 404, 410].includes(status) ? `. ${EXPIRED}` : "";
+			expect(await resolveMedia(deps, cache, ctx, "photo", expiring(-1000))).toEqual(
+				failed("media_http_error", `The server answered HTTP ${status}${hint}`),
+			);
+			expect(deps.mediaFetcher.urls()).toEqual([OLD]);
+		}
+	});
+
+	it("a refresh that gives nothing falls back to the expired-link message, 400 and 401 too", async () => {
+		for (const status of [400, 401]) {
+			const { deps, ctx, cache } = setup();
+			deps.mediaFetcher.files.set(OLD, refused(status));
+			const { asked, refresher: r } = refresher({});
+			cache.refresher = r;
+			expect(await resolveMedia(deps, cache, ctx, "photo", expiring(null))).toEqual(
+				failed("media_http_error", `The server answered HTTP ${status}. ${EXPIRED}`),
+			);
+			expect(deps.mediaFetcher.urls()).toEqual([OLD]);
+			expect(asked).toEqual(["block:b1"]);
+		}
+	});
+
+	it("a fresh URL the media guard refuses falls back to the old one and its message", async () => {
+		const { deps, ctx, cache } = setup();
+		deps.mediaFetcher.files.set(OLD, refused(403));
+		deps.mediaFetcher.blocked.add("evil.test");
+		for (const fresh of ["https://evil.test/a.png", "ftp://prod-files.test/a.png"]) {
+			const { refresher: r } = refresher({ "block:b1": fresh });
+			cache.refresher = r;
+			cache.mediaFailed.clear();
+			expect(await resolveMedia(deps, cache, ctx, "photo", expiring(null))).toEqual(
+				failed("media_http_error", `The server answered HTTP 403. ${EXPIRED}`),
+			);
+		}
+		expect(deps.mediaFetcher.urls()).toEqual([OLD, OLD]);
+	});
+
+	it("refreshes only attachments with a ref, and not for other errors", async () => {
+		const { deps, ctx, cache } = setup();
+		const { asked, refresher: r } = refresher();
+		cache.refresher = r;
+		deps.mediaFetcher.files.set(OLD, refused(403));
+		// A URL given as text is keyed by its URL: never refreshed, even with a ref.
+		await resolveMedia(deps, cache, ctx, "photo", image(OLD, { refreshRef: "block:b1" }));
+		// An attachment without a ref.
+		await resolveMedia(deps, new LookupCache(), ctx, "photo", attachment("att1", OLD));
+		const broken = new LookupCache();
+		broken.refresher = r;
+		deps.mediaFetcher.files.set(OLD, refused(500));
+		expect(await resolveMedia(deps, broken, ctx, "photo", expiring(null))).toEqual(
+			failed("media_http_error", "The server answered HTTP 500"),
+		);
+		expect(asked).toEqual([]);
+	});
+
+	it("a known attachment id is reused without refresh or download", async () => {
+		const { deps, ctx, cache } = setup();
+		deps.mediaFetcher.files.set(FRESH, { body: PNG, contentType: "image/png" });
+		const first = refresher();
+		cache.refresher = first.refresher;
+		await resolveMedia(deps, cache, ctx, "photo", expiring(-1000));
+		const next = new LookupCache();
+		const again = refresher();
+		next.refresher = again.refresher;
+		const later = await resolveMedia(
+			deps,
+			next,
+			{ ...ctx, jobId: "j2" },
+			"photo",
+			expiring(-5000, { url: "https://prod-files.test/a.png?sig=other" }),
+		);
+		expect(later).toMatchObject({ ok: true, downloaded: false, item: { id: "m1" } });
+		expect(again.asked).toEqual([]);
+		expect(deps.mediaFetcher.urls()).toEqual([FRESH]);
+	});
+
+	it("defers the record when a refresh after a refusal would start too late", async () => {
+		const { deps, clock, ctx, cache } = setup();
+		deps.mediaFetcher.files.set(OLD, { ...refused(403), ms: 2000 });
+		const { asked, refresher: r } = refresher();
+		cache.refresher = r;
+		cache.mediaDownloads = 1;
+		cache.mediaDeadline = clock.t + MEDIA_MIN_LEFT_MS + 1000;
+		await expect(resolveMedia(deps, cache, ctx, "photo", expiring(null))).rejects.toBeInstanceOf(
+			MediaDeferred,
+		);
+		expect(asked).toEqual([]);
+		expect(cache.mediaFailed.size).toBe(0);
+	});
+
+	it("the batch's first download always gets its refresh and retry", async () => {
+		const { deps, clock, ctx, cache } = setup();
+		deps.mediaFetcher.files.set(OLD, { ...refused(403), ms: 2000 });
+		deps.mediaFetcher.files.set(FRESH, { body: PNG, contentType: "image/png" });
+		const { asked, refresher: r } = refresher();
+		cache.refresher = r;
+		cache.mediaDeadline = clock.t + 1000;
+		expect(await resolveMedia(deps, cache, ctx, "photo", expiring(null))).toMatchObject({
+			ok: true,
+			downloaded: true,
+		});
+		expect(asked).toEqual(["block:b1"]);
+		const retry = deps.mediaFetcher.calls[1];
+		expect(retry?.options.deadline).toBe(clock.t + MEDIA_MIN_LEFT_MS);
 	});
 });
 

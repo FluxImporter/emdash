@@ -9,15 +9,17 @@ import {
 	ProviderError,
 	type ProviderFetchInput,
 	type ProviderForm,
+	type RefreshInput,
 	type SourceProvider,
 } from "../../src/index.js";
-import { setCredential } from "../../src/plugin/credentials.js";
+import { deleteCredential, setCredential } from "../../src/plugin/credentials.js";
 import { createPlugin } from "../../src/plugin/definition.js";
 import { sourceSummary } from "../../src/plugin/overviews.js";
 import { SOURCE_BODY_MAX_BYTES } from "../../src/plugin/routes.js";
 import { sourcePinOf } from "../../src/plugin/schedules.js";
 import { ServiceError } from "../../src/plugin/service.js";
 import {
+	attachmentRefreshOf,
 	createSource,
 	fetchSource,
 	getSource,
@@ -1520,6 +1522,79 @@ describe("extension inputs (connectors.md section 4.2, Wave 3 design sections 3.
 		};
 		await fetchSource(deps, "S1");
 		expect(calls).toBe(1);
+	});
+});
+
+describe("attachmentRefreshOf (template-format.md section 12.2, Wave 3)", () => {
+	it("calls the source's refreshAttachment with its config, secrets, context and ref", async () => {
+		const seen: RefreshInput[] = [];
+		const { provider } = fakeProvider();
+		const refreshing: SourceProvider = {
+			...provider,
+			kind: "notion",
+			async refreshAttachment(input) {
+				seen.push(input);
+				return { url: `https://files.example/${input.refresh}.png` };
+			},
+		};
+		const { deps, settings } = setup({ providers: [provider, refreshing] });
+		await setCredential(settings, "notion-token", {
+			kind: "header",
+			header: "X-Key",
+			value: "s3cret",
+		});
+		await createSource(deps, {
+			name: "Notion",
+			kind: "notion",
+			config: { body: "x", credentials: { token: "notion-token" } },
+		});
+		const call = await attachmentRefreshOf(deps, "S1");
+		expect(await call?.("block:b1")).toEqual({ url: "https://files.example/block:b1.png" });
+		await call?.("block:b2");
+		expect(seen.map((i) => i.refresh)).toEqual(["block:b1", "block:b2"]);
+		expect(seen[0]).toMatchObject({
+			config: { body: "x", credentials: { token: "notion-token" } },
+			secrets: { token: "s3cret" },
+			context: { siteUrl: "https://shop.example.org" },
+		});
+		expect(seen[0]?.now()).toBe(Date.parse(AT));
+		expect(Object.isFrozen(seen[0]?.config)).toBe(true);
+	});
+
+	it("is null for a URL source, a kind without refresh, a missing kind or source", async () => {
+		const { provider } = fakeProvider();
+		const { deps } = setup({ providers: [provider] });
+		await createSource(deps, { name: "Url", url: "https://example.com/feed.json" });
+		await createSource(deps, { name: "Fake", kind: "fake", config: { body: "x" } });
+		expect(await attachmentRefreshOf(deps, "S1")).toBeNull();
+		expect(await attachmentRefreshOf(deps, "S2")).toBeNull();
+		expect(await attachmentRefreshOf(deps, "S9")).toBeNull();
+		deps.providers = providerRegistry([]);
+		expect(await attachmentRefreshOf(deps, "S2")).toBeNull();
+	});
+
+	it("reads the secrets at the first call, and a missing credential makes each call throw", async () => {
+		const { provider } = fakeProvider();
+		let calls = 0;
+		const refreshing: SourceProvider = {
+			...provider,
+			kind: "notion",
+			async refreshAttachment() {
+				calls++;
+				return null;
+			},
+		};
+		const { deps, settings } = setup({ providers: [refreshing] });
+		await setCredential(settings, "notion-token", { kind: "secret", value: "s3cret" });
+		await createSource(deps, {
+			name: "Notion",
+			kind: "notion",
+			config: { body: "x", credentials: { token: "notion-token" } },
+		});
+		await deleteCredential(settings, "notion-token");
+		const call = await attachmentRefreshOf(deps, "S1");
+		await expect(call?.("block:b1")).rejects.toMatchObject({ code: "CREDENTIAL_MISSING" });
+		expect(calls).toBe(0);
 	});
 });
 

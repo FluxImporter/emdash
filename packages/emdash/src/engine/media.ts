@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { MediaError, mediaFilename, mediaFilenameOf, mediaTypeOf } from "../sources/media-fetch.js";
 import { parseSourceUrl } from "../sources/net.js";
 import { ContentWriteError, type MediaInfo, MediaUploadError } from "./ports.js";
+import type { AttachmentRefresher } from "./refresh.js";
 import { COST_CALL, COST_MEDIA, type LinkError, type LookupCache } from "./resolve.js";
 import { type EngineDeps, journalMediaKey, type MediaMapRow } from "./types.js";
 import type { JsonValue, TargetField } from "./values.js";
@@ -53,12 +54,21 @@ export type MediaRequest = {
 	filename?: string;
 	/** Trimmed; null when empty. Images only. */
 	alt: string | null;
+	/** The mapping's `refresh: true`: download again even when the map has the file. */
 	refresh: boolean;
+	/** An attachment's `expiresAt` (Wave 3): when `url` stops working. */
+	expiresAt?: string;
+	/**
+	 * An attachment's `refresh` reference (Wave 3), which the job's source provider turns into a
+	 * fresh URL (`engine/refresh.ts`). Named apart from the mapping's `refresh` flag above.
+	 */
+	refreshRef?: string;
 };
 
 /**
  * An attachment object from an API source (template-format.md section 12.2): a stable `id` and
- * a download `url`, which may be temporary.
+ * a download `url`, which may be temporary. Wave 3 adds `expiresAt` (ISO 8601, when `url` stops
+ * working) and `refresh` (an opaque reference the source's provider turns into a fresh URL).
  */
 export interface Attachment {
 	id: string;
@@ -66,10 +76,66 @@ export interface Attachment {
 	filename?: string;
 	type?: string;
 	size?: number;
+	expiresAt?: string;
+	/** 1 to 500 characters. */
+	refresh?: string;
 }
 
 /** The longest attachment `id`, in characters (code points, as PHP's `mb_strlen` counts). */
 export const MAX_ATTACHMENT_ID_LENGTH = 200;
+/** The longest attachment `refresh`, in characters (code points, as an `id`'s are counted). */
+export const MAX_REFRESH_LENGTH = 500;
+
+/** Whether `value` is an attachment `id`: text of 1 to 200 characters. */
+export function isAttachmentId(value: unknown): value is string {
+	if (typeof value !== "string") return false;
+	const length = [...value].length;
+	return length >= 1 && length <= MAX_ATTACHMENT_ID_LENGTH;
+}
+
+/** Whether `value` is a `refresh` reference: text of 1 to 500 characters. */
+export function isRefreshRef(value: unknown): value is string {
+	if (typeof value !== "string") return false;
+	const length = [...value].length;
+	return length >= 1 && length <= MAX_REFRESH_LENGTH;
+}
+
+/** An ISO 8601 date and time with `Z` or an offset (`2026-12-01T13:00:00.000Z`). */
+const ISO_TIME =
+	/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|([+-])(\d{2}):?(\d{2}))$/;
+
+/**
+ * The time an `expiresAt` names, in milliseconds since the epoch, or null when it isn't an ISO
+ * 8601 date and time with `Z` or an offset (WordPress's `Attachment::expiry`).
+ */
+export function expiryOf(text: string): number | null {
+	const m = ISO_TIME.exec(text);
+	if (m === null) return null;
+	const [year, month, day, hour, minute] = m.slice(1, 6).map(Number) as [
+		number,
+		number,
+		number,
+		number,
+		number,
+	];
+	const second = m[6] === undefined ? 0 : Number(m[6]);
+	if (hour > 23 || minute > 59 || second > 59) return null;
+	// The date as UTC; one that rolls over (February 30th) doesn't exist.
+	const utc = new Date(0);
+	utc.setUTCFullYear(year, month - 1, day);
+	if (
+		utc.getUTCFullYear() !== year ||
+		utc.getUTCMonth() !== month - 1 ||
+		utc.getUTCDate() !== day
+	) {
+		return null;
+	}
+	utc.setUTCHours(hour, minute, second, 0);
+	const offset =
+		m[8] === "Z" ? 0 : (m[9] === "-" ? -1 : 1) * (Number(m[10]) * 60 + Number(m[11])) * 60_000;
+	const fraction = m[7] === undefined ? 0 : Number(`0${m[7]}`) * 1000;
+	return utc.getTime() + fraction - offset;
+}
 
 /** EmDash's MIME normalization (`normalizeMime`, src/media/mime.ts:3-5). */
 export function normalizeMime(mime: string): string {
@@ -168,25 +234,38 @@ export function attachmentMapKey(id: string): string {
 /**
  * `raw` as an attachment: an object with a string `url` and a string `id` of 1 to 200
  * characters, or null. `filename`, `type` and `size` are kept when they are a string, a string
- * and a number; other keys are ignored. The URL is not checked here.
+ * and a number; other keys are ignored. The URL is not checked here. Wave 3: `expiresAt` is kept
+ * when it is an ISO 8601 date and time with a zone (`expiryOf`), and ignored otherwise; a
+ * `refresh` other than text of 1 to 500 characters makes `raw` no attachment, as a bad `id` does,
+ * and `null` counts as absent.
  */
 export function attachmentOf(raw: unknown): Attachment | null {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-	const { id, url, filename, type, size } = raw as Record<string, unknown>;
-	if (typeof url !== "string" || typeof id !== "string") return null;
-	const length = [...id].length;
-	if (length < 1 || length > MAX_ATTACHMENT_ID_LENGTH) return null;
+	const { id, url, filename, type, size, expiresAt, refresh } = raw as Record<string, unknown>;
+	if (typeof url !== "string" || !isAttachmentId(id)) return null;
+	if (refresh !== undefined && refresh !== null && !isRefreshRef(refresh)) return null;
 	return {
 		id,
 		url,
 		...(typeof filename === "string" ? { filename } : {}),
 		...(typeof type === "string" ? { type } : {}),
 		...(typeof size === "number" ? { size } : {}),
+		...(typeof expiresAt === "string" && expiryOf(expiresAt) !== null ? { expiresAt } : {}),
+		...(isRefreshRef(refresh) ? { refresh } : {}),
 	};
 }
 
-/** What an `image` or `file` mapping's value gives: the URL, the map key and a file name. */
-export type MediaSource = { url: string; key: string; filename?: string };
+/**
+ * What an `image` or `file` mapping's value gives: the URL, the map key and a file name, and an
+ * attachment's `expiresAt` and `refresh` (Wave 3).
+ */
+export type MediaSource = {
+	url: string;
+	key: string;
+	filename?: string;
+	expiresAt?: string;
+	refresh?: string;
+};
 
 type MediaConverted =
 	| { ok: true; value: string | null }
@@ -235,6 +314,8 @@ export function mediaUrlConverter(raw: unknown): MediaSourceConverted {
 			url: normalized.url,
 			key: attachmentMapKey(attachment.id),
 			...(filename === "" ? {} : { filename }),
+			...(attachment.expiresAt === undefined ? {} : { expiresAt: attachment.expiresAt }),
+			...(attachment.refresh === undefined ? {} : { refresh: attachment.refresh }),
 		},
 	};
 }
@@ -242,6 +323,13 @@ export function mediaUrlConverter(raw: unknown): MediaSourceConverted {
 /** The sentence a refused attachment download adds (template-format.md section 12.2). */
 export const ATTACHMENT_EXPIRED = "The attachment link may have expired: fetch the source again.";
 const EXPIRED_STATUSES: ReadonlySet<number> = new Set([403, 404, 410]);
+/** A link with less than this left, or past it, is refreshed before its download (Wave 3). */
+export const REFRESH_LEAD_MS = 300_000;
+/**
+ * A download refused with one of these is refreshed once and tried again (Wave 3). After a
+ * refresh was tried, any of them adds `ATTACHMENT_EXPIRED`; without one, only 403, 404 and 410.
+ */
+export const REFRESH_STATUSES: readonly number[] = [400, 401, 403, 404, 410];
 
 /** Whether a request came from an attachment: its map key is an attachment key. */
 function fromAttachment(request: MediaRequest): boolean {
@@ -404,6 +492,14 @@ function uploadError(field: string, e: MediaUploadError): LinkError {
  * written to the media map before anything else. Throws `MediaDeferred` when a download other
  * than the batch's first would start with less than `MEDIA_MIN_LEFT_MS` left, or would bring
  * the batch's lookup cost past its budget (M4d).
+ *
+ * Expiring links (template-format.md section 12.2, Wave 3): with the batch's refresher
+ * (`cache.refresher`), an attachment with a `refreshRef` gets a fresh link before its download
+ * when its `expiresAt` is less than `REFRESH_LEAD_MS` away, or once after a download refused with
+ * one of `REFRESH_STATUSES`, then downloads it in the same call. A refresh after a refusal is part
+ * of the download's time: with less than `MEDIA_MIN_LEFT_MS` left (not the batch's first
+ * download), it throws `MediaDeferred`. Without a fresh link the download's message says the link
+ * may have expired.
  */
 export async function obtainMedia(
 	deps: MediaDeps,
@@ -446,12 +542,65 @@ export async function obtainMedia(
 	if (!first && (late || cache.spent + COST_MEDIA > cache.budget)) throw new MediaDeferred();
 	cache.mediaDownloads++;
 	cache.spend(COST_MEDIA);
-	try {
-		const fetched = await deps.mediaFetcher.fetch(request.url, {
+	// Wave 3: only an attachment's link is refreshed, and only when the job's source can.
+	const ref = fromAttachment(request) ? request.refreshRef : undefined;
+	const refresher = ref === undefined ? null : cache.refresher;
+	let url = request.url;
+	let asked = false;
+	const expiry = request.expiresAt === undefined ? null : expiryOf(request.expiresAt);
+	if (refresher && ref !== undefined && expiry !== null && expiry - deps.now() < REFRESH_LEAD_MS) {
+		asked = true;
+		url = (await freshUrl(deps, refresher, ref)) ?? url;
+	}
+	for (;;) {
+		try {
+			return await download(url);
+		} catch (e) {
+			// A download cut short by the batch's deadline is not the file's fault: the next batch retries.
+			if (e instanceof MediaError && e.deadline && !first) throw new MediaDeferred();
+			const status = e instanceof MediaError ? e.status : undefined;
+			const refused = status !== undefined && REFRESH_STATUSES.includes(status);
+			if (refresher && ref !== undefined && !asked && refused) {
+				// Refused: one fresh link, downloaded now, unless the batch has no time left for it.
+				if (!first && deadline - deps.monotonic() < MEDIA_MIN_LEFT_MS) throw new MediaDeferred();
+				asked = true;
+				const fresh = await freshUrl(deps, refresher, ref);
+				if (fresh !== null) {
+					url = fresh;
+					continue;
+				}
+			}
+			let error: LinkError;
+			if (e instanceof MediaError) {
+				// A temporary attachment URL (Airtable's last two hours) is refused once it expires; with
+				// a refresh tried, so is a fresh one refused with any of `REFRESH_STATUSES`.
+				const expired =
+					fromAttachment(request) &&
+					status !== undefined &&
+					(EXPIRED_STATUSES.has(status) || (asked && refused));
+				error = fieldError(
+					field,
+					e.code,
+					expired ? `${e.message}. ${ATTACHMENT_EXPIRED}` : e.message,
+				);
+			} else if (e instanceof MediaUploadError) error = uploadError(field, e);
+			else throw e;
+			// A failing URL shared by many records is fetched once per batch.
+			cache.mediaFailed.set(lookup.key, error);
+			return { ok: false, error };
+		}
+	}
+
+	/** Downloads `from` and stores the file; throws the fetch's and the upload's errors. */
+	async function download(
+		from: string,
+	): Promise<{ ok: true; item: MediaInfo; downloaded: boolean } | { ok: false; error: LinkError }> {
+		const at = deps.monotonic();
+		const fetched = await deps.mediaFetcher.fetch(from, {
 			kind: request.kind,
 			maxBytes: ctx.maxBytes,
 			// The batch's first download always gets its chance, so every batch makes progress.
-			deadline: first ? Math.max(deadline, now + MEDIA_MIN_LEFT_MS) : deadline,
+			deadline: first ? Math.max(deadline, at + MEDIA_MIN_LEFT_MS) : deadline,
 			...(hit && row?.etag !== undefined ? { etag: row.etag } : {}),
 			...(hit && row?.lastModified !== undefined ? { lastModified: row.lastModified } : {}),
 		});
@@ -501,12 +650,12 @@ export async function obtainMedia(
 			await deps.journalMedia.put(journalMediaKey(ctx.jobId, item.id), {
 				jobId: ctx.jobId,
 				mediaId: item.id,
-				url: request.url,
+				url: from,
 				seq: ctx.journal.seq,
 			});
 		}
 		await deps.mediaMap.put(lookup.key, {
-			url: request.url,
+			url: from,
 			mediaId: item.id,
 			storageKey: item.storageKey,
 			mimeType: item.mimeType,
@@ -532,25 +681,29 @@ export async function obtainMedia(
 			};
 		}
 		return { ok: true, item, downloaded: true };
-	} catch (e) {
-		// A download cut short by the batch's deadline is not the file's fault: the next batch retries.
-		if (e instanceof MediaError && e.deadline && !first) throw new MediaDeferred();
-		let error: LinkError;
-		if (e instanceof MediaError) {
-			// A temporary attachment URL (Airtable's last two hours) is refused once it expires.
-			const expired =
-				fromAttachment(request) && e.status !== undefined && EXPIRED_STATUSES.has(e.status);
-			error = fieldError(
-				field,
-				e.code,
-				expired ? `${e.message}. ${ATTACHMENT_EXPIRED}` : e.message,
-			);
-		} else if (e instanceof MediaUploadError) error = uploadError(field, e);
-		else throw e;
-		// A failing URL shared by many records is fetched once per batch.
-		cache.mediaFailed.set(lookup.key, error);
-		return { ok: false, error };
 	}
+}
+
+/**
+ * A fresh link for an attachment's `refresh` reference, normalized and checked as any media URL
+ * (`normalizeMediaUrl`, the fetcher's host check), or null when there is none or it fails them.
+ */
+async function freshUrl(
+	deps: MediaDeps,
+	refresher: AttachmentRefresher,
+	ref: string,
+): Promise<string | null> {
+	const link = await refresher.refresh(ref);
+	if (link === null) return null;
+	const normalized = normalizeMediaUrl(link.url);
+	if (!normalized.ok) return null;
+	try {
+		deps.mediaFetcher.checkHost(normalized.url);
+	} catch (e) {
+		if (e instanceof MediaError) return null;
+		throw e;
+	}
+	return normalized.url;
 }
 
 /** Every media field of a record looked up; all errors are collected. */
