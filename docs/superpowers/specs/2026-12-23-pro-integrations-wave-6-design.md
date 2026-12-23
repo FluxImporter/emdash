@@ -262,8 +262,9 @@ to Strapi 5, or read its REST API as a URL source".
 **Auth.** `Authorization: Bearer <token>`. Read-only tokens "can only access the `find` and `findOne` actions", so they
 can't list content types; the collection is typed, and the form's help says where to find its plural API ID.
 
-**Redirects.** None is followed (D15). A `3xx` is `CONNECT_FAILED`: "<url> redirects to <Location>: enter that URL
-instead" (common for `http` to `https`, or a missing or extra path prefix).
+**Redirects.** None is followed (D15). A `3xx` is `CONNECT_FAILED`: "<url> redirects to <target>: enter that URL
+instead" (common for `http` to `https`, or a missing or extra path prefix). The target is the `Location` resolved against the request, cut to the base URL a user would type (its origin and the
+path before `/api/`, or the origin alone), with no query or fragment, and quoted through `quoteSafely`.
 
 **Reading.** `GET <url>/api/<collection>?pagination[page]=<n>&pagination[pageSize]=100&sort[0]=id:asc&populate=…`
 plus `locale` and `status` when set, until `n` passes `meta.pagination.pageCount`
@@ -329,8 +330,11 @@ with header `{ "alg": "HS256", "typ": "JWT", "kid": "<id>" }` and payload `{ "ia
 platforms. The current token joins the stored secrets in the map `quoteSafely` withholds, so an upstream message that
 echoes it is never quoted.
 
-**Redirects.** None is followed. A `3xx` is `CONNECT_FAILED`: "<url> redirects to <Location>: enter that URL instead".
-A Ghost(Pro) custom domain redirects the Admin API to its `*.ghost.io` domain, and the message names it.
+**Redirects.** None is followed. A `3xx` is `CONNECT_FAILED`: "<url> redirects to <target>: enter that URL instead".
+The target is the `Location` resolved against the request, cut to the base URL a user would type (its origin and the
+path before `/ghost/api/`, or the origin alone), with no query or fragment, and quoted through `quoteSafely`. So a
+Content API redirect whose `Location` carries `?key=` never shows the key. A Ghost(Pro) custom domain redirects the
+Admin API to its `*.ghost.io` domain, and the message names it.
 
 **Reading.** `GET …/<resource>/?limit=100&page=<n>&include=tags,authors&formats=html&order=created_at%20asc`, plus, on
 the Admin API, `filter=status:[published,sent]` unless `status` is `all`, until `meta.pagination.next` is `null`
@@ -394,10 +398,16 @@ fetch, as any oversized HTML does today.
 
 Workers allow 50 subrequests per invocation on the Free plan and 10,000 on Paid
 (<https://developers.cloudflare.com/workers/platform/limits/>, Wave 3 F6). A fetch past 50 on Workers Free fails with
-`CONNECT_FAILED` naming the subrequest limit, and the docs say large migrations on Workers need the Paid plan. Memory is
-128 MB per isolate: the connectors build the output as they go, except Sanity's key union, which holds the whole output
-up to the size limit (on Workers, EmDash caps a held fetch at 32 MiB, as for paged URL sources, `template-format.md`
-§10). CPU time counts too: the converters are linear in the input.
+`CONNECT_FAILED` naming the subrequest limit, and the docs say large migrations on Workers need the Paid plan.
+
+Memory is 128 MB per isolate, and every API connector builds its output in memory and returns it whole (`jsonlRecords`
+gives one `Uint8Array`); Sanity also holds its records for the key union. Today Pro's `providerFor` passes connectors
+only the site's limit, `limits.maxBytes`, and the core's Workers cap, `limits.bufferBytes` (32 MiB, the most Workers can
+buffer), applies only to streams of unknown length. So Wave 6 changes `providerFor`: **on Workers it passes each
+connector `min(limits.maxBytes, limits.bufferBytes)` as `maxBytes`**; on Node, `limits.maxBytes` as today. Every
+connector stops with `TOO_LARGE` past `maxBytes` instead of running out of memory, and Sanity counts the bytes of the
+records it holds against the same limit. This covers Wave 1's and Wave 3's API connectors too. CPU time counts as
+well: the converters are linear in the input.
 
 ## 5. Rich text
 
@@ -540,7 +550,7 @@ below. Taxonomy expressions wrap their result in `[…]`, so one match is still 
 | `content` | `portableText`, `html`, `images: "import"`, `imageErrors: "drop"` | `html` | `post_content` |
 | `summary` | `text` | `custom_excerpt`, else `excerpt` | `post_excerpt` |
 | `image` | `image`, `alt` from `feature_image_alt` | `feature_image` | `post_thumbnail` |
-| `image_caption` | `portableText`, `html`, `allowedTags: ["a", "em", "strong"]` (Ghost's caption is HTML) | `feature_image_caption` | none |
+| `image_caption` | `portableText`, `html`, `allowedTags: ["a", "em", "strong"]` (Ghost's caption is HTML) | `feature_image_caption` | `meta:feature_image_caption` |
 | `author` | `text` | `primary_author` | none |
 | `source_url` | `text` | `url` (the old address, for redirects) | `meta:source_url` |
 | `canonical_url` | `text` | `canonical_url` | `meta:canonical_url` |
@@ -597,7 +607,7 @@ store and never written to `config` (the secret names join `connectors.md` §2's
 
 | Host | Used by | Rule |
 | --- | --- | --- |
-| `cdn.contentful.com`, `cdn.eu.contentful.com`, `preview.contentful.com`, `preview.eu.contentful.com` | Contentful | Pinned, chosen by `region` and `api`. The last is F2. |
+| `cdn.contentful.com`, `cdn.eu.contentful.com`, `preview.contentful.com` | Contentful | Pinned, chosen by `region` and `api`. `preview.eu.contentful.com` joins only once F2 is confirmed. |
 | `<projectId>.api.sanity.io` | Sanity | Pinned pattern: `projectId` checked against its rule before the host is built. |
 | The Strapi base URL, the Ghost admin domain | Strapi, Ghost | The core's guard (Wave 3 §3.1, `connectors.md` D15): public addresses only, private ones in development, no redirect followed. |
 | `images.ctfassets.net`, `assets.ctfassets.net` and the like, `cdn.sanity.io`, the Strapi upload host, Ghost's image host | The core's media download | Not the connector: the core's media fetch and its guard. |
@@ -664,8 +674,9 @@ The Pro README's "Outbound hosts" table gains these rows.
   field's type. Strapi's read-only tokens can't read it at all; Contentful's connector knows it and writes `_fieldTypes`.
   Read as HTML, a Markdown body becomes one paragraph with literal `##` and `*`. *Recommendation:* HTML stays the
   default, because Contentful Rich Text and Strapi Blocks, the editors' current defaults, convert to HTML; the form's
-  help, the unmatched-role hint and the docs tell a user with a Markdown body to switch the format, and Contentful's
-  `_fieldTypes` shows which fields to switch. Owner question 6.
+  help and the docs tell a user with a Markdown body to switch the format, and Contentful's `_fieldTypes` shows which
+  fields to switch. (A Markdown body still matches the `content` role, so the wizard's unmatched-role list doesn't flag
+  it.) Owner question 6.
 - **D8. Change detection is a count and a newest time, not exact.** *Recommendation:* the check of section 4.5, a full
   fetch at least every 24 hours and with every `force`, as Airtable does (`connectors.md` D14).
 - **D9. Strapi 5 only.** Strapi 4's relations flatten to objects without `documentId`, and its locales have separate
@@ -685,7 +696,7 @@ The Pro README's "Outbound hosts" table gains these rows.
 | # | Fact | Status |
 | --- | --- | --- |
 | F1 | Contentful CDA: Bearer token, `cdn.eu.contentful.com` for EU, 55 req/s uncached (78 paid), cursor pagination with every parameter but `limit` locked in the cursor, `include` up to 10, `notResolvable` errors, 7 MB responses. | CDA reference, links and technical limits pages (2026-12-23). |
-| F2 | `preview.eu.contentful.com` exists for EU preview. | **Not found in the docs.** Live check; without it, `api: "preview"` with `region: "eu"` is refused as `BAD_CONFIG`. |
+| F2 | `preview.eu.contentful.com` exists for EU preview. | **Not found in the docs.** Until it is confirmed, `api: "preview"` with `region: "eu"` is refused as `BAD_CONFIG` ("Preview isn't available for EU spaces yet"), and the host isn't pinned. If the live check confirms it before the go, the host and the case are added in the same release. |
 | F3 | Cursor pagination works with `content_type`, `locale` and `include`. | **Largely answered**: the CDA locks every parameter but `limit` in the cursor. Live check for `include`. |
 | F4 | How the CDA refuses a response over 7 MB. | **Status not documented.** The halving rule triggers on any `400` whose message mentions the size. Live check. |
 | F5 | Sanity `v2025-02-19` defaults to `published`; 500 req/s per IP; `_id` paging. | Query, limits and pagination pages. |
@@ -706,9 +717,10 @@ Programme call 4 keeps live accounts for articles, so this needs the owner's ans
   and Sanity exchanges from the real responses, by hand, with secrets replaced by test values. Any fact that fails is
   fixed on both platforms before release. F8, F10 and F12 are also checked against the local Docker Strapi and Ghost,
   which are emulators, not accounts. The release notes say the facts were confirmed.
-- **If not**: those facts ship unconfirmed. The release notes, the Pro changelog and each docs page say so plainly
-  ("Contentful EU preview and responses over 7 MB are untested against the live API"), and the first article capture
-  confirms them, with a fix release on both platforms if one fails.
+- **If not**: EU preview stays refused (F2), and the other facts ship unconfirmed. The release notes, the Pro
+  changelog and each docs page say so plainly ("Contentful responses over 7 MB and Sanity document translations are
+  untested against the live API"), and the first article capture confirms them, with a fix release on both platforms
+  if one fails.
 
 ## 13. Articles
 
@@ -754,7 +766,7 @@ Most important first. Each has the default the builder takes if there is no answ
 5. **Workers Free plan.** *Default:* accept that large migrations on Workers need the Paid plan (section 4.6), and say
    so in the docs and articles; no fetch splitting.
 6. **Markdown bodies** (Contentful `Text`, Strapi Markdown). *Default:* HTML stays the preset's default; the form help,
-   the unmatched-role hint, `_fieldTypes` and the docs tell users to switch a Markdown body (D7).
+   Contentful's `_fieldTypes` and the docs tell users to switch a Markdown body (D7).
 7. **Release train.** *Default:* its own minor after Wave 3 (core, EmDash Pro, WordPress free and Pro), not held for
    Wave 5.
 8. **Strapi 4.** *Default:* Strapi 5 only, Strapi 4 refused with a clear message (D9); add it later only if users ask.

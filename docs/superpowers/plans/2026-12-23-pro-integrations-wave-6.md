@@ -33,11 +33,11 @@
 - "Automated tests use recorded API responses and fixtures, never live accounts." The one manual live check before the go (§12) needs the owner's yes (open question 1); local Docker Strapi and Ghost are emulators, not accounts.
 - "Each npm publish, tag and live licence-service release still waits for the owner's go."
 - **Dependencies.** No new runtime dependency in any package: the converters are hand-written tables (§5.1) and the Ghost JWT uses WebCrypto or `hash_hmac`. Any new dev dependency is at least 14 days old (`minimumReleaseAge: 20160` in both `pnpm-workspace.yaml` files). No new `minimumReleaseAgeExclude` entry.
-- **Workers.** The connectors run on EmDash on Workers: at most 50 subrequests per fetch on Workers Free and 10,000 on Paid, 128 MB per isolate, CPU time per invocation (§4.6). Nothing buffers more than the output, and only Sanity's key union holds the whole output.
+- **Workers.** The connectors run on EmDash on Workers: at most 50 subrequests per fetch on Workers Free and 10,000 on Paid, 128 MB per isolate, CPU time per invocation (§4.6). On Workers, Pro's `providerFor` gives every connector `min(limits.maxBytes, limits.bufferBytes)` as `maxBytes` (Task 10), and each connector, Sanity's held records included, stops with `TOO_LARGE` past it.
 - Articles: real imports only, animations "at most about 1 MB", lazy-loaded with a poster and alt text, `prefers-reduced-motion` respected, recorded locally in WSL. "The site sells software only." The product is "Flux Importer Pro", never "Flux Pro".
 - Secrets (`token`, `contentKey`, `adminKey`) are write-only and never in a URL, except Ghost's Content key, which the Content API requires as `key=` and which is never logged. Quoted upstream text goes through `quoteSafely`, cut to 500 characters; Ghost adds its current JWT to the withheld secrets.
 - **Limits.** Connect 15 s per request; total 120 s per fetch; the site's size limit on the output. Codes: `BAD_CONFIG`, `CONNECT_FAILED`, `AUTH_FAILED`, `NOT_FOUND`, `TOO_LARGE`, `TIMEOUT`, `RATE_LIMITED`.
-- **Hosts.** Contentful and Sanity are pinned (§8). The Strapi URL and the Ghost admin domain go only through the core's guard: public addresses, private in development, never a redirect (a `3xx` names its target).
+- **Hosts.** Contentful and Sanity are pinned (§8; `preview.eu.contentful.com` only once F2 is confirmed). The Strapi URL and the Ghost admin domain go only through the core's guard: public addresses, private in development, never a redirect (a `3xx` names its target, cut to a base URL without query or fragment and quoted through `quoteSafely`).
 - **Rich text** is converted to HTML in the Pro connectors only (§5). No free core gains a rich-text format.
 - **EmDash code.** Check `emdash-docs` `search_docs` before using an EmDash API. TypeScript strict, ESM, `import type`, `.js` extensions on internal imports. Node ≥ 22.16 via `source ~/.nvm/nvm.sh && nvm use >/dev/null &&`.
 - "A changed fixture is a contract change": a plugin PR that changes `docs/shared/fixtures/` or `docs/shared/presets/` needs matching WordPress free, Pro and WordPress Pro PRs updating their pinned copies and `SOURCE`.
@@ -103,7 +103,7 @@ Tasks 18-25 (articles) ─ gated on the live release, all parallel
 | G5 | 17 (after 10 and 16) | |
 | G6 | 18 ∥ 19 ∥ 20 ∥ 21 ∥ 22 ∥ 23 ∥ 24 ∥ 25 | the release is live |
 
-Ghost (Tasks 9 and 15) passes HTML through and needs no converter, so it starts with G1. Task 4 waits for Task 3 because WordPress free's preset runner replays the new `.jsonl` samples. Tasks 5-9 don't import the core: they take the guarded fetch as an injected function. Task 10 needs a core build with Task 2: use a workspace link or a pre-release tarball, never a publish. Task 3's fixtures are re-pinned by Task 4 (WordPress free), Task 10 (Pro, `sync-shared.mjs`) and Task 16 (WordPress Pro).
+Ghost (Tasks 9 and 15) passes HTML through and needs no converter, so it starts with G1, and re-pins Task 1's fixtures itself, as Tasks 5 and 11 do (whichever merges second rebases; both pin Task 1's commit). Task 4 waits for Task 3 because WordPress free's preset runner replays the new `.jsonl` samples. Tasks 5-9 don't import the core: they take the guarded fetch as an injected function. Task 10 needs a core build with Task 2: use a workspace link or a pre-release tarball, never a publish. Task 3's fixtures are re-pinned by Task 4 (WordPress free), Task 10 (Pro, `sync-shared.mjs`) and Task 16 (WordPress Pro).
 
 ---
 
@@ -131,10 +131,10 @@ Ghost (Tasks 9 and 15) passes HTML through and needs no converter, so it starts 
 - Produces:
   - **Exchange layout:** Wave 1's and Wave 3's, unchanged.
   - **The cases.**
-    - `contentful`: `entries-basic`, `paging-cursor`, `paging-cursor-limit-halved`, `all-field-types`, `field-types-key`, `rich-text-field`, `assets-resolved`, `asset-not-resolvable`, `entry-link-unresolved`, `assets-stable`, `asset-replaced`, `locale-fr`, `locale-fallback`, `tags`, `preview-api`, `eu-region`, `response-too-big`, `check-unchanged`, `check-changed-asset`, `full-due`, `rate-limited-reset`, `rate-limited-thrice`, `token-invalid`, `content-type-missing`, `bad-content-type-id`, `name-collision`, `picker-content-types`, `picker-locales`.
+    - `contentful`: `entries-basic`, `paging-cursor`, `paging-cursor-limit-halved`, `all-field-types`, `field-types-key`, `rich-text-field`, `assets-resolved`, `asset-not-resolvable`, `entry-link-unresolved`, `assets-stable`, `asset-replaced`, `locale-fr`, `locale-fallback`, `tags`, `preview-api`, `eu-region`, `eu-preview-refused`, `response-too-big`, `check-unchanged`, `check-changed-asset`, `full-due`, `rate-limited-reset`, `rate-limited-thrice`, `token-invalid`, `content-type-missing`, `bad-content-type-id`, `name-collision`, `picker-content-types`, `picker-locales`.
     - `sanity`: `documents-basic`, `paging-by-id`, `portable-text-field`, `images-and-files`, `asset-missing`, `references`, `slug-objects`, `nested-arrays`, `drafts-perspective`, `language-filter`, `field-level-i18n-v5`, `field-level-i18n-v4`, `translation-of`, `public-no-token`, `union-keys`, `check-unchanged`, `check-changed`, `rate-limited`, `token-invalid`, `dataset-missing`, `query-error`, `picker-types`.
     - `strapi`: `v5-basic`, `v4-refused`, `paging`, `max-limit-lower`, `blocks-field`, `markdown-field`, `media-relative-url`, `media-absolute-url`, `media-has-document-id`, `same-file-cover-and-blocks`, `relations`, `components-and-dynamic-zone`, `locale`, `draft-status`, `populate-fragment`, `populate-refused`, `base-path-prefix`, `public-no-token`, `check-unchanged`, `check-changed`, `forbidden`, `collection-missing`, `guard-refused`, `redirect-refused`, `picker-locales`, `picker-locales-forbidden`.
-    - `ghost`: `content-key-posts`, `content-key-pages`, `members-only-hidden`, `admin-key-posts`, `admin-email-only-sent`, `admin-status-all`, `paging`, `tags-and-authors` (the Admin answer carries author e-mails; the output has none), `dates-with-offset`, `subdirectory-install`, `jwt-renewed`, `jwt-echo-withheld`, `check-unchanged`, `check-changed`, `bad-key`, `not-ghost`, `guard-refused`, `redirect-refused` (a custom domain to `*.ghost.io`), `rate-limited`.
+    - `ghost`: `content-key-posts`, `content-key-pages`, `members-only-hidden`, `admin-key-posts`, `admin-email-only-sent`, `admin-status-all`, `paging`, `tags-and-authors` (the Admin answer carries author e-mails; the output has none), `dates-with-offset`, `subdirectory-install`, `jwt-renewed`, `jwt-echo-withheld`, `check-unchanged`, `check-changed`, `bad-key`, `not-ghost`, `guard-refused`, `redirect-refused` (a custom domain to `*.ghost.io`), `redirect-key-withheld` (a Content API redirect whose `Location` carries `?key=`), `rate-limited`.
     - `rich-text/contentful`: one case per row of §5.3, plus `marks-all`, `marks-nesting`, `unsafe-links`, `unsafe-image-src`, `empty-trailing-paragraph`, `paragraph-only-embedded-entry`, `list-item-paragraphs`, `list-item-nested-list`, `table-header-row`, `table-cell-paragraphs`, `apostrophe-not-escaped`, `empty-document`.
     - `rich-text/sanity`: one case per row of §5.4, plus `list-levels`, `list-level-jump`, `list-mixed`, `inline-object`, `unsafe-links`, `unsafe-image-src`, `newlines`, `custom-blocks-dropped`.
     - `rich-text/strapi`: one case per row of §5.5, plus `nested-list-first`, `unsafe-links`, `unsafe-image-src`, `modifiers-all`, `empty-paragraph`.
@@ -194,7 +194,8 @@ it("presets/list with sourceKind lists the presets offered for it; without, list
   expect(listPresets(presets).presets.map((p) => p.id)).toEqual(["rss", "google-merchant", "ghost"]);
 });
 it("presets/apply ignores sources", async () => {
-  // the ghost preset applied to an upload of ghost-posts.jsonl → variant { id: "ghost", label: "Ghost posts and pages" }
+  const ghost = { ...rss, id: "ghost", sources: ["ghost"] };   // inline: Task 3's files don't exist yet
+  // apply ghost to an inline upload of rss's own sample feed → the same variant rss gives for it
 });
 it("refuses a suggest.translationOf that isn't a 1-256 character string at registration", () => { /* throws naming the provider */ });
 it("a jsonl record whose converted HTML is over 512 KiB fails that record only", async () => {
@@ -342,7 +343,7 @@ it("Notion's block cases still pass after the move", () => { /* existing suite *
 - Produces:
 
 ```ts
-export const CONTENTFUL_HOSTS = ["cdn.contentful.com", "cdn.eu.contentful.com", "preview.contentful.com", "preview.eu.contentful.com"] as const;
+export const CONTENTFUL_HOSTS = ["cdn.contentful.com", "cdn.eu.contentful.com", "preview.contentful.com"] as const;  // preview.eu only once F2 is confirmed
 export const CONTENTFUL_MIN_GAP_MS = 100;
 export const contentful: Connector;                                         // kind "contentful"
 export function contentfulHost(config: { region: "us" | "eu"; api: "delivery" | "preview" }): string;
@@ -369,11 +370,12 @@ it("keeps at least 100 ms between requests", async () => { /* fake clock timesta
 it("never sends access_token in a URL", async () => { /* every recorded request */ });
 it("writes an entry link's ID even when it isn't resolvable, and leaves an unresolvable asset out of a list", async () => { /* entry-link-unresolved, asset-not-resolvable */ });
 it("refuses a content type ID with a / or an environment with .. as BAD_CONFIG before any request", () => { /* … */ });
+it("refuses preview with region eu as BAD_CONFIG before any request", () => { /* eu-preview-refused */ });
 ```
 
 - [ ] **Step 2:** Run the tests. Expected: FAIL.
 - [ ] **Step 3:** Implement as §4.1 and §4.5. Compute every asset's attachment ID for a page before converting its rich text.
-- [ ] **Step 4:** Run the tests and the DoD. Expected: PASS, all 28 Contentful cases.
+- [ ] **Step 4:** Run the tests and the DoD. Expected: PASS, all 29 Contentful cases.
 - [ ] **Step 5:** Commit on `contentful-connector`; PR "Add the Contentful connector".
 
 ---
@@ -400,7 +402,7 @@ export function listSanityTypes(input: PickerInputLike): Promise<PickerAnswer>;
 
 - `state` is `{ projectId, dataset, type, perspective, language, baseLanguage, count, updated, fullAt }`. `token` optional.
 
-- [ ] **Step 1: Write the failing tests:** each replay (as Task 6); "pages by _id and stops on a short page"; "strips drafts. from _id and from references"; "picks the language from v4 and v5 internationalized arrays"; "a host is built only from a valid projectId" (`"a.evil.com/x"` → `BAD_CONFIG` before any request); "the type and language go as params, never in the query text".
+- [ ] **Step 1: Write the failing tests:** each replay (as Task 6); "pages by _id and stops on a short page"; "stops with TOO_LARGE when the records held for the key union pass maxBytes"; "strips drafts. from _id and from references"; "picks the language from v4 and v5 internationalized arrays"; "a host is built only from a valid projectId" (`"a.evil.com/x"` → `BAD_CONFIG` before any request); "the type and language go as params, never in the query text".
 - [ ] **Step 2:** Run. Expected: FAIL.
 - [ ] **Step 3:** Implement as §4.2. Queries go as POST with `params`.
 - [ ] **Step 4:** Run the tests and the DoD. Expected: PASS, all 22 Sanity cases.
@@ -442,7 +444,7 @@ export function listStrapiLocales(input: PickerInputLike & { fetch: GuardedFetch
 
 **Files:**
 - Create: `packages/connectors/src/api/ghost.ts`, `src/api/ghost-jwt.ts`
-- Modify: `packages/connectors/src/config.ts` (`ApiConnectorKind` gains `"ghost"`), `src/api/index.ts` (`apiConnectors`, exports), `test/unit/replay.ts` (`GUARDED` gains `ghost`)
+- Modify: `packages/connectors/src/config.ts` (`ApiConnectorKind` gains `"ghost"`), `src/api/index.ts` (`apiConnectors`, exports), `test/unit/replay.ts` (`GUARDED` gains `ghost`), `test/fixtures/shared/` (copy and `SOURCE` at Task 1's commit, via `scripts/sync-shared.mjs`)
 - Test: `packages/connectors/test/unit/ghost.test.ts`, `test/unit/ghost-jwt.test.ts`
 
 **Interfaces:**
@@ -471,12 +473,12 @@ it("writes no e-mail address", async () => { /* tags-and-authors: no "@" in any 
 for (const name of ghostCases) it(`replays ghost/${name}`, async () => { /* as Task 6 */ });
 it("asks formats=html and status:[published,sent] on the Admin API", async () => { /* query check */ });
 it("joins a subdirectory install: https://example.com/blog gives /blog/ghost/api/admin/posts/", async () => { /* … */ });
-it("a redirect is CONNECT_FAILED naming its Location", async () => { /* redirect-refused */ });
+it("a redirect is CONNECT_FAILED naming its target without query or key", async () => { /* redirect-refused, redirect-key-withheld */ });
 ```
 
-- [ ] **Step 2:** Run. Expected: FAIL.
+- [ ] **Step 2:** Run `node scripts/sync-shared.mjs /home/dan/Code/misc/emdash-fluximporter` (Task 1's commit), then the tests. Expected: FAIL.
 - [ ] **Step 3:** Implement as §4.4 with `crypto.subtle` HMAC only. The current token joins the secrets map passed to `quoteSafely`.
-- [ ] **Step 4:** Run the tests and the DoD. Expected: PASS, all 19 Ghost cases and the vector.
+- [ ] **Step 4:** Run the tests and the DoD. Expected: PASS, all 20 Ghost cases and the vector.
 - [ ] **Step 5:** Commit on `ghost-connector`; PR "Add the Ghost connector".
 
 ---
@@ -484,7 +486,7 @@ it("a redirect is CONNECT_FAILED naming its Location", async () => { /* redirect
 ### Task 10: EmDash Pro: wire the connectors, pickers and presets
 
 **Files:**
-- Modify: `packages/emdash-pro/src/index.ts`, `src/index.workerd.ts` (the four kinds from `apiConnectors`), `src/forms.ts` (four forms: static choices, `allowOther`, `format: "jsonl"`, `suggest` per §4 (`key`, `referenceMatch`, `translationOf`, and `html: ["html"]` for Ghost only), the help text of §4 and §11 D7), `src/providers.ts` (the guarded fetch for Strapi and Ghost), `src/routes.ts` or `src/pickers.ts` (four routes), `src/extensions.ts` (the four preset files with the existing gate)
+- Modify: `packages/emdash-pro/src/index.ts`, `src/index.workerd.ts` (the four kinds from `apiConnectors`; passes `workers: true` to `providerFor`), `src/forms.ts` (four forms: static choices, `allowOther`, `format: "jsonl"`, `suggest` per §4 (`key`, `referenceMatch`, `translationOf`, and `html: ["html"]` for Ghost only), the help text of §4 and §11 D7), `src/providers.ts` (the guarded fetch for Strapi and Ghost; `providerFor(connector, gate, { workers })` passes `maxBytes: workers ? Math.min(limits.maxBytes, limits.bufferBytes) : limits.maxBytes`, §4.6), `src/routes.ts` or `src/pickers.ts` (four routes), `src/extensions.ts` (the four preset files with the existing gate)
 - Create: `packages/emdash-pro/src/presets/contentful.json`, `sanity.json`, `strapi.json`, `ghost.json` (byte-for-byte copies via `sync-shared.mjs`, which also re-pins the connectors package's fixtures at Task 3's commit)
 - Modify: `packages/emdash-pro/package.json` (keywords, core range `~<Task 2's minor>`), `README.md` ("Outbound hosts", §8; the Workers note, §4.6), `CHANGELOG.md`
 - Test: `packages/emdash-pro/test/providers.test.ts`, `test/pickers.test.ts`, `test/forms.test.ts`, `test/presets.test.ts`, `test/index.test.ts`
@@ -493,7 +495,7 @@ it("a redirect is CONNECT_FAILED naming its Location", async () => { /* redirect
 - Consumes: Task 2 (`sources`, `presets/list` filter, `suggest.translationOf`); Task 3 (the preset files); Tasks 6-9 (connectors and picker functions); W1 Task 11 (`pickerRoutes`, the gate, preset wiring); W3 Task 8 (`createExtensionFetch`).
 - Produces: `pickerRoutes(gate)` gains `pro/contentful/content-types`, `pro/contentful/locales`, `pro/sanity/types`, `pro/strapi/locales`, each asking the gate first.
 
-- [ ] **Step 1: Write the failing tests:** "the Workers entry registers contentful, sanity, strapi and ghost"; "Strapi and Ghost get the core's guarded fetch, never globalThis.fetch"; "each shipped preset equals its pinned shared copy"; "presets/list for a ghost source lists rss, google-merchant and ghost"; "each form's suggest.translationOf is _id, _id, _translationOf, absent"; "each picker asks the licence gate first"; "the Ghost form refuses both keys at once".
+- [ ] **Step 1: Write the failing tests:** "the Workers entry registers contentful, sanity, strapi and ghost"; "on Workers a connector gets min(maxBytes, bufferBytes) as maxBytes; on Node, maxBytes" (limits `{ maxBytes: 100 MiB, bufferBytes: 32 MiB }` → 32 MiB and 100 MiB); "Strapi and Ghost get the core's guarded fetch, never globalThis.fetch"; "each shipped preset equals its pinned shared copy"; "presets/list for a ghost source lists rss, google-merchant and ghost"; "each form's suggest.translationOf is _id, _id, _translationOf, absent"; "each picker asks the licence gate first"; "the Ghost form refuses both keys at once".
 - [ ] **Step 2:** Run `pnpm --filter @fluximporter/emdash-pro test`. Expected: FAIL.
 - [ ] **Step 3:** Implement against the local core build.
 - [ ] **Step 4:** Run the Pro DoD. Then, in the plugin repo with this build linked into `sites/dev-cf`, run `pnpm test:cf`: `sources/kinds` shows the four kinds. Expected: PASS.
@@ -570,14 +572,14 @@ it("a redirect is CONNECT_FAILED naming its Location", async () => { /* redirect
 
 ### Task 15: WordPress Pro: Ghost
 
-**Files:** Create `src/Connectors/Ghost/GhostToken.php`, `GhostClient.php`, `GhostProvider.php`, `GhostStep.php`. Test `tests/Unit/Connectors/Ghost/GhostTokenTest.php`, `GhostProviderTest.php`.
+**Files:** Create `src/Connectors/Ghost/GhostToken.php`, `GhostClient.php`, `GhostProvider.php`, `GhostStep.php`. Modify `tests/Fixtures/shared/` (copy and `SOURCE` at Task 1's commit). Test `tests/Unit/Connectors/Ghost/GhostTokenTest.php`, `GhostProviderTest.php`.
 
 **Interfaces:**
 - Consumes: Task 1 (`ghost-jwt.json`, the exchanges); W3 Task 11 (`OpenHttp`).
 - Produces: `GhostProvider` (kind `ghost`); `GhostToken::make(string $adminKey, int $now): array{token: string, expires: int}` (`hash_hmac('sha256', …, true)`, base64url without padding).
 
-- [ ] **Step 1: Write the failing tests:** the vector byte for byte; each case through steps; "the token is renewed across steps when less than 60 s is left"; "never quotes the current token back"; "writes no e-mail address"; "joins a subdirectory install"; "a redirect is CONNECT_FAILED naming its Location".
-- [ ] **Step 2:** Run. Expected: FAIL.
+- [ ] **Step 1:** Copy Task 1's `docs/shared/fixtures/connectors/ghost/` and `ghost-jwt.json` into `tests/Fixtures/shared/` and set `SOURCE` to Task 1's commit, as Task 11 does (whichever merges second rebases).
+- [ ] **Step 2: Write the failing tests:** the vector byte for byte; each case through steps; "the token is renewed across steps when less than 60 s is left"; "never quotes the current token back"; "writes no e-mail address"; "joins a subdirectory install"; "a redirect is CONNECT_FAILED naming its target without query or key". Run. Expected: FAIL.
 - [ ] **Step 3:** Implement as §4.4.
 - [ ] **Step 4:** Run the WordPress DoD. Expected: PASS.
 - [ ] **Step 5:** Commit on `ghost-connector`; PR "Add the Ghost connector".
@@ -625,7 +627,7 @@ it("a redirect is CONNECT_FAILED naming its Location", async () => { /* redirect
 - [ ] **Step 3:** Import from local emulators on both platforms, with the preset applied to the blog collection or post type, a real import and a re-run showing `unchanged`:
   - **Ghost:** the official `ghost` Docker image (SQLite, development mode) pinned by digest, with made-up posts (one members-only, one email-only newsletter) created through its Admin API. Confirms F10 and F12.
   - **Strapi 5:** Strapi has no official application image, so build one in a scratch folder under `.superpowers/wt/` with `npx create-strapi@<a version at least 14 days old>` and its blog example, run it with `npm run develop`, and add a Read-only API token. Nothing from it is committed. Confirms F8.
-- [ ] **Step 4 (only if the owner agreed to open question 1):** once the capture accounts exist, run the manual live check by hand: confirm F2, F3, F4 and F6 against the owner's Contentful space and Sanity project, and re-record the Contentful and Sanity exchanges from the real responses, with every secret replaced by its test value. A changed fixture is a contract change: open the plugin PR and the three re-pin PRs. Any failed fact is fixed on both platforms before the go. Otherwise, write the "unconfirmed" lines of §12 into the release notes, the Pro changelog and the docs pages.
+- [ ] **Step 4 (open question 1):** once the capture accounts exist, run the manual live check by hand: confirm F2, F3, F4 and F6 against the owner's Contentful space and Sanity project, and re-record the Contentful and Sanity exchanges from the real responses, with every secret replaced by its test value. A changed fixture is a contract change: open the plugin PR and the three re-pin PRs. Any failed fact is fixed on both platforms before the go; a confirmed F2 adds `preview.eu.contentful.com` and an EU preview case on both platforms. If the owner said no, skip this step: EU preview stays refused, and Step 5 writes the "unconfirmed" lines of §12 into the release notes, the Pro changelog and the docs pages.
 - [ ] **Step 5:** Open the version and docs PRs: "Release <version>" on the plugin and both WordPress repos, "Release Flux Importer Pro <version> for EmDash", and "Document the Wave 6 migration integrations" on the site. Merge the docs PR only when the release is live.
 - [ ] **Step 6:** Ask the owner for the go on each publish and tag, and publish nothing without it. After the go: the core tag (npm via `release.yml`), the Pro release, both WordPress releases, then the site's `sync-version.yml`.
 
@@ -667,7 +669,7 @@ The design's §14 list, repeated here. Most important first; each has the defaul
 3. **The Ghost Admin key**, a full-access secret that members-only posts and newsletters need. *Default:* support both keys; the form and docs recommend a dedicated Custom Integration for the move, deleted afterwards, and the Content key for public-only sites.
 4. **Ghost content beyond published posts.** *Default:* with the Admin key, import email-only newsletters (status `sent`) with the published posts; Ghost-hosted video, audio and file cards keep their links to the old site, and the docs say to move those files before shutting Ghost down.
 5. **Workers Free plan.** *Default:* accept that large migrations on Workers need the Paid plan, and say so in the docs and articles; no fetch splitting.
-6. **Markdown bodies** (Contentful `Text`, Strapi Markdown). *Default:* HTML stays the preset's default; the form help, the unmatched-role hint, `_fieldTypes` and the docs tell users to switch a Markdown body (D7).
+6. **Markdown bodies** (Contentful `Text`, Strapi Markdown). *Default:* HTML stays the preset's default; the form help, Contentful's `_fieldTypes` and the docs tell users to switch a Markdown body (D7).
 7. **Release train.** *Default:* its own minor after Wave 3 (core, EmDash Pro, WordPress free and Pro), not held for Wave 5.
 8. **Strapi 4.** *Default:* Strapi 5 only, Strapi 4 refused with a clear message (D9); add it later only if users ask.
 9. **Authors as EmDash bylines.** *Default:* not in Wave 6. Presets can't carry `bylines`, so authors stay a reference (Ghost: text); a user can map bylines by hand on EmDash.
