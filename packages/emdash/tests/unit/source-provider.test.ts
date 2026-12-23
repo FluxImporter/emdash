@@ -25,7 +25,11 @@ import {
 	type SourceRow,
 	updateSource,
 } from "../../src/plugin/sources.js";
-import { extensionKv, providerRegistry } from "../../src/sources/provider.js";
+import {
+	extensionKv,
+	PROVIDER_TOTAL_MS_MAX,
+	providerRegistry,
+} from "../../src/sources/provider.js";
 import { FakeStorage, MemoryKv, MemoryPluginKv, MemorySettings } from "./fakes.js";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -907,6 +911,110 @@ describe("provider hardening", () => {
 		);
 	});
 
+	it("refuses a choice field with both route and options", () => {
+		const { provider } = fakeProvider();
+		const choice = (choices: unknown) =>
+			({
+				...provider,
+				kind: "x",
+				form: {
+					label: "X",
+					fields: [
+						{ name: "endpoint", label: "Endpoint", type: "text" },
+						{ name: "paging", label: "Paging", type: "choice", choices },
+					],
+				},
+			}) as SourceProvider;
+		const prefix = 'fluximporter: source provider "x": the choice field "paging"';
+		const OPTIONS = [
+			{ value: "none", label: "None" },
+			{ value: "cursor", label: "Relay cursor" },
+		];
+		expect(() => providerRegistry([choice({ route: "pro/pages", options: OPTIONS })])).toThrow(
+			`${prefix} needs exactly one of choices.route and choices.options`,
+		);
+		expect(() => providerRegistry([choice({})])).toThrow(`${prefix} needs choices.route`);
+		// Static options: 1 to 50 items, each value of the field's value type and given once.
+		expect(() => providerRegistry([choice({ options: OPTIONS })])).not.toThrow();
+		expect(() =>
+			providerRegistry([choice({ options: OPTIONS, after: ["endpoint"], allowOther: true })]),
+		).not.toThrow();
+		expect(() =>
+			providerRegistry([
+				choice({
+					valueType: "number",
+					options: [
+						{ value: 1, label: "Row 1" },
+						{ value: 2, label: "Row 2" },
+					],
+				}),
+			]),
+		).not.toThrow();
+		const fifty = Array.from({ length: 50 }, (_, i) => ({ value: `v${i}`, label: `V ${i}` }));
+		expect(() => providerRegistry([choice({ options: fifty })])).not.toThrow();
+		for (const options of [[], [...fifty, { value: "v50", label: "V 50" }], "none", null]) {
+			expect(() => providerRegistry([choice({ options })]), JSON.stringify(options)).toThrow(
+				`${prefix} has choices.options that isn't a list of 1 to 50 items`,
+			);
+		}
+		for (const option of [
+			{ value: "a" },
+			{ value: "a", label: 1 },
+			{ value: "a", label: "" },
+			{ label: "A" },
+			{ value: true, label: "A" },
+			{ value: 1, label: "A" },
+			{ value: "a\u0000b", label: "A" },
+			"a",
+			null,
+		]) {
+			expect(
+				() => providerRegistry([choice({ options: [option] })]),
+				JSON.stringify(option),
+			).toThrow(`${prefix} has an option that isn't { value: text, label: text }`);
+		}
+		for (const option of [
+			{ value: "1", label: "A" },
+			{ value: 1.5, label: "A" },
+			{ value: Number.NaN, label: "A" },
+		]) {
+			expect(
+				() => providerRegistry([choice({ valueType: "number", options: [option] })]),
+				JSON.stringify(option),
+			).toThrow(`${prefix} has an option that isn't { value: whole number, label: text }`);
+		}
+		expect(() =>
+			providerRegistry([
+				choice({
+					options: [
+						{ value: "cursor", label: "A" },
+						{ value: "cursor", label: "B" },
+					],
+				}),
+			]),
+		).toThrow(`${prefix} gives the option value "cursor" twice`);
+		expect(() => providerRegistry([choice({ options: OPTIONS, allowOther: "yes" })])).toThrow(
+			`${prefix} has a choices.allowOther that isn't true or false`,
+		);
+	});
+
+	it("checks a form's suggest.html: a list of keys", () => {
+		const { provider } = fakeProvider();
+		const hinted = (suggest: unknown) =>
+			({
+				...provider,
+				kind: "x",
+				form: { label: "X", fields: [], suggest },
+			}) as SourceProvider;
+		expect(() => providerRegistry([hinted({ html: ["_content"] })])).not.toThrow();
+		expect(() => providerRegistry([hinted({ key: "_id", html: [] })])).not.toThrow();
+		for (const html of ["_content", [""], [1], ["a".repeat(1025)], null]) {
+			expect(() => providerRegistry([hinted({ html })]), JSON.stringify(html)).toThrow(
+				"fluximporter: source provider \"x\": its form's suggest.html isn't a list of keys of 1 to 1024 characters",
+			);
+		}
+	});
+
 	it("caps the sources/create and sources/update bodies at 256 KiB", () => {
 		const plugin = createPlugin({}, {});
 		expect(SOURCE_BODY_MAX_BYTES).toBe(256 * 1024);
@@ -1274,6 +1382,145 @@ describe("provider fetch edges", () => {
 	});
 });
 
+/** A stream's bytes as text. */
+async function textOf(stream: ReadableStream<Uint8Array> | null): Promise<string | null> {
+	return stream === null ? null : new Response(stream).text();
+}
+
+describe("extension inputs (connectors.md section 4.2, Wave 3 design sections 3.1-3.3)", () => {
+	it("readPrevious answers the previous staged bytes, and null without previous", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "a,b\n1,2" } });
+		const seen: (string | null)[] = [];
+		fake.behave.fetch = async (input) => {
+			seen.push(await textOf(await input.readPrevious()));
+			return stagingFetch(String(input.config.body))(input);
+		};
+		// The first fetch has no previous.
+		await fetchSource(deps, "S1");
+		// The second reads the first's file.
+		await fetchSource(deps, "S1");
+		// With force there is no previous, so nothing to read.
+		await fetchSource(deps, "S1", true);
+		expect(seen).toEqual([null, "a,b\n1,2", null]);
+	});
+
+	it("readPrevious answers null when the previous file is gone, and can read it twice", async () => {
+		const { deps, fake, storage } = setup();
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x,y" } });
+		await fetchSource(deps, "S1");
+		const seen: (string | null)[] = [];
+		fake.behave.fetch = async (input) => {
+			seen.push(await textOf(await input.readPrevious()));
+			seen.push(await textOf(await input.readPrevious()));
+			storage.files.delete(uploadKey(input.previous!.uploadId));
+			seen.push(await textOf(await input.readPrevious()));
+			return stagingFetch("x,y")(input);
+		};
+		await fetchSource(deps, "S1");
+		expect(seen).toEqual(["x,y", "x,y", null]);
+	});
+
+	it("a provider's totalMs becomes limits.totalMs, and 270001 is refused at registration", async () => {
+		const plain = fakeProvider();
+		const notion = fakeProvider();
+		const slow: SourceProvider = { ...notion.provider, kind: "slow", totalMs: 240_000 };
+		const { deps } = setup({ providers: [plain.provider, slow] });
+		const limits: number[] = [];
+		const record: SourceProvider["fetch"] = async (input) => {
+			limits.push(input.limits.totalMs);
+			return stagingFetch("x")(input);
+		};
+		plain.behave.fetch = record;
+		notion.behave.fetch = record;
+		await createSource(deps, { name: "Plain", kind: "fake", config: { body: "x" } });
+		await createSource(deps, { name: "Notion", kind: "slow", config: { body: "x" } });
+		await fetchSource(deps, "S1");
+		await fetchSource(deps, "S2");
+		expect(limits).toEqual([120_000, 240_000]);
+		// The core's own limits are untouched.
+		expect(deps.limits.totalMs).toBe(120_000);
+
+		expect(PROVIDER_TOTAL_MS_MAX).toBe(270_000);
+		const declaring = (totalMs: unknown) =>
+			({ ...fakeProvider().provider, kind: "x", totalMs }) as SourceProvider;
+		expect(() => providerRegistry([declaring(270_000)])).not.toThrow();
+		expect(() => providerRegistry([declaring(120_000)])).not.toThrow();
+		for (const bad of [270_001, 119_999, 0, -1, 150_000.5, Number.NaN, Infinity, "240000", null]) {
+			expect(() => providerRegistry([declaring(bad)]), String(bad)).toThrow(
+				'fluximporter: source provider "x" declares a totalMs of',
+			);
+		}
+		expect(() => providerRegistry([declaring(270_001)])).toThrow(
+			'fluximporter: source provider "x" declares a totalMs of 270001; it must be a whole number of milliseconds from 120000 to 270000',
+		);
+	});
+
+	it("refuses a refreshAttachment that isn't a function, and keeps one that is", () => {
+		const { provider } = fakeProvider();
+		expect(() =>
+			providerRegistry([{ ...provider, kind: "x", refreshAttachment: "no" } as never]),
+		).toThrow('fluximporter: source provider "x" has a refreshAttachment that isn\'t a function');
+		const refreshAttachment: NonNullable<SourceProvider["refreshAttachment"]> = async (input) =>
+			input.refresh === "ok" ? { url: "https://files.example/a.png" } : null;
+		const registry = providerRegistry([{ ...provider, kind: "x", refreshAttachment }]);
+		expect(registry.get("x")?.refreshAttachment).toBe(refreshAttachment);
+	});
+
+	it("gives the provider a guarded fetch over the core's net options", async () => {
+		const { deps, fake } = setup();
+		const sent: { url: string; init: RequestInit }[] = [];
+		deps.net = {
+			allowPrivateNetwork: false,
+			resolver: async (host) => (host === "minio.example" ? ["10.0.0.5"] : ["93.184.215.14"]),
+			fetch: async (input, init) => {
+				sent.push({ url: String(input), init: init ?? {} });
+				return new Response(null, { status: 302, headers: { location: "http://10.0.0.5/" } });
+			},
+		};
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		const seen: unknown[] = [];
+		fake.behave.fetch = async (input) => {
+			const res = await input.context.fetch("https://api.example/graphql", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: "{}",
+			});
+			seen.push(res.status);
+			seen.push(
+				await input.context
+					.fetch("https://minio.example/bucket", { method: "GET", headers: {} })
+					.catch((e: { code?: unknown }) => e.code),
+			);
+			return stagingFetch("x")(input);
+		};
+		await fetchSource(deps, "S1");
+		expect(seen).toEqual([302, "URL_BLOCKED"]);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.init.redirect).toBe("manual");
+	});
+
+	it("lets the guarded fetch reach a private address when the site allows private networks", async () => {
+		const { deps, fake } = setup();
+		let calls = 0;
+		deps.net = {
+			allowPrivateNetwork: true,
+			resolver: async () => ["10.0.0.5"],
+			fetch: async () => {
+				calls++;
+				return new Response("ok");
+			},
+		};
+		await createSource(deps, { name: "Sheet", kind: "fake", config: { body: "x" } });
+		fake.behave.fetch = async (input) => {
+			await input.context.fetch("http://localhost:9000/bucket", { method: "GET", headers: {} });
+			return stagingFetch("x")(input);
+		};
+		await fetchSource(deps, "S1");
+		expect(calls).toBe(1);
+	});
+});
+
 describe("source providers through the plugin's routes", () => {
 	const fake = fakeProvider();
 	const plugin = createPlugin({}, { sourceProviders: [fake.provider] });
@@ -1406,7 +1653,7 @@ describe("source providers through the plugin's routes", () => {
 		const apiForm: ProviderForm = {
 			label: "Airtable",
 			format: "jsonl",
-			suggest: { key: "_id", referenceMatch: "key" },
+			suggest: { key: "_id", referenceMatch: "key", html: ["_content"] },
 			fields: [
 				{ name: "token", label: "Token", type: "secret", required: true },
 				{
@@ -1414,13 +1661,24 @@ describe("source providers through the plugin's routes", () => {
 					label: "Base",
 					type: "choice",
 					required: true,
-					choices: { route: "pro/airtable/bases", after: ["token"] },
+					choices: { route: "pro/airtable/bases", after: ["token"], allowOther: true },
 				},
 				{
 					name: "headerRow",
 					label: "Header row",
 					type: "choice",
 					choices: { route: "pro/rows", after: ["token", "base"], valueType: "number" },
+				},
+				{
+					name: "paging",
+					label: "Paging",
+					type: "choice",
+					choices: {
+						options: [
+							{ value: "none", label: "None" },
+							{ value: "cursor", label: "Relay cursor" },
+						],
+					},
 				},
 			],
 		};

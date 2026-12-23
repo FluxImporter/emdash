@@ -103,6 +103,7 @@ export interface SuggestInput {
 		| {
 				key?: string | undefined;
 				referenceMatch?: ProviderSuggest["referenceMatch"] | undefined;
+				html?: readonly string[] | undefined;
 		  }
 		| undefined;
 }
@@ -452,10 +453,11 @@ export async function suggestMapping(
 			404,
 		);
 	}
-	const { key: hintedKey, referenceMatch } = input.hints ?? {};
+	const { key: hintedKey, referenceMatch, html } = input.hints ?? {};
 	const hints: ProviderSuggest = {
 		...(hintedKey === undefined ? {} : { key: hintedKey }),
 		...(referenceMatch === undefined ? {} : { referenceMatch }),
+		...(html === undefined ? {} : { html }),
 	};
 	const { eligible, warnings: eligibility } = eligibleFields(collection.fields, hints);
 	const warnings: SuggestWarning[] = [...eligibility];
@@ -467,8 +469,10 @@ export async function suggestMapping(
 		throw new ServiceError("NO_SOURCE_KEYS", "The sample has no column or path to map", 400);
 	}
 
-	// 5. Name matching over the fields and keys the base template leaves free (Ruling 59).
-	const mapper = createMapper(sample);
+	// 5. Name matching over the fields and keys the base template leaves free (Ruling 59). The
+	// mapper writes a `suggest.html` key's Portable Text as HTML, for name matching and the
+	// provider's reply alike.
+	const mapper = createMapper(sample, hints);
 	const baseFields = base?.fields ?? {};
 	const open = eligible.filter((f) => !Object.hasOwn(baseFields, f.slug));
 	const baseKeys = base === null ? new Set<string>() : baseKeysOf(base);

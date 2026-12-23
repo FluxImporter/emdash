@@ -1,3 +1,4 @@
+import { allowPrivateNetwork } from "../astro/config.js";
 import { onWorkers } from "../emdash/workers.js";
 
 /**
@@ -394,6 +395,71 @@ export async function guardedRequest(
 		status: response.status,
 		statusText: response.statusText,
 		headers,
+	});
+}
+
+/** What an extension's guarded fetch sends (connectors.md section 4.2): GET, or POST with a body. */
+export interface ExtensionFetchInit {
+	method: "GET" | "POST";
+	headers: Record<string, string>;
+	/** Only with POST. */
+	body?: string | Uint8Array;
+	signal?: AbortSignal;
+}
+
+/** `ProviderContext.fetch` and `createExtensionFetch()`: one guarded request, never redirected. */
+export type ExtensionFetch = (url: string, init: ExtensionFetchInit) => Promise<Response>;
+
+/**
+ * The guarded fetch for hosts a user types into a provider's form (S3's endpoint, a GraphQL URL;
+ * connectors.md section 4.2, D15). The URL, its host and every address it resolves to are checked
+ * as a URL source's are (`parseSourceUrl`, `checkAddresses`; skipped only under
+ * `allowPrivateNetwork`), then the runtime's fetch is called once with `redirect: "manual"`,
+ * whatever the caller passed. The response is returned as it is, unbuffered (S3 downloads stream),
+ * a 3xx included, never followed. An opaque redirect or a status 0 reply is `URL_BLOCKED`: the
+ * runtime hid where it points, so it can't be checked. A refusal is a `UrlSourceError`
+ * (`URL_BLOCKED`, or `FETCH_FAILED` for a name that doesn't resolve); the runtime's own rejections,
+ * aborts and timeouts included, and the signal's reason during DNS, are re-thrown as raised.
+ */
+export function extensionFetch(net: NetOptions): ExtensionFetch {
+	return async (url, init) => {
+		if (init.method !== "GET" && init.method !== "POST") {
+			throw new Error("fluximporter: the extension fetch sends only GET or POST");
+		}
+		if (init.method === "GET" && init.body !== undefined) {
+			throw new Error("fluximporter: the extension fetch sends a body only with POST");
+		}
+		const target = parseSourceUrl(url);
+		const checked = checkAddresses(target, net);
+		// The race reports a refusal; this keeps one that arrives after an abort from going unhandled.
+		checked.catch(() => {});
+		await (init.signal === undefined ? checked : Promise.race([checked, whenAborted(init.signal)]));
+		const response = await net.fetch(target.href, {
+			method: init.method,
+			headers: init.headers,
+			// TypeScript's BodyInit takes only an ArrayBuffer-backed Uint8Array; fetch reads any.
+			...(init.body === undefined ? {} : { body: init.body as BodyInit }),
+			redirect: "manual",
+			...(init.signal === undefined ? {} : { signal: init.signal }),
+		});
+		if (response.type === "opaqueredirect" || response.status === 0) {
+			await response.body?.cancel().catch(() => {});
+			throw blocked("The reply was a redirect the runtime hid, or empty; it can't be checked");
+		}
+		return response;
+	};
+}
+
+/**
+ * `extensionFetch` for an extension's own routes (pickers): the default resolver, and private
+ * networks only as the site allows them (`allowPrivateNetwork()`, in development).
+ */
+export function createExtensionFetch(): ExtensionFetch {
+	return extensionFetch({
+		resolver: defaultResolver(),
+		allowPrivateNetwork: allowPrivateNetwork(),
+		// A plain call: workerd rejects fetch() called as a method of another object.
+		fetch: (input, init) => fetch(input, init),
 	});
 }
 

@@ -94,5 +94,6 @@ function knownHints(hints: ProviderSuggest): ProviderSuggest {
 	return {
 		...(hints.key === undefined ? {} : { key: hints.key }),
 		...(hints.referenceMatch === undefined ? {} : { referenceMatch: hints.referenceMatch }),
+		...(hints.html === undefined || hints.html.length === 0 ? {} : { html: hints.html }),
 	};
 }

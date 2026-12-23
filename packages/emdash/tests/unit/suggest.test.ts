@@ -736,6 +736,72 @@ describe("provider hints and dotted keys (connectors.md §2.8, Source formats)",
 		expect(out.warnings).toEqual([{ code: "reference_not_suggested", fields: ["legacy", "lost"] }]);
 	});
 
+	it("writes format html and images import for a key listed in hints.html", () => {
+		// Notion's page content: plain text in the sample's first records, HTML by contract.
+		const s = sample(
+			[
+				{ _id: "p1", Name: "Lamp", _content: "Short text" },
+				{ _id: "p2", Name: "Clock", _content: "<p>Ticks</p>" },
+			],
+			undefined,
+			"jsonl",
+		);
+		const body = field("body", { label: "Body", type: "portableText" });
+		const title = field("title", { label: "Name" });
+		const out = suggestByName([body, title], s, { hints: { key: "_id", html: ["_content"] } });
+		expect(out.fields.get("body")?.mapping).toEqual({
+			type: "portableText",
+			from: "_content",
+			format: "html",
+			images: "import",
+			imageErrors: "drop",
+		});
+		// Other keys and fields are as before.
+		expect(out.fields.get("title")?.mapping).toEqual({ type: "text", from: "Name" });
+		// Without the hint, the values decide the format and no image option is written.
+		const plain = suggestByName([body], s, { hints: { key: "_id" } });
+		expect(plain.fields.get("body")?.mapping).toEqual({
+			type: "portableText",
+			from: "_content",
+			format: "html",
+		});
+		const text = sample([{ _id: "p1", _content: "Short text" }], undefined, "jsonl");
+		expect(suggestByName([body], text).fields.get("body")?.mapping).toEqual({
+			type: "portableText",
+			from: "_content",
+			format: "text",
+		});
+		expect(
+			suggestByName([body], text, { hints: { html: ["_content"] } }).fields.get("body")?.mapping,
+		).toMatchObject({ format: "html", images: "import", imageErrors: "drop" });
+		// A text field mapped from an html key is left alone.
+		const summary = field("summary", { label: "Content" });
+		expect(
+			suggestByName([summary], text, { hints: { html: ["_content"] } }).fields.get("summary")
+				?.mapping,
+		).toEqual({ type: "text", from: "_content" });
+	});
+
+	it("matches hints.html exactly as the sample names the key, a dotted one quoted", () => {
+		const s = sample([{ "`Body.html`": "<p>A</p>", id: "1" }], undefined, "jsonl");
+		const body = field("body", { label: "Body html", type: "portableText" });
+		const quoted = suggestByName([body], s, { hints: { html: ["`Body.html`"] } });
+		expect(quoted.fields.get("body")?.mapping).toEqual({
+			type: "portableText",
+			expr: "`Body.html`",
+			format: "html",
+			images: "import",
+			imageErrors: "drop",
+		});
+		// Named plainly, the hint matches no offered key.
+		const plain = suggestByName([body], s, { hints: { html: ["Body.html"] } });
+		expect(plain.fields.get("body")?.mapping).not.toHaveProperty("images");
+		// The mapper a caller builds takes the same hints.
+		expect(createMapper(s, { html: ["`Body.html`"] })(body, "`Body.html`")?.mapping).toEqual(
+			quoted.fields.get("body")?.mapping,
+		);
+	});
+
 	it("offers a dotted JSON Lines key as a backtick expression", () => {
 		// The sample names the record's `No. of units` key as collectPaths offers it.
 		const s = sample(

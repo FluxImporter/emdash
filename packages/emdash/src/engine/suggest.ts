@@ -486,12 +486,19 @@ function isReferenceValue(value: unknown): boolean {
 	return id(value) || (Array.isArray(value) && value.every(id));
 }
 
+/**
+ * What a `portableText` mapping of a key a provider names as HTML writes (`ProviderSuggest.html`,
+ * connectors.md §2.8): read as HTML, its images imported, an image that fails dropped.
+ */
+export const HTML_HINT_OPTIONS = { format: "html", images: "import", imageErrors: "drop" } as const;
+
 function check(
 	type: MappingType,
 	key: string,
 	values: readonly unknown[],
 	field: SuggestField,
 	format: SourceFormat,
+	html: boolean,
 ) {
 	const checked = values.length;
 	const done = (failures: number, extra: Record<string, unknown> = {}): MappingCheck => ({
@@ -539,8 +546,9 @@ function check(
 		case "reference":
 			return done(values.filter((v) => !isReferenceValue(v)).length);
 		case "portableText": {
-			const html = values.some((v) => typeof v === "string" && HTML_RE.test(v));
-			return done(0, { format: html ? "html" : "text" });
+			if (html) return done(0, { ...HTML_HINT_OPTIONS });
+			const markup = values.some((v) => typeof v === "string" && HTML_RE.test(v));
+			return done(0, { format: markup ? "html" : "text" });
 		}
 		default:
 			return done(0);
@@ -549,9 +557,13 @@ function check(
 
 /**
  * Checks a key's values for a field, memoised per key and mapping type, or per field and key for
- * `select` and `multiSelect`, whose result depends on the field's options (Ruling 68).
+ * `select` and `multiSelect`, whose result depends on the field's options (Ruling 68). A key
+ * `hints.html` lists, exactly as the sample names it, maps to Portable Text with
+ * `HTML_HINT_OPTIONS`, whatever its values; name matching and the provider's reply both read
+ * mappings from here.
  */
-export function createMapper(sample: Sample): Mapper {
+export function createMapper(sample: Sample, hints: Pick<ProviderSuggest, "html"> = {}): Mapper {
+	const html = new Set(hints.html ?? []);
 	const memo = new Map<string, MappingCheck>();
 	return (field, key) => {
 		// A reference field is mapped by name only, with a provider's `referenceMatch` hint
@@ -564,7 +576,7 @@ export function createMapper(sample: Sample): Mapper {
 				: `${type}\u0000${key}`;
 		let out = memo.get(id);
 		if (out === undefined) {
-			out = check(type, key, nonEmptyValues(sample, key), field, sample.format);
+			out = check(type, key, nonEmptyValues(sample, key), field, sample.format, html.has(key));
 			memo.set(id, out);
 		}
 		return out;
@@ -674,7 +686,8 @@ export interface SuggestOptions {
 	/**
 	 * The source's provider form's `suggest` (connectors.md §2.8): `key` is the key column when the
 	 * sample has it, and `referenceMatch` is written into each reference mapping, which are only
-	 * suggested with it.
+	 * suggested with it. `html` is read by the mapper this call builds; a caller passing `mapper`
+	 * gives it to `createMapper` instead.
 	 */
 	hints?: ProviderSuggest;
 }
@@ -818,7 +831,7 @@ export function suggestByName(
 		return { name, position, tokens, prepared: prepareKey(tokens) };
 	});
 	const excluded = options.excludedKeys ?? new Set<string>();
-	const mapper = options.mapper ?? createMapper(sample);
+	const mapper = options.mapper ?? createMapper(sample, options.hints);
 	const warnings: SuggestWarning[] = [];
 	if (sample.rows.length === 0 && sample.keys.length > 0) warnings.push({ code: "sample_empty" });
 	const notMatched = sample.keys.length - matched.length;

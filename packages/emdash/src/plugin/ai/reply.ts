@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
 	DATE_FORMAT_MAX,
 	dateFailures,
+	HTML_HINT_OPTIONS,
 	type Mapper,
 	mappingTypeOf,
 	NO_MATCH,
@@ -204,8 +205,10 @@ export function validateReply(value: unknown, ctx: ReplyContext): ValidatedReply
 			} else count("ai_option_dropped");
 		}
 		if (portableTextFormat !== null) {
-			if (type === "portableText") mapping.format = portableTextFormat;
-			else count("ai_option_dropped");
+			// A key the provider form names as HTML stays HTML, its images imported (the mapper's
+			// `HTML_HINT_OPTIONS`): the source knows its format better than the model.
+			if (type !== "portableText") count("ai_option_dropped");
+			else if (mapping.images !== HTML_HINT_OPTIONS.images) mapping.format = portableTextFormat;
 		}
 		return mapping;
 	}

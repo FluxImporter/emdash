@@ -517,3 +517,154 @@ describe("ProviderFields: choice fields (connectors.md section 2.8)", () => {
 		});
 	});
 });
+
+describe("ProviderFields: static options and Other… (connectors.md section 2.8, Wave 3)", () => {
+	const { asyncUtilTimeout } = getConfig();
+	beforeAll(() => configure({ asyncUtilTimeout: 4000 }));
+	afterAll(() => configure({ asyncUtilTimeout }));
+
+	/** S3's form, as Wave 3 shapes it: a fixed addressing list and a bucket picker that takes Other…. */
+	const S3: ProviderForm = {
+		label: "S3",
+		fields: [
+			{ name: "endpoint", label: "Endpoint", type: "text", required: true },
+			{
+				name: "addressing",
+				label: "Addressing",
+				type: "choice",
+				default: "virtual",
+				choices: {
+					options: [
+						{ value: "virtual", label: "Virtual-hosted" },
+						{ value: "path", label: "Path style" },
+					],
+				},
+			},
+			{
+				name: "bucket",
+				label: "Bucket",
+				type: "choice",
+				required: true,
+				choices: { route: "pro/s3/buckets", after: ["endpoint"], allowOther: true },
+			},
+		],
+	};
+	const BUCKETS = {
+		items: [
+			{ value: "photos", label: "photos" },
+			{ value: "exports", label: "exports" },
+		],
+	};
+
+	it("a static choice lists its options, and allowOther keeps a typed value as typed", async () => {
+		const { user, seen, calls } = setup(S3, { "pro/s3/buckets": () => BUCKETS });
+		// A fixed list needs no route and waits for nothing.
+		const addressing = screen.getByRole("combobox", { name: "Addressing" });
+		expect(addressing).toBeEnabled();
+		expect(addressing).toHaveTextContent("Virtual-hosted");
+		await user.click(addressing);
+		await user.click(await screen.findByRole("option", { name: "Path style" }));
+		await waitFor(() => expect(seen.values.fields.addressing).toBe("path"));
+
+		await user.type(screen.getByLabelText("Endpoint"), "https://s3.example.com");
+		const bucket = screen.getByRole("combobox", { name: "Bucket" });
+		await waitFor(() => expect(bucket).toBeEnabled());
+		await user.click(bucket);
+		expect(await screen.findByRole("option", { name: "photos" })).toBeVisible();
+		await user.click(screen.getByRole("option", { name: "Other…" }));
+		const other = await screen.findByRole("textbox", { name: "Bucket: other value" });
+		await user.type(other, "private-bucket");
+		await waitFor(() => expect(seen.values.fields.bucket).toBe("private-bucket"));
+		// Still typed, not "(not found)", now that the list lacks it.
+		expect(other).toHaveValue("private-bucket");
+		expect(bucket).not.toHaveTextContent("(not found)");
+		expect(picks(calls, "pro/s3/buckets").length).toBeGreaterThan(0);
+		expect(calls.some((c) => c.route !== "pro/s3/buckets")).toBe(false);
+		const { config } = providerSave(S3, seen.values, {
+			sourceName: "Photos",
+			credentials: [],
+			sources: [],
+		});
+		expect(config).toEqual({
+			endpoint: "https://s3.example.com",
+			addressing: "path",
+			bucket: "private-bucket",
+		});
+		expect(providerReady(S3, seen.values, undefined)).toBe(true);
+	});
+
+	it("shows a saved value the list lacks in the text box, never as not found", async () => {
+		const stored = { endpoint: "https://s3.example.com", bucket: "private-bucket" };
+		const { calls } = setup(S3, { "pro/s3/buckets": () => BUCKETS }, stored);
+		await waitFor(() => expect(picks(calls, "pro/s3/buckets")).toHaveLength(1));
+		expect(await screen.findByRole("textbox", { name: "Bucket: other value" })).toHaveValue(
+			"private-bucket",
+		);
+		const bucket = screen.getByRole("combobox", { name: "Bucket" });
+		expect(bucket).toHaveTextContent("Other…");
+		expect(bucket).not.toHaveTextContent("(not found)");
+	});
+
+	it("keeps a listed value in the select, and Other… keeps the current value for editing", async () => {
+		const stored = { endpoint: "https://s3.example.com", bucket: "photos" };
+		const { user, seen } = setup(S3, { "pro/s3/buckets": () => BUCKETS }, stored);
+		const bucket = screen.getByRole("combobox", { name: "Bucket" });
+		await waitFor(() => expect(bucket).toHaveTextContent("photos"));
+		expect(screen.queryByRole("textbox", { name: "Bucket: other value" })).toBeNull();
+		await user.click(bucket);
+		await user.click(await screen.findByRole("option", { name: "Other…" }));
+		const other = await screen.findByRole("textbox", { name: "Bucket: other value" });
+		expect(other).toHaveValue("photos");
+		await user.type(other, "-2024");
+		await waitFor(() => expect(seen.values.fields.bucket).toBe("photos-2024"));
+		// Choosing a listed item again closes the box.
+		await user.click(bucket);
+		await user.click(await screen.findByRole("option", { name: "exports" }));
+		await waitFor(() => expect(seen.values.fields.bucket).toBe("exports"));
+		expect(screen.queryByRole("textbox", { name: "Bucket: other value" })).toBeNull();
+	});
+
+	it("disables the text box while the select waits for its fields, and lists Other… for an empty list", async () => {
+		const stored = { bucket: "private-bucket" };
+		const { user } = setup(S3, { "pro/s3/buckets": () => ({ items: [] }) }, stored);
+		const bucket = screen.getByRole("combobox", { name: "Bucket" });
+		expect(bucket).toHaveAccessibleDescription("Fill in Endpoint first.");
+		expect(screen.getByRole("textbox", { name: "Bucket: other value" })).toBeDisabled();
+		await user.type(screen.getByLabelText("Endpoint"), "https://s3.example.com");
+		await waitFor(() => expect(bucket).toBeEnabled());
+		expect(screen.getByRole("textbox", { name: "Bucket: other value" })).toBeEnabled();
+		// With allowOther, an empty list isn't "Nothing to choose from".
+		expect(bucket).not.toHaveAccessibleDescription("Nothing to choose from.");
+	});
+
+	it("stores a static number option as a number", async () => {
+		const form: ProviderForm = {
+			label: "Rows",
+			fields: [
+				{
+					name: "headerRow",
+					label: "Header row",
+					type: "choice",
+					choices: {
+						valueType: "number",
+						options: [
+							{ value: 1, label: "Row 1" },
+							{ value: 2, label: "Row 2" },
+						],
+					},
+				},
+			],
+		};
+		const { user, seen, calls } = setup(form, {});
+		await user.click(screen.getByRole("combobox", { name: "Header row" }));
+		await user.click(await screen.findByRole("option", { name: "Row 2" }));
+		await waitFor(() => expect(seen.values.fields.headerRow).toBe("2"));
+		const { config } = providerSave(form, seen.values, {
+			sourceName: "Rows",
+			credentials: [],
+			sources: [],
+		});
+		expect(config).toEqual({ headerRow: 2 });
+		expect(calls).toEqual([]);
+	});
+});

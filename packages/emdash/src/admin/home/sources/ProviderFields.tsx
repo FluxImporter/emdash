@@ -22,7 +22,7 @@ import { M } from "./messages.js";
  * Secrets are never read back: a stored one shows as stored, a blank field keeps it, "Remove"
  * drops it. A read-only field (SFTP's host key, pinned by a fetch) shows its value with "Forget".
  * A choice field is a select whose items its route answers (connectors.md §2.8), asked once the
- * fields it waits for have values.
+ * fields it waits for have values, or whose items its form lists (`choices.options`).
  */
 
 /** What the form holds while it is edited. */
@@ -356,13 +356,22 @@ type PickState =
 	| { key: string; items: PickerItem[]; notice?: string }
 	| { key: string; error: unknown };
 
+/** The select's value for "Other…" (`allowOther`): no option's value, which can't hold NUL. */
+const OTHER = "\u0000other";
+
 /**
- * A choice field: a select of the items its route answers. It waits, saying for which fields,
- * until `pickerRequest` has a request, and asks again once the request stops changing for
- * `PICK_DELAY_MS`. A value the answer doesn't list (a stored base since deleted) stays, shown as
- * "<value> (not found)"; an item whose value is "" (Airtable's "All records") is selected for an
- * empty value. The route's error shows under the select with "Try again"; a change to a field the
- * request holds asks again too. The answer's notice describes the select.
+ * A choice field: a select of the items its route answers, or of its form's fixed `options`,
+ * which no route is asked for. It waits, saying for which fields, until `pickerRequest` has a
+ * request, and asks the route again once the request stops changing for `PICK_DELAY_MS`. A value
+ * the answer doesn't list (a stored base since deleted) stays, shown as "<value> (not found)"; an
+ * item whose value is "" (Airtable's "All records") is selected for an empty value. The route's
+ * error shows under the select with "Try again"; a change to a field the request holds asks again
+ * too. The answer's notice describes the select.
+ *
+ * With `allowOther` (Wave 3: S3's bucket, which many keys can't list, and Notion's data source,
+ * whose ID can be pasted) the select ends with "Other…", which opens a text box for a value the
+ * list lacks. Choosing it keeps the current value in the box, to edit. A stored value the list
+ * lacks shows in the box as typed, never as "(not found)", once the list isn't loading.
  */
 function ChoiceField(props: {
 	field: ProviderFormField;
@@ -373,14 +382,18 @@ function ChoiceField(props: {
 }) {
 	const t = useT();
 	const { field: f, form, values, stored } = props;
-	const route = f.choices?.route ?? "";
+	const fixed = Array.isArray(f.choices?.options) ? f.choices.options : null;
+	// A fixed list asks no route.
+	const route = fixed === null ? (f.choices?.route ?? "") : null;
+	const allowOther = f.choices?.allowOther === true;
 	const request = pickerRequest(form, values, stored, f);
 	// "Try again" bumps `attempt`, which is part of the key, so the same request is asked again.
 	const [attempt, setAttempt] = useState(0);
 	const key = request === null ? null : `${attempt}\n${JSON.stringify(request)}`;
 	const [state, setState] = useState<PickState | null>(null);
+	const [otherChosen, setOtherChosen] = useState(false);
 	useEffect(() => {
-		if (key === null) return;
+		if (key === null || route === null) return;
 		const controller = new AbortController();
 		const body = JSON.parse(key.slice(key.indexOf("\n") + 1)) as PickerRequest;
 		const timer = setTimeout(() => {
@@ -399,17 +412,31 @@ function ChoiceField(props: {
 		};
 	}, [key, route]);
 
-	const current = state !== null && state.key === key ? state : null;
+	// A fixed list is there at once; it waits for its `after` fields only to be enabled.
+	const current =
+		fixed !== null
+			? { key: key ?? "", ...readAnswer({ items: [...fixed] }) }
+			: state !== null && state.key === key
+				? state
+				: null;
 	const loaded = current !== null && "items" in current ? current : null;
 	const failed = current !== null && "error" in current ? pickerError(current.error) : null;
+	const loading = key !== null && current === null;
 	const raw = values.fields[f.name];
 	const value = typeof raw === "string" ? raw : "";
-	const items = (loaded?.items ?? []).map((i) => ({ value: String(i.value), label: i.label }));
-	if (value !== "" && !items.some((i) => i.value === value)) {
+	const items = (loaded?.items ?? [])
+		.map((i) => ({ value: String(i.value), label: i.label }))
+		// "Other…" owns its value: a route item with it would open the text box.
+		.filter((i) => i.value !== OTHER);
+	const listed = items.some((i) => i.value === value);
+	// Typed in the box: "Other…" chosen, or a value the list lacks once it isn't loading.
+	const other = allowOther && (otherChosen || (value !== "" && !listed && !loading));
+	if (value !== "" && !listed && !other) {
 		items.push({ value, label: loaded ? t(M.choiceNotFound, { value }) : value });
 	}
+	if (allowOther) items.push({ value: OTHER, label: t(M.choiceOther) });
 	// An empty value shows as selected only when an item stands for it.
-	const selected = value !== "" || items.some((i) => i.value === "") ? value : null;
+	const selected = other ? OTHER : value !== "" || items.some((i) => i.value === "") ? value : null;
 	const storedNames = credentialMap(stored);
 	// "Spreadsheet and Service account key or API key": each entry's labels joined with "or",
 	// the entries with "and" (connectors.md §2.8).
@@ -426,7 +453,8 @@ function ChoiceField(props: {
 						M.listOr,
 					),
 				);
-	const empty = loaded !== null && loaded.items.length === 0 && loaded.notice === undefined;
+	const empty =
+		loaded !== null && loaded.items.length === 0 && loaded.notice === undefined && !allowOther;
 	const lines =
 		waitingFor.length > 0
 			? [t(M.choiceWaiting, { fields: joined(waitingFor, M.listAnd) })]
@@ -445,7 +473,6 @@ function ChoiceField(props: {
 					));
 	const error =
 		failed === null ? undefined : "text" in failed ? failed.text : t(failed.msg, failed.values);
-	const loading = key !== null && current === null;
 	return (
 		<div className="flex flex-col gap-1">
 			<Select
@@ -454,11 +481,14 @@ function ChoiceField(props: {
 				// Base UI counts "" as no value and would show the placeholder over its item.
 				{...(selected === "" ? {} : { placeholder: t(loading ? M.choiceLoading : M.choicePick) })}
 				loading={loading}
-				disabled={loaded === null}
+				disabled={loaded === null || key === null}
 				{...(description === undefined ? {} : { description })}
 				{...(error === undefined ? {} : { error })}
 				onValueChange={(v: unknown) => {
-					if (typeof v === "string") props.onSelect(v);
+					if (typeof v !== "string") return;
+					// Other… keeps the current value in the box, to edit rather than retype.
+					setOtherChosen(v === OTHER);
+					if (v !== OTHER) props.onSelect(v);
 				}}
 				items={items}
 			>
@@ -468,6 +498,17 @@ function ChoiceField(props: {
 					</Select.Option>
 				))}
 			</Select>
+			{other ? (
+				<Input
+					aria-label={t(M.choiceOtherField, { label: f.label })}
+					autoComplete="off"
+					spellCheck={false}
+					{...(f.choices?.valueType === "number" ? { inputMode: "numeric" as const } : {})}
+					disabled={key === null}
+					value={value}
+					onChange={(e: ChangeEvent<HTMLInputElement>) => props.onSelect(e.target.value)}
+				/>
+			) : null}
 			{failed === null ? null : (
 				<div>
 					<Button
