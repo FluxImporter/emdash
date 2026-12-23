@@ -298,7 +298,20 @@ export function Credentials(props: {
 	);
 }
 
-/** The redirect URL to register with a provider, with a copy button; or why there is none. */
+/** The origin of `uri`, or null when it can't be read. */
+function originOf(uri: string): string | null {
+	try {
+		return new URL(uri).origin;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The redirect URL to register with a provider, with a copy button; or why there is none. When
+ * the admin is open on another origin than the redirect URL's, it says so: the provider sends the
+ * browser back to that origin, whose tab storage holds no sign-in started here.
+ */
 function RedirectUrl(props: { uri: string | null }) {
 	const t = useT();
 	const { announce } = useHome();
@@ -327,6 +340,11 @@ function RedirectUrl(props: { uri: string | null }) {
 					{t(M.copy)}
 				</Button>
 			</div>
+			{originOf(uri) === null || originOf(uri) === window.location.origin ? null : (
+				<p className="text-sm text-kumo-danger">
+					{t(M.credOtherOrigin, { here: window.location.origin, there: originOf(uri) ?? "" })}
+				</p>
+			)}
 		</div>
 	);
 }

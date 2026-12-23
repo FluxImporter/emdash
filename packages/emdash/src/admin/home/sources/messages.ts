@@ -309,6 +309,11 @@ export const M = {
 		id: "fluximporter.home-sources.cred-redirect",
 		message: "Redirect URL to register with the provider",
 	},
+	credOtherOrigin: {
+		id: "fluximporter.home-sources.cred-other-origin",
+		message:
+			"This admin is open at {here}, but the provider sends the browser back to {there}. Open the admin at {there} to connect.",
+	},
 	credRedirectMissing: {
 		id: "fluximporter.home-sources.cred-redirect-missing",
 		message: "Set the site's public URL to an https address to sign in with OAuth.",

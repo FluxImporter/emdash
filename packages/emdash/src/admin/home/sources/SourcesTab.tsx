@@ -56,6 +56,19 @@ const OAUTH_RESULTS: Record<OAuthResult, Msg> = {
 };
 const isResult = (value: unknown): value is OAuthResult =>
 	typeof value === "string" && Object.hasOwn(OAUTH_RESULTS, value);
+/**
+ * The results a callback can put in the address (connectors.md §10.8). Anything else, such as a
+ * crafted `?oauth=connected`, is ignored: only `oauth/complete` answers those.
+ */
+const CALLBACK_RESULTS: ReadonlySet<string> = new Set<OAuthResult>([
+	"expired",
+	"denied",
+	"mixup",
+	"bad_signature",
+	"shop_mismatch",
+	"error",
+	"pro_required",
+]);
 
 /**
  * The return from a provider's sign-in page (connectors.md §10.3). `?oauth=complete&state=…`
@@ -64,17 +77,26 @@ const isResult = (value: unknown): value is OAuthResult =>
  * state this tab didn't start is ignored. A failed callback's `?oauth=<result>` is shown and
  * stripped.
  */
-function useOAuthReturn(): { result: OAuthResult | null; dismiss(): void } {
+function useOAuthReturn(): {
+	result: OAuthResult | null;
+	/** A refused completion's own message (a licence code's, say), shown in place of the sentence. */
+	message: string | null;
+	dismiss(): void;
+} {
 	const queryClient = useQueryClient();
 	const [result, setResult] = useState<OAuthResult | null>(null);
+	const [message, setMessage] = useState<string | null>(null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: read once, on arrival from the provider.
 	useEffect(() => {
 		const params = new URLSearchParams(window.location.search);
 		const oauth = params.get("oauth");
 		if (oauth === null) return;
-		const show = (r: OAuthResult) => setResult(r);
+		const show = (r: OAuthResult, said?: string) => {
+			setResult(r);
+			setMessage(r === "error" && said ? said : null);
+		};
 		if (oauth !== "complete") {
-			if (!isResult(oauth)) return;
+			if (!isResult(oauth) || !CALLBACK_RESULTS.has(oauth)) return;
 			window.history.replaceState(null, "", SOURCES_PATH);
 			show(oauth);
 			return;
@@ -98,11 +120,18 @@ function useOAuthReturn(): { result: OAuthResult | null; dismiss(): void } {
 		}
 		void api
 			.oauthComplete({ state: entry.state, tabSecret: entry.tabSecret })
-			.then((a) => show(isResult(a.result) ? a.result : "error"))
+			.then((a) => show(isResult(a.result) ? a.result : "error", a.message))
 			.catch(() => show("error"))
 			.finally(() => void queryClient.invalidateQueries({ queryKey: queryKeys.credentials }));
 	}, []);
-	return { result, dismiss: () => setResult(null) };
+	return {
+		result,
+		message,
+		dismiss: () => {
+			setResult(null);
+			setMessage(null);
+		},
+	};
 }
 
 /** One row's parts, laid out as table cells when wide and as a stacked row when narrow. */
@@ -376,7 +405,7 @@ export function SourcesTab() {
 				{signIn.result === null ? null : (
 					<Banner
 						variant={signIn.result === "connected" ? "default" : "alert"}
-						description={t(OAUTH_RESULTS[signIn.result])}
+						description={signIn.message ?? t(OAUTH_RESULTS[signIn.result])}
 						action={
 							<Button variant="secondary" size="sm" onClick={signIn.dismiss}>
 								{t(M.close)}

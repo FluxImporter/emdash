@@ -416,7 +416,8 @@ export function oauthRoutes(
 	const callback: PluginRoute = {
 		public: true,
 		methods: ["GET"],
-		request: { body: "none" },
+		// Only declared headers reach a route with a `request` declaration (docs, API routes).
+		request: { body: "none", headers: ["origin"] },
 		response: "raw",
 		handler: async (ctx) => {
 			const answer = await handleCallback(

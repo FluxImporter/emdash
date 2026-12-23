@@ -18,6 +18,7 @@ import {
 	openTokenSource,
 	type TokenDeps,
 } from "../../src/plugin/oauth/tokens.js";
+import { RequestNotSentError } from "../../src/sources/net.js";
 import { OAuthInvalidGrant, type TokenAnswer } from "../../src/sources/provider.js";
 import { MemoryPluginKv, MemorySettings } from "./fakes.js";
 import {
@@ -126,6 +127,68 @@ describe("the token source", () => {
 			connectedBy: "u1",
 		});
 		expect(await kv.get("oauth:lock:api")).toBeNull();
+	});
+
+	it("says nothing was sent when a refresh failed before sending, and may have succeeded otherwise", async () => {
+		await saveOAuth(settings, "api", CODE_CREDENTIAL, expired());
+		protocol.refresh.mockRejectedValueOnce(new RequestNotSentError("getaddrinfo ENOTFOUND"));
+		const unsent = await tokenSource("api", deps())
+			.get()
+			.catch((e: unknown) => e);
+		expect(unsent).toMatchObject({ code: "CONNECT_FAILED" });
+		expect((unsent as Error).message).toContain("nothing was sent");
+		protocol.refresh.mockRejectedValueOnce(new Error("socket hang up"));
+		const sent = await tokenSource("api", deps())
+			.get()
+			.catch((e: unknown) => e);
+		expect((sent as Error).message).toContain("The refresh may have succeeded");
+		expect(await needsReconnectOf(settings, "api")).toBe(false);
+	});
+
+	it("marks an expired sign-in with no refresh token as needing to reconnect", async () => {
+		const { refreshToken: _r, ...noRefresh } = expired();
+		await saveOAuth(settings, "api", CODE_CREDENTIAL, noRefresh as OAuthTokens);
+		await expect(tokenSource("api", deps()).get()).rejects.toMatchObject({ code: "AUTH_FAILED" });
+		expect(protocol.refresh).not.toHaveBeenCalled();
+		expect(await needsReconnectOf(settings, "api")).toBe(true);
+		expect(await kv.get("oauth:lock:api")).toBeNull();
+	});
+
+	it("a refresh answered after the fetch's deadline still writes the rotated token", async () => {
+		await saveOAuth(settings, "api", CODE_CREDENTIAL, expired());
+		const deadline = FIXTURE_NOW + 45_000;
+		// The provider answers 50 s later, past the fetch's deadline, having rotated the refresh token.
+		protocol.refresh.mockImplementation(() => clock.after(50_000, newAnswer()));
+		expect(await tokenSource("api", deps({ deadline })).get()).toBe("new-access");
+		expect(clock.now()).toBeGreaterThan(deadline);
+		expect(await tokensOf(settings, "api")).toMatchObject({
+			accessToken: "new-access",
+			refreshToken: "rotated-refresh",
+		});
+		expect(await kv.get("oauth:lock:api")).toBeNull();
+	});
+
+	it("no refresh starts within 40 s of the fetch's deadline; protocol.refresh isn't called", async () => {
+		await saveOAuth(settings, "api", CODE_CREDENTIAL, expired());
+		const deadline = FIXTURE_NOW + 39_999;
+		await expect(tokenSource("api", deps({ deadline })).get()).rejects.toMatchObject({
+			code: "CONNECT_FAILED",
+			status: 503,
+		});
+		expect(protocol.refresh).not.toHaveBeenCalled();
+		expect(await tokensOf(settings, "api")).toMatchObject({ refreshToken: "fixture-refresh" });
+		expect(await kv.get("oauth:lock:api")).toBeNull();
+		// With 40 s left, it starts.
+		await expect(tokenSource("api", deps({ deadline: FIXTURE_NOW + 40_000 })).get()).resolves.toBe(
+			"new-access",
+		);
+	});
+
+	it("setOAuthTokens makes its first attempt even past its deadline", async () => {
+		await saveOAuth(settings, "api", CODE_CREDENTIAL);
+		const identity = await oauthIdentity((await getCredential(settings, "api"))!);
+		const opts = { deadline: FIXTURE_NOW - 1, now: clock.now, sleep: clock.sleep };
+		expect(await setOAuthTokens(settings, "api", fixtureTokens(), identity, opts)).toBe("written");
 	});
 
 	it("two concurrent get() calls make one refresh request and both answer the new token", async () => {
@@ -590,6 +653,72 @@ describe("token fixtures, the core's layer", () => {
 			expect(token).toBe(expected.tokens?.accessToken);
 			const tokens = await tokensOf(settings, fixture.name);
 			expect(strip(tokens)).toEqual(msTokens(expected.tokens as Record<string, string>));
+		});
+	}
+});
+
+describe("token fixtures with an error only, the core's layer", () => {
+	// The protocol (Pro) turns the HTTP reply into `{ code, message }`; the core passes both through,
+	// leaves the stored tokens and needsReconnect alone, and never repeats the request.
+	const errorOnly = tokenCases.filter(
+		({ expected }) =>
+			expected.error !== undefined &&
+			expected.tokens === undefined &&
+			expected.needsReconnect === undefined &&
+			expected.result === undefined,
+	);
+
+	it("covers the 10 cases", () => {
+		expect(errorOnly.map((c) => c.dir).sort()).toEqual([
+			"client-credentials-429-twice",
+			"client-credentials-5xx-twice",
+			"html-error-body",
+			"invalid-client",
+			"invalid-scope",
+			"no-access-token",
+			"non-bearer-refused",
+			"redirect-refused",
+			"refresh-5xx-not-retried",
+			"refresh-timeout-after-send-not-retried",
+		]);
+	});
+
+	for (const { dir, fixture, expected } of errorOnly) {
+		it(dir, async () => {
+			clock.t = Date.parse(fixture.now);
+			// "The refresh may have succeeded" is the core's own sentence for a refresh the protocol
+			// failed without a code; the other messages are the protocol's, passed through.
+			const ownSentence = expected.messageIncludes?.startsWith("The refresh may have succeeded");
+			const failure = ownSentence
+				? new Error("upstream failure")
+				: Object.assign(new Error(expected.messageIncludes ?? "failure"), {
+						code: expected.error,
+					});
+			protocol.refresh.mockRejectedValue(failure);
+			protocol.clientCredentials.mockRejectedValue(failure);
+			const credential = { ...fixture.credential, ...fixture.secrets };
+			const stored = fixture.stored
+				? ({
+						...msTokens(fixture.stored),
+						connectedAt: clock.t - 1000,
+						connectedBy: "u1",
+					} as unknown as OAuthTokens)
+				: undefined;
+			await saveOAuth(settings, fixture.name, credential as never, stored);
+			const before = await tokensOf(settings, fixture.name);
+			const source = createTokenSource(deps(), fixture.name, {
+				kind: fixture.credential.kind as "oauth2-client" | "oauth2-code",
+				profile: (fixture.credential.profile ?? "generic") as OAuthProfile,
+			});
+			const error = await source.get().catch((e: unknown) => e);
+			expect(error).toMatchObject({ code: expected.error });
+			expect((error as Error).message).toContain(expected.messageIncludes ?? "");
+			expect(await needsReconnectOf(settings, fixture.name)).toBe(false);
+			expect(await tokensOf(settings, fixture.name)).toEqual(before);
+			const calls =
+				fixture.grant === "refresh_token" ? protocol.refresh : protocol.clientCredentials;
+			expect(calls).toHaveBeenCalledOnce();
+			expect(await kv.get(`oauth:lock:${fixture.name}`)).toBeNull();
 		});
 	}
 });

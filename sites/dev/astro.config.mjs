@@ -36,8 +36,9 @@ const hookListenerPlugin = hookListener
 	: null;
 
 // The OAuth tests replace the plugin's entrypoint with a module that adds a fake OAuth protocol
-// (packages/emdash/tests/integration/fixtures/oauth-protocol), by its absolute path.
-const oauthProtocol = process.env.FLUX_DEV_OAUTH_PROTOCOL;
+// (packages/emdash/tests/integration/fixtures/oauth-protocol), by its absolute path. Only under
+// `astro dev`, so a stray variable in a build can't load a protocol with no licence gate.
+const oauthProtocol = process.argv.includes("dev") ? process.env.FLUX_DEV_OAUTH_PROTOCOL : undefined;
 const fluxImporterPlugin = oauthProtocol
 	? { ...fluxImporter(), entrypoint: oauthProtocol }
 	: fluxImporter();

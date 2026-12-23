@@ -4687,9 +4687,11 @@ a local development site can connect to a provider that accepts a `localhost` re
   - `setOAuthTokens(settings, name, tokens, expectedIdentity, deadline)` writes through the store's compare-and-set
     loop. It writes only while the identity matches.
   - It keeps retrying the compare-and-set until it lands, until the identity no longer matches (which drops the
-    tokens), or until `deadline`: 10 s before the lock expires, or the fetch's deadline if that comes first. Past the
-    deadline it logs and fails with `CONNECT_FAILED`: "Couldn't save the new sign-in; reconnect if the next run fails".
-    The lock is still held then, so no second refresh can start with the old token.
+    tokens), or until `deadline`: 10 s before the lock expires. The first attempt is always made. Past the deadline it
+    logs and fails with `CONNECT_FAILED`: "Couldn't save the new sign-in; reconnect if the next run fails". The lock is
+    still held then, so no second refresh can start with the old token.
+  - The fetch's deadline stops a refresh from starting (none starts with less than 40 s left: the 30 s token request
+    plus the 10 s write margin, `CONNECT_FAILED` before sending); it never discards a refresh that was answered.
 - **WordPress.** The free `CredentialStore` reads and writes the whole credential list without a lock (`update_option`),
   so a concurrent edit could write back stale tokens. Tokens therefore live apart, in one option per credential:
   - the option is `flux_importer_oauth_<sha256(name)>`, holding `SecretBox::seal(json)`, autoload off;

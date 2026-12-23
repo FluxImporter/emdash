@@ -136,7 +136,8 @@ export function isOAuthCredential(c: StoredCredential | null | undefined): c is 
 
 /**
  * The one scope each fixed profile asks for (connectors.md §10.6 and the design appendix §6.2),
- * which the identity covers; `generic` takes the credential's own.
+ * which the identity covers; `generic` takes the credential's own. Exported so Pro can check that
+ * its protocol's `fixedScope(profile)` gives the same value.
  */
 export const OAUTH_FIXED_SCOPES: Readonly<Record<"google" | "shopify", string>> = {
 	google: "https://www.googleapis.com/auth/spreadsheets.readonly",
@@ -525,7 +526,9 @@ export interface SetTokensOptions {
  * compare-and-set loop, only while its identity is `expectedIdentity` (connectors.md §10.4). It
  * retries until the write lands, until the identity changes (`"identity-changed"`: the credential
  * was edited or deleted, and nothing is written), or until `deadline`, when it logs and fails with
- * `CONNECT_FAILED`. The caller holds the credential's lock throughout.
+ * `CONNECT_FAILED`. The first attempt is always made: an answered refresh may have rotated the
+ * refresh token, so the deadline only stops the retries. The caller holds the credential's lock
+ * throughout, and `deadline` comes from that lock.
  */
 export async function setOAuthTokens(
 	settings: CredentialSettings,
@@ -537,7 +540,7 @@ export async function setOAuthTokens(
 	const now = opts.now ?? Date.now;
 	const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 	for (let attempt = 0; ; attempt++) {
-		if (now() >= opts.deadline) {
+		if (attempt > 0 && now() >= opts.deadline) {
 			(opts.warn ?? console.warn)(
 				`fluximporter: the new sign-in of credential "${name}" couldn't be saved before its deadline`,
 			);

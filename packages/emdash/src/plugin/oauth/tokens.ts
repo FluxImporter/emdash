@@ -1,5 +1,5 @@
 import type { PluginContext } from "emdash";
-import type { ExtensionFetch } from "../../sources/net.js";
+import { type ExtensionFetch, neverSent } from "../../sources/net.js";
 import type {
 	OAuthProtocol,
 	ProviderContext,
@@ -56,7 +56,10 @@ export interface TokenDeps {
 	fetch: ExtensionFetch;
 	now?: () => number;
 	sleep?: (ms: number) => Promise<void>;
-	/** The fetch's own deadline (epoch ms), when the token is for one: the write stops by then. */
+	/**
+	 * The fetch's own deadline (epoch ms), when the token is for one: no refresh starts within 40 s
+	 * of it. It never cuts short the write of a refresh that was answered.
+	 */
 	deadline?: number;
 	/** False on a picker route: a refresh already running answers 503 instead of waiting. */
 	wait?: boolean;
@@ -211,9 +214,20 @@ export async function releaseLock(kv: CoreKv, lock: HeldLock): Promise<void> {
 	await kv.compareAndDelete(lock.key, lock.revision).catch(() => {});
 }
 
-/** The write's deadline: 10 s before the lock expires, or the fetch's deadline if sooner. */
-export function writeDeadline(lock: HeldLock, deadline?: number): number {
-	return Math.min(lock.at + OAUTH_LOCK_MS - OAUTH_WRITE_MARGIN_MS, deadline ?? Infinity);
+/**
+ * The write's deadline: 10 s before the lock expires. The fetch's deadline never shortens it: it
+ * stops a refresh from starting (`refreshTooLate`), and never discards one that was answered.
+ */
+export function writeDeadline(lock: HeldLock): number {
+	return lock.at + OAUTH_LOCK_MS - OAUTH_WRITE_MARGIN_MS;
+}
+
+/**
+ * Whether the fetch's deadline leaves too little time to start a refresh: a token request (30 s)
+ * plus the write's margin (10 s). Refused before sending, nothing is rotated (connectors.md §10.4).
+ */
+export function refreshTooLate(deadline: number | undefined, now: number): boolean {
+	return deadline !== undefined && deadline - now < OAUTH_TOKEN_REQUEST_MS + OAUTH_WRITE_MARGIN_MS;
 }
 
 /** Whether `tokens` may be used as they are: no expiry, or more than 60 s left. */
@@ -298,8 +312,10 @@ export function grantedTokens(
 }
 
 /**
- * The core's fetch for one token request: the guarded fetch, aborted after 30 s
- * (`OAUTH_TOKEN_REQUEST_MS`) on top of any signal the protocol passes. `done` clears the timer.
+ * The core's fetch for token requests: the guarded fetch, each request aborted after 30 s
+ * (`OAUTH_TOKEN_REQUEST_MS`) on top of any signal the protocol passes. The cap is per request,
+ * not per call: a client-credentials grant retried once after 2 s can take about 62 s, which the
+ * write's deadline (80 s after the lock was taken) still covers. `done` clears the timers.
  */
 export function cappedFetch(fetch: ExtensionFetch): { fetch: ExtensionFetch; done(): void } {
 	const timers: ReturnType<typeof setTimeout>[] = [];
@@ -363,10 +379,30 @@ export function createTokenSource(
 			if (c.tokens && c.tokens.accessToken !== stale && fresh(c.tokens, now())) {
 				return give(c.tokens.accessToken);
 			}
-			if (c.kind === "oauth2-code") {
-				if (c.needsReconnect || !c.tokens?.refreshToken) throw reconnect(name);
-			}
 			const identity = await oauthIdentity(c);
+			if (c.kind === "oauth2-code") {
+				if (c.needsReconnect) throw reconnect(name);
+				if (!c.tokens?.refreshToken) {
+					// An expired sign-in with no refresh token: the listing shows Reconnect.
+					if (c.tokens) {
+						await setOAuthTokens(deps.settings, name, null, identity, {
+							deadline: writeDeadline(lock),
+							needsReconnect: true,
+							now,
+							sleep,
+							...(deps.warn ? { warn: deps.warn } : {}),
+						});
+					}
+					throw reconnect(name);
+				}
+			}
+			if (refreshTooLate(deps.deadline, now())) {
+				throw new ServiceError(
+					"CONNECT_FAILED",
+					`Too little time was left in this fetch to refresh the sign-in of credential "${name}"; try again`,
+					503,
+				);
+			}
 			const capped = cappedFetch(deps.fetch);
 			let answer: TokenAnswer;
 			try {
@@ -389,7 +425,7 @@ export function createTokenSource(
 			} catch (e) {
 				if (isInvalidGrant(e) && c.kind === "oauth2-code") {
 					await setOAuthTokens(deps.settings, name, null, identity, {
-						deadline: writeDeadline(lock, deps.deadline),
+						deadline: writeDeadline(lock),
 						needsReconnect: true,
 						now,
 						sleep,
@@ -398,17 +434,23 @@ export function createTokenSource(
 					throw reconnect(name);
 				}
 				throw protocolError(e, () =>
-					c.kind === "oauth2-code"
+					neverSent(e)
 						? new ServiceError(
 								"CONNECT_FAILED",
-								"The refresh may have succeeded; try again, and reconnect if it keeps failing",
+								`Couldn't reach the token URL of credential "${name}", so nothing was sent; try again`,
 								503,
 							)
-						: new ServiceError(
-								"CONNECT_FAILED",
-								`Couldn't get a token for credential "${name}"; try again`,
-								503,
-							),
+						: c.kind === "oauth2-code"
+							? new ServiceError(
+									"CONNECT_FAILED",
+									"The refresh may have succeeded; try again, and reconnect if it keeps failing",
+									503,
+								)
+							: new ServiceError(
+									"CONNECT_FAILED",
+									`Couldn't get a token for credential "${name}"; try again`,
+									503,
+								),
 				);
 			} finally {
 				capped.done();
@@ -424,7 +466,7 @@ export function createTokenSource(
 			let written: "written" | "identity-changed";
 			try {
 				written = await setOAuthTokens(deps.settings, name, tokens, identity, {
-					deadline: writeDeadline(lock, deps.deadline),
+					deadline: writeDeadline(lock),
 					now,
 					sleep,
 					...(deps.warn ? { warn: deps.warn } : {}),

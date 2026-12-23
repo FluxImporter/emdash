@@ -72,6 +72,22 @@ export class RequestNotSentError extends Error {
 
 const NOT_SENT_CODES = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED"]);
 
+/** The guard's refusals in `extensionFetch` (URL, DNS, address checks), raised before sending. */
+const refusedBeforeSending = new WeakSet<object>();
+
+/**
+ * Whether `e`, or an error it names as its `cause`, says the request was never sent: a
+ * `RequestNotSentError`, or the extension fetch's guard refusing it before any byte left. Only the
+ * wording of an error depends on this; the retry rules use `RequestNotSentError` alone.
+ */
+export function neverSent(e: unknown): boolean {
+	for (let at = e, depth = 0; at instanceof Error && depth < 5; depth++) {
+		if (at instanceof RequestNotSentError || refusedBeforeSending.has(at)) return true;
+		at = at.cause;
+	}
+	return false;
+}
+
 /** Whether a rejected `fetch()` says no byte was sent: every cause it names has a connect code. */
 export function notSent(e: unknown): boolean {
 	const cause = e instanceof Error ? e.cause : undefined;
@@ -463,11 +479,20 @@ export function extensionFetch(net: NetOptions): ExtensionFetch {
 		if (init.method === "GET" && init.body !== undefined) {
 			throw new Error("fluximporter: the extension fetch sends a body only with POST");
 		}
-		const target = parseSourceUrl(url);
-		const checked = checkAddresses(target, net);
-		// The race reports a refusal; this keeps one that arrives after an abort from going unhandled.
-		checked.catch(() => {});
-		await (init.signal === undefined ? checked : Promise.race([checked, whenAborted(init.signal)]));
+		let target: URL;
+		try {
+			target = parseSourceUrl(url);
+			const checked = checkAddresses(target, net);
+			// The race reports a refusal; this keeps one that arrives after an abort from going
+			// unhandled.
+			checked.catch(() => {});
+			await (init.signal === undefined
+				? checked
+				: Promise.race([checked, whenAborted(init.signal)]));
+		} catch (e) {
+			if (e instanceof UrlSourceError) refusedBeforeSending.add(e);
+			throw e;
+		}
 		let response: Response;
 		try {
 			response = await net.fetch(target.href, {

@@ -11,6 +11,7 @@ import {
 	isPublicAddress,
 	MAX_REDIRECTS,
 	type NetOptions,
+	neverSent,
 	nodeResolver,
 	type PostInit,
 	parseSourceUrl,
@@ -643,6 +644,30 @@ describe("extensionFetch (connectors.md section 4.2, Wave 3 design section 3.1)"
 			f("https://minio.example/x", { method: "GET", headers: {} }),
 		).rejects.toMatchObject({ code: "URL_BLOCKED" });
 		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	it("marks the guard's refusals, and RequestNotSentError, as never sent; not a sent request's failure", async () => {
+		const resolverFails = extensionFetch({
+			resolver: async () => {
+				throw new Error("getaddrinfo ENOTFOUND auth.example");
+			},
+			allowPrivateNetwork: false,
+			fetch: vi.fn(),
+		});
+		const dns = await failure(resolverFails("https://auth.example/token", GET));
+		expect(dns.code).toBe("FETCH_FAILED");
+		expect(neverSent(dns)).toBe(true);
+		expect(neverSent(new Error("wrapped", { cause: dns }))).toBe(true);
+		expect(neverSent(new RequestNotSentError("connect ECONNREFUSED"))).toBe(true);
+		const reset = extensionFetch({
+			resolver: async () => ["93.184.215.14"],
+			allowPrivateNetwork: false,
+			fetch: vi.fn(async () => {
+				throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+			}),
+		});
+		expect(neverSent(await reset("https://auth.example/token", GET).catch((e) => e))).toBe(false);
+		expect(neverSent(new UrlSourceError("FETCH_FAILED", "made elsewhere"))).toBe(false);
 	});
 
 	it("extension fetch refuses 169.254.169.254 and localhost literally", async () => {

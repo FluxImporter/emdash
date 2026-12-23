@@ -14,6 +14,8 @@ import {
 	OAUTH_CALLBACK_PATH,
 	type OAuthStateRecord,
 	oauthRedirectUri,
+	pkceChallenge,
+	randomToken,
 	stateKey,
 } from "../../src/plugin/oauth/state.js";
 import { sweepOAuth } from "../../src/plugin/retention.js";
@@ -595,5 +597,23 @@ describe("callback fixtures", () => {
 			readFileSync(join(CALLBACK_FIXTURES, "../shopify-callback-hmac.json"), "utf8"),
 		) as { name: string; secret: string; rawQuery: string; valid: boolean }[];
 		for (const c of cases) expect(await shopifyHmac(c.rawQuery, c.secret), c.name).toBe(c.valid);
+	});
+});
+
+describe("PKCE (docs/shared/fixtures/oauth/pkce.json, connectors.md §10.9)", () => {
+	const pairs = JSON.parse(
+		readFileSync(join(__dirname, "../../../../docs/shared/fixtures/oauth/pkce.json"), "utf8"),
+	) as { name: string; verifier: string; challenge: string }[];
+
+	for (const pair of pairs) {
+		it(`derives the S256 challenge with WebCrypto: ${pair.name}`, async () => {
+			expect(await pkceChallenge(pair.verifier)).toBe(pair.challenge);
+		});
+	}
+
+	it("makes 43-character base64url verifiers and states, each different", () => {
+		const tokens = new Set(Array.from({ length: 50 }, () => randomToken()));
+		expect(tokens.size).toBe(50);
+		for (const token of tokens) expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
 	});
 });

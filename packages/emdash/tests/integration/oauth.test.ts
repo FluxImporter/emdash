@@ -171,6 +171,22 @@ describe("OAuth 2.0 on Node", () => {
 		).toMatchObject({ result: "expired" });
 	});
 
+	it("refuses a callback with a foreign Origin, which reaches the route", async () => {
+		const res = await fetch(
+			`${server.baseUrl}/_emdash/api/plugins/fluximporter/oauth/callback?code=${CODE}&state=foreign-state`,
+			{ redirect: "manual", headers: { origin: "https://attacker.example" } },
+		);
+		expect(res.status).toBe(403);
+		expect(res.headers.get("location")).toBeNull();
+		// The same request from the site's own origin reaches the state check.
+		const own = await fetch(
+			`${server.baseUrl}/_emdash/api/plugins/fluximporter/oauth/callback?code=${CODE}&state=foreign-state`,
+			{ redirect: "manual", headers: { origin: server.baseUrl } },
+		);
+		expect(own.status).toBe(303);
+		expect(own.headers.get("location")).toContain("oauth=expired");
+	});
+
 	it("sends the token as Bearer from a URL source", async () => {
 		feeds.feeds.set("/oauth.csv", { body: productsCsv(3), authorization: `Bearer ${ACCESS}` });
 		const source = await client.plugin<SourceRow>("sources/create", {

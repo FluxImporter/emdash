@@ -70,12 +70,12 @@ describe("the push route (design appendix §10.4)", () => {
 		expect(pushRoute.request).toMatchObject({ maxBytes: PUSH_MAX_BYTES });
 	});
 
-	it("the OAuth callback is declared public, GET only, with no body", () => {
+	it("the OAuth callback is declared public, GET only, with no body, reading only Origin", () => {
 		const plugin = createPlugin();
 		expect(plugin.routes["oauth/callback"]).toMatchObject({
 			public: true,
 			methods: ["GET"],
-			request: { body: "none" },
+			request: { body: "none", headers: ["origin"] },
 			response: "raw",
 		});
 		for (const name of ["oauth/start", "oauth/complete", "oauth/disconnect"]) {

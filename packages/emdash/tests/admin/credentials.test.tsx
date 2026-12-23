@@ -235,6 +235,53 @@ describe("OAuth credentials", () => {
 		expect(window.location.search).toContain("state=foreign-state");
 	});
 
+	it("ignores a result a callback can't give, such as a crafted ?oauth=connected", async () => {
+		window.history.replaceState(null, "", `${SOURCES_PATH}&oauth=connected`);
+		setup({});
+		expect(await screen.findByRole("heading", { level: 2, name: "Credentials" })).toBeVisible();
+		expect(screen.queryByText("Connected. The credential can now be used by sources.")).toBeNull();
+	});
+
+	it("shows a refused completion's own message, such as a licence's", async () => {
+		window.sessionStorage.setItem(
+			oauthStorageKey("fixture-state"),
+			JSON.stringify({ state: "fixture-state", tabSecret: "fixture-tab-secret" }),
+		);
+		window.history.replaceState(null, "", `${SOURCES_PATH}&oauth=complete&state=fixture-state`);
+		setup({
+			"oauth/complete": () => ({
+				result: "error",
+				code: "LICENCE_LAPSED",
+				message: "The Flux Importer Pro licence has lapsed",
+			}),
+		});
+		expect(await screen.findByText("The Flux Importer Pro licence has lapsed")).toBeVisible();
+	});
+
+	it("warns when the admin is open on another origin than the redirect URL's", async () => {
+		const { user } = setup({});
+		await user.click(await screen.findByRole("button", { name: "Add a credential" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.click(await within(dialog).findByRole("radio", { name: "OAuth 2.0 (sign in)" }));
+		expect(
+			within(dialog).getByText(
+				`This admin is open at ${window.location.origin}, but the provider sends the browser back to https://site.example.com. Open the admin at https://site.example.com to connect.`,
+			),
+		).toBeVisible();
+	});
+
+	it("gives no origin warning when the admin is open on the redirect URL's origin", async () => {
+		const here = `${window.location.origin}/_emdash/api/plugins/fluximporter/oauth/callback`;
+		const { user } = setup({
+			"sources/kinds": () => ({ ...PRO_KINDS, oauth: { ...PRO_KINDS.oauth, redirectUri: here } }),
+		});
+		await user.click(await screen.findByRole("button", { name: "Add a credential" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.click(await within(dialog).findByRole("radio", { name: "OAuth 2.0 (sign in)" }));
+		expect(within(dialog).getByText(here)).toBeVisible();
+		expect(within(dialog).queryByText(/This admin is open at/)).toBeNull();
+	});
+
 	it("shows a failed callback's result and strips the query", async () => {
 		window.history.replaceState(null, "", `${SOURCES_PATH}&oauth=denied&state=fixture-state`);
 		setup({});

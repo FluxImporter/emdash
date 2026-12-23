@@ -73,7 +73,8 @@ export function stateExpired(record: Pick<OAuthStateRecord, "createdAt">, now: n
 
 /**
  * Stores a new record, first dropping expired ones and then the oldest until at most 19 others
- * remain, so a site holds at most 20.
+ * remain, so a site holds about 20: the list and the trim aren't one atomic step, so concurrent
+ * starts can briefly leave a few more, which the next start or the hourly sweep removes.
  */
 export async function putState(
 	kv: CoreKv,

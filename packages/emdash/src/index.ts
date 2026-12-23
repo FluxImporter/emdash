@@ -13,6 +13,7 @@ export { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "./meta.js";
 export {
 	type CredentialInfo,
 	type CredentialSettings,
+	OAUTH_FIXED_SCOPES,
 	type OAuthClientFields,
 	type OAuthCodeFields,
 	type OAuthProfile,
