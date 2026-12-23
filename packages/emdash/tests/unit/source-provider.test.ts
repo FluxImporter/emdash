@@ -1008,9 +1008,11 @@ describe("provider hardening", () => {
 			}) as SourceProvider;
 		expect(() => providerRegistry([hinted({ html: ["_content"] })])).not.toThrow();
 		expect(() => providerRegistry([hinted({ key: "_id", html: [] })])).not.toThrow();
-		for (const html of ["_content", [""], [1], ["a".repeat(1025)], null]) {
+		const many = (n: number) => Array.from({ length: n }, (_, i) => `k${i}`);
+		expect(() => providerRegistry([hinted({ html: many(1000) })])).not.toThrow();
+		for (const html of ["_content", [""], [1], ["a".repeat(1025)], null, many(1001)]) {
 			expect(() => providerRegistry([hinted({ html })]), JSON.stringify(html)).toThrow(
-				"fluximporter: source provider \"x\": its form's suggest.html isn't a list of keys of 1 to 1024 characters",
+				"fluximporter: source provider \"x\": its form's suggest.html isn't a list of at most 1000 keys of 1 to 1024 characters",
 			);
 		}
 	});

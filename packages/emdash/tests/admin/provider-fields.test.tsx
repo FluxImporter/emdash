@@ -637,6 +637,71 @@ describe("ProviderFields: static options and Other… (connectors.md section 2.8
 		expect(bucket).not.toHaveAccessibleDescription("Nothing to choose from.");
 	});
 
+	it("keeps Other… usable when the route fails, and saves the typed value", async () => {
+		// An S3-compatible endpoint whose ListBuckets isn't implemented: the picker fails for good.
+		const { user, seen, calls } = setup(S3, {
+			"pro/s3/buckets": () => fail("CONNECT_FAILED", "The endpoint doesn't list buckets.", 503),
+		});
+		await user.type(screen.getByLabelText("Endpoint"), "https://gateway.example.com");
+		expect(await screen.findByText("The endpoint doesn't list buckets.")).toBeVisible();
+		expect(screen.getByRole("button", { name: "Try again for Bucket" })).toBeVisible();
+		const bucket = screen.getByRole("combobox", { name: "Bucket" });
+		await waitFor(() => expect(bucket).toBeEnabled());
+		expect(picks(calls, "pro/s3/buckets").length).toBeGreaterThan(0);
+		await user.click(bucket);
+		await user.click(await screen.findByRole("option", { name: "Other…" }));
+		const other = await screen.findByRole("textbox", { name: "Bucket: other value" });
+		await user.type(other, "archive");
+		await waitFor(() => expect(seen.values.fields.bucket).toBe("archive"));
+		const { config } = providerSave(S3, seen.values, {
+			sourceName: "Archive",
+			credentials: [],
+			sources: [],
+		});
+		expect(config).toMatchObject({ endpoint: "https://gateway.example.com", bucket: "archive" });
+		expect(providerReady(S3, seen.values, undefined)).toBe(true);
+	});
+
+	it("keeps the select disabled after a route error without allowOther", async () => {
+		setup(
+			AIRTABLE,
+			{ "pro/airtable/bases": () => fail("AUTH_FAILED", "Airtable refused the token.", 400) },
+			{ credentials: { token: "shop-token" } },
+		);
+		expect(await screen.findByText("Airtable refused the token.")).toBeVisible();
+		expect(screen.getByRole("combobox", { name: "Base" })).toBeDisabled();
+	});
+
+	it("refuses a number typed in Other… that isn't a whole number", () => {
+		const form: ProviderForm = {
+			label: "Rows",
+			fields: [
+				{
+					name: "headerRow",
+					label: "Header row",
+					type: "choice",
+					required: true,
+					choices: {
+						valueType: "number",
+						allowOther: true,
+						options: [{ value: 1, label: "Row 1" }],
+					},
+				},
+			],
+		};
+		const typed = (text: string) => ({ ...initialValues(form), fields: { headerRow: text } });
+		for (const text of ["1.5", "1e3", "0x10", "two"]) {
+			expect(providerReady(form, typed(text), undefined), text).toBe(false);
+		}
+		expect(providerReady(form, typed(" 12 "), undefined)).toBe(true);
+		const { config } = providerSave(form, typed("12"), {
+			sourceName: "Rows",
+			credentials: [],
+			sources: [],
+		});
+		expect(config).toEqual({ headerRow: 12 });
+	});
+
 	it("stores a static number option as a number", async () => {
 		const form: ProviderForm = {
 			label: "Rows",

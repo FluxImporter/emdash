@@ -86,13 +86,16 @@ function numberOf(text: string): number | undefined {
 
 /**
  * A text field's value as config stores it: trimmed text (not a textarea's), a whole number for a
- * number field (NaN when it isn't one), a number for a number choice; undefined when blank.
+ * number field or a number choice (NaN when it isn't one); undefined when blank.
  */
 function typedValue(f: ProviderFormField, value: string): string | number | undefined {
 	const text = f.type === "text" || f.type === "choice" ? value.trim() : value;
 	if (f.type === "number") return numberOf(text);
 	if (text === "") return undefined;
-	return f.type === "choice" && f.choices?.valueType === "number" ? Number(text) : text;
+	// A number choice's value is a whole number, as a number field's is ("1.5" and "1e3" are NaN).
+	return f.type === "choice" && f.choices?.valueType === "number"
+		? (numberOf(text) ?? Number.NaN)
+		: text;
 }
 
 /**
@@ -481,7 +484,9 @@ function ChoiceField(props: {
 				// Base UI counts "" as no value and would show the placeholder over its item.
 				{...(selected === "" ? {} : { placeholder: t(loading ? M.choiceLoading : M.choicePick) })}
 				loading={loading}
-				disabled={loaded === null || key === null}
+				// With allowOther a failed route still leaves "Other…", beside the error and Try
+				// again (as WordPress): the select waits only for its fields and for the answer.
+				disabled={key === null || loading || (loaded === null && !allowOther)}
 				{...(description === undefined ? {} : { description })}
 				{...(error === undefined ? {} : { error })}
 				onValueChange={(v: unknown) => {

@@ -391,6 +391,8 @@ const OPTIONS_MAX = 50;
 /** The longest text option value or label, and the longest `suggest.html` key. */
 const OPTION_TEXT_MAX = 1000;
 const SUGGEST_KEY_MAX = 1024;
+/** The most `suggest.html` keys: what `templates/suggest`'s `hints` schema takes. */
+const SUGGEST_KEYS_MAX = 1000;
 
 /**
  * Throws on a form the admin couldn't use: a malformed choice field, an unknown format or a
@@ -408,10 +410,13 @@ function assertForm(kind: string, form: ProviderForm): void {
 		html !== undefined &&
 		!(
 			Array.isArray(html) &&
+			html.length <= SUGGEST_KEYS_MAX &&
 			html.every((k) => typeof k === "string" && k !== "" && k.length <= SUGGEST_KEY_MAX)
 		)
 	) {
-		fail(`its form's suggest.html isn't a list of keys of 1 to ${SUGGEST_KEY_MAX} characters`);
+		fail(
+			`its form's suggest.html isn't a list of at most ${SUGGEST_KEYS_MAX} keys of 1 to ${SUGGEST_KEY_MAX} characters`,
+		);
 	}
 	const names = new Set((form.fields ?? []).map((f) => f.name));
 	for (const field of form.fields ?? []) {
