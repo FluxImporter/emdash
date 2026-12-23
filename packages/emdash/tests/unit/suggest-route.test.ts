@@ -1160,6 +1160,63 @@ describe("templates/suggest's provider hints and dotted keys (connectors.md §2.
 		});
 	});
 
+	it("maps a hints.html key to Portable Text as HTML by name, and over the provider's format", async () => {
+		const pages = [
+			{ _id: "p1", Name: "Lamp", _content: "Plain words" },
+			{ _id: "p2", Name: "Clock", _content: "More words" },
+		];
+		const text = `${pages.map((r) => JSON.stringify(r)).join("\n")}\n`;
+		const collection: SuggestCollection = {
+			label: "Pages",
+			fields: [
+				{ slug: "title", label: "Name", type: "string", required: true },
+				{ slug: "body", label: "Body", type: "portableText" },
+				{ slug: "story", label: "Story", type: "portableText" },
+			],
+		};
+		const HTML = { format: "html", images: "import", imageErrors: "drop" };
+		const named = harness();
+		named.deps.readCollection = async () => collection;
+		const byName = await suggestMapping(named.deps, {
+			...JSONL_INPUT,
+			text,
+			hints: { key: "_id", html: ["_content"] },
+			ai: false,
+		});
+		expect(byName.template?.fields.body).toEqual({
+			type: "portableText",
+			from: "_content",
+			...HTML,
+		});
+		// The provider maps the html key to another field, as text: the hint wins.
+		const asked = harness({
+			outcome: {
+				...VALID,
+				value: {
+					key: "_id",
+					slug: null,
+					fields: [item("story", "_content", { portableTextFormat: "text" })],
+				},
+			},
+		});
+		asked.deps.readCollection = async () => ({
+			...collection,
+			fields: collection.fields.filter((f) => f.slug !== "body"),
+		});
+		const byProvider = await suggestMapping(asked.deps, {
+			...JSONL_INPUT,
+			text,
+			hints: { key: "_id", html: ["_content"] },
+		});
+		expect(asked.requests).toHaveLength(1);
+		expect(byProvider.template?.fields.story).toEqual({
+			type: "portableText",
+			from: "_content",
+			...HTML,
+		});
+		expect(byProvider.warnings.map((w) => w.code)).not.toContain("ai_option_dropped");
+	});
+
 	it("counts a base template's expression on a dotted key as using that key", async () => {
 		const h = harness();
 		h.deps.readCollection = async () => UNITS;

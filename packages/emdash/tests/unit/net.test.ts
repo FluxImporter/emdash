@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { allowPrivateNetwork } from "../../src/astro/config.js";
 import {
 	checkHost,
+	createExtensionFetch,
 	dohResolver,
+	extensionFetch,
 	guardedFetch,
 	guardedRequest,
 	isBlockedHostname,
@@ -623,6 +625,159 @@ describe("guardedRequest (M6d spec Ruling 48, plan Ruling 1)", () => {
 		} finally {
 			process.off("unhandledRejection", record);
 		}
+	});
+});
+
+describe("extensionFetch (connectors.md section 4.2, Wave 3 design section 3.1)", () => {
+	const GET = { method: "GET" as const, headers: {} };
+
+	it("extension fetch refuses a name that resolves to a private address and never calls fetch", async () => {
+		const fetchSpy = vi.fn();
+		const f = extensionFetch({
+			resolver: async () => ["10.0.0.5"],
+			allowPrivateNetwork: false,
+			fetch: fetchSpy,
+		});
+		await expect(
+			f("https://minio.example/x", { method: "GET", headers: {} }),
+		).rejects.toMatchObject({ code: "URL_BLOCKED" });
+		expect(fetchSpy).not.toHaveBeenCalled();
+	});
+
+	it("extension fetch refuses 169.254.169.254 and localhost literally", async () => {
+		const fetchSpy = vi.fn();
+		const resolver = vi.fn(async () => ["93.184.215.14"]);
+		const f = extensionFetch({ resolver, allowPrivateNetwork: false, fetch: fetchSpy });
+		for (const url of [
+			"http://169.254.169.254/latest/meta-data/",
+			"http://localhost:9000/bucket",
+			"https://metadata.google.internal/x",
+			"ftp://files.example/x",
+			"https://user:pw@api.example/graphql",
+			`https://api.example/${"a".repeat(URL_MAX_LENGTH)}`,
+		]) {
+			const error = await failure(f(url, GET));
+			expect(error.code, url).toBe("URL_BLOCKED");
+		}
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(resolver).not.toHaveBeenCalled();
+	});
+
+	it("extension fetch allows a private address when allowPrivateNetwork is true", async () => {
+		const fetchSpy = vi.fn(async () => new Response("ok"));
+		const f = extensionFetch({
+			resolver: async () => ["10.0.0.5"],
+			allowPrivateNetwork: true,
+			fetch: fetchSpy,
+		});
+		const res = await f("http://localhost:9000/bucket?list-type=2", GET);
+		expect(await res.text()).toBe("ok");
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+	});
+
+	it("extension fetch never follows a redirect and returns the 302", async () => {
+		const { net, sent } = postNet(
+			() => new Response(null, { status: 302, headers: { location: "http://10.0.0.5/" } }),
+		);
+		const res = await extensionFetch(net)("https://api.example/graphql", GET);
+		expect(res.status).toBe(302);
+		expect(res.headers.get("location")).toBe("http://10.0.0.5/");
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.init.redirect).toBe("manual");
+	});
+
+	it("posts the method, headers, body and signal as given, with redirect manual", async () => {
+		const { net, sent } = postNet(() => Response.json({ data: {} }));
+		const signal = new AbortController().signal;
+		const body = new TextEncoder().encode('{"query":"{ a }"}');
+		const headers = { "content-type": "application/json", authorization: "Bearer t" };
+		// A caller can't ask for a redirect: whatever arrives, manual is sent.
+		const init = { method: "POST", headers, body, signal, redirect: "follow" } as never;
+		await extensionFetch(net)("https://api.example/graphql", init);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.url).toBe("https://api.example/graphql");
+		expect(sent[0]?.init).toMatchObject({ method: "POST", headers, body, redirect: "manual" });
+		expect(sent[0]?.init.signal).toBe(signal);
+		// A GET sends no body.
+		await extensionFetch(net)("https://api.example/x", GET);
+		expect(sent[1]?.init).not.toHaveProperty("body");
+		expect(sent[1]?.init).not.toHaveProperty("signal");
+	});
+
+	it("returns the response unbuffered, its stream unread", async () => {
+		let pulled = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled++;
+				controller.enqueue(new Uint8Array(1_000));
+				if (pulled >= 3) controller.close();
+			},
+		});
+		const answer = new Response(stream, { headers: { "content-length": "3000" } });
+		const { net } = postNet(() => answer);
+		const res = await extensionFetch(net)("https://s3.example/bucket/big.csv", GET);
+		expect(res).toBe(answer);
+		expect(res.bodyUsed).toBe(false);
+		expect(res.headers.get("content-length")).toBe("3000");
+	});
+
+	it("refuses an opaque redirect and a status 0 reply with URL_BLOCKED", async () => {
+		const opaque = {
+			type: "opaqueredirect",
+			status: 0,
+			statusText: "",
+			headers: new Headers(),
+			body: null,
+		} as unknown as Response;
+		for (const answer of [() => opaque, () => Response.error()]) {
+			const { net } = postNet(answer);
+			const error = await failure(extensionFetch(net)("https://api.example/x", GET));
+			expect(error.code).toBe("URL_BLOCKED");
+		}
+	});
+
+	it("refuses a method other than GET and POST, and a GET with a body, before anything is sent", async () => {
+		const { net, sent } = postNet(() => new Response("ok"));
+		const f = extensionFetch(net);
+		await expect(
+			f("https://api.example/x", { method: "PUT", headers: {} } as never),
+		).rejects.toThrow("fluximporter: the extension fetch sends only GET or POST");
+		await expect(f("https://api.example/x", { ...GET, body: "x" })).rejects.toThrow(
+			"fluximporter: the extension fetch sends a body only with POST",
+		);
+		expect(sent).toEqual([]);
+	});
+
+	it("is FETCH_FAILED for a name that doesn't resolve, and re-throws the runtime's errors as raised", async () => {
+		const { net, sent } = postNet(
+			() => new Response("ok"),
+			async () => {
+				throw new Error("ENOTFOUND");
+			},
+		);
+		const error = await failure(extensionFetch(net)("https://nowhere.example/x", GET));
+		expect(error.code).toBe("FETCH_FAILED");
+		expect(sent).toEqual([]);
+		const raised = new DOMException("stopped", "TimeoutError");
+		const stopped = postNet(() => Promise.reject(raised));
+		await expect(extensionFetch(stopped.net)("https://api.example/x", GET)).rejects.toBe(raised);
+	});
+
+	it("rejects with the signal's reason when it aborts during DNS", async () => {
+		const reason = new DOMException("stopped", "AbortError");
+		const { net, sent } = postNet(
+			() => new Response("{}"),
+			() => new Promise(() => {}),
+		);
+		const init = { ...GET, signal: AbortSignal.abort(reason) };
+		await expect(extensionFetch(net)("https://api.example/x", init)).rejects.toBe(reason);
+		expect(sent).toEqual([]);
+	});
+
+	it("createExtensionFetch builds the guard for an extension's routes, private networks off outside development", async () => {
+		const f = createExtensionFetch();
+		const error = await failure(f("http://127.0.0.1:9000/", GET));
+		expect(error.code).toBe("URL_BLOCKED");
 	});
 });
 

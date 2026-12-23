@@ -22,6 +22,12 @@
  *   was. The admin's "Forget" (a `readOnly` form field) clears a pin through `sources/update`.
  *   The row's `pinnedKeys` lists the keys the core pinned, which a schedule's source pin leaves
  *   out, so a pin never pauses a schedule; a user's edit of such a key makes it the user's again.
+ * - Wave 3 extension inputs (connectors.md section 4.2, dormant until an extension uses them):
+ *   `context.fetch`, the guarded fetch for hosts a user types (`extensionFetch`, over the core's
+ *   net options, so the site's `allowPrivateNetwork` applies; `createExtensionFetch()` builds the
+ *   same for an extension's routes); `readPrevious()`, the previous fetch's staged file; `totalMs`,
+ *   a provider's own total time (120-270 s, checked when it registers); and `refreshAttachment`,
+ *   which turns an attachment's `refresh` reference into a fresh link (template-format.md 12.2).
  * - `routes`: added to the core's routes, with the core's permission (`import:execute`) unless a
  *   route sets `plugins:manage` (licence routes that spend seats); no other permission and no
  *   public route. They reach the providers' KV through `extensionKv(ctx)`.
@@ -33,6 +39,7 @@
  */
 import type { definePlugin, PluginContext, PluginRoute } from "emdash";
 import type { FetchLimits, LastFetch } from "./fetcher.js";
+import type { ExtensionFetch } from "./net.js";
 import { SOURCE_FORMATS, type SourceFormat } from "./reader.js";
 
 /** Where an extension's KV keys are stored in the plugin's KV. */
@@ -67,6 +74,13 @@ export function extensionKv(ctx: { kv: PluginContext["kv"] }): PluginContext["kv
 export const URL_KIND = "url";
 /** A source kind: 1-64 characters from a-z, 0-9 and -. */
 export const SOURCE_KIND = /^[a-z0-9-]{1,64}$/;
+/** The fetch total every provider gets unless it declares its own (connectors.md section 6). */
+export const PROVIDER_TOTAL_MS_MIN = 120_000;
+/**
+ * The most a provider may declare: under Node's default `server.requestTimeout` of 300 s, since
+ * EmDash fetches inside the admin's request.
+ */
+export const PROVIDER_TOTAL_MS_MAX = 270_000;
 
 export interface SourceProvider {
 	/** Stored on the source row as `kind`; `"url"` is reserved for the built-in URL source. */
@@ -92,6 +106,34 @@ export interface SourceProvider {
 	fetch(input: ProviderFetchInput): Promise<ProviderFetchResult>;
 	/** How the admin's source dialog asks for this kind's config; listed by `sources/kinds`. */
 	form?: ProviderForm;
+	/**
+	 * This kind's fetch total in milliseconds, from 120,000 to 270,000 (connectors.md section 6);
+	 * the fetch gets it as `limits.totalMs`. Without it, 120,000. Any other value is refused when
+	 * the provider registers.
+	 */
+	totalMs?: number;
+	/**
+	 * Turns an attachment's `refresh` reference into a fresh link (template-format.md 12.2): `null`
+	 * when it can't. The import calls it before downloading an attachment whose link has expired,
+	 * or once after a download is refused.
+	 */
+	refreshAttachment?(input: RefreshInput): Promise<RefreshedLink | null>;
+}
+
+/** What `refreshAttachment` is given: the job's source's config and secrets, as `fetch` gets them. */
+export interface RefreshInput {
+	config: Readonly<Record<string, unknown>>;
+	secrets: Record<string, string>;
+	context: ProviderContext;
+	/** The attachment's `refresh`: 1 to 500 characters, opaque to the core. */
+	refresh: string;
+	now: () => number;
+}
+
+/** A fresh link for an attachment; `expiresAt` (ISO 8601) when it expires too. */
+export interface RefreshedLink {
+	url: string;
+	expiresAt?: string;
 }
 
 /** What a provider's `fetch` may use of the plugin's context, scoped to its kind. */
@@ -102,19 +144,29 @@ export interface ProviderContext {
 	settings: Pick<PluginContext["settings"], "get">;
 	/** `ctx.site.url`. */
 	siteUrl: string;
+	/**
+	 * One guarded request to a host the user typed (`extensionFetch`): public addresses only
+	 * unless the site allows private networks, `redirect: "manual"`, the response unbuffered.
+	 */
+	fetch: ExtensionFetch;
 }
 
 /**
- * Where a choice field's items come from (connectors.md §2.8). `route` is one of the extension's
- * route names (`pro/airtable/bases`), asked once every `after` entry has a value: a field name
- * when that field has one (a typed or stored secret counts), a list of names when any of them
- * does (`["spreadsheet", ["serviceAccountKey", "apiKey"]]`). `valueType` (default "text") is how
- * the chosen value is stored in config.
+ * Where a choice field's items come from (connectors.md §2.8): exactly one of `route` and
+ * `options`. `route` is one of the extension's route names (`pro/airtable/bases`), asked once
+ * every `after` entry has a value: a field name when that field has one (a typed or stored secret
+ * counts), a list of names when any of them does (`["spreadsheet", ["serviceAccountKey",
+ * "apiKey"]]`). `options` is a fixed list of 1 to 50 items, each value of the field's
+ * `valueType` and given once. `valueType` (default "text") is how the chosen value is stored in
+ * config. With `allowOther` the select also offers "Other…", a text box for a value the list
+ * lacks; a stored value the list lacks shows there as typed, not as "(not found)".
  */
 export interface ProviderChoices {
-	route: string;
+	route?: string;
+	options?: readonly PickerItem[];
 	after?: readonly (string | readonly string[])[];
 	valueType?: "text" | "number";
+	allowOther?: boolean;
 }
 
 export interface ProviderFormField {
@@ -123,7 +175,7 @@ export interface ProviderFormField {
 	label: string;
 	/**
 	 * "number" is a whole number (a port): the admin refuses "22.5" and "1e3". "choice" is a select
-	 * whose items the route `choices.route` answers.
+	 * whose items the route `choices.route` answers, or `choices.options` lists.
 	 */
 	type: "text" | "number" | "boolean" | "textarea" | "secret" | "secret-textarea" | "choice";
 	required?: boolean;
@@ -138,10 +190,14 @@ export interface ProviderFormField {
 /**
  * Hints for the deterministic suggester (connectors.md §2.8): `key` is proposed as the import key
  * when the sample has it, and `referenceMatch` is written into each `reference` mapping it suggests.
+ * `html` lists the keys whose values are HTML: a `portableText` mapping of one is written with
+ * `format: "html"`, `images: "import"` and `imageErrors: "drop"`. Keys are matched exactly as the
+ * sample names them, a dotted JSON key quoted in backticks (`` `Body.html` ``).
  */
 export interface ProviderSuggest {
 	key?: string;
 	referenceMatch?: "id" | "slug" | "key";
+	html?: readonly string[];
 }
 
 export interface ProviderForm {
@@ -188,6 +244,11 @@ export interface ProviderFetchInput {
 	limits: Readonly<FetchLimits>;
 	now: () => number;
 	context: ProviderContext;
+	/**
+	 * Opens `previous`'s staged file, read-only, from its start; each call opens it again. `null`
+	 * without `previous` (so always with `force`), or when the file is gone.
+	 */
+	readPrevious(): Promise<ReadableStream<Uint8Array> | null>;
 }
 
 /**
@@ -268,7 +329,11 @@ export function isUrlKind(kind: string | undefined): boolean {
 	return kind === undefined || kind === URL_KIND;
 }
 
-/** The providers by kind. Throws on the kind `"url"`, an invalid kind or a kind given twice. */
+/**
+ * The providers by kind. Throws on the kind `"url"`, an invalid kind, a kind given twice, a
+ * `totalMs` outside 120,000-270,000, a `refreshAttachment` that isn't a function, and a form the
+ * admin couldn't use.
+ */
 export function providerRegistry(providers: readonly SourceProvider[] = []): SourceProviders {
 	const registry = new Map<string, SourceProvider>();
 	for (const provider of providers) {
@@ -291,6 +356,27 @@ export function providerRegistry(providers: readonly SourceProvider[] = []): Sou
 		if (registry.has(kind)) {
 			throw new Error(`fluximporter: the source provider kind "${kind}" was given twice`);
 		}
+		const { totalMs } = provider;
+		if (
+			totalMs !== undefined &&
+			!(
+				Number.isInteger(totalMs) &&
+				totalMs >= PROVIDER_TOTAL_MS_MIN &&
+				totalMs <= PROVIDER_TOTAL_MS_MAX
+			)
+		) {
+			throw new Error(
+				`fluximporter: source provider "${kind}" declares a totalMs of ${String(totalMs)}; it must be a whole number of milliseconds from ${PROVIDER_TOTAL_MS_MIN} to ${PROVIDER_TOTAL_MS_MAX}`,
+			);
+		}
+		if (
+			provider.refreshAttachment !== undefined &&
+			typeof provider.refreshAttachment !== "function"
+		) {
+			throw new Error(
+				`fluximporter: source provider "${kind}" has a refreshAttachment that isn't a function`,
+			);
+		}
 		if (provider.form !== undefined) assertForm(kind, provider.form);
 		registry.set(kind, provider);
 	}
@@ -300,7 +386,18 @@ export function providerRegistry(providers: readonly SourceProvider[] = []): Sou
 /** A plugin route's name: segments of a-z, 0-9 and -, joined by `/` (`pro/airtable/bases`). */
 const ROUTE_NAME = /^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/;
 
-/** Throws on a form the admin couldn't use: a malformed choice field or an unknown format. */
+/** The most static options a choice field lists (connectors.md §2.8). */
+const OPTIONS_MAX = 50;
+/** The longest text option value or label, and the longest `suggest.html` key. */
+const OPTION_TEXT_MAX = 1000;
+const SUGGEST_KEY_MAX = 1024;
+/** The most `suggest.html` keys: what `templates/suggest`'s `hints` schema takes. */
+const SUGGEST_KEYS_MAX = 1000;
+
+/**
+ * Throws on a form the admin couldn't use: a malformed choice field, an unknown format or a
+ * malformed `suggest.html`.
+ */
 function assertForm(kind: string, form: ProviderForm): void {
 	const fail = (problem: string) => {
 		throw new Error(`fluximporter: source provider "${kind}": ${problem}`);
@@ -308,16 +405,41 @@ function assertForm(kind: string, form: ProviderForm): void {
 	if (form.format !== undefined && !(SOURCE_FORMATS as readonly unknown[]).includes(form.format)) {
 		fail(`its form's format ${JSON.stringify(form.format)} isn't a source format`);
 	}
+	const html: unknown = form.suggest?.html;
+	if (
+		html !== undefined &&
+		!(
+			Array.isArray(html) &&
+			html.length <= SUGGEST_KEYS_MAX &&
+			html.every((k) => typeof k === "string" && k !== "" && k.length <= SUGGEST_KEY_MAX)
+		)
+	) {
+		fail(
+			`its form's suggest.html isn't a list of at most ${SUGGEST_KEYS_MAX} keys of 1 to ${SUGGEST_KEY_MAX} characters`,
+		);
+	}
 	const names = new Set((form.fields ?? []).map((f) => f.name));
 	for (const field of form.fields ?? []) {
 		if (field.type !== "choice") continue;
 		const what = `the choice field ${JSON.stringify(field.name)}`;
 		const { choices } = field;
-		if (typeof choices?.route !== "string" || choices.route === "") {
+		if (choices?.valueType !== undefined && !["text", "number"].includes(choices.valueType)) {
+			fail(`${what} has a valueType other than "text" or "number"`);
+		}
+		if (choices?.options !== undefined) {
+			if (choices.route !== undefined) {
+				fail(`${what} needs exactly one of choices.route and choices.options`);
+			}
+			assertOptions(what, choices.options, choices.valueType === "number", fail);
+		} else if (typeof choices?.route !== "string" || choices.route === "") {
 			fail(`${what} needs choices.route`);
 			return;
+		} else if (!ROUTE_NAME.test(choices.route)) {
+			fail(`${what} has a route that isn't a plugin route name`);
 		}
-		if (!ROUTE_NAME.test(choices.route)) fail(`${what} has a route that isn't a plugin route name`);
+		if (choices.allowOther !== undefined && typeof choices.allowOther !== "boolean") {
+			fail(`${what} has a choices.allowOther that isn't true or false`);
+		}
 		const after: unknown = choices.after ?? [];
 		const isNames = (entry: unknown): entry is string[] =>
 			Array.isArray(entry) && entry.every((name) => typeof name === "string");
@@ -334,8 +456,42 @@ function assertForm(kind: string, form: ProviderForm): void {
 				}
 			}
 		}
-		if (choices.valueType !== undefined && !["text", "number"].includes(choices.valueType)) {
-			fail(`${what} has a valueType other than "text" or "number"`);
+	}
+}
+
+/**
+ * Throws on static options the admin couldn't list: not 1 to 50 `{ value, label }` items, a value
+ * not of the field's type (a whole number, or text of at most 1,000 characters without NUL, which
+ * the select's "Other…" uses), a label that isn't text of 1 to 1,000 characters, or a value given
+ * twice.
+ */
+function assertOptions(
+	what: string,
+	options: unknown,
+	number: boolean,
+	fail: (problem: string) => void,
+): void {
+	if (!Array.isArray(options) || options.length === 0 || options.length > OPTIONS_MAX) {
+		fail(`${what} has choices.options that isn't a list of 1 to ${OPTIONS_MAX} items`);
+		return;
+	}
+	const seen = new Set<string | number>();
+	for (const option of options as unknown[]) {
+		const { value, label } = (
+			typeof option === "object" && option !== null ? option : {}
+		) as Record<string, unknown>;
+		const fits = number
+			? Number.isInteger(value)
+			: typeof value === "string" && value.length <= OPTION_TEXT_MAX && !value.includes("\u0000");
+		const labelled = typeof label === "string" && label !== "" && label.length <= OPTION_TEXT_MAX;
+		if (!fits || !labelled) {
+			fail(
+				`${what} has an option that isn't { value: ${number ? "whole number" : "text"}, label: text }`,
+			);
 		}
+		if (seen.has(value as string | number)) {
+			fail(`${what} gives the option value ${JSON.stringify(value)} twice`);
+		}
+		seen.add(value as string | number);
 	}
 }

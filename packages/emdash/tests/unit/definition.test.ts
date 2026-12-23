@@ -325,6 +325,10 @@ describe("createPlugin", () => {
 			{ referenceMatch: "id" },
 			{ referenceMatch: "slug" },
 			{ key: "_id", referenceMatch: "key" },
+			// Wave 3: suggest.html, the keys whose values are HTML.
+			{ key: "_id", html: ["_content"] },
+			{ html: [] },
+			{ html: ["`Body.html`", "_content"] },
 		]) {
 			expect(input.safeParse({ ...ok, hints }).success, JSON.stringify(hints)).toBe(true);
 		}
@@ -337,7 +341,12 @@ describe("createPlugin", () => {
 			{ key: "x".repeat(1025) },
 			{ referenceMatch: "name" },
 			{ referenceMatch: null },
-			{ key: "_id", html: ["_content"] },
+			{ html: "_content" },
+			{ html: [""] },
+			{ html: [5] },
+			{ html: ["x".repeat(1025)] },
+			{ html: Array.from({ length: 1001 }, (_, i) => `k${i}`) },
+			{ key: "_id", other: true },
 		]) {
 			expect(input.safeParse({ ...ok, hints }).success, JSON.stringify(hints)).toBe(false);
 		}

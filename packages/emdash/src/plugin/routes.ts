@@ -337,7 +337,8 @@ function suggestDeps(ctx: RouteContext<unknown>, services: RouteServices): Sugge
 function presetDeps(services: RouteServices, presets: Presets): ApplyPresetDeps {
 	return {
 		presets,
-		context: () => providerContext(services.sources.context),
+		// Its `fetch` is guarded with the site's own net options, so `allowPrivateNetwork` applies.
+		context: () => providerContext(services.sources.context, services.sources.net),
 		sample: (uploadId, source) =>
 			sampleImport(services.deps, services.xlsx, uploadId, SAMPLE_MAX, source),
 		readCollection: (collection) =>
@@ -608,12 +609,14 @@ export const SCHEDULES_OVERVIEW_INPUT = z
 
 /**
  * `templates/suggest`'s `hints`: a provider form's `suggest` (connectors.md §2.8, `ProviderSuggest`),
- * which the wizard sends for a saved source. Strict: any other key or value is refused.
+ * which the wizard sends for a saved source. Strict: any other key or value is refused. `html`
+ * (Wave 3) names the keys whose values are HTML, as the sample names them.
  */
 const suggestHints = z
 	.object({
 		key: z.string().min(1).max(1024).optional(),
 		referenceMatch: z.enum(["id", "slug", "key"]).optional(),
+		html: z.array(z.string().min(1).max(1024)).max(1000).optional(),
 	})
 	.strict();
 

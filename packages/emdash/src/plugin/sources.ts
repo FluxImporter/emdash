@@ -1,7 +1,7 @@
 import type { PluginContext, StorageCollection } from "emdash";
 import { kvCollection } from "../emdash/storage.js";
 import { EmDashUploads, type UploadStorage } from "../emdash/uploads.js";
-import type { KvCollection } from "../engine/ports.js";
+import { type KvCollection, SourceMissingError } from "../engine/ports.js";
 import { sourceSchema } from "../engine/template.js";
 import type { Job } from "../engine/types.js";
 import {
@@ -13,6 +13,7 @@ import {
 } from "../sources/fetcher.js";
 import {
 	checkHost,
+	extensionFetch,
 	type NetOptions,
 	parseSourceUrl,
 	UrlSourceError,
@@ -778,8 +779,10 @@ function checkResult(
 /**
  * A provider's context: the extension's KV namespace (`extensionKv`) and only the settings an
  * extension declared; any other key rejects. Narrow wrappers, so the provider never holds `ctx`.
+ * `fetch` is the guarded fetch over the core's own net options (`extensionFetch`), so the site's
+ * `allowPrivateNetwork` applies to a provider as to a URL source.
  */
-export function providerContext(source: ProviderContextSource): ProviderContext {
+export function providerContext(source: ProviderContextSource, net: NetOptions): ProviderContext {
 	const { settings, settingKeys } = source;
 	return Object.freeze({
 		kv: extensionKv(source),
@@ -794,6 +797,7 @@ export function providerContext(source: ProviderContextSource): ProviderContext 
 						),
 		}),
 		siteUrl: source.siteUrl,
+		fetch: extensionFetch(net),
 	});
 }
 
@@ -904,17 +908,32 @@ async function fetchFromProvider(
 		staged.set(upload.uploadId, { sha256: upload.sha256, bytes: upload.bytes });
 		return upload;
 	};
+	// The previous staged file, read-only through the job reader's port: null without previous
+	// (always with force) or once the file is gone.
+	const readPrevious: ProviderFetchInput["readPrevious"] = async () => {
+		if (!previous) return null;
+		try {
+			return await uploads.open(previous.uploadId, 0);
+		} catch (e) {
+			if (e instanceof SourceMissingError) return null;
+			throw e;
+		}
+	};
 	// Frozen copies, so a provider can neither change the stored row nor the core's limits. Made
-	// before the provider runs, so a copy that fails is the core's error, not the provider's.
+	// before the provider runs, so a copy that fails is the core's error, not the provider's. A
+	// provider's own total (`totalMs`, checked when it registered) replaces the core's.
+	const limits =
+		provider.totalMs === undefined ? deps.limits : { ...deps.limits, totalMs: provider.totalMs };
 	const input: ProviderFetchInput = {
 		config: frozenCopy(config),
 		secrets,
 		...(previous ? { previous: frozenCopy(previous) } : {}),
 		force,
 		stage,
-		limits: frozenCopy(deps.limits),
+		limits: frozenCopy(limits),
 		now: deps.now,
-		context: providerContext(deps.context),
+		context: providerContext(deps.context, deps.net),
+		readPrevious,
 	};
 	let result: DownloadResult & { pin?: unknown };
 	try {

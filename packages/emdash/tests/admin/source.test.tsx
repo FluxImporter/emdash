@@ -1358,7 +1358,8 @@ describe("the Source step", () => {
 			createdAt: "2026-11-23T12:00:00.000Z",
 			updatedAt: "2026-11-23T12:00:00.000Z",
 		};
-		const suggest = { key: "_id", referenceMatch: "key" };
+		// Wave 3: `html` goes with the others.
+		const suggest = { key: "_id", referenceMatch: "key", html: ["_content"] };
 		routes({
 			"sources/list": () => ({ items: [airtable], hasMore: false }),
 			"sources/kinds": () => ({
@@ -1370,7 +1371,7 @@ describe("the Source step", () => {
 						form: {
 							label: "Airtable",
 							format: "jsonl",
-							suggest: { ...suggest, html: ["_content"] },
+							suggest: { ...suggest, future: ["_x"] },
 							fields: [],
 						},
 					},

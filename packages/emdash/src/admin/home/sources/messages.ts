@@ -114,6 +114,13 @@ export const M = {
 		id: "fluximporter.home-sources.choice-retry-field",
 		message: "Try again for {label}",
 	},
+	/** The last item of a choice field with `allowOther`: it opens a text box. */
+	choiceOther: { id: "fluximporter.home-sources.choice-other", message: "Other…" },
+	/** The accessible name of that text box. */
+	choiceOtherField: {
+		id: "fluximporter.home-sources.choice-other-field",
+		message: "{label}: other value",
+	},
 	/** A stored value the choice field's route no longer lists. */
 	choiceNotFound: {
 		id: "fluximporter.home-sources.choice-not-found",

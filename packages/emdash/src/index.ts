@@ -13,11 +13,17 @@ export { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "./meta.js";
 export { providerRouteError, readPickerInput } from "./plugin/pickers.js";
 export type { FetchLimits, LastFetch } from "./sources/fetcher.js";
 export {
+	createExtensionFetch,
+	type ExtensionFetch,
+	type ExtensionFetchInit,
+} from "./sources/net.js";
+export {
 	type AdminPage,
 	extensionKv,
 	type FluxImporterExtensions,
 	type PickerAnswer,
 	type PickerItem,
+	PROVIDER_TOTAL_MS_MAX,
 	type ProviderChoices,
 	type ProviderContext,
 	ProviderError,
@@ -26,6 +32,8 @@ export {
 	type ProviderForm,
 	type ProviderFormField,
 	type ProviderSuggest,
+	type RefreshedLink,
+	type RefreshInput,
 	type SettingField,
 	type SourceProvider,
 } from "./sources/provider.js";
