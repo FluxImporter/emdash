@@ -7,6 +7,7 @@ import { describeError } from "../../errors.js";
 import { useT } from "../../i18n.js";
 import { SAMPLE_MAX } from "../../limits.js";
 import { useAllTemplates } from "../../queries.js";
+import type { SourceBlock } from "../../types.js";
 import { useWizard } from "../context.js";
 import { sampleColumns } from "../sample.js";
 import { M } from "./messages.js";
@@ -23,7 +24,13 @@ function describeLoad(e: unknown): Described {
  * Start from a saved template: `templates/get`, then `templateLoaded`, which opens Preview. Only
  * once the data is sampled (preflight F10): the job reads the chosen file.
  */
-export function TemplatePicker(props: { enabled: boolean } & Pick<TabProps, "busy" | "run">) {
+export function TemplatePicker(
+	props: {
+		enabled: boolean;
+		/** A preset was chosen: Source shows its source block from now on. */
+		onPresetChosen(block: SourceBlock): void;
+	} & Pick<TabProps, "busy" | "run">,
+) {
 	const t = useT();
 	const templates = useAllTemplates();
 	const { state, dispatch, template, clearTemplate } = useWizard();
@@ -112,7 +119,12 @@ export function TemplatePicker(props: { enabled: boolean } & Pick<TabProps, "bus
 				</h3>
 				{body}
 			</section>
-			<PresetPicker enabled={props.enabled} busy={props.busy} run={props.run} />
+			<PresetPicker
+				enabled={props.enabled}
+				busy={props.busy}
+				run={props.run}
+				onChosen={props.onPresetChosen}
+			/>
 		</>
 	);
 }
@@ -149,7 +161,9 @@ function describePreset(e: unknown): Described {
  * lists presets: `presets/apply` without a collection names the variant that reads the data, whose
  * source block replaces the step's (`presetChosen`); Map then loads the preset's mapping.
  */
-function PresetPicker(props: { enabled: boolean } & Pick<TabProps, "busy" | "run">) {
+function PresetPicker(
+	props: { enabled: boolean; onChosen(block: SourceBlock): void } & Pick<TabProps, "busy" | "run">,
+) {
 	const t = useT();
 	const { state, dispatch } = useWizard();
 	const presets = useQuery({
@@ -176,6 +190,7 @@ function PresetPicker(props: { enabled: boolean } & Pick<TabProps, "busy" | "run
 				sourceBlock: reply.source,
 				columns: sampleColumns(sample, reply.source.format),
 			});
+			props.onChosen(reply.source);
 		}, describePreset);
 	};
 	const items = list.map((p) => ({ value: p.id, label: p.label }));

@@ -126,6 +126,31 @@ describe("Start from a preset (Wave 1 §2.5)", () => {
 		).toHaveAttribute("role", "status");
 	});
 
+	it("shows the preset's settings in Source, and a later edit keeps them (review I4)", async () => {
+		const { calls } = sourceRoutes({
+			"presets/list": () => PRESETS,
+			"presets/apply": () => ({ variant: { id: "rss2", label: "RSS 2.0" }, source: RSS2_SOURCE }),
+		});
+		const { user } = renderSource();
+		await chooseFeed();
+		expect(screen.getByRole("textbox", { name: "Records path" })).toHaveValue("");
+		await user.click(await screen.findByRole("combobox", { name: "Preset" }));
+		await user.click(await screen.findByRole("option", { name: "RSS or Atom feed" }));
+		await user.click(screen.getByRole("button", { name: "Use preset" }));
+		await waitFor(() => expect(readState().preset?.id).toBe("rss"));
+		expect(screen.getByRole("textbox", { name: "Records path" })).toHaveValue("rss/channel/item");
+
+		await user.type(screen.getByRole("textbox", { name: "Row filter" }), "title{Enter}");
+		await waitFor(() =>
+			expect(calls.filter((c) => c.route === "sources/sample").at(-1)?.body).toEqual({
+				uploadId: UPLOAD_ID,
+				n: SAMPLE_MAX,
+				source: { ...RSS2_SOURCE, filter: "title" },
+			}),
+		);
+		expect(readState().sourceBlock).toEqual({ ...RSS2_SOURCE, filter: "title" });
+	});
+
 	it("says so when the data matches none of the preset's variants", async () => {
 		sourceRoutes({
 			"presets/list": () => PRESETS,
