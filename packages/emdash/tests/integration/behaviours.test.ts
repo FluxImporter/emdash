@@ -122,7 +122,7 @@ describe("malformed input", () => {
 		expect(res.headers.get("content-disposition")).toContain(`fluximporter-${job!.id}.csv`);
 		const lines = (await res.text()).trimEnd().split("\r\n");
 		expect(lines[0]).toBe(
-			"record,status,source_key,entry_id,action,error_code,error_field,message,warnings",
+			"record,status,source_key,entry_id,action,error_code,error_field,message,warnings,map,parent_key",
 		);
 		const cells = lines.slice(1).map((l) => l.split(","));
 		expect(cells.map((c) => c[1])).toEqual(["failed", "failed"]);

@@ -73,6 +73,24 @@ export interface PresetChoice {
 	variant: { id: string; label: string };
 	unmatched: PresetRoleHint[];
 }
+/**
+ * A child map as the draft holds it (template-format.md §13, Task 42): the template's form, with
+ * `collection` and `parent` empty until Map's Child records section chooses them (`mapBlockers`
+ * holds Next until then). Keys the section doesn't edit (a WordPress `target`, a `slug`) are kept.
+ */
+export type ChildDraft = Record<string, unknown> & {
+	from?: string;
+	expr?: string;
+	collection: string;
+	locale?: string;
+	key: ValueSource;
+	slug?: ValueSource;
+	fields: Record<string, RowMapping>;
+	parent: string;
+	missing?: "leave" | "unpublish" | "trash";
+	maxPercent?: number;
+};
+
 export interface Options {
 	mode: "upsert" | "create" | "update";
 	updateFields: string[];
@@ -100,6 +118,8 @@ export interface WizardState {
 	target: { collection: string; locale: string; translationLocale: string | null } | null;
 	rows: Partial<Record<RowId, RowMapping>>;
 	meta: Partial<Record<RowId, RowMeta>>;
+	/** Child maps by name, in the template's order (Task 42); empty without children. */
+	children: Record<string, ChildDraft>;
 	suggestion: {
 		status: "idle" | "loading" | "done" | "error";
 		reply?: SuggestReply;
@@ -159,6 +179,8 @@ export type WizardAction =
 	/** The preset's template for the collection, loaded as the rows (`ask` as for a suggestion). */
 	| { type: "presetApplied"; template: Template; unmatched: PresetRoleHint[]; ask?: number }
 	| { type: "rowSet"; row: RowId; mapping: RowMapping }
+	/** Map's Child records section: the child maps as it left them (Task 42). */
+	| { type: "childrenChanged"; children: Record<string, ChildDraft> }
 	| { type: "rowCleared"; row: RowId }
 	/** "Keep it": the user keeps a row's mapping as it is, which ends its check. */
 	| { type: "rowKept"; row: RowId }
@@ -214,6 +236,7 @@ export const initialState: WizardState = {
 	target: null,
 	rows: {},
 	meta: {},
+	children: {},
 	suggestion: IDLE,
 	newFields: [],
 	options: DEFAULT_OPTIONS,
@@ -345,6 +368,17 @@ function applySuggestion(state: WizardState, reply: SuggestReply, overwrite: boo
 	return { rows, meta };
 }
 
+/** The source formats whose records can hold children: CSV and XLSX records are flat (§13.1). */
+export const CHILD_FORMATS: readonly SourceBlock["format"][] = ["json", "jsonl", "xml"];
+
+/** The draft's child maps under a source format: none for a flat one, which can't have them. */
+function childrenFor(
+	children: WizardState["children"],
+	format: SourceBlock["format"],
+): WizardState["children"] {
+	return CHILD_FORMATS.includes(format) ? children : {};
+}
+
 function without<K extends string, V>(record: Partial<Record<K, V>>, key: K) {
 	const next = { ...record };
 	delete next[key];
@@ -364,6 +398,7 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				sourceBlock: action.sourceBlock,
 				columns: action.columns,
 				meta: flagMissingKeys(state, action.columns, action.sourceBlock.format),
+				children: childrenFor(state.children, action.sourceBlock.format),
 				suggestion: IDLE,
 				preset: null,
 			};
@@ -389,12 +424,13 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 					action.columns === null
 						? state.meta
 						: flagMissingKeys(state, action.columns, action.sourceBlock.format),
+				children: childrenFor(state.children, action.sourceBlock.format),
 				suggestion: IDLE,
 				// Settings edited by hand no longer match the preset's variant.
 				preset: null,
 			};
 		case "templateLoaded": {
-			const { rows, meta, options, target } = fromTemplate(action.base.template);
+			const { rows, meta, children, options, target } = fromTemplate(action.base.template);
 			return {
 				...state,
 				// F10: the job needs the sampled file, so without one the step stays.
@@ -404,6 +440,7 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				target,
 				rows,
 				meta,
+				children,
 				options: { ...DEFAULT_OPTIONS, ...options },
 				// Options' inputs start again from the template's values.
 				optionsInputInvalid: false,
@@ -424,6 +461,8 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				target,
 				rows: {},
 				meta: {},
+				// A child's parent link names a field linking to the collection: it starts over too.
+				children: {},
 				newFields: [],
 				suggestion: IDLE,
 				// Another collection's roles: Map asks `presets/apply` again.
@@ -460,6 +499,7 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				base: null,
 				rows: {},
 				meta: {},
+				children: {},
 				newFields: [],
 				options: DEFAULT_OPTIONS,
 				optionsInputInvalid: false,
@@ -467,11 +507,12 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 			};
 		case "presetApplied": {
 			if (state.preset === null) return state;
-			const { rows, meta } = fromTemplate(action.template);
+			const { rows, meta, children } = fromTemplate(action.template);
 			return {
 				...state,
 				rows,
 				meta,
+				children,
 				preset: { ...state.preset, unmatched: action.unmatched },
 				suggestion: { status: "done", dismissed: false },
 			};
@@ -482,6 +523,8 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				rows: { ...state.rows, [action.row]: action.mapping },
 				meta: { ...state.meta, [action.row]: { origin: "user", check: false } },
 			};
+		case "childrenChanged":
+			return { ...state, children: action.children };
 		case "rowCleared":
 			return {
 				...state,
@@ -647,8 +690,8 @@ function rulesOf(state: WizardState, owner: string): Record<string, unknown> {
 
 /**
  * The draft as a template (preflight F4, F8): `version`, `source`, `collection`, `locale`, `key`,
- * then `slug`, `translationOf`, `fields`, `taxonomies`, `bylines`, `publishAt` and `publishedAt`
- * when set, and `rules`, which always names the owner.
+ * then `slug`, `translationOf`, `fields`, `taxonomies`, `bylines`, `publishAt`, `publishedAt` and
+ * `children` when set, and `rules`, which always names the owner.
  */
 export function toTemplate(state: WizardState, owner: string): unknown {
 	const { target, rows } = state;
@@ -674,6 +717,7 @@ export function toTemplate(state: WizardState, owner: string): unknown {
 		...(rows.bylines === undefined ? {} : { bylines: rows.bylines }),
 		...(publishAt === undefined ? {} : { publishAt }),
 		...(rows.publishedAt === undefined ? {} : { publishedAt: publishedAtOf(rows.publishedAt) }),
+		...(Object.keys(state.children).length === 0 ? {} : { children: state.children }),
 		rules: rulesOf(state, owner),
 	};
 }
@@ -715,7 +759,7 @@ export function publishingOfJob(job: { publish: boolean; template: Template }): 
 }
 
 /** A saved template as the draft's rows, meta, target and options (preflight F4, F9). */
-export function fromTemplate(t: Template): Pick<WizardState, "rows" | "meta"> & {
+export function fromTemplate(t: Template): Pick<WizardState, "rows" | "meta" | "children"> & {
 	options: Partial<Options>;
 	target: NonNullable<WizardState["target"]>;
 } {
@@ -751,9 +795,12 @@ export function fromTemplate(t: Template): Pick<WizardState, "rows" | "meta"> & 
 		options.status = "schedule";
 		options.schedule = scheduleOf(t.publishAt);
 	}
+	// A copy, so the draft never shares an object with the saved template.
+	const children = JSON.parse(JSON.stringify(t.children ?? {})) as WizardState["children"];
 	return {
 		rows,
 		meta,
+		children,
 		options,
 		target: {
 			collection: t.collection,
@@ -791,6 +838,11 @@ function canonical(input: unknown, dropOwner: boolean): unknown {
 		);
 	}
 	if (t.publishAt !== undefined) t.publishAt = withoutUtc(t.publishAt);
+	if (isRecord(t.children)) {
+		t.children = Object.fromEntries(
+			Object.entries(t.children).map(([name, m]) => [name, isRecord(m) ? canonicalChild(m) : m]),
+		);
+	}
 	if (isRecord(t.rules)) {
 		const r = { ...t.rules };
 		if (r.mode === "upsert") delete r.mode;
@@ -804,6 +856,22 @@ function canonical(input: unknown, dropOwner: boolean): unknown {
 		else t.rules = r;
 	}
 	return t;
+}
+
+/** A child map without the defaults: dates' `tz: "UTC"`, `missing: "leave"` and `maxPercent` 25. */
+function canonicalChild(m: Record<string, unknown>): Record<string, unknown> {
+	const out = { ...m };
+	if (isRecord(out.fields)) {
+		out.fields = Object.fromEntries(
+			Object.entries(out.fields).map(([k, f]) => [
+				k,
+				isRecord(f) && f.type === "date" ? withoutUtc(f) : f,
+			]),
+		);
+	}
+	if (out.missing === "leave") delete out.missing;
+	if (out.maxPercent === MISSING_MAX_PERCENT_DEFAULT) delete out.maxPercent;
+	return out;
 }
 
 /** Equal JSON values, whatever their keys' order. */
@@ -890,6 +958,28 @@ export function mapBlockers(state: WizardState, fields: readonly SchemaField[]):
 	if (mapped === 0) blockers.push({ row: null, msg: M.noFieldMapped });
 	if (translation && rows.translationOf === undefined) {
 		blockers.push({ row: "translationOf", msg: M.translationOfUnmapped });
+	}
+	blockers.push(...childBlockers(state));
+	return blockers;
+}
+
+/**
+ * What a child map leaves unchosen or unreadable (Task 42): its collection, then the field that
+ * links each child to its parent, and a threshold that isn't a whole number from 0 to 100 (the
+ * section keeps one as NaN). Map can't know the child collection's fields here, so the section
+ * names a required field no column writes, and job creation refuses it.
+ */
+export function childBlockers(state: Pick<WizardState, "children">): Blocker[] {
+	const blockers: Blocker[] = [];
+	for (const [map, m] of Object.entries(state.children)) {
+		if (m.collection === "")
+			blockers.push({ row: null, msg: M.childCollectionUnset, values: { map } });
+		else if (m.parent === "")
+			blockers.push({ row: null, msg: M.childParentUnset, values: { map } });
+		const p = m.maxPercent;
+		if (p !== undefined && !(Number.isInteger(p) && p >= 0 && p <= 100)) {
+			blockers.push({ row: null, msg: M.childThresholdInvalid, values: { map } });
+		}
 	}
 	return blockers;
 }

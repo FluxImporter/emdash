@@ -1764,6 +1764,7 @@ describe("StepHeader", () => {
 /** One of each action, for the invalidation rule. */
 const EVERY_ACTION: WizardAction[] = [
 	{ type: "stepChanged", step: "map" },
+	{ type: "childrenChanged", children: {} },
 	SOURCE_READY,
 	{ type: "sourceBlockChanged", sourceBlock: { format: "csv" }, columns: COLUMNS },
 	{
@@ -1831,6 +1832,120 @@ describe("defaultTemplateName", () => {
 		expect(numbered.endsWith(" 2")).toBe(true);
 		expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(numbered)).toBe(false);
 		expect(numbered.length).toBeLessThanOrEqual(100);
+	});
+});
+
+describe("child records (template-format.md §13, Task 42)", () => {
+	const JSON_READY: WizardAction = {
+		type: "sourceReady",
+		source: { kind: "upload", uploadId: UPLOAD, label: "courses.json" },
+		sourceBlock: { format: "json", records: "courses" },
+		columns: [
+			{ key: "id", values: ["C-101"] },
+			{ key: "title", values: ["First aid"] },
+			{ key: "sessions", values: [[{ id: "1", seats: 12 }]] },
+		],
+	};
+	const SESSIONS = {
+		from: "sessions",
+		collection: "sessions",
+		key: { expr: "$parent.id & '-' & id" },
+		fields: {
+			starts_at: { type: "date", from: "starts" },
+			seats: { type: "number", from: "seats" },
+		},
+		parent: "course",
+		missing: "trash" as const,
+	};
+	const courses = run([
+		JSON_READY,
+		{ type: "targetChosen", collection: "courses", locale: "en", translationLocale: null },
+		{ type: "rowSet", row: "key", mapping: { from: "id" } },
+		{ type: "rowSet", row: "field:title", mapping: { from: "title", type: "text" } },
+		{ type: "childrenChanged", children: { sessions: SESSIONS } },
+	]);
+
+	it("writes the child maps into the template, which the engine accepts", () => {
+		const t = toTemplate(courses, "courses-feed") as Template;
+		expect(t.children).toEqual({ sessions: SESSIONS });
+		expectServerShape(t);
+		expect(
+			toTemplate(run([{ type: "childrenChanged", children: {} }], courses), "o"),
+		).not.toHaveProperty("children");
+	});
+
+	it("loads a saved template's children, and is not edited by the defaults the server fills", () => {
+		const stored = templateForSave(toTemplate(courses, "courses-feed"));
+		// The server fills tz UTC into the child's date mapping.
+		expect(stored.children?.sessions?.fields.starts_at).toMatchObject({ tz: "UTC" });
+		const back = loaded(stored, run([JSON_READY]));
+		expect(back.children).toEqual({ sessions: stored.children?.sessions });
+		expect(isEdited(back)).toBe(false);
+		const edited = reducer(back, {
+			type: "childrenChanged",
+			children: { sessions: { ...SESSIONS, missing: "unpublish" } },
+		});
+		expect(isEdited(edited)).toBe(true);
+	});
+
+	it("starts the children over when the collection changes, as the rows, but not the locale", () => {
+		const locale = reducer(courses, {
+			type: "targetChosen",
+			collection: "courses",
+			locale: "fr",
+			translationLocale: null,
+		});
+		expect(locale.children).toEqual({ sessions: SESSIONS });
+		const other = reducer(courses, {
+			type: "targetChosen",
+			collection: "posts",
+			locale: "en",
+			translationLocale: null,
+		});
+		expect(other.children).toEqual({});
+	});
+
+	it("drops the children for a flat source format, and for a preset's new draft", () => {
+		const csv = reducer(courses, {
+			type: "sourceBlockChanged",
+			sourceBlock: { format: "csv" },
+			columns: COLUMNS,
+		});
+		expect(csv.children).toEqual({});
+		const xml = reducer(courses, {
+			type: "sourceBlockChanged",
+			sourceBlock: { format: "xml", records: "courses/course" },
+			columns: COLUMNS,
+		});
+		expect(xml.children).toEqual({ sessions: SESSIONS });
+		const preset = reducer(courses, {
+			type: "presetChosen",
+			preset: { id: "rss", label: "RSS" },
+			variant: { id: "rss2", label: "RSS 2.0" },
+			sourceBlock: { format: "xml", records: "rss/channel/item" },
+			columns: COLUMNS,
+		});
+		expect(preset.children).toEqual({});
+	});
+
+	it("blocks Map until each child map has a collection and a parent link", () => {
+		const unchosen = reducer(courses, {
+			type: "childrenChanged",
+			children: { sessions: { ...SESSIONS, collection: "", parent: "" } },
+		});
+		const texts = (s: WizardState) =>
+			mapBlockers(s, [field("title", "string")]).map((b) => [b.msg.id, b.values]);
+		expect(texts(unchosen)).toEqual([
+			["fluximporter.wizard.child-collection-unset", { map: "sessions" }],
+		]);
+		const noParent = reducer(courses, {
+			type: "childrenChanged",
+			children: { sessions: { ...SESSIONS, parent: "" } },
+		});
+		expect(texts(noParent)).toEqual([
+			["fluximporter.wizard.child-parent-unset", { map: "sessions" }],
+		]);
+		expect(texts(courses)).toEqual([]);
 	});
 });
 

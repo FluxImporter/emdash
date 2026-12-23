@@ -1,0 +1,59 @@
+{
+	"format": "fluximporter.template",
+	"formatVersion": 1,
+	"exportedAt": "2026-11-30T12:00:00.000Z",
+	"generator": {
+		"plugin": "flux-importer",
+		"version": "0.0.0-fixture"
+	},
+	"name": "Courses from WordPress",
+	"description": "Course posts with their sessions as posts of their own.",
+	"template": {
+		"version": 1,
+		"source": {
+			"format": "json",
+			"records": "courses"
+		},
+		"target": {
+			"entity": "post",
+			"postType": "course"
+		},
+		"key": {
+			"from": "id"
+		},
+		"fields": {
+			"post_title": {
+				"type": "text",
+				"from": "title"
+			}
+		},
+		"children": {
+			"sessions": {
+				"from": "sessions",
+				"target": {
+					"entity": "post",
+					"postType": "session"
+				},
+				"key": {
+					"expr": "$parent.id & '-' & id"
+				},
+				"fields": {
+					"post_title": {
+						"type": "text",
+						"expr": "$parent.title & ', ' & starts"
+					},
+					"meta:starts_at": {
+						"type": "date",
+						"from": "starts"
+					},
+					"meta:seats": {
+						"type": "number",
+						"from": "seats"
+					}
+				},
+				"parent": "meta:_course_id",
+				"missing": "trash"
+			}
+		}
+	}
+}

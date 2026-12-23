@@ -82,6 +82,75 @@ export const COUNTS = {
 export type CountKey = keyof typeof COUNTS;
 
 /**
+ * Task 42: the child records' counts, beside the others. The counters are totals over a
+ * template's child maps, so one map's are named by it ("4 sessions created") and two maps' are
+ * "children", as the WordPress plugin words them.
+ */
+export const CHILD_COUNTS = {
+	created: {
+		map: {
+			id: "fluximporter.ui.count-map-created",
+			one: "{count} created in {map}",
+			other: "{count} {map} created",
+		},
+		any: {
+			id: "fluximporter.ui.count-children-created",
+			one: "{count} child created",
+			other: "{count} children created",
+		},
+	},
+	updated: {
+		map: {
+			id: "fluximporter.ui.count-map-updated",
+			one: "{count} updated in {map}",
+			other: "{count} {map} updated",
+		},
+		any: {
+			id: "fluximporter.ui.count-children-updated",
+			one: "{count} child updated",
+			other: "{count} children updated",
+		},
+	},
+	/** For `ChildCounts.removedAs`, as `removedCounts` words the records' removals. */
+	unpublished: {
+		map: {
+			id: "fluximporter.ui.count-map-unpublished",
+			one: "{count} unpublished in {map}",
+			other: "{count} {map} unpublished",
+		},
+		any: {
+			id: "fluximporter.ui.count-children-unpublished",
+			one: "{count} child unpublished",
+			other: "{count} children unpublished",
+		},
+	},
+	deleted: {
+		map: {
+			id: "fluximporter.ui.count-map-deleted",
+			one: "{count} deleted in {map}",
+			other: "{count} {map} deleted",
+		},
+		any: {
+			id: "fluximporter.ui.count-children-deleted",
+			one: "{count} child deleted",
+			other: "{count} children deleted",
+		},
+	},
+	removed: {
+		map: {
+			id: "fluximporter.ui.count-map-removed",
+			one: "{count} removed in {map}",
+			other: "{count} {map} removed",
+		},
+		any: {
+			id: "fluximporter.ui.count-children-removed",
+			one: "{count} child removed",
+			other: "{count} children removed",
+		},
+	},
+} satisfies Record<string, { map: PluralMsg; any: PluralMsg }>;
+
+/**
  * The missing phase's `removed` counter under the word its action takes: "unpublished" for an
  * import whose missing entries were unpublished, "deleted" for Trash, and "removed", true of
  * both, when the action is not known (a run log entry saved before 0.11.0).

@@ -1175,6 +1175,7 @@ describe("the Schedules tab", () => {
 								locked: 0,
 								removed: 4,
 							},
+							children: { maps: ["sessions"], created: 5, updated: 0, removed: 0 },
 						},
 						{
 							jobId: "J1",
@@ -1229,7 +1230,7 @@ describe("the Schedules tab", () => {
 		// Counts read as on Jobs: zero counts hidden, unchanged only when nothing else changed.
 		const counts = within(rows[0]!).getAllByRole("cell")[2]!;
 		// A run logged before 0.11.0 has no missingAction: a word true of Trash and unpublish both.
-		expect(counts).toHaveTextContent(/^3 created2 updated4 removed$/);
+		expect(counts).toHaveTextContent(/^3 created2 updated4 removed5 sessions created$/);
 		expect(within(rows[1]!).getAllByRole("cell")[2]).toHaveTextContent(/^No changes$/);
 		expect(
 			within(rows[0]!).getByRole("link", {

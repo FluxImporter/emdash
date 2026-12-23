@@ -106,6 +106,13 @@ export const COMPATIBLE: Readonly<Record<MappingType, readonly string[]>> = {
 	portableText: ["portableText"],
 };
 
+/** The mapping types that can write a field type, in `COMPATIBLE`'s order. */
+export function compatibleTypes(fieldType: string): MappingType[] {
+	return (Object.keys(COMPATIBLE) as MappingType[]).filter((type) =>
+		COMPATIBLE[type].includes(fieldType),
+	);
+}
+
 /**
  * EmDash's `RESERVED_FIELD_SLUGS` (emdash `src/schema/types.ts`): `schema/apply` refuses them, so
  * a proposed field never takes one (preflight F16).

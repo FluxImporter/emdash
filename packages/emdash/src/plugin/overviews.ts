@@ -134,6 +134,17 @@ const runOf = (r: RunEntry): RunEntry => ({
 		removed: r.counters.removed,
 	},
 	...(r.missingAction === undefined ? {} : { missingAction: r.missingAction }),
+	...(r.children === undefined
+		? {}
+		: {
+				children: {
+					maps: [...r.children.maps],
+					created: r.children.created,
+					updated: r.children.updated,
+					removed: r.children.removed,
+					...(r.children.removedAs === undefined ? {} : { removedAs: r.children.removedAs }),
+				},
+			}),
 	...(r.rolledBack === undefined
 		? {}
 		: { rolledBack: { by: r.rolledBack.by, at: r.rolledBack.at } }),

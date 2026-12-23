@@ -36,7 +36,47 @@ function remapNeedsOf(e: unknown): RemapNeeds | null {
 			(f.reason === "remap" || f.reason === "invalid-name" || f.reason === "blocks"),
 	);
 	if (listed.length !== fields.length) return null;
-	return { collection, locale, fields: listed, taxonomies, updateFields };
+	const children = childNeedsOf(e.details.children);
+	if (children === null) return null;
+	return {
+		collection,
+		locale,
+		fields: listed,
+		taxonomies,
+		updateFields,
+		...(children === undefined ? {} : { children }),
+	};
+}
+
+/** A listed field need, as `remapNeedsOf` reads one. */
+const isFieldNeed = (f: unknown): f is RemapNeeds["fields"][number] =>
+	isObject(f) &&
+	typeof f.key === "string" &&
+	typeof f.type === "string" &&
+	(f.reason === "remap" || f.reason === "invalid-name" || f.reason === "blocks");
+
+/** The child maps a `REMAP_REQUIRED` asks about (Task 42): undefined for none, null if unreadable. */
+function childNeedsOf(value: unknown): RemapNeeds["children"] | null {
+	if (value === undefined) return undefined;
+	if (!isObject(value)) return null;
+	const out: NonNullable<RemapNeeds["children"]> = {};
+	for (const [name, need] of Object.entries(value)) {
+		if (
+			!isObject(need) ||
+			typeof need.collection !== "boolean" ||
+			typeof need.parent !== "boolean"
+		) {
+			return null;
+		}
+		if (!Array.isArray(need.fields) || !need.fields.every(isFieldNeed)) return null;
+		Object.defineProperty(out, name, {
+			value: { collection: need.collection, fields: need.fields, parent: need.parent },
+			enumerable: true,
+			writable: true,
+			configurable: true,
+		});
+	}
+	return out;
 }
 
 /**

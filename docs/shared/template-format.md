@@ -534,11 +534,36 @@ and field targets don't:
 
 - **EmDash to WordPress:** the wizard asks for each map's `target` (a post type), a WordPress target for each key of
   its `fields`, and a WordPress form of its `parent` (section 13.2). `collection` and `locale` stay in the map, unused.
-- **WordPress to EmDash:** the re-map step asks for each map's `collection` and `locale`, a field of that collection
-  for each mapping, and a reference field of that collection for `parent`. `target` stays in the map, ignored. A map's
+- **WordPress to EmDash:** the re-map step asks for each map's `collection`, a field of that collection for each
+  mapping, and a reference field of that collection for `parent`. `target` stays in the map, ignored. A map's
   questions are asked under the same reasons and checks as the template's (`remap`, `invalid-name`, `blocks`), and
-  answering `null` for a map drops it. The exact `REMAP_REQUIRED` details and `remap` answer for children are written
-  here by EmDash Task 41, which implements them.
+  answering `null` for a map drops it. The map's `locale` isn't asked: a map without one takes the template's
+  (section 13), which the step has just asked.
+
+On EmDash (EmDash Task 42; `remapNeeds` and `applyRemap` in `engine/remap.ts`):
+
+- **Details.** `REMAP_REQUIRED`'s `details.children` is present only when some map needs something. It holds, by map
+  name, `{ "collection": boolean, "fields": [...], "parent": boolean }`. `collection` is true when the map has none,
+  or when a file another platform wrote names a collection this site lacks. `fields` lists the map's mappings under
+  the template's reasons: every one when `collection` is asked, otherwise each key that isn't a field slug
+  (`invalid-name`), each the collection lacks (`remap`, for a file another platform wrote) and every `blocks` mapping.
+  `parent` is true when `collection` is asked, when `parent` isn't a field slug (`meta:_course_id`), or when the
+  collection lacks it. A map that needs nothing isn't listed, and the message adds "a destination for the child
+  records <names>".
+- **Answers.** `remap.children` holds, by map name, `null` to drop the map (`children` is removed when no map is
+  left), or `{ "collection", "locale"?, "fields", "parent" }`. `fields` answers as the template's do: a collection
+  field, `null` to drop the mapping, or `{ "to", "mapping" }`. The map takes the answer's `collection`, `parent` and,
+  when given, `locale`, and its fields are renamed as answered. The admin's re-map step drops a child's `blocks`
+  mapping, as only WordPress has block layouts.
+- **Checks.** Answered under `remap.children.<name>`: a map the template doesn't have ("the template has no child map
+  "<name>""), a field the map doesn't map ("the child map maps no field "<key>""), an asked field left unanswered
+  ("answer with the collection field it writes to, or null to drop it", or "a replacement mapping" for `blocks`), and
+  an asked map left unanswered ("answer with the collection, fields and parent link of its children, or null to drop
+  it") are refused `400 VALIDATION_ERROR`. The re-mapped template is then checked like any other, so a parent link
+  that isn't a reference field linking to the template's collection is refused there.
+
+`docs/shared/fixtures/templates/wordpress-courses-json.json` and its `.remap.json` pin a WordPress template with a
+child map and its import into EmDash.
 
 ## 7. Filter operators from the WordPress rewrite
 
@@ -1427,7 +1452,9 @@ would create links to that new entry; the dry run shows the link without an ID.
   one). `rules.updateFields` names the parent's mappings only: a child updates every field its map maps.
 - **Rows.** Each child has its own row in the job's records, after its parent's, naming its parent and its map, with
   its own status (`created`, `updated`, `unchanged`, `locked`, `conflict`, `failed`, or `planned` in a dry run), its
-  changes, warnings and errors. A child's errors are its own: a failed child fails only its row, and its parent and
+  changes, warnings and errors. The run log CSV ends with two columns for them, `map` and `parent_key`, empty on a
+  record's row (EmDash Task 42; after `warnings`, so a reader of the earlier columns by position is unaffected). A
+  child's `record` cell is its parent's record number, and empty on a row of section 13.4's step. A child's errors are its own: a failed child fails only its row, and its parent and
   siblings are written as they would be without it.
 - **Counts.** The job counts created, updated and removed children apart from records: `childrenCreated`,
   `childrenUpdated` and `childrenRemoved` (shared names, on both platforms; a dry run counts what it would do). An

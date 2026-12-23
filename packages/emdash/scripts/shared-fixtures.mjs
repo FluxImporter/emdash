@@ -2057,6 +2057,84 @@ files.set(
 	json({ needs: wordpressPostsNeeds, remap: POSTS_REMAP, template: remappedPosts }),
 );
 
+// templates/wordpress-courses-json.json (Task 42): a course template made on WordPress with a
+// child map of sessions (template-format.md §13), written by hand as the WordPress plugin writes
+// it: the map has a post type target, WordPress field targets and a meta: parent link, and no
+// collection. wordpress-courses-json.remap.json pins its import into EmDash (§6 "Child maps"):
+// what the re-map step asks, the answers (the template's and the map's), and the template EmDash
+// saves. Every path the saved template reads is in courses.json.
+
+const COURSES_JSON = `${JSON.stringify(
+	{
+		courses: [
+			{
+				id: "C-101",
+				title: "First aid",
+				sessions: [
+					{ id: "1", starts: "2027-02-01T09:00:00Z", seats: 12 },
+					{ id: "2", starts: "2027-03-01T09:00:00Z", seats: 8 },
+				],
+			},
+		],
+	},
+	null,
+	2,
+)}\n`;
+
+const WORDPRESS_COURSES_FILE = {
+	format: "fluximporter.template",
+	formatVersion: 1,
+	exportedAt: new Date(FIXED_NOW).toISOString(),
+	generator: { plugin: "flux-importer", version: FIXED_GENERATOR_VERSION },
+	name: "Courses from WordPress",
+	description: "Course posts with their sessions as posts of their own.",
+	template: {
+		version: 1,
+		source: { format: "json", records: "courses" },
+		target: { entity: "post", postType: "course" },
+		key: { from: "id" },
+		fields: { post_title: { type: "text", from: "title" } },
+		children: {
+			sessions: {
+				from: "sessions",
+				target: { entity: "post", postType: "session" },
+				key: { expr: "$parent.id & '-' & id" },
+				fields: {
+					post_title: { type: "text", expr: "$parent.title & ', ' & starts" },
+					"meta:starts_at": { type: "date", from: "starts" },
+					"meta:seats": { type: "number", from: "seats" },
+				},
+				parent: "meta:_course_id",
+				missing: "trash",
+			},
+		},
+	},
+};
+
+const COURSES_REMAP = {
+	collection: "courses",
+	locale: "en",
+	fields: { post_title: "title" },
+	children: {
+		sessions: {
+			collection: "sessions",
+			fields: { post_title: "title", "meta:starts_at": "starts_at", "meta:seats": "seats" },
+			parent: "course",
+		},
+	},
+};
+
+const wordpressCoursesNeeds = engine.remapNeeds(WORDPRESS_COURSES_FILE.template);
+const remappedCourses = engine.templateForSave(
+	engine.applyRemap(WORDPRESS_COURSES_FILE.template, COURSES_REMAP, wordpressCoursesNeeds),
+);
+files.set("templates/wordpress-courses-json.json", json(WORDPRESS_COURSES_FILE));
+files.set(
+	"templates/wordpress-courses-json.remap.json",
+	json({ needs: wordpressCoursesNeeds, remap: COURSES_REMAP, template: remappedCourses }),
+);
+files.set("templates/courses.json", COURSES_JSON);
+
 // ---------------------------------------------------------------------------------------------
 // cron-cases.json: each schedule expression as cronProblem (plugin/cron-syntax.ts) judges it and,
 // when it is accepted, its next runs as EmDash computes them (croner, in UTC, as EmDash's

@@ -13,6 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
 import { describeError, describeWarning } from "../../errors.js";
 import { type Msg, useT, useTn, type Values } from "../../i18n.js";
+import { compatibleTypes } from "../../limits.js";
 import { M as SHARED } from "../../messages.js";
 import { queryKeys, useFields, useSite } from "../../queries.js";
 import type { SampleColumn, SchemaField } from "../../types.js";
@@ -30,7 +31,8 @@ import {
 	type WizardAction,
 	type WizardState,
 } from "../state.js";
-import { compatibleTypes, DetailPanel, type DetailRow } from "./detail/DetailPanel.js";
+import { ChildRecords } from "./ChildRecords.js";
+import { DetailPanel, type DetailRow } from "./detail/DetailPanel.js";
 import { KeyPicker } from "./detail/KeyPicker.js";
 import {
 	FieldsPane,
@@ -415,6 +417,7 @@ export function MapStep() {
 				</DragOverlay>
 			</DndContext>
 			<PresetRoles />
+			<ChildRecords />
 			<NewFields
 				fields={state.newFields}
 				onChange={(slug, patch) => dispatch({ type: "fieldChanged", slug, patch })}

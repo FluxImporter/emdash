@@ -39,6 +39,7 @@ pins the connector fixtures and the presets as well.
 | `readers/<name>.<ext>`, `readers/<name>.expected.json` | A source file and the records the reader reads from it (`sources/readers.ts`). |
 | `templates/emdash-posts-csv.json`, `templates/posts.csv` | A template file exported by `exportTemplate` (`plugin/template-files.ts`), and a CSV it imports. |
 | `templates/wordpress-books-csv.json`, `templates/books.csv`, `templates/wordpress-books-csv.remap.json` | A template file as the WordPress plugin writes it, a CSV it imports, and its import into EmDash through the re-map step (`engine/remap.ts`). |
+| `templates/wordpress-courses-json.json`, `templates/courses.json`, `templates/wordpress-courses-json.remap.json` | A WordPress template file with a child map (`template-format.md` §13), a JSON feed it imports, and its import into EmDash through the re-map step, child map included (§6). |
 | `templates/wordpress-posts-csv.json`, `templates/wordpress-posts-csv.remap.json` | The posts template above as the WordPress plugin exports it after its re-map to WordPress targets (the WordPress repo's `TemplateRoundTripTest` checks its export equals this file), and its import back into EmDash through the re-map step, on a site whose `posts` collection has the template's fields. |
 | `cron-cases.json` | Schedule expressions as `cronProblem` judges them (`plugin/cron-syntax.ts`), and the next runs of each accepted one as EmDash computes them. |
 | `paging-cases.json` | Paged URL sources (`source.paging`, `template-format.md` §10) as EmDash's fetcher reads them (`sources/fetcher.ts`, `sources/paging.ts`): the requests made with the headers each sent, and the merged staged file, the error code, or the template problem paths. |
@@ -145,6 +146,13 @@ reads is in `posts.csv`. Its `publishedAt` reads the same column as `publishAt` 
 hand in the script, with the same fixed clock and generator version. `wordpress-books-csv.remap.json` pins its import
 into EmDash (§6): `needs`, what the re-map step asks (`remapNeeds`); `remap`, the answers given; and `template`, the
 template EmDash saves (`applyRemap`, then `templateForSave`). Every column the saved template reads is in `books.csv`.
+
+`wordpress-courses-json.json` does the same for child records (§13, EmDash Task 42): a course template whose
+`sessions` map writes `session` posts with WordPress field targets (`post_title`, `meta:starts_at`, `meta:seats`), a
+parent link EmDash can't use as a field slug (`meta:_course_id`) and `"missing": "trash"`. Its `.remap.json` pins
+the child map's `needs` (collection, every field and the parent link asked), the answers (the `sessions` collection,
+its fields and its `course` reference field) and the saved template. Every key the saved template reads is in
+`courses.json`.
 
 ### `cron-cases.json`
 

@@ -12,6 +12,7 @@ import { type Msg, useT, useTn, type Values } from "../../i18n.js";
 import { M as SHARED } from "../../messages.js";
 import { queryKeys } from "../../queries.js";
 import { RETRY_DELAYS_MS, useJobDriver } from "../../run-driver.js";
+import { childCountsOfJob } from "../../ui/child-counts.js";
 import { PauseIcon, PlayIcon } from "../../ui/icons.js";
 import { removedCounts } from "../../ui/messages.js";
 import { RecordCounts } from "../../ui/RecordCounts.js";
@@ -428,6 +429,7 @@ export function RunStep() {
 							filtered: c.filtered,
 							...removedCounts(c.removed, job.template.rules?.missing?.action),
 						}}
+						childCounts={childCountsOfJob(job)}
 					/>
 				</section>
 

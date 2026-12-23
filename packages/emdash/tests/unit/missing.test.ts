@@ -428,7 +428,7 @@ describe("the log of a missing phase (M5c, Ruling 36)", () => {
 		const lines = (await jobLogCsv(deps, job.id)).trimEnd().split("\r\n");
 		expect(lines).toHaveLength(9);
 		expect(lines[7]?.startsWith("7,unchanged,K6,")).toBe(true);
-		expect(lines[8]).toBe(`,removed,K7,${entryOf(deps, "K7").id},trash,,,,`);
+		expect(lines[8]).toBe(`,removed,K7,${entryOf(deps, "K7").id},trash,,,,,,`);
 	});
 });
 

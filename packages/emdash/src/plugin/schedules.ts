@@ -19,7 +19,7 @@ import type { ScheduleNotify } from "./notify.js";
 import { syncRetentionTask } from "./retention.js";
 import { type Page, page, ServiceError } from "./service.js";
 import type { SourceRow } from "./sources.js";
-import { redact } from "./summaries.js";
+import { type ChildCounts, redact } from "./summaries.js";
 import { assertRevision, staleRevision, templateNotFound } from "./template-errors.js";
 import {
 	assertNameFreeIn,
@@ -103,6 +103,11 @@ export interface RunEntry {
 	 * saved before 0.11.0.
 	 */
 	missingAction?: MissingAction;
+	/**
+	 * Task 42: a run of a template with children counts them apart, with the names of its child
+	 * maps (template-format.md §13.3); absent otherwise and on entries saved before 0.12.0.
+	 */
+	children?: ChildCounts;
 	/** The rollback job and when it was made (spec Ruling 42). */
 	rolledBack?: { by: string; at: string };
 	/** Task 31: who was emailed about the run, and whether it was sent; absent when no one. */

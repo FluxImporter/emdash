@@ -403,6 +403,79 @@ describe("PreviewStep", () => {
 		expect(document.body.textContent).not.toContain(UPLOAD_ID);
 	});
 
+	it("shows child rows under their parent in Preview (Task 42)", async () => {
+		mockRoutes({
+			"jobs/create": () => job(),
+			"jobs/next": () =>
+				completed(
+					{ created: 2, childrenCreated: 4, childrenUpdated: 1 },
+					{
+						template: templateSchema.parse({
+							...DRAFT_TEMPLATE,
+							source: { format: "json" },
+							children: {
+								sessions: {
+									from: "sessions",
+									collection: "sessions",
+									key: { from: "id" },
+									fields: { seats: { from: "seats", type: "number" } },
+									parent: "course",
+								},
+							},
+						}),
+					},
+				),
+			"jobs/records": () => ({
+				items: [
+					row({ seq: 1, sourceKey: "C-101", action: "create" }),
+					...[1, 2].map((i) =>
+						row({
+							seq: 1 + i / 1024,
+							sourceKey: `C-101-${i}`,
+							action: "create",
+							childMap: "sessions",
+							parentKey: "C-101",
+							parentSeq: 1,
+							changes: [{ field: "seats", before: null, after: 10 * i }],
+						}),
+					),
+					row({ seq: 2, sourceKey: "C-102", action: "create" }),
+					// Its parent is on another page: the row says whose child it is.
+					row({
+						seq: 3 + 1 / 1024,
+						sourceKey: "C-103-1",
+						action: "update",
+						childMap: "sessions",
+						parentKey: "C-103",
+						parentSeq: 3,
+					}),
+				],
+				hasMore: false,
+			}),
+		});
+		renderPreview();
+		// The record's row group: its row, then its children's, indented rows of the same table.
+		const parentRow = (await screen.findByText("C-101")).closest("tbody")!;
+		expect(within(parentRow).getAllByRole("row")).toHaveLength(3);
+		const [own, first, second] = within(parentRow).getAllByRole("row");
+		expect(own).toHaveTextContent(/^C-101Create/);
+		expect(first).toHaveTextContent(/^C-101-1sessionsCreateseats— → 10$/);
+		expect(second).toHaveTextContent(/^C-101-2sessions/);
+		// One table, so the header cells name a child's cells too.
+		expect(screen.getAllByRole("table")).toHaveLength(1);
+		expect(within(first!).getAllByRole("cell")).toHaveLength(3);
+		const lone = screen.getByText("C-103-1").closest("tr")!;
+		expect(lone).toHaveTextContent("sessions of C-103");
+		expect(lone.closest("tbody")?.querySelectorAll("tr")).toHaveLength(1);
+		// The children's tiles follow the records'; no removals, as the map removes none.
+		expect(count("sessions to create")).toBe("4");
+		expect(count("sessions to update")).toBe("1");
+		expect(screen.queryByText("sessions to remove")).toBeNull();
+		// The changes count the children; All can't, as an unchanged child counts toward nothing.
+		expect(screen.getByRole("tab", { name: /^Will change/ })).toHaveTextContent("7");
+		expect(screen.getByRole("tab", { name: /^All/ })).toHaveTextContent(/^All$/);
+	});
+
 	it("filters records by status and pages with the cursor", async () => {
 		const pages: Record<string, unknown> = {
 			"": {

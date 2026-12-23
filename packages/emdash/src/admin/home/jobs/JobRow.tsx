@@ -170,7 +170,14 @@ function Counts(props: { item: JobListItem }) {
 	const { i18n } = useLingui();
 	const number = (n: number) => new Intl.NumberFormat(i18n.locale || "en").format(n);
 	const { progress } = props.item;
-	const counts = <RecordCounts counts={countsOf(props.item)} quiet={["unchanged"]} small />;
+	const counts = (
+		<RecordCounts
+			counts={countsOf(props.item)}
+			quiet={["unchanged"]}
+			small
+			childCounts={props.item.children}
+		/>
+	);
 	if (progress === undefined) return counts;
 	const done = Math.min(progress.processed, progress.total);
 	return (

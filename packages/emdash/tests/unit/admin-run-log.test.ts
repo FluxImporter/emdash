@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COUNTS } from "../../src/admin/ui/messages.js";
+import { CHILD_COUNTS, COUNTS } from "../../src/admin/ui/messages.js";
 import { appendLog, LOG_MAX, type LogEntry, logEvents } from "../../src/admin/wizard/run/log.js";
 import { COUNT, LOG } from "../../src/admin/wizard/run/messages.js";
 import type { Counters, Job } from "../../src/engine/types.js";
@@ -68,6 +68,52 @@ describe("logEvents", () => {
 			},
 		]);
 		expect(line("trash")[0]?.parts[1]).toEqual({ plural: COUNTS.removed, count: 3 });
+	});
+
+	it("names the children a batch wrote by their map, after the records (review Minor 10)", () => {
+		const template = (maps: string[]) =>
+			({
+				...job().template,
+				source: { format: "json" },
+				children: Object.fromEntries(
+					maps.map((m) => [
+						m,
+						{
+							from: m,
+							collection: m,
+							key: { from: "id" },
+							fields: {},
+							parent: "course",
+							missing: "trash",
+						},
+					]),
+				),
+			}) as Job["template"];
+		const one = template(["sessions"]);
+		expect(
+			logEvents(
+				at({ created: 1 }, { template: one }),
+				at({ created: 3, childrenCreated: 4, childrenUpdated: 1 }, { template: one }),
+			),
+		).toEqual([
+			{
+				tone: "default",
+				parts: [
+					{ plural: COUNT.logRecords, count: 2 },
+					{ plural: COUNTS.created, count: 2 },
+					{ plural: CHILD_COUNTS.created.map, count: 4, values: { map: "sessions" } },
+					{ plural: CHILD_COUNTS.updated.map, count: 1, values: { map: "sessions" } },
+				],
+			},
+		]);
+		// The child step: children removed, no record read, so no record count.
+		const two = template(["sessions", "tutors"]);
+		expect(
+			logEvents(
+				at({ created: 3 }, { template: two }),
+				at({ created: 3, childrenRemoved: 2 }, { template: two }),
+			),
+		).toEqual([{ tone: "default", parts: [{ plural: CHILD_COUNTS.deleted.any, count: 2 }] }]);
 	});
 
 	it("says nothing for a reply that changed nothing", () => {

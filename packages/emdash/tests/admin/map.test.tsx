@@ -8,9 +8,11 @@ import { MapStep } from "../../src/admin/wizard/map/MapStep.js";
 import {
 	initialState,
 	type RowMeta,
+	toTemplate,
 	type WizardAction,
 	type WizardState,
 } from "../../src/admin/wizard/state.js";
+import type { Template } from "../../src/engine/template.js";
 import type { SuggestReply } from "../../src/plugin/suggest.js";
 import { MANIFEST, UPLOAD_ID } from "./fixtures.js";
 import { fail, mockRoutes, type RouteHandler, renderAdmin, withRects } from "./harness.js";
@@ -1154,5 +1156,230 @@ describe("MapStep", () => {
 		renderMap(MAPPED);
 		await fieldsLoaded();
 		expect(screen.queryByTestId("translationOf")).toBeNull();
+	});
+});
+
+describe("MapStep: child records (template-format.md §13, Task 42)", () => {
+	const SESSIONS = [
+		[
+			{ id: "1", starts: "2027-02-01T09:00:00Z", seats: 12 },
+			{ id: "2", starts: "2027-03-01T09:00:00Z", seats: 8 },
+		],
+		[{ id: "1", starts: "2027-04-01T09:00:00Z", seats: 20 }],
+	];
+	/** Two courses with their sessions, read from JSON and mapped into courses. */
+	const COURSES: Partial<WizardState> = {
+		step: "map",
+		source: { kind: "upload", uploadId: UPLOAD_ID, label: "courses.json" },
+		sourceBlock: { format: "json", records: "courses" },
+		columns: [
+			{ key: "id", values: ["C-101", "C-102"] },
+			{ key: "title", values: ["First aid", "Fire safety"] },
+			{ key: "tags", values: [["a"], ["b"]] },
+			{ key: "sessions", values: SESSIONS },
+		],
+		target: { collection: "courses", locale: "en", translationLocale: null },
+		rows: { key: { from: "id" }, "field:title": { from: "title", type: "text" } },
+		meta: { key: USER, "field:title": USER },
+		dirty: true,
+	};
+	const SITE = {
+		...(MANIFEST as Record<string, unknown>),
+		collections: {
+			courses: { label: "Courses", fields: {} },
+			sessions: { label: "Sessions", fields: {} },
+			notes: { label: "Notes", fields: {} },
+		},
+	};
+	const SESSION_FIELDS = [
+		fieldRow("title", "Title", "string", 0),
+		fieldRow("starts_at", "Starts at", "datetime", 1, { required: true }),
+		fieldRow("seats", "Seats", "number", 2),
+		fieldRow("course", "Course", "reference", 3, {
+			validation: { targetCollection: "courses", relation: "course_sessions" },
+		}),
+		// Links elsewhere: never offered as the parent link.
+		fieldRow("venue", "Venue", "reference", 4, {
+			validation: { targetCollection: "venues", relation: "session_venue" },
+		}),
+	];
+
+	function childRoutes(over: Record<string, RouteHandler> = {}) {
+		return mockRoutes({
+			"GET manifest": () => SITE,
+			"GET collection:courses": () => ({
+				item: {
+					slug: "courses",
+					label: "Courses",
+					fields: [fieldRow("title", "Title", "string", 0)],
+				},
+			}),
+			"GET collection:sessions": () => ({
+				item: { slug: "sessions", label: "Sessions", fields: SESSION_FIELDS },
+			}),
+			"GET collection:notes": () => ({
+				item: { slug: "notes", label: "Notes", fields: [fieldRow("body", "Body", "string", 0)] },
+			}),
+			...over,
+		});
+	}
+
+	/** The draft as the template it would save. */
+	const template = () => toTemplate(probe.state, "courses-feed") as Template;
+	const section = () => screen.getByRole("group", { name: "Child records" });
+
+	async function choose(user: UserEvent, label: string, option: string) {
+		await user.click(within(section()).getByRole("combobox", { name: label }));
+		await user.click(await screen.findByRole("option", { name: option }));
+	}
+
+	async function addSessions(user: UserEvent) {
+		await screen.findByRole("group", { name: "Child records" });
+		await choose(user, "Add child records from", "sessions");
+	}
+
+	it("adds a child map from an array path the sample has", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await screen.findByRole("group", { name: "Child records" });
+		// Only a list of objects can hold children: tags is a list of text.
+		await user.click(within(section()).getByRole("combobox", { name: "Add child records from" }));
+		expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["sessions"]);
+		await user.click(screen.getByRole("option", { name: "sessions" }));
+		expect(template().children?.sessions?.from).toBe("sessions");
+		expect(within(section()).getByRole("group", { name: "sessions, from sessions" })).toBeVisible();
+	});
+
+	it("asks for the child collection, key and parent link", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await addSessions(user);
+		expect(within(section()).getByRole("combobox", { name: "Import children as" })).toBeVisible();
+		expect(within(section()).getByRole("combobox", { name: "Child key" })).toBeVisible();
+		expect(screen.getByRole("combobox", { name: "Link to the parent through" })).toBeVisible();
+		expect(next()).toHaveAccessibleDescription(
+			"Choose a collection for the child records sessions",
+		);
+		// The parent's own collection is never offered.
+		await user.click(within(section()).getByRole("combobox", { name: "Import children as" }));
+		expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+			"Sessions",
+			"Notes",
+		]);
+		await user.click(screen.getByRole("option", { name: "Sessions" }));
+		// The one field of Sessions that links to Courses is taken as the parent link.
+		await waitFor(() => expect(template().children?.sessions?.parent).toBe("course"));
+		expect(template().children?.sessions).toMatchObject({
+			collection: "sessions",
+			// Columns named as the collection's fields are mapped.
+			fields: { seats: { type: "number", from: "seats" } },
+		});
+		expect(next()).toBeEnabled();
+	});
+
+	it("proposes a child key built with the parent's key", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await addSessions(user);
+		expect(template().children?.sessions?.key.expr).toBe("$parent.id & '-' & id");
+		await choose(user, "Child key", "id");
+		expect(template().children?.sessions?.key).toEqual({ from: "id" });
+	});
+
+	it("proposes the child key as its slug, which a collection with pages needs to publish", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await addSessions(user);
+		expect(template().children?.sessions?.slug).toEqual({ expr: "$parent.id & '-' & id" });
+		await choose(user, "Child slug", "starts");
+		expect(template().children?.sessions?.slug).toEqual({ from: "starts" });
+		await choose(user, "Child slug", "No slug");
+		expect(template().children?.sessions).not.toHaveProperty("slug");
+	});
+
+	it("maps a child's column to a field, and leaves one out", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await addSessions(user);
+		await choose(user, "Import children as", "Sessions");
+		await screen.findByRole("combobox", { name: "Field for starts" });
+		await choose(user, "Field for starts", "Starts at");
+		expect(template().children?.sessions?.fields.starts_at).toEqual({
+			type: "date",
+			from: "starts",
+		});
+		await choose(user, "Field for seats", "Leave it out");
+		expect(template().children?.sessions?.fields).not.toHaveProperty("seats");
+	});
+
+	it("says when the collection has no field linking to the parent's", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await addSessions(user);
+		await choose(user, "Import children as", "Notes");
+		expect(
+			await within(section()).findByText(
+				"Notes has no reference field that links to Courses. Add one in the collection's settings, then come back.",
+			),
+		).toBeVisible();
+		expect(next()).toHaveAccessibleDescription(
+			"Choose the field that links the child records sessions to their parent",
+		);
+	});
+
+	it("removes a child map and words what happens to a child that leaves its record", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await addSessions(user);
+		await choose(user, "When a child leaves its record", "Move it to the Trash");
+		expect(template().children?.sessions?.missing).toBe("trash");
+		await choose(user, "When a child leaves its record", "Leave it");
+		expect(template().children?.sessions).not.toHaveProperty("missing");
+		await user.click(within(section()).getByRole("button", { name: "Remove sessions" }));
+		expect(template()).not.toHaveProperty("children");
+	});
+
+	it("names a required child field no column writes, and holds Next on an unreadable threshold (review Minors 8, 9)", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await addSessions(user);
+		await choose(user, "Import children as", "Sessions");
+		// Starts at is required, and the sample's column is named starts, not starts_at.
+		expect(
+			await within(section()).findByText("Starts at is required: choose the column that writes it"),
+		).toBeVisible();
+		await choose(user, "Field for starts", "Starts at");
+		expect(within(section()).queryByText(/is required/)).toBeNull();
+		await choose(user, "When a child leaves its record", "Move it to the Trash");
+		const threshold = within(section()).getByRole("textbox", {
+			name: "Remove none if more than this share of children is missing (%)",
+		});
+		await user.clear(threshold);
+		await user.type(threshold, "abc");
+		expect(next()).toHaveAccessibleDescription(
+			"Enter a whole number from 0 to 100 for the child records sessions",
+		);
+		await user.clear(threshold);
+		await user.type(threshold, "40");
+		expect(next()).toBeEnabled();
+		expect(template().children?.sessions?.maxPercent).toBe(40);
+	});
+
+	it("moves focus to a map just added, and to the section when a map is removed (review Minor 12)", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await addSessions(user);
+		await waitFor(() =>
+			expect(within(section()).getByRole("combobox", { name: "Import children as" })).toHaveFocus(),
+		);
+		await user.click(within(section()).getByRole("button", { name: "Remove sessions" }));
+		await waitFor(() => expect(section()).toHaveFocus());
+	});
+
+	it("shows no section for a CSV source", async () => {
+		routes();
+		renderMap(MAPPED);
+		await fieldsLoaded();
+		expect(screen.queryByRole("group", { name: "Child records" })).toBeNull();
 	});
 });

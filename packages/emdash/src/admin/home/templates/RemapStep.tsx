@@ -16,6 +16,7 @@ import { M as COMMON } from "../../messages.js";
 import { useFields, useSite } from "../../queries.js";
 import { M as OPTIONS } from "../../wizard/options/messages.js";
 import { M as TARGET } from "../../wizard/target/messages.js";
+import { type ChildAnswers, ChildRemap, childAnswer } from "./ChildRemap.js";
 import { M } from "./messages.js";
 
 /** Select values that are never a field slug or taxonomy name (neither allows `#`). */
@@ -34,7 +35,7 @@ const keysOf = (body: Json, key: string): string[] =>
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 /** An own entry of `answers`, never an inherited one (a template may map `__proto__`). */
-const get = (answers: Record<string, string>, key: string): string | undefined =>
+const get = <V = string>(answers: Record<string, V>, key: string): V | undefined =>
 	Object.hasOwn(answers, key) ? answers[key] : undefined;
 
 /** A select's change handler that keeps only a string value. */
@@ -63,6 +64,8 @@ export interface RemapAnswers {
 	/** A taxonomy name or `DROP`. */
 	taxonomies: Record<string, string>;
 	updateFields: string[];
+	/** Task 42: each child map's answers, by its name. */
+	children: Record<string, ChildAnswers>;
 }
 
 /** No answer yet. */
@@ -74,6 +77,7 @@ export const NO_ANSWERS: RemapAnswers = {
 	blockColumn: {},
 	taxonomies: {},
 	updateFields: [],
+	children: {},
 };
 
 type Answers = RemapAnswers;
@@ -201,7 +205,14 @@ export function RemapStep(props: {
 	}
 	const updateFields = a.updateFields.filter((n) => names.some((x) => x.value === n));
 
-	/** The first choice still empty, in the order the step shows them. */
+	// Task 42: each child map asked about, and its answer (undefined while unanswered).
+	const childNeeds = Object.entries(needs.children ?? {});
+	const childMaps = isObject(template.children) ? template.children : {};
+	const childAnswers = childNeeds.map(
+		([name, need]) => [name, childAnswer(need, childMaps[name], get(a.children, name))] as const,
+	);
+
+	/** The first choice still empty, in the order the step shows them; a child map's last. */
 	const firstEmpty = (() => {
 		if (collection === null) return idOf("collection");
 		for (const f of needs.fields) {
@@ -214,7 +225,8 @@ export function RemapStep(props: {
 		for (const name of needs.taxonomies) {
 			if (get(a.taxonomies, name) === undefined) return idOf(`taxonomy-${name}`);
 		}
-		return null;
+		const child = childAnswers.find(([, answer]) => answer === undefined);
+		return child === undefined ? null : idOf(`child-${child[0]}`);
 	})();
 
 	// Focus goes to the first empty choice once it shows, else to the first choice or Import: the
@@ -277,6 +289,9 @@ export function RemapStep(props: {
 			fields: answers,
 			...(needs.taxonomies.length > 0 ? { taxonomies } : {}),
 			...(asksUpdateFields ? { updateFields } : {}),
+			...(childAnswers.length > 0
+				? { children: Object.fromEntries(childAnswers.map(([n, c]) => [n, c ?? null])) }
+				: {}),
 		});
 	};
 
@@ -361,6 +376,8 @@ export function RemapStep(props: {
 									blockColumn: {},
 									taxonomies: {},
 									updateFields: [],
+									// A child's parent link names a field linking to the collection.
+									children: {},
 								}),
 							)}
 							items={collectionItems}
@@ -516,6 +533,35 @@ export function RemapStep(props: {
 		}
 	}
 
+	const children =
+		childNeeds.length === 0 ? null : collection === null || info === undefined ? (
+			mappings === null ? (
+				<p className="text-sm text-kumo-subtle">{t(M.remapChooseCollection)}</p>
+			) : null
+		) : (
+			<div className="space-y-4">
+				{childNeeds.map(([name, need]) => (
+					<ChildRemap
+						key={name}
+						name={name}
+						need={need}
+						map={childMaps[name]}
+						parentCollection={collection}
+						site={info}
+						answers={get(a.children, name)}
+						onAnswers={(next) =>
+							setA((prev) => ({ ...prev, children: { ...prev.children, [name]: next } }))
+						}
+						busy={busy}
+						choiceId={idOf(`child-${name}`)}
+						taken={childNeeds
+							.filter(([other]) => other !== name)
+							.map(([other]) => get(a.children, other)?.collection ?? "")}
+					/>
+				))}
+			</div>
+		);
+
 	const described = props.error === null ? null : describeError(props.error);
 
 	return (
@@ -529,6 +575,7 @@ export function RemapStep(props: {
 					{mappings}
 				</section>
 			)}
+			{children}
 			{described === null ? null : (
 				<div role="alert" className="space-y-1 text-sm text-kumo-danger">
 					<p>

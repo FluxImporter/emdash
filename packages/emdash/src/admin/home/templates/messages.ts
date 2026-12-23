@@ -163,6 +163,45 @@ export const M = {
 		message: "Choose a field",
 	},
 	dropMapping: { id: "fluximporter.home-templates.drop-mapping", message: "Drop this mapping" },
+	/** Task 42: a child map of the template, where its children go on this site (§6). */
+	childHeading: {
+		id: "fluximporter.home-templates.child-heading",
+		message: "Child records {map}",
+	},
+	childIntro: {
+		id: "fluximporter.home-templates.child-intro",
+		message:
+			"The template imports a list inside each record as entries of their own. Choose their collection, the reference field that links each to its record's entry, and where each mapping goes.",
+	},
+	childCollection: {
+		id: "fluximporter.home-templates.child-collection",
+		message: "Import children as",
+	},
+	childDrop: {
+		id: "fluximporter.home-templates.child-drop",
+		message: "Leave these child records out",
+	},
+	childParent: {
+		id: "fluximporter.home-templates.child-parent",
+		message: "Link to the parent through",
+	},
+	childParentPlaceholder: {
+		id: "fluximporter.home-templates.child-parent-placeholder",
+		message: "Choose a reference field",
+	},
+	childNoParentField: {
+		id: "fluximporter.home-templates.child-no-parent-field",
+		message:
+			"{collection} has no reference field that links to {parent}. Add one in the collection's settings, or leave these child records out.",
+	},
+	childFieldFor: {
+		id: "fluximporter.home-templates.child-field-for",
+		message: "Child field for {key}",
+	},
+	childBlocksNote: {
+		id: "fluximporter.home-templates.child-blocks-note",
+		message: "Block layouts are WordPress-only, so a child's is left out.",
+	},
 	blocksNote: {
 		id: "fluximporter.home-templates.blocks-note",
 		message: "Block layouts are WordPress-only.",

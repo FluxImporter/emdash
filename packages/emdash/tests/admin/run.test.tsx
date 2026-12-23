@@ -554,6 +554,37 @@ describe("the Run step", () => {
 		expect(counter("Unpublished")).toBe("0");
 	});
 
+	it("counts the child records by their map (Task 42)", async () => {
+		const done = real({
+			status: "completed",
+			counters: counters(0, { created: 2, childrenCreated: 4, childrenUpdated: 1 }),
+			template: templateSchema.parse({
+				version: 1,
+				source: { format: "json" },
+				collection: "courses",
+				locale: "en",
+				key: { from: "id" },
+				fields: { title: { from: "title", type: "text" } },
+				children: {
+					sessions: {
+						from: "sessions",
+						collection: "sessions",
+						key: { from: "id" },
+						fields: { seats: { from: "seats", type: "number" } },
+						parent: "course",
+					},
+				},
+				rules: { owner: "courses-feed" },
+			}),
+		});
+		mockRoutes({ "jobs/get": () => done, "jobs/next": () => done });
+		renderRun(reopened);
+		expect(await screen.findByText("Import complete.")).toBeVisible();
+		const counts = screen.getByRole("region", { name: "Records so far" });
+		expect(counts).toHaveTextContent("4 sessions created");
+		expect(counts).toHaveTextContent("1 updated in sessions");
+	});
+
 	it("shows a reopened dry run's counts, and no Retry", async () => {
 		const dry = job({ id: JOB_ID, status: "completed", counters: counters(2, { failed: 1 }) });
 		mockRoutes({ "jobs/get": () => dry, "jobs/next": () => dry });

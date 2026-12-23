@@ -39,7 +39,7 @@ import {
 import { nextBatch, tickLimits } from "./service.js";
 import type { Services } from "./services.js";
 import { clearLastImport, noteFetchRecords } from "./sources.js";
-import { redact } from "./summaries.js";
+import { childCountsOf, redact } from "./summaries.js";
 
 /** Finished scheduled jobs finalized per tick (spec Ruling 37). */
 export const FINALIZE_PER_TICK = 2;
@@ -274,12 +274,14 @@ async function finalize(deps: PumpDeps, job: Job): Promise<void> {
 		const paused = pauseOf(row);
 		notified = await notifyRun(deps, job, row, paused, row.enabled && paused !== undefined);
 	}
+	const children = childCountsOf(job);
 	const entry: RunEntry = {
 		jobId: job.id,
 		at: job.updatedAt,
 		outcome,
 		counters: countersOf(job),
 		...missingActionOf(job),
+		...(children === undefined ? {} : { children }),
 		...(rolledBack === undefined ? {} : { rolledBack }),
 		...(notified.length === 0 ? {} : { notified: notified.map(({ to, ok }) => ({ to, ok })) }),
 	};
