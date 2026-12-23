@@ -1,0 +1,56 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "",
+						"marks": [
+							{
+								"type": "bold"
+							}
+						],
+						"data": {}
+					}
+				]
+			},
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "A",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "",
+						"marks": [
+							{
+								"type": "bold"
+							},
+							{
+								"type": "italic"
+							}
+						],
+						"data": {}
+					},
+					{
+						"nodeType": "text",
+						"value": "B",
+						"marks": [],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}
