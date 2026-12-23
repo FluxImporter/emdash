@@ -1,0 +1,49 @@
+{
+	"config": {
+		"mode": "rest",
+		"site": "https://blog.example.com",
+		"user": "editor"
+	},
+	"secrets": {
+		"appPassword": "test-wordpress-app-password-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://blog.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Blog</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/types/post",
+			"query": [],
+			"headers": {
+				"authorization": "Basic ZWRpdG9yOnRlc3Qtd29yZHByZXNzLWFwcC1wYXNzd29yZC1ub3QtcmVhbA=="
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"code": "incorrect_password",
+					"message": "The provided password is an invalid application password.",
+					"data": {
+						"status": 401
+					}
+				}
+			}
+		}
+	]
+}

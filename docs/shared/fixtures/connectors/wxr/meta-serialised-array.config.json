@@ -1,0 +1,23 @@
+{
+	"config": {
+		"mode": "wxr",
+		"meta": [
+			"colours",
+			"sizes",
+			"nested",
+			"plain",
+			"count",
+			"broken",
+			"float_one",
+			"float_one_point_zero",
+			"negative_zero",
+			"infinity",
+			"not_a_number",
+			"past_2_53",
+			"reference",
+			"escaped_string",
+			"exponent",
+			"small_exponent"
+		]
+	}
+}

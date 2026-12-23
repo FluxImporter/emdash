@@ -165,9 +165,12 @@ if (presetsInvalid) {
 
 // ---------------------------------------------------------------------------------------------
 // docs/shared/fixtures/connectors/: hand-written and normative (its README), so neither generated
-// nor compared. Two checks only, with --check too: every exchange.json is valid JSON, and every
-// notion-blocks/<case>.json has its <case>.html (and the other way round). `--connectors <dir>`
-// checks another folder (the unit test's broken copy).
+// nor compared. Only their shape is checked, with --check too: every exchange.json is valid JSON;
+// every notion-blocks/<case>.json has its <case>.html (and the other way round); every
+// wxr/<case>.xml has its <case>.jsonl unless its <case>.config.json expects an error or is a picker
+// case; and every
+// mirror/<case>/ has previous.jsonl, listing.json, fetched.jsonl and expected.jsonl.
+// `--connectors <dir>` checks another folder (the unit test's broken copy).
 // ---------------------------------------------------------------------------------------------
 
 const connectorsAt = process.argv.indexOf("--connectors");
@@ -205,6 +208,75 @@ function connectorProblems(dir) {
 		if (!blockFiles.has(join(blocks, `${name}${other}`))) {
 			problems.push(`${shown(file)}: the case "${name}" has no ${name}${other}`);
 		}
+	}
+	// Wave 5: wxr/<case>.xml has its <case>.jsonl, unless its <case>.config.json expects an error or
+	// is a picker case (`picker`, with the expected `items`).
+	const wxr = join(dir, "wxr");
+	const wxrFiles = new Set(all.filter((p) => dirname(p) === wxr));
+	const parsed = (file) => {
+		try {
+			return JSON.parse(readFileSync(file, "utf8"));
+		} catch (e) {
+			problems.push(`${shown(file)}: not valid JSON: ${e.message}`);
+			return undefined;
+		}
+	};
+	for (const file of wxrFiles) {
+		const ext = [".config.json", ".xml", ".jsonl"].find((e) => file.endsWith(e));
+		if (ext === undefined) {
+			problems.push(`${shown(file)}: not a WXR case file (<case>.xml, .jsonl or .config.json)`);
+			continue;
+		}
+		const name = file.slice(wxr.length + 1, -ext.length);
+		const xml = join(wxr, `${name}.xml`);
+		const config = join(wxr, `${name}.config.json`);
+		if (ext !== ".xml") {
+			if (!wxrFiles.has(xml))
+				problems.push(`${shown(file)}: the case "${name}" has no ${name}.xml`);
+			continue;
+		}
+		const caseConfig = wxrFiles.has(config) ? parsed(config) : undefined;
+		const error = caseConfig?.error;
+		const picker = caseConfig?.picker;
+		const hasJsonl = wxrFiles.has(join(wxr, `${name}.jsonl`));
+		if (error === undefined && picker === undefined && !hasJsonl) {
+			problems.push(`${shown(file)}: the case "${name}" has no ${name}.jsonl`);
+		} else if (error !== undefined && hasJsonl) {
+			problems.push(`${shown(file)}: the case "${name}" expects ${error} and has a ${name}.jsonl`);
+		} else if (picker !== undefined && hasJsonl) {
+			problems.push(`${shown(file)}: the case "${name}" is a picker case and has a ${name}.jsonl`);
+		} else if (picker !== undefined && !Array.isArray(caseConfig?.items)) {
+			problems.push(
+				`${shown(file)}: the picker case "${name}" has no items in ${name}.config.json`,
+			);
+		}
+	}
+	// Wave 5: every mirror/<case>/ has its four files; its JSON files parse.
+	const mirror = join(dir, "mirror");
+	let mirrorCases = [];
+	try {
+		mirrorCases = readdirSync(mirror, { withFileTypes: true }).filter((e) => e.isDirectory());
+	} catch {
+		// No mirror cases: nothing more to check.
+	}
+	for (const { name } of mirrorCases) {
+		for (const needed of ["previous.jsonl", "listing.json", "fetched.jsonl", "expected.jsonl"]) {
+			try {
+				statSync(join(mirror, name, needed));
+			} catch {
+				problems.push(`${shown(join(mirror, name))}: the case "${name}" has no ${needed}`);
+			}
+		}
+	}
+	for (const file of all.filter(
+		(p) => dirname(dirname(p)) === mirror && (p.endsWith(".json") || p.endsWith(".jsonl")),
+	)) {
+		if (file.endsWith(".json")) {
+			parsed(file);
+			continue;
+		}
+		const text = readFileSync(file, "utf8");
+		if (text !== "" && !text.endsWith("\n")) problems.push(`${shown(file)}: doesn't end with \\n`);
 	}
 	return problems.sort();
 }

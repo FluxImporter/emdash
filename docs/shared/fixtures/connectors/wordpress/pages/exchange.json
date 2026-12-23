@@ -1,0 +1,207 @@
+{
+	"config": {
+		"mode": "rest",
+		"site": "https://blog.example.com",
+		"postType": "page"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://blog.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Blog</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/types/page",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"description": "",
+					"hierarchical": true,
+					"has_archive": false,
+					"name": "Pages",
+					"slug": "page",
+					"icon": "dashicons-admin-page",
+					"taxonomies": [],
+					"rest_base": "pages",
+					"rest_namespace": "wp/v2",
+					"template": [],
+					"template_lock": false
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/taxonomies",
+			"query": [
+				[
+					"type",
+					"page"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/pages",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				],
+				[
+					"_embed",
+					"author,wp:featuredmedia,wp:term"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "2",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 11,
+						"date": "2026-11-10T12:00:00",
+						"date_gmt": "2026-11-10T10:00:00",
+						"guid": {
+							"rendered": "https://blog.example.com/about/"
+						},
+						"modified": "2026-11-10T12:00:00",
+						"modified_gmt": "2026-11-10T10:00:00",
+						"slug": "about",
+						"status": "publish",
+						"type": "page",
+						"link": "https://blog.example.com/about/",
+						"title": {
+							"rendered": "About"
+						},
+						"content": {
+							"rendered": "<p>About us.</p>\n",
+							"protected": false
+						},
+						"excerpt": {
+							"rendered": "<p>About us.</p>\n",
+							"protected": false
+						},
+						"author": 1,
+						"featured_media": 0,
+						"parent": 0,
+						"menu_order": 0,
+						"comment_status": "closed",
+						"ping_status": "closed",
+						"template": "",
+						"meta": {
+							"subtitle": "",
+							"isbn": "",
+							"footnotes": ""
+						},
+						"_embedded": {
+							"author": [
+								{
+									"id": 1,
+									"name": "Ada Editor",
+									"url": "https://blog.example.com",
+									"description": "",
+									"link": "https://blog.example.com/author/editor/",
+									"slug": "editor"
+								}
+							]
+						}
+					},
+					{
+						"id": 12,
+						"date": "2026-11-11T12:00:00",
+						"date_gmt": "2026-11-11T10:00:00",
+						"guid": {
+							"rendered": "https://blog.example.com/about/team/"
+						},
+						"modified": "2026-11-11T12:00:00",
+						"modified_gmt": "2026-11-11T10:00:00",
+						"slug": "team",
+						"status": "publish",
+						"type": "page",
+						"link": "https://blog.example.com/about/team/",
+						"title": {
+							"rendered": "Team"
+						},
+						"content": {
+							"rendered": "<p>The team.</p>\n",
+							"protected": false
+						},
+						"excerpt": {
+							"rendered": "<p>The team.</p>\n",
+							"protected": false
+						},
+						"author": 1,
+						"featured_media": 0,
+						"parent": 11,
+						"menu_order": 3,
+						"comment_status": "closed",
+						"ping_status": "closed",
+						"template": "",
+						"meta": {
+							"subtitle": "",
+							"isbn": "",
+							"footnotes": ""
+						},
+						"_embedded": {
+							"author": [
+								{
+									"id": 1,
+									"name": "Ada Editor",
+									"url": "https://blog.example.com",
+									"description": "",
+									"link": "https://blog.example.com/author/editor/",
+									"slug": "editor"
+								}
+							]
+						}
+					}
+				]
+			}
+		}
+	]
+}

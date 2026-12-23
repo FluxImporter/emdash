@@ -1,0 +1,4 @@
+{
+	"error": "CONNECT_FAILED",
+	"message": "WordPress doesn't see this site as https; application passwords need it to (pass HTTPS through the proxy)"
+}

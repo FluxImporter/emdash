@@ -20,6 +20,7 @@ const readJson = (url: URL): unknown => JSON.parse(readFileSync(url, "utf8"));
 const preset = (id: string) => readJson(new URL(`${id}.json`, presetsDir)) as PresetFile;
 const RSS = preset("rss");
 const MERCHANT = preset("google-merchant");
+const WORDPRESS = preset("wordpress");
 const variantOf = (p: PresetFile, id: string) =>
 	p.variants.find((v) => v.id === id) as PresetVariant;
 
@@ -64,6 +65,58 @@ describe("presetProblems", () => {
 	it("accepts the shipped presets", () => {
 		expect(presetProblems(RSS)).toEqual([]);
 		expect(presetProblems(MERCHANT)).toEqual([]);
+		expect(presetProblems(WORDPRESS)).toEqual([]);
+	});
+
+	it("takes post_status as a role's WordPress target, and no other bare core field", () => {
+		const withStatus = structuredClone(RSS);
+		withStatus.roles = {
+			...withStatus.roles,
+			title: { label: "Title", match: ["title"], wordpress: "post_status" },
+		};
+		expect(presetProblems(withStatus)).toEqual([]);
+		const withDate = structuredClone(RSS);
+		withDate.roles = {
+			...withDate.roles,
+			title: { label: "Title", match: ["title"], wordpress: "post_date" },
+		};
+		expect(presetProblems(withDate)).toEqual([
+			expect.stringContaining("roles.title.wordpress: not a WordPress target"),
+		]);
+	});
+
+	it("keeps a WordPress post that isn't public unpublished on WordPress (connectors.md D43)", async () => {
+		const fields = variantOf(WORDPRESS, "post").template.fields as Record<string, { expr: string }>;
+		const compiled = compileExpression((fields.wp_post_status as { expr: string }).expr);
+		if (!compiled.ok) throw new Error(compiled.problem);
+		const got = [];
+		for (const record of [
+			{ status: "publish", protected: false },
+			{ status: "private", protected: false },
+			{ status: "draft", protected: false },
+			{ status: "publish", protected: true },
+			{ status: "future", protected: false },
+		]) {
+			const result = await compiled.expression.evaluate(record);
+			got.push(result.ok ? result.value : result.message);
+		}
+		// A scheduled post becomes a draft: a template can't map both post_status and publishAt.
+		expect(got).toEqual(["publish", "private", "draft", "draft", "draft"]);
+		// ... and has no published date, which would be in the future (published_in_future).
+		const dated = compileExpression(
+			(variantOf(WORDPRESS, "post").template.publishedAt as { expr: string }).expr,
+		);
+		if (!dated.ok) throw new Error(dated.problem);
+		const future = await dated.expression.evaluate({
+			status: "future",
+			date_gmt: "2027-01-15T08:00:00Z",
+		});
+		const published = await dated.expression.evaluate({
+			status: "publish",
+			date_gmt: "2026-11-20T09:30:00Z",
+		});
+		expect(future.ok ? future.value : future.message).toBeNull();
+		expect(published.ok ? published.value : published.message).toBe("2026-11-20T09:30:00Z");
 	});
 
 	it("every shipped preset loads without problems", () => {
@@ -77,6 +130,7 @@ describe("presetProblems", () => {
 			"rss.json",
 			"sanity.json",
 			"strapi.json",
+			"wordpress.json",
 		]);
 		for (const file of files) {
 			const p = readJson(new URL(file, presetsDir)) as PresetFile;
@@ -278,6 +332,46 @@ describe("applyPreset", () => {
 			type: "select",
 			ignoreCase: true,
 			expr: "$replace($lowercase($trim(`g:availability`)), ' ', '_')",
+		});
+	});
+
+	it("leaves the WordPress status role unmatched beside a status or state field (connectors.md D43)", () => {
+		const { template, unmatched } = applyPreset(WORDPRESS, variantOf(WORDPRESS, "post"), {
+			...BLOG,
+			fields: [
+				...BLOG.fields,
+				{
+					slug: "status",
+					label: "Status",
+					type: "select",
+					validation: { options: ["active", "archived"] },
+				},
+				{ slug: "state", label: "State", type: "string" },
+			],
+		});
+		expect(unmatched).toContain("wp_post_status");
+		expect(Object.keys(template.fields)).not.toContain("status");
+		expect(Object.keys(template.fields)).not.toContain("state");
+	});
+
+	it("gives the WordPress status role to a field named for the post's status (connectors.md §2.18.5)", () => {
+		const { template, unmatched } = applyPreset(WORDPRESS, variantOf(WORDPRESS, "post"), {
+			...BLOG,
+			fields: [
+				...BLOG.fields,
+				{
+					slug: "workflow",
+					label: "Post status",
+					type: "select",
+					validation: { options: ["publish", "draft", "private"] },
+				},
+			],
+		});
+		expect(unmatched).not.toContain("wp_post_status");
+		expect(template.fields.workflow).toEqual({
+			type: "select",
+			ignoreCase: true,
+			expr: "protected = true or status = 'future' ? 'draft' : status",
 		});
 	});
 

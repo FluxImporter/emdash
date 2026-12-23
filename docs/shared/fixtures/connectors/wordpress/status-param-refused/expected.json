@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "The application password's user can't read publish, draft; or the host drops the Authorization header (ask the host to pass it through)"
+}

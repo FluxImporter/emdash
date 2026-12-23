@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>A plain feed</title>
+    <link>https://blog.example.com</link>
+    <item><title>Hello</title><link>https://blog.example.com/hello/</link></item>
+  </channel>
+</rss>

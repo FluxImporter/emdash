@@ -1,0 +1,4 @@
+{
+	"error": "NOT_FOUND",
+	"message": "event is in the REST API under tribe/v1, which Flux doesn't read; it reads wp/v2"
+}

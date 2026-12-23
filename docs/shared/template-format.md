@@ -478,6 +478,7 @@ before 0.9.0:
 | Attachment `expiresAt` and `refresh`, and the `data-flux-attachment-*` image attributes (section 12.2, "Wave 3") | The Wave 3 release: its release prep writes the number here. | As EmDash. |
 | `children` | The release that ships EmDash Task 41. The task writes the number here. | The release that ships WordPress Task 34. The task writes the number here. |
 | A source naming an `oauth2-client` or `oauth2-code` credential (section 14) | The 5A core release (Wave 5): its release prep writes the number here. | The 5A free release (Wave 5): its release prep writes the number here. |
+| A source with a `file` field (`connectors.md` §2.8: WXR for the `wordpress` source) | The 5B core release (Wave 5): its release prep writes the number here. | The 5B free release (Wave 5): its release prep writes the number here. |
 
 Two of these aren't keys. An older plugin doesn't refuse `"format": "rfc2822"` as a key: EmDash reads it as a Luxon
 format, which no date matches, so every value fails `invalid_date`, and WordPress refuses its letters with
@@ -500,6 +501,12 @@ Nor is a source naming an OAuth credential a template key (section 14). An older
 
 From the 5A release on, both cores keep a credential entry of a kind they don't know unchanged on every save, so a
 later kind doesn't repeat this.
+
+Nor is a `file` field a template key: its value, `{ uploadId, name, bytes, sha256 }`, belongs to a source's
+configuration, and a template, a template file and a preset never hold it. The only source that has one is Flux
+Importer Pro's `wordpress` in `wxr` mode, and Pro adds that mode only on a core that has the field: on WordPress, Pro
+shows its `oldFreePluginNotice()` instead (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md`
+§12.2). The `wordpress` preset itself (`docs/shared/presets/wordpress.json`) uses no new template key.
 
 ## 6. Moving a template between platforms
 

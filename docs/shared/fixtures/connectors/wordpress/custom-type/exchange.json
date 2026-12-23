@@ -1,0 +1,193 @@
+{
+	"config": {
+		"mode": "rest",
+		"site": "https://blog.example.com",
+		"postType": "book",
+		"meta": [
+			"isbn"
+		]
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://blog.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Blog</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/types/book",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"description": "",
+					"hierarchical": false,
+					"has_archive": false,
+					"name": "Books",
+					"slug": "book",
+					"icon": null,
+					"taxonomies": [
+						"genre"
+					],
+					"rest_base": "books",
+					"rest_namespace": "wp/v2",
+					"template": [],
+					"template_lock": false
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/taxonomies",
+			"query": [
+				[
+					"type",
+					"book"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"genre": {
+						"name": "Genres",
+						"slug": "genre",
+						"description": "",
+						"types": [
+							"book",
+							"post"
+						],
+						"hierarchical": true,
+						"rest_base": "genres",
+						"rest_namespace": "wp/v2"
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/books",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				],
+				[
+					"_embed",
+					"author,wp:featuredmedia,wp:term"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 13,
+						"date": "2026-11-12T12:00:00",
+						"date_gmt": "2026-11-12T10:00:00",
+						"guid": {
+							"rendered": "https://blog.example.com/book/the-hobbit/"
+						},
+						"modified": "2026-11-12T12:00:00",
+						"modified_gmt": "2026-11-12T10:00:00",
+						"slug": "the-hobbit",
+						"status": "publish",
+						"type": "book",
+						"link": "https://blog.example.com/book/the-hobbit/",
+						"title": {
+							"rendered": "The Hobbit"
+						},
+						"content": {
+							"rendered": "<p>There and back again.</p>\n",
+							"protected": false
+						},
+						"excerpt": {
+							"rendered": "<p>A journey.</p>\n",
+							"protected": false
+						},
+						"author": 1,
+						"featured_media": 0,
+						"template": "",
+						"meta": {
+							"subtitle": "",
+							"isbn": "978-0-00-000000-0"
+						},
+						"genres": [
+							4,
+							5
+						],
+						"_embedded": {
+							"author": [
+								{
+									"id": 1,
+									"name": "Ada Editor",
+									"url": "https://blog.example.com",
+									"description": "",
+									"link": "https://blog.example.com/author/editor/",
+									"slug": "editor"
+								}
+							],
+							"wp:term": [
+								[
+									{
+										"id": 4,
+										"link": "https://blog.example.com/genre/fantasy/",
+										"name": "Fantasy",
+										"slug": "fantasy",
+										"taxonomy": "genre"
+									},
+									{
+										"id": 5,
+										"link": "https://blog.example.com/genre/sci-fi/",
+										"name": "Science fiction",
+										"slug": "sci-fi",
+										"taxonomy": "genre"
+									}
+								]
+							]
+						}
+					}
+				]
+			}
+		}
+	]
+}

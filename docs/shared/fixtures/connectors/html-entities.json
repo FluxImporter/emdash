@@ -1,0 +1,79 @@
+{
+	"cases": [
+		{
+			"name": "wptexturize-ampersand",
+			"input": "Tea &#038; cake",
+			"output": "Tea & cake"
+		},
+		{
+			"name": "wptexturize-quotes",
+			"input": "&#8220;Quoted&#8221; and Ada&#8217;s",
+			"output": "“Quoted” and Ada’s"
+		},
+		{
+			"name": "wptexturize-dashes-ellipsis",
+			"input": "One &#8211; two &#8212; three&#8230;",
+			"output": "One – two — three…"
+		},
+		{
+			"name": "capture-title",
+			"input": "Tea &#038; &#8220;cake&#8221; &#8212; Ada&#8217;s choice&#8230;",
+			"output": "Tea & “cake” — Ada’s choice…"
+		},
+		{
+			"name": "esc-html",
+			"input": "&lt;em&gt; &amp; &quot;x&quot; &#039;y&#039;",
+			"output": "<em> & \"x\" 'y'"
+		},
+		{
+			"name": "named-apos-nbsp",
+			"input": "it&apos;s&nbsp;here",
+			"output": "it's here"
+		},
+		{
+			"name": "hex-references",
+			"input": "&#x2019; &#X2019; &#x1F600;",
+			"output": "’ ’ 😀"
+		},
+		{
+			"name": "decimal-leading-zeros",
+			"input": "&#00038; &#128512;",
+			"output": "& 😀"
+		},
+		{
+			"name": "single-pass",
+			"input": "&amp;lt;b&amp;gt; and &amp;#038;",
+			"output": "&lt;b&gt; and &#038;"
+		},
+		{
+			"name": "unknown-named-kept",
+			"input": "&hellip; &copy; &Amp;",
+			"output": "&hellip; &copy; &Amp;"
+		},
+		{
+			"name": "no-semicolon-kept",
+			"input": "AT&T &amp tea &#38 cake",
+			"output": "AT&T &amp tea &#38 cake"
+		},
+		{
+			"name": "invalid-code-points-kept",
+			"input": "&#0; &#xD800; &#x110000; &#1114112;",
+			"output": "&#0; &#xD800; &#x110000; &#1114112;"
+		},
+		{
+			"name": "empty-and-plain",
+			"input": "Plain title",
+			"output": "Plain title"
+		},
+		{
+			"name": "tags-untouched",
+			"input": "<em>Italic</em> &amp; <b>bold</b>",
+			"output": "<em>Italic</em> & <b>bold</b>"
+		},
+		{
+			"name": "term-name",
+			"input": "Recipes &amp; Tips",
+			"output": "Recipes & Tips"
+		}
+	]
+}

@@ -1,0 +1,11 @@
+{
+	"config": {
+		"mode": "wxr",
+		"statuses": [
+			"publish",
+			"future",
+			"draft",
+			"private"
+		]
+	}
+}
