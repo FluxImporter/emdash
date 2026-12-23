@@ -7,7 +7,9 @@ import { onWorkers } from "../emdash/workers.js";
  * own `fetch()`, not `ctx.http.fetch()` (8 MiB buffered limit), so this module is the only check.
  *
  * Known gap, as in EmDash core: DNS can change between the check and the connection. On Workers,
- * Cloudflare's network refuses private ranges itself.
+ * Cloudflare's network refuses private ranges itself. The Workers resolver keeps an answer for its
+ * TTL within one route call or cron task (`dohResolver`), as `cloudflare-dns.com` itself does, and
+ * the kept addresses are checked again on every request.
  */
 
 export const MAX_REDIRECTS = 5;
@@ -452,7 +454,8 @@ export function extensionFetch(net: NetOptions): ExtensionFetch {
 
 /**
  * `extensionFetch` for an extension's own routes (pickers): the default resolver, and private
- * networks only as the site allows them (`allowPrivateNetwork()`, in development).
+ * networks only as the site allows them (`allowPrivateNetwork()`, in development). Each call has
+ * its own DNS cache on Workers (`dohResolver`): call it once per route call, not once per module.
  */
 export function createExtensionFetch(): ExtensionFetch {
 	return extensionFetch({
@@ -474,14 +477,49 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
 
+/** One DoH query's addresses, and how many seconds the answer holds (0: don't keep it). */
+interface DohAnswer {
+	addresses: string[];
+	ttl: number;
+}
+
 /**
- * Workers: DNS over HTTPS (`cloudflare-dns.com`, A and AAAA); `node:dns` lookups fail under
- * workerd. NXDOMAIN gives no addresses; any other failure rejects.
+ * The seconds a DoH answer holds: the lowest TTL of every record in its Answer and Authority
+ * sections (a CNAME chain's, and for a name with no records of the type, the SOA that bounds that
+ * negative answer). An answer with no record at all, or with a record without a positive TTL, is
+ * not kept.
+ */
+function answerTtl(body: Record<string, unknown>): number {
+	const records = [body.Answer, body.Authority].flatMap((section) =>
+		Array.isArray(section) ? section : [],
+	);
+	if (records.length === 0) return 0;
+	let ttl = Number.POSITIVE_INFINITY;
+	for (const record of records) {
+		const value = isRecord(record) ? record.TTL : undefined;
+		if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
+		ttl = Math.min(ttl, value);
+	}
+	return ttl;
+}
+
+/**
+ * Workers: DNS over HTTPS (`cloudflare-dns.com`, A and AAAA in parallel); `node:dns` lookups fail
+ * under workerd. NXDOMAIN gives no addresses; any other failure rejects.
+ *
+ * Each call makes a resolver with its own cache, so make one per route call or cron task
+ * (`buildServices`), never one per module: a Worker on the Free plan has 50 subrequests per
+ * invocation, and each lookup costs two. A host's addresses are kept for the answer's TTL, counted
+ * from when they were asked for, and never longer than the resolver lives; concurrent lookups of
+ * one host share one pair of queries. Only answers with addresses are kept, never a failure.
+ * `checkAddresses` checks the addresses on every request, cached or not: the cache saves the
+ * queries, not the check. AAAA can't be skipped: the runtime may connect to either family.
  */
 export function dohResolver(
 	fetchFn: typeof globalThis.fetch = (input, init) => globalThis.fetch(input, init),
+	now: () => number = Date.now,
 ): Resolver {
-	const query = async (name: string, type: "A" | "AAAA"): Promise<string[]> => {
+	const query = async (name: string, type: "A" | "AAAA"): Promise<DohAnswer> => {
 		const response = await fetchFn(`${DOH_URL}?${new URLSearchParams({ name, type })}`, {
 			headers: { accept: "application/dns-json" },
 			signal: AbortSignal.timeout(DOH_TIMEOUT_MS),
@@ -489,18 +527,40 @@ export function dohResolver(
 		if (!response.ok) throw new Error(`DNS over HTTPS answered ${response.status}`);
 		const body: unknown = await response.json();
 		if (!isRecord(body)) throw new Error("DNS over HTTPS gave an invalid answer");
-		if (body.Status === 3) return [];
+		if (body.Status === 3) return { addresses: [], ttl: 0 };
 		if (body.Status !== 0) {
 			throw new Error(`DNS over HTTPS failed with status ${String(body.Status)}`);
 		}
 		const want = type === "A" ? 1 : 28;
 		const answers = Array.isArray(body.Answer) ? body.Answer : [];
-		return answers.flatMap((a: unknown) =>
+		const addresses = answers.flatMap((a: unknown) =>
 			isRecord(a) && a.type === want && typeof a.data === "string" ? [a.data] : [],
 		);
+		return { addresses, ttl: answerTtl(body) };
 	};
-	return async (hostname) =>
-		(await Promise.all([query(hostname, "A"), query(hostname, "AAAA")])).flat();
+	const cache = new Map<string, { addresses: string[]; expires: number }>();
+	const pending = new Map<string, Promise<string[]>>();
+	const lookup = async (hostname: string): Promise<string[]> => {
+		const asked = now();
+		const [a, aaaa] = await Promise.all([query(hostname, "A"), query(hostname, "AAAA")]);
+		const addresses = [...a.addresses, ...aaaa.addresses];
+		const ttl = Math.min(a.ttl, aaaa.ttl);
+		if (addresses.length > 0 && ttl > 0) {
+			cache.set(hostname, { addresses, expires: asked + ttl * 1000 });
+		}
+		return addresses;
+	};
+	return async (hostname) => {
+		const hit = cache.get(hostname);
+		if (hit !== undefined && now() < hit.expires) return [...hit.addresses];
+		cache.delete(hostname);
+		let answer = pending.get(hostname);
+		if (answer === undefined) {
+			answer = lookup(hostname).finally(() => pending.delete(hostname));
+			pending.set(hostname, answer);
+		}
+		return [...(await answer)];
+	};
 }
 
 export function defaultResolver(): Resolver {
