@@ -36,6 +36,7 @@ import {
 import {
 	ALLOWED_TAG_SET,
 	convertPortableText,
+	imageIdentity,
 	MAX_PORTABLE_TEXT_IMAGES,
 	MAX_PORTABLE_TEXT_RECORD_BYTES,
 	MAX_PORTABLE_TEXT_RECORD_SOURCE_BYTES,
@@ -1101,6 +1102,8 @@ export async function applyTemplate(
 				...(source.filename === undefined ? {} : { filename: source.filename }),
 				alt,
 				refresh: reader.refresh,
+				...(source.expiresAt === undefined ? {} : { expiresAt: source.expiresAt }),
+				...(source.refresh === undefined ? {} : { refreshRef: source.refresh }),
 			};
 		} else data[field] = result.value;
 	}
@@ -1234,9 +1237,10 @@ function limitPortableText(
 	for (const [field, draft] of Object.entries(drafts)) {
 		if (draft === null || draft.images.length === 0) continue;
 		const over = draft.images.filter((image) => {
-			if (seen.has(image.url)) return false;
+			const identity = imageIdentity(image);
+			if (seen.has(identity)) return false;
 			if (seen.size < MAX_PORTABLE_TEXT_IMAGES) {
-				seen.add(image.url);
+				seen.add(identity);
 				return false;
 			}
 			return true;
@@ -1260,7 +1264,7 @@ function limitPortableText(
 			code: "image_dropped",
 			message: `Left out ${which}: at most ${MAX_PORTABLE_TEXT_IMAGES} distinct image URLs per record`,
 		});
-		const kept = withoutImages(draft, new Set(over.map((image) => image.url)));
+		const kept = withoutImages(draft, new Set(over.map(imageIdentity)));
 		drafts[field] = kept;
 		if (kept === null && c.targets?.[field]?.required === true) {
 			errors.push({ field, code: "required", message: "The field is required" });
@@ -1278,14 +1282,17 @@ function limitPortableText(
 	}
 }
 
-/** A draft without the images whose URL is in `urls`; slots are renumbered, keys kept. */
+/**
+ * A draft without the images whose identity (`imageIdentity`) is in `identities`; slots are
+ * renumbered, keys kept.
+ */
 function withoutImages(
 	draft: PortableTextDraft,
-	urls: ReadonlySet<string>,
+	identities: ReadonlySet<string>,
 ): PortableTextDraft | null {
 	const slots = new Map<number, number>();
 	const images = draft.images.filter((image, i) => {
-		if (urls.has(image.url)) return false;
+		if (identities.has(imageIdentity(image))) return false;
 		slots.set(i, slots.size);
 		return true;
 	});

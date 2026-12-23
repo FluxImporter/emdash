@@ -20,6 +20,7 @@ import {
 	type MediaInfo,
 	type TermInfo,
 } from "./ports.js";
+import type { AttachmentRefresher } from "./refresh.js";
 import { slugify, type TargetField, type Template } from "./template.js";
 import { type LinkRow, linkKey, type PlannedTerm } from "./types.js";
 
@@ -164,6 +165,11 @@ export class LookupCache {
 	 * `LEASE_MARGIN_MS`; `runBatch` sets it.
 	 */
 	leaseDeadline = Number.POSITIVE_INFINITY;
+	/**
+	 * Fresh links for the job's expiring attachments (Wave 3, `batchRefresher`); null when the job
+	 * can't refresh (an upload, a dry run, a source whose provider doesn't). `runBatch` sets it.
+	 */
+	refresher: AttachmentRefresher | null = null;
 
 	/** `budget`: the batch should end after the record that brings `spent` to this. */
 	constructor(

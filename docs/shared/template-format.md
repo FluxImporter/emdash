@@ -1219,9 +1219,9 @@ from an older dry run, or a long run whose later batches start after the hour). 
 - **Attachment keys.** An attachment may also have `expiresAt` (a string, ISO 8601: when `url` stops working) and
   `refresh` (a string of 1 to 500 characters: an opaque reference that the source's provider can turn into a fresh
   URL; the core never reads it). A `refresh` that isn't a string of 1 to 500 characters fails `not_scalar`, as a bad
-  `id` does. An `expiresAt` that isn't a string holding an ISO 8601 date and time with `Z` or an offset
-  (`2026-12-01T13:00:00.000Z`) is ignored, as if absent: no early refresh, and the refresh after a refused download
-  still applies. An attachment without them behaves as above.
+  `id` does; `"refresh": null` counts as absent. An `expiresAt` that isn't a string holding an ISO 8601 date and time
+  with `Z` or an offset (`2026-12-01T13:00:00.000Z`) is ignored, as if absent: no early refresh, and the refresh after
+  a refused download still applies. An attachment without them behaves as above.
 - **Images inside HTML** (a `portableText` mapping with `format: "html"` on EmDash; the same mapping on WordPress,
   which writes HTML) may carry the same data as attributes on `<img>`: `data-flux-attachment-id` (required for the
   rest to count, 1 to 200 characters), `data-flux-attachment-ref` and `data-flux-attachment-expires`. With
@@ -1238,10 +1238,12 @@ from an older dry run, or a long run whose later batches start after the hour). 
      $config, array $secrets, string $refresh): ?array{url: string, expiresAt?: string}`. A job without a source (an
      upload), or whose provider doesn't implement it, skips the refresh. `null`, a thrown error or a URL the media
      guard refuses all fall back to the message above: "The attachment link may have expired: fetch the source
-     again."
-  4. Refreshes are cached by `refresh` for the job, and capped at 1,000 per job. Past the cap, the fallback message
-     applies. They count against the batch's time like downloads (EmDash `MEDIA_MIN_LEFT_MS`; WordPress's step
-     budget). A refresh that would start past the budget defers the record as a download does (`MediaDeferred`).
+     again." Once a refresh was tried, the message follows any of the five statuses; without one, only `403`, `404`
+     and `410`, as above.
+  4. Refreshes are cached by `refresh` for the job, and capped at 1,000 per job, counted over all its batches
+     (steps). Past the cap, the fallback message applies. They count against the batch's time like downloads (EmDash
+     `MEDIA_MIN_LEFT_MS`; WordPress's step budget). A refresh that would start past the budget defers the record as a
+     download does (`MediaDeferred`).
 
   The Pro providers check the licence in `refreshAttachment`, as in `fetch`. The fresh URL goes through the media URL
   checks as any `url` does.

@@ -10,11 +10,12 @@ import {
 	MediaDeferred,
 	type MediaDeps,
 	type MediaLookup,
+	type MediaRequest,
 	mediaMapKey,
 	obtainMedia,
 } from "./media.js";
 import type { PortableTextDraft, PortableTextOptions } from "./portable-text.js";
-import { shownUrl } from "./portable-text.js";
+import { imageIdentity, shownUrl } from "./portable-text.js";
 import type { MediaInfo } from "./ports.js";
 import type { LinkError, LookupCache } from "./resolve.js";
 import type { JsonValue } from "./values.js";
@@ -22,13 +23,16 @@ import type { JsonValue } from "./values.js";
 /** EmDash's internal path for a local media file (`buildRenderMediaUrl` maps it; spec F7). */
 export const MEDIA_FILE_PATH = "/_emdash/api/media/file/";
 
-/** A record's Portable Text images, by normalized URL. */
+/**
+ * A record's Portable Text images, by identity (`imageIdentity`): the attachment's media key for
+ * an image with `data-flux-attachment-id` (Wave 3), else the normalized URL.
+ */
 export type RecordImages = {
-	/** Each URL looked up, in document order, with the first field that uses it. */
+	/** Each image looked up, in document order, with the first field that uses it. */
 	readonly lookups: Map<string, { field: string; failField: string | null; lookup: MediaLookup }>;
-	/** The item each URL resolved to: map hits from the lookup, downloads once obtained. */
+	/** The item each image resolved to: map hits from the lookup, downloads once obtained. */
 	readonly items: Map<string, MediaInfo>;
-	/** URLs left out of the blocks (`imageErrors: "drop"`). */
+	/** Images left out of the blocks (`imageErrors: "drop"`). */
 	readonly dropped: Set<string>;
 };
 
@@ -49,14 +53,17 @@ const failError = (field: string, url: string, error: LinkError): LinkError => (
 	message: namedMessage(url, error),
 });
 
-/** The first field using the URL whose `imageErrors` is `"fail"`, if any. */
+/** The first field using the image (by identity) whose `imageErrors` is `"fail"`, if any. */
 function failFieldOf(
 	drafts: Readonly<Record<string, PortableTextDraft | null>>,
 	options: ReadonlyMap<string, PortableTextOptions>,
-	url: string,
+	identity: string,
 ): string | null {
 	for (const [field, draft] of Object.entries(drafts)) {
-		if (options.get(field)?.imageErrors === "fail" && draft?.images.some((i) => i.url === url)) {
+		if (
+			options.get(field)?.imageErrors === "fail" &&
+			draft?.images.some((i) => imageIdentity(i) === identity)
+		) {
 			return field;
 		}
 	}
@@ -67,8 +74,9 @@ function failFieldOf(
 const MAX_CARRIED_FAILURES = 50;
 
 /**
- * Looks every distinct image URL of the record's Portable Text up, without the network, as an
- * image request with the image's alt and no refresh. A lookup error fails the record when the
+ * Looks every distinct image of the record's Portable Text up, without the network, as an image
+ * request with the image's alt and no `refresh` (an attachment id's key, `expiresAt` and
+ * `refreshRef` with it, Wave 3). A lookup error fails the record when the
  * field's `imageErrors` is `"fail"`; otherwise the image is dropped with an `image_dropped`
  * warning.
  */
@@ -85,24 +93,27 @@ export async function lookupPortableTextImages(
 	const seen = new Set<string>();
 	for (const [field, draft] of Object.entries(drafts)) {
 		for (const image of draft?.images ?? []) {
-			if (seen.has(image.url)) continue;
-			seen.add(image.url);
-			const request = {
-				kind: "image" as const,
+			const identity = imageIdentity(image);
+			if (seen.has(identity)) continue;
+			seen.add(identity);
+			const request: MediaRequest = {
+				kind: "image",
 				url: image.url,
-				key: mediaMapKey(image.url),
+				key: image.key ?? mediaMapKey(image.url),
 				alt: image.alt,
 				refresh: false,
+				...(image.expiresAt === undefined ? {} : { expiresAt: image.expiresAt }),
+				...(image.refresh === undefined ? {} : { refreshRef: image.refresh }),
 			};
 			const found = await findMedia(deps, cache, ctx, field, request);
-			const failField = failFieldOf(drafts, options, image.url);
+			const failField = failFieldOf(drafts, options, identity);
 			if (found.ok) {
-				images.lookups.set(image.url, { field, failField, lookup: found.lookup });
-				if (found.lookup.item) images.items.set(image.url, found.lookup.item);
+				images.lookups.set(identity, { field, failField, lookup: found.lookup });
+				if (found.lookup.item) images.items.set(identity, found.lookup.item);
 			} else if (failField !== null) errors.push(failError(failField, image.url, found.error));
 			else {
 				warnings.push(dropWarning(field, image.url, found.error));
-				images.dropped.add(image.url);
+				images.dropped.add(identity);
 			}
 		}
 	}
@@ -131,8 +142,9 @@ export async function obtainPortableTextImages(
 	// download (a file another field obtained, or a failure an earlier record cached) is not: the
 	// next batch must not hold it against a field that can take the file.
 	const dropped: { key: string; error: LinkError }[] = [];
-	for (const [url, { field, failField, lookup }] of images.lookups) {
-		if (images.items.has(url)) continue;
+	for (const [identity, { field, failField, lookup }] of images.lookups) {
+		if (images.items.has(identity)) continue;
+		const { url } = lookup.request;
 		const downloads = cache.mediaDownloads;
 		let obtained: Awaited<ReturnType<typeof obtainMedia>>;
 		try {
@@ -147,13 +159,13 @@ export async function obtainPortableTextImages(
 			throw e;
 		}
 		if (obtained.ok) {
-			images.items.set(url, obtained.item);
+			images.items.set(identity, obtained.item);
 			if (obtained.downloaded) newMedia.push(`${field}: ${url}`);
 		} else if (failField !== null) {
 			return { ok: false, errors: [failError(failField, url, obtained.error)], warnings };
 		} else {
 			warnings.push(dropWarning(field, url, obtained.error));
-			images.dropped.add(url);
+			images.dropped.add(identity);
 			if (cache.mediaDownloads > downloads)
 				dropped.push({ key: lookup.key, error: obtained.error });
 		}
@@ -200,9 +212,10 @@ export function portableTextPlan(
 				blocks.push(block);
 				continue;
 			}
-			const url = draft.images[block.slot as number]?.url ?? "";
-			if (images.dropped.has(url)) continue;
-			const item = images.items.get(url);
+			const image = draft.images[block.slot as number];
+			const identity = image === undefined ? "" : imageIdentity(image);
+			if (images.dropped.has(identity)) continue;
+			const item = images.items.get(identity);
 			if (item === undefined) pending++;
 			else blocks.push(imageBlock(block, item));
 		}

@@ -66,6 +66,7 @@ import {
 	publishedInFuture,
 	sameSecond,
 } from "./published-at.js";
+import { batchRefresher } from "./refresh.js";
 import {
 	COST_CALL,
 	COST_READ,
@@ -191,6 +192,7 @@ async function release(deps: EngineDeps, job: Job, holder: string, outcome: Outc
 			retryFromSeq: job.retryFromSeq,
 			...(job.plannedTerms ? { plannedTerms: job.plannedTerms } : {}),
 			...(job.deferred ? { deferred: job.deferred } : {}),
+			...(job.refreshes === undefined ? {} : { refreshes: job.refreshes }),
 			...(job.warnings ? { warnings: job.warnings } : {}),
 			...(job.created ? { created: job.created } : {}),
 			...(job.unkeyed ? { unkeyed: job.unkeyed } : {}),
@@ -2364,6 +2366,9 @@ export async function runBatch(
 	// A forward wall-clock step brings the lease's end nearer than the budget's: downloads end
 	// before it too (fix round 1, I1).
 	if (job.lease) cache.leaseDeadline = job.lease.expiresAt - LEASE_MARGIN_MS;
+	// Wave 3: the job's source provider refreshes expiring attachment links, counted over its batches.
+	const refreshing = await batchRefresher(deps, job);
+	cache.refresher = refreshing?.refresher ?? null;
 	let outcome: Outcome;
 	try {
 		// A rollback reads its original's journal, not a source file (M5a).
@@ -2400,6 +2405,7 @@ export async function runBatch(
 		}
 	}
 	keepPlannedTerms(job, cache);
+	if (refreshing && refreshing.total() !== (job.refreshes ?? 0)) job.refreshes = refreshing.total();
 	// M5c: an error fails the job, so a landed trash gets its marked link first (spec "Crash
 	// repair"). The error stays the job's; one the settling meets becomes a job warning.
 	if (outcome.error) {

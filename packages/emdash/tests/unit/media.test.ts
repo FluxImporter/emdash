@@ -4,6 +4,7 @@ import {
 	altConverter,
 	attachmentMapKey,
 	attachmentOf,
+	expiryOf,
 	matchesMime,
 	mediaMapKey,
 	mediaTypeProblem,
@@ -231,6 +232,74 @@ describe("attachment objects (template-format.md section 12.2)", () => {
 			ok: true,
 			value: { url: "https://dl.example/a.png?x=1", key: attachmentMapKey("att1") },
 		});
+	});
+
+	it("keeps expiresAt and refresh, and passes them to the media request (Wave 3)", async () => {
+		const notion = {
+			id: "notion:b:7f1c",
+			url: "https://prod-files.test/a/photo.png?X-Amz-Signature=1",
+			expiresAt: "2026-12-01T13:00:00.000Z",
+			refresh: "block:7f1c",
+		};
+		expect(attachmentOf(notion)).toEqual(notion);
+		expect(mediaUrlConverter(notion)).toEqual({
+			ok: true,
+			value: {
+				url: notion.url,
+				key: attachmentMapKey("notion:b:7f1c"),
+				expiresAt: "2026-12-01T13:00:00.000Z",
+				refresh: "block:7f1c",
+			},
+		});
+		const c = compiled({ photo: { from: "Photo", type: "image" } });
+		expect(await applyTemplate(c, { sku: "A1", Photo: notion })).toMatchObject({
+			ok: true,
+			value: {
+				media: {
+					photo: {
+						key: attachmentMapKey("notion:b:7f1c"),
+						expiresAt: "2026-12-01T13:00:00.000Z",
+						refreshRef: "block:7f1c",
+						refresh: false,
+					},
+				},
+			},
+		});
+	});
+
+	it("refuses a refresh that isn't 1 to 500 characters with not_scalar; null is absent", () => {
+		expect(attachmentOf({ ...att("a"), refresh: "r".repeat(500) })).not.toBeNull();
+		expect(attachmentOf({ ...att("a"), refresh: "😀".repeat(500) })).not.toBeNull();
+		for (const refresh of ["r".repeat(501), "", 7, ["block:b1"], { id: "b1" }]) {
+			expect(attachmentOf({ ...att("a"), refresh })).toBeNull();
+		}
+		expect(mediaUrlConverter({ ...att("a"), refresh: "r".repeat(501) })).toEqual(err("not_scalar"));
+		expect(attachmentOf({ ...att("a"), refresh: null })).toEqual(att("a"));
+	});
+
+	it("ignores an expiresAt that isn't an ISO 8601 date and time with a zone", () => {
+		for (const good of [
+			"2026-12-01T13:00:00Z",
+			"2026-12-01T13:00:00.5+02:00",
+			"2026-12-01T13:00+0000",
+		]) {
+			expect(attachmentOf({ ...att("a"), expiresAt: good })?.expiresAt).toBe(good);
+		}
+		for (const bad of [
+			"2026-12-01T13:00:00",
+			"2026-12-01",
+			"2026-02-30T13:00:00Z",
+			"2026-12-01T24:00:00Z",
+			"soon",
+			1767272400,
+			null,
+		]) {
+			expect(attachmentOf({ ...att("a"), expiresAt: bad })).toEqual(att("a"));
+		}
+		expect(expiryOf("2026-12-01T13:00:00.000Z")).toBe(Date.UTC(2026, 11, 1, 13));
+		expect(expiryOf("2026-12-01T13:00:00.5+02:00")).toBe(Date.UTC(2026, 11, 1, 11, 0, 0, 500));
+		expect(expiryOf("2026-12-01T13:00-0130")).toBe(Date.UTC(2026, 11, 1, 14, 30));
+		expect(expiryOf("2026-12-01T13:00:00")).toBeNull();
 	});
 
 	it("maps an attachment list into a media request with its key and filename", async () => {

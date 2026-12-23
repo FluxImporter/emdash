@@ -28,6 +28,7 @@ import { type EmDashRuntime, withRuntime } from "./runtime.js";
 import { mediaMaxBytes, type StartJobInput, type UploadKeeper } from "./service.js";
 import {
 	assertWholeFeed,
+	attachmentRefreshOf,
 	formatOfTemplate,
 	hasMissingRule,
 	jobFromSource,
@@ -141,6 +142,13 @@ export function buildServices(
 		now: Date.now,
 		monotonic: monotonicNow,
 		newId,
+		// Wave 3: a job's source provider refreshes its expiring attachment links. Without any
+		// provider that can, no job reads its source row for it.
+		...([...(sources.providers?.values() ?? [])].some(
+			(p) => typeof p.refreshAttachment === "function",
+		)
+			? { attachmentRefresh: (sourceId: string) => attachmentRefreshOf(sources, sourceId) }
+			: {}),
 	};
 	const xlsx: XlsxStaging = {
 		storage: runtime.storage,

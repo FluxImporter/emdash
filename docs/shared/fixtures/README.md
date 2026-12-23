@@ -52,7 +52,7 @@ pins the connector fixtures and the presets as well.
 | `presets/<feed>.xml` | **Hand-written.** Sample feeds for the shared presets (`docs/shared/presets/`): `rss2-basic`, `rss2-no-guid`, `rss2-dates`, `rss2-podcast`, `rss1-rdf`, `atom-basic`, `atom-xhtml` and `not-a-feed` for `rss`; `merchant-rss`, `merchant-atom` and `merchant-prices` for `google-merchant`. |
 | `presets/<feed>.expected.json` | Generated: for each feed and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target) or error code, and each taxonomy role's terms. |
 | `preset-cases.json` | Generated: `applyPreset` (`engine/presets.ts`) on a preset, a variant and a collection's fields and taxonomies, and the template and `unmatched` roles it gives. |
-| `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`), empty, or the error code. |
+| `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`, and an attachment's `expiresAt` and `refresh`), empty, or the error code; and one HTML case with the images it gives (Wave 3). |
 | `connectors/` | **Hand-written.** Recorded API exchanges for the Google Sheets and Airtable connectors, what each fetch gives, and the Google auth test key and JWT (`connectors/README.md`). |
 | `connectors/s3/`, `connectors/s3-sigv4/cases.json` | **Hand-written.** Recorded S3 exchanges, with the `object.bin` bodies of the cases that download, and SigV4 signing vectors, AWS's published examples first (`connectors/README.md`). |
 | `connectors/graphql/`, `connectors/graphql-documents.json` | **Hand-written.** Recorded GraphQL exchanges, and query documents with whether the connector accepts each and its operations. |
@@ -408,14 +408,23 @@ An array of `{ input, output }`, one `image` or `file` mapping value each (`temp
 - `input`: the value read at the mapping's path;
 - `output`: one of
   - `{ url, key }`: the media request, with the normalised URL and the media map key (`u` plus the SHA-256 of the URL
-    in hex for text, `a` plus the SHA-256 of the attachment's `id` in hex for an attachment);
+    in hex for text, `a` plus the SHA-256 of the attachment's `id` in hex for an attachment), and an attachment's
+    `expiresAt` and `refresh` when it has them (Wave 3);
   - `{ empty: true }`: the field is empty;
   - `{ error: { code } }`: the record's error for the field (`not_scalar`, `invalid_media_url`).
 
+One case (Wave 3) is `{ html, output: { images } }` instead: the HTML of a `portableText` mapping with
+`format: "html"`, and its distinct images in document order, each `{ url, key, alt }` with `expiresAt` and `refresh`
+when set. An `<img>` with a valid `data-flux-attachment-id` is one image per id, whatever its signed URL, keyed `a`
+plus the SHA-256 of the id; any other is keyed by its URL (`u` plus the SHA-256), and a `data-flux-attachment-ref`
+without an id counts for nothing. What is stored keeps no `data-flux-*` attribute: EmDash's Portable Text has none
+(the script checks it), and WordPress strips them from the post content.
+
 Unlike `value-cases.json`, the error sits inside `output`. The script runs each input through `fieldConverter` on an
-`image` mapping (`engine/template.ts`, which calls `mediaUrlConverter` in `engine/media.ts`, EmDash 0.12.0).
+`image` mapping (`engine/template.ts`, which calls `mediaUrlConverter` in `engine/media.ts`, EmDash 0.12.0), and the
+HTML case through `convertPortableText` (`engine/portable-text.ts`).
 
 The readings worth knowing: the rest of a list after its first attachment is ignored; a list of strings and an object
 without `id` fail `not_scalar`; an attachment's blank `url` fails `invalid_media_url` instead of being empty; an `id`'s
-length counts code points, so 200 emoji are accepted and 201 ASCII characters are not; and an optional key of the
-wrong type is ignored, not refused.
+length counts code points, so 200 emoji are accepted and 201 ASCII characters are not; an optional key of the
+wrong type is ignored, not refused; and a `refresh` of 501 characters fails `not_scalar`, as a bad `id` does.

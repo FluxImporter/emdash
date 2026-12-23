@@ -2,6 +2,7 @@ import type { MediaFetcher } from "../sources/media-fetch.js";
 import type { TemplateSource } from "../sources/reader.js";
 import type { Change, PlanAction } from "./diff.js";
 import type { ContentPort, KvCollection, LookupPort, MediaPort, SourcePort } from "./ports.js";
+import type { RefreshCall } from "./refresh.js";
 import type { TaxonomySnapshot, Template } from "./template.js";
 import type { TargetField } from "./values.js";
 
@@ -283,6 +284,11 @@ export interface Job {
 		/** Image downloads that failed for good (media map key and error), so the retry skips them. */
 		failed?: { key: string; error: { field: string; code: string; message: string } }[];
 	};
+	/**
+	 * Wave 3: the attachment refreshes the job's batches made so far, so `MAX_REFRESHES_PER_JOB`
+	 * holds over the whole job (`engine/refresh.ts`). Absent until the first.
+	 */
+	refreshes?: number;
 	cursor: { offset: number; seq: number };
 	counters: Counters;
 	lease: { holder: string; expiresAt: number } | null;
@@ -564,6 +570,12 @@ export interface EngineDeps {
 	 */
 	monotonic: () => number;
 	newId: () => string;
+	/**
+	 * Wave 3: the refresh call of a source's provider (`SourceProvider.refreshAttachment`, with the
+	 * source's config, secrets and context), or null when it can't refresh. Absent: no job
+	 * refreshes an expiring attachment link (`engine/refresh.ts`).
+	 */
+	attachmentRefresh?: (sourceId: string) => Promise<RefreshCall | null>;
 }
 
 /** A record row's own fields: what a decision fills in, the key fields and `updatedAt` left out. */

@@ -2,6 +2,7 @@ import type { PluginContext, StorageCollection } from "emdash";
 import { kvCollection } from "../emdash/storage.js";
 import { EmDashUploads, type UploadStorage } from "../emdash/uploads.js";
 import { type KvCollection, SourceMissingError } from "../engine/ports.js";
+import type { RefreshCall } from "../engine/refresh.js";
 import { sourceSchema } from "../engine/template.js";
 import type { Job } from "../engine/types.js";
 import {
@@ -25,6 +26,7 @@ import {
 	isUrlKind,
 	type ProviderContext,
 	type ProviderFetchInput,
+	type RefreshInput,
 	type SourceProvider,
 	type SourceProviders,
 } from "../sources/provider.js";
@@ -854,6 +856,43 @@ function frozenCopy<T>(value: T): T {
 	};
 	freeze(copy);
 	return copy;
+}
+
+/**
+ * The refresh call of a source's provider (template-format.md section 12.2, Wave 3): its
+ * `refreshAttachment` with the source's config (a frozen copy), its secrets and a provider
+ * context, as `fetch` gets them. Null for a source that is gone, a URL source, a kind no longer
+ * registered or a provider without `refreshAttachment`: the import then falls back to the
+ * expired-link message. The secrets are read at the first call, once; a credential that is gone
+ * makes every call throw, which the job's refresher (`cachedRefresher`) takes as no link.
+ */
+export async function attachmentRefreshOf(
+	deps: SourceDeps,
+	sourceId: string,
+): Promise<RefreshCall | null> {
+	const row = await deps.sources.get(sourceId);
+	if (!row || isUrlKind(row.kind)) return null;
+	const provider = deps.providers?.get(row.kind as string);
+	const refreshAttachment = provider?.refreshAttachment;
+	if (!provider || typeof refreshAttachment !== "function") return null;
+	const config = row.config ?? {};
+	let base: Promise<Omit<RefreshInput, "refresh">> | undefined;
+	const inputs = async (): Promise<Omit<RefreshInput, "refresh">> => {
+		const secrets: Record<string, string> = {};
+		for (const [secret, name] of namedCredentials(config)) {
+			secrets[secret] = (await storedCredential(deps, name)).value;
+		}
+		return {
+			config: frozenCopy(config),
+			secrets,
+			context: providerContext(deps.context, deps.net),
+			now: deps.now,
+		};
+	};
+	return async (refresh) => {
+		base ??= inputs();
+		return refreshAttachment.call(provider, { ...(await base), refresh });
+	};
 }
 
 /**
