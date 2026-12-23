@@ -657,6 +657,24 @@ describe("provider hints and dotted keys (connectors.md §2.8, Source formats)",
 		expect(
 			suggestByName([field("name")], s, { hints: { key: "_id" }, base: { hasSlug: false } }).key,
 		).toBeNull();
+		// The hint is matched against the offered key: a dotted name is offered quoted, so a hint
+		// naming it plainly falls back to the usual choice (review Minor 5; no provider does this).
+		const dotted = sample(
+			[
+				{ "`rec.id`": "r1", name: "A" },
+				{ "`rec.id`": "r2", name: "B" },
+			],
+			undefined,
+			"jsonl",
+		);
+		expect(
+			suggestByName([field("name")], dotted, { hints: { key: "rec.id" } }).key?.rationale,
+		).not.toBe("The source names it as its record identifier");
+		expect(suggestByName([field("name")], dotted, { hints: { key: "`rec.id`" } }).key).toEqual({
+			from: "`rec.id`",
+			hundredths: 100,
+			rationale: "The source names it as its record identifier",
+		});
 	});
 
 	it("writes the hinted match into suggested reference mappings", () => {
@@ -688,7 +706,7 @@ describe("provider hints and dotted keys (connectors.md §2.8, Source formats)",
 	it("makes reference fields eligible only with a referenceMatch hint", () => {
 		const fields = [
 			{ slug: "title", type: "string" },
-			{ slug: "author", type: "reference" },
+			{ slug: "author", type: "reference", storageless: true, targetCollection: "people" },
 		];
 		expect(eligibleFields(fields).warnings).toEqual([
 			{ code: "reference_not_suggested", fields: ["author"] },
@@ -702,6 +720,20 @@ describe("provider hints and dotted keys (connectors.md §2.8, Source formats)",
 		expect(eligibleFields(fields, { key: "_id" }).warnings).toEqual([
 			{ code: "reference_not_suggested", fields: ["author"] },
 		]);
+	});
+
+	it("leaves out a hinted reference field without a relation or a target (review I2)", () => {
+		const out = eligibleFields(
+			[
+				{ slug: "author", type: "reference", storageless: true, targetCollection: "people" },
+				// Predates relations: the site check would refuse a mapping, so none is suggested.
+				{ slug: "legacy", type: "reference" },
+				{ slug: "lost", type: "reference", storageless: true },
+			],
+			{ referenceMatch: "key" },
+		);
+		expect(out.eligible.map((f) => f.slug)).toEqual(["author"]);
+		expect(out.warnings).toEqual([{ code: "reference_not_suggested", fields: ["legacy", "lost"] }]);
 	});
 
 	it("offers a dotted JSON Lines key as a backtick expression", () => {

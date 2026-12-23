@@ -1364,7 +1364,13 @@ describe("the Source step", () => {
 					{
 						kind: "airtable",
 						label: "Airtable",
-						form: { label: "Airtable", format: "jsonl", suggest, fields: [] },
+						// A newer provider's extra hint is not sent to a core that doesn't know it.
+						form: {
+							label: "Airtable",
+							format: "jsonl",
+							suggest: { ...suggest, html: ["_content"] },
+							fields: [],
+						},
 					},
 				],
 			}),

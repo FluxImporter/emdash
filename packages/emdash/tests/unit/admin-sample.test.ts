@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+	keyOfReading,
 	keyOfSource,
+	readingOfKey,
 	resolveOfferedPath,
 	resolvePath,
 	sampleColumns,
@@ -57,10 +59,16 @@ describe("resolvePath", () => {
 
 /** The browser's copy of `resolveOfferedPath` agrees with the engine's. */
 describe("resolveOfferedPath", () => {
-	const record = { "No. of units": 3, meta: { "a.b": { c: 1 }, list: [1] }, "`a.b`": "column" };
+	const record = {
+		"No. of units": 3,
+		meta: { "a.b": { c: 1 }, list: [1] },
+		"`a.b`": "column",
+		"product-info": { "No. of units": 4 },
+	};
 	const cases: [string, string, SourceFormat][] = [
 		["a quoted key", "`No. of units`", "jsonl"],
 		["a quoted nested key", "meta.`a.b`", "json"],
+		["a quoted key under a quoted name", "`product-info`.`No. of units`", "json"],
 		["past a quoted key", "meta.`a.b`.c", "json"],
 		["a plain path", "meta.list", "json"],
 		["a missing quoted key", "`b.a`", "json"],
@@ -118,6 +126,19 @@ describe("sampleColumns", () => {
 		// A hand-written expression reads no key.
 		expect(keyOfSource({ expr: "$string(`No. of units`)" }, columns)).toBeNull();
 		expect(keyOfSource(undefined, columns)).toBeNull();
+	});
+
+	it("reads a quoted key by the source format alone, for when no sample is loaded", () => {
+		expect(readingOfKey("`No. of units`", "jsonl")).toEqual({ expr: "`No. of units`" });
+		expect(readingOfKey("meta.sku", "json")).toEqual({ from: "meta.sku" });
+		expect(readingOfKey("`Unit.price`", "csv")).toEqual({ from: "`Unit.price`" });
+		expect(keyOfReading({ expr: "`product-info`.`No. of units`" }, "json")).toBe(
+			"`product-info`.`No. of units`",
+		);
+		expect(keyOfReading({ from: "it`s" }, "json")).toBe("it`s");
+		expect(keyOfReading({ expr: "`Unit.price`" }, "csv")).toBeNull();
+		expect(keyOfReading({ expr: "$string(`No. of units`)" }, "json")).toBeNull();
+		expect(keyOfReading(undefined, "json")).toBeNull();
 	});
 
 	it("builds CSV columns from headers and rows, undefined for short rows", () => {

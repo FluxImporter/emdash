@@ -577,7 +577,7 @@ export type SchemaFieldWithLabel = SchemaField & { label?: string | undefined };
 
 /**
  * The fields the suggester maps, in schema order, and warnings naming the rest. Reference fields
- * only with a provider's `referenceMatch` hint (connectors.md §2.8).
+ * only with a provider's `referenceMatch` hint (connectors.md §2.8), and only when bound to a relation.
  */
 export function eligibleFields(
 	fields: readonly SchemaFieldWithLabel[],
@@ -591,7 +591,12 @@ export function eligibleFields(
 	const other: string[] = [];
 	for (const f of fields) {
 		if (f.slug === SOURCE_ID_FIELD) continue;
-		if (f.type === "reference" && (hints.referenceMatch === undefined || f.unsupported === true)) {
+		// A reference without a relation is one the site check refuses to map (`referenceProblems`).
+		const unbound = f.storageless !== true || f.targetCollection === undefined;
+		if (
+			f.type === "reference" &&
+			(hints.referenceMatch === undefined || f.unsupported === true || unbound)
+		) {
 			references.push(f.slug);
 			continue;
 		}
@@ -765,6 +770,7 @@ function keyColumn(
 	const first = keys[0];
 	if (first === undefined) throw new Error("suggestByName needs at least one key");
 	// The provider knows its identifier: taken as it is when the sample has it.
+	// Matched as offered: a hint naming a dotted key must quote it as `collectPaths` does.
 	if (hinted !== undefined && sample.keys.includes(hinted)) {
 		return { from: hinted, hundredths: 100, rationale: KEY_HINTED };
 	}

@@ -548,6 +548,82 @@ const REPLY: SuggestReply = {
 	sent: null,
 };
 
+describe("quoted JSON keys (Source formats, review Minors 2 and 3)", () => {
+	const JSONL_READY: WizardAction = {
+		type: "sourceReady",
+		source: { kind: "upload", uploadId: UPLOAD, label: "items.jsonl" },
+		sourceBlock: { format: "jsonl" },
+		columns: [
+			{ key: "sku", values: ["A1"] },
+			{ key: "`No. of units`", values: [3], expr: true },
+		],
+	};
+
+	it("reads a suggested quoted key with expr by the source format, columns loaded or not", () => {
+		const { slug: _slug, ...rest } = REPLY;
+		const withoutSlug: SuggestReply = {
+			...rest,
+			template: null,
+			key: { from: "`Item.id`", confidence: 0.9, rationale: "Unique", origin: "fallback" },
+			fields: [
+				{
+					field: "price",
+					fieldType: "number",
+					required: false,
+					from: "`No. of units`",
+					confidence: 0.6,
+					rationale: "r",
+					origin: "fallback",
+					mapping: "number",
+				},
+			],
+			warnings: [],
+		};
+		const noColumns = { ...run([JSONL_READY]), columns: null };
+		const s = reducer(noColumns, {
+			type: "suggestionReceived",
+			reply: withoutSlug,
+			overwriteUserRows: false,
+		});
+		expect(s.rows.key).toEqual({ expr: "`Item.id`" });
+		expect(s.rows["field:price"]).toEqual({ expr: "`No. of units`", type: "number" });
+		// A CSV header with backticks is a column name: `from`.
+		const csv = reducer(
+			{ ...run([SOURCE_READY]), columns: null },
+			{ type: "suggestionReceived", reply: withoutSlug, overwriteUserRows: false },
+		);
+		expect(csv.rows["field:price"]).toEqual({ from: "`No. of units`", type: "number" });
+	});
+
+	it("flags a quoted-key row the new sample lacks, and keeps a backtick key read with from soft", () => {
+		const draft = run(
+			[
+				{ type: "rowSet", row: "key", mapping: { from: "sku" } },
+				{ type: "rowSet", row: "field:price", mapping: { expr: "`No. of units`", type: "number" } },
+				// A saved template's key with a backtick, no longer offered (design §4.3).
+				{ type: "rowSet", row: "field:title", mapping: { from: "it`s", type: "text" } },
+				// A hand-written expression reads no key.
+				{
+					type: "rowSet",
+					row: "field:body",
+					mapping: { expr: "$string(sku)", type: "portableText", format: "text" },
+				},
+			],
+			run([JSONL_READY]),
+		);
+		const ready = reducer(draft, {
+			...JSONL_READY,
+			columns: [{ key: "sku", values: ["A1"] }],
+		});
+		expect(ready.meta["field:price"]?.check).toBe(true);
+		expect(ready.meta["field:title"]?.check).toBe(true);
+		expect(ready.meta["field:body"]?.check).toBe(false);
+		// Soft: the rows stay as they are.
+		expect(ready.rows).toEqual(draft.rows);
+		expect(mapBlockers(ready, FIELDS)).toEqual([]);
+	});
+});
+
 describe("suggestionReceived", () => {
 	const target = run([
 		SOURCE_READY,

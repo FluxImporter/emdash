@@ -238,6 +238,28 @@ describe("MapStep", () => {
 		expect(probe.state.rows.key).toEqual({ from: "`Unit.price`" });
 	});
 
+	it("shows a reloaded quoted-key mapping as its source key in both panes (review Minors 1, 7)", async () => {
+		routes();
+		const columns: SampleColumn[] = [
+			...COLUMNS,
+			{ key: "`No. of units`", values: [3], expr: true },
+		];
+		const { user } = renderMap({
+			...MAPPED,
+			sourceBlock: { format: "jsonl" },
+			columns,
+			rows: { ...MAPPED.rows, "field:price": { type: "number", expr: "`No. of units`" } },
+			meta: { ...MAPPED.meta, "field:price": USER },
+		});
+		await fieldsLoaded();
+		expect(row("field:price")).toHaveTextContent("`No. of units`");
+		expect(within(row("field:price")).queryByText("Expression")).toBeNull();
+		await user.click(select("field:price", "Price"));
+		expect(within(details()).getByRole("combobox", { name: "Source key" })).toHaveValue(
+			"`No. of units`",
+		);
+	});
+
 	it("asks once on entry under StrictMode's double effects", async () => {
 		const { calls } = routes();
 		renderMap(DRAFT, { strict: true });

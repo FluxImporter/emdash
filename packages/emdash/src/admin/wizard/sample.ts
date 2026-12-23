@@ -143,3 +143,25 @@ export function keyOfSource(
 	if (typeof expr !== "string") return null;
 	return columns.some((c) => c.key === expr && c.expr === true) ? expr : null;
 }
+
+/**
+ * How a mapping reads the key `key` by the source format alone, for when the sample may not be
+ * loaded: with `expr` for a quoted JSON path, else with `from` (as the server's `readingOf`).
+ */
+export function readingOfKey(key: string, format: SourceFormat): ValueSource {
+	return isQuotedPath(key, format) ? { expr: key } : { from: key };
+}
+
+/**
+ * The key a mapping reads by the source format alone: its `from`, or an `expr` that is a quoted
+ * JSON path (as the server's `keyOf`). Null for none, and for a hand-written expression.
+ */
+export function keyOfReading(
+	source: { from?: unknown; expr?: unknown } | null | undefined,
+	format: SourceFormat,
+): string | null {
+	if (typeof source?.from === "string") return source.from;
+	const expr = source?.expr;
+	if (typeof expr !== "string" || !isQuotedPath(expr, format)) return null;
+	return quotedPathKeys(expr) === null ? null : expr;
+}

@@ -1,3 +1,4 @@
+import jsonata from "jsonata";
 import { describe, expect, it } from "vitest";
 import {
 	collectPaths,
@@ -95,6 +96,26 @@ describe("resolveOfferedPath", () => {
 		expect(resolveOfferedPath({ title: "Desk" }, "title", "xml")).toBe("Desk");
 	});
 
+	it("offers only quoted paths that JSONata reads as the same value (review I1)", async () => {
+		const record = {
+			"product-info": { "No. of units": 3 },
+			"Sale price": { "a.b": 8 },
+			2024: { "a.b": 5 },
+			$meta: { "a.b": 7 },
+			"a.b": { "my-key": 1 },
+			true: { "x.y": 6 },
+			meta: { "a.b": 9 },
+			"No. of units": 2,
+		};
+		const paths = collectPaths([record], "json");
+		expect(paths).toHaveLength(8);
+		for (const path of paths) {
+			const read = resolveOfferedPath(record, path, "jsonl");
+			expect(read, path).not.toBeUndefined();
+			expect(await jsonata(path).evaluate(record), path).toEqual(read);
+		}
+	});
+
 	it("reads nothing for a malformed quoted path", () => {
 		for (const path of ["`No. of units", "``", "a.`b`c", "`a.b`.", "a`b"]) {
 			expect(resolveOfferedPath({ a: { b: 1 }, "No. of units": 1 }, path, "json"), path).toBe(
@@ -128,6 +149,26 @@ describe("collectPaths", () => {
 			"`No. of units`",
 			"meta.`a.b`",
 			"meta.deep.`e.f`.g",
+		]);
+		// Once a path quotes a key, every key that isn't a plain JSONata name is quoted too.
+		const mixed = {
+			"product-info": { "No. of units": 3, name: "Lamp" },
+			"Sale price": { "a.b": 8 },
+			2024: { "a.b": 5 },
+			$meta: { "a.b": 7 },
+			"a.b": { "my-key": 1, plain: 2 },
+			and: { "x.y": 4 },
+		};
+		expect(collectPaths([mixed], "json")).toEqual([
+			"`2024`.`a.b`",
+			"`product-info`.`No. of units`",
+			// No dot anywhere: a `from` path, as before.
+			"product-info.name",
+			"`Sale price`.`a.b`",
+			"`$meta`.`a.b`",
+			"`a.b`.`my-key`",
+			"`a.b`.plain",
+			"`and`.`x.y`",
 		]);
 		// XML names its elements with `/`: a dot in a name needs no quoting.
 		expect(collectPaths([{ "a.b": "x" }], "xml")).toEqual(["a.b"]);

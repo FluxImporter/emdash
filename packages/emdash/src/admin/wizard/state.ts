@@ -6,7 +6,7 @@ import { COMPATIBLE, MAX_UPDATE_FIELDS, TEMPLATE_NAME_MAX } from "../limits.js";
 import type { CreateJobInput, SampleColumn, SchemaField, SourceBlock } from "../types.js";
 import { M } from "./messages.js";
 import { M as OPTIONS } from "./options/messages.js";
-import { sourceOfKey } from "./sample.js";
+import { keyOfReading, readingOfKey } from "./sample.js";
 
 /**
  * The wizard's state: a pure reducer over the draft, and the pure helpers several steps share
@@ -240,13 +240,16 @@ const isKeyedRow = (row: string) =>
  * Marks "check" on each key, slug and field row whose source key the new sample lacks (review
  * ruling 1). Soft: a sample may miss a rare path, so the row stays and nothing blocks.
  */
-function flagMissingKeys(state: WizardState, columns: SampleColumn[]): WizardState["meta"] {
+function flagMissingKeys(
+	state: WizardState,
+	columns: SampleColumn[],
+	format: SourceBlock["format"],
+): WizardState["meta"] {
 	const keys = new Set(columns.map((c) => c.key));
 	const meta = { ...state.meta };
 	for (const [row, m] of Object.entries(state.rows) as [RowId, RowMapping | undefined][]) {
-		if (m === undefined || !isKeyedRow(row) || typeof m.from !== "string" || keys.has(m.from)) {
-			continue;
-		}
+		const key = m === undefined ? null : keyOfReading(m, format);
+		if (key === null || !isKeyedRow(row) || keys.has(key)) continue;
 		meta[row] = { ...(meta[row] ?? { origin: "user" }), check: true };
 	}
 	return meta;
@@ -289,11 +292,11 @@ function applySuggestion(state: WizardState, reply: SuggestReply, overwrite: boo
 		}
 	};
 	const draft = reply.template;
-	const columns = state.columns ?? [];
+	const { format } = state.sourceBlock;
 	// The draft's own mapping, else the suggested key alone (a quoted JSON path with `expr`).
 	const rowOf = (drafted: object | undefined, from: string | null): RowMapping | null => {
 		if (drafted !== undefined) return { ...drafted } as RowMapping;
-		return from === null ? null : sourceOfKey(from, columns);
+		return from === null ? null : readingOfKey(from, format);
 	};
 	fill("key", rowOf(draft?.key, reply.key.from), metaOf(reply.key, false));
 	if (reply.slug !== undefined) {
@@ -309,7 +312,7 @@ function applySuggestion(state: WizardState, reply: SuggestReply, overwrite: boo
 		let mapping: RowMapping | null = null;
 		if (fromDraft) mapping = { ...draft.fields[f.field] } as RowMapping;
 		else if (f.from !== null && f.mapping !== undefined) {
-			mapping = { ...sourceOfKey(f.from, columns), type: f.mapping };
+			mapping = { ...readingOfKey(f.from, format), type: f.mapping };
 		}
 		fill(`field:${f.field}`, mapping, metaOf(f, flagged.has(f.field)));
 	}
@@ -334,7 +337,7 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				source: action.source,
 				sourceBlock: action.sourceBlock,
 				columns: action.columns,
-				meta: flagMissingKeys(state, action.columns),
+				meta: flagMissingKeys(state, action.columns, action.sourceBlock.format),
 				suggestion: IDLE,
 			};
 		case "sourceFetched": {
@@ -355,7 +358,10 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				...state,
 				sourceBlock: action.sourceBlock,
 				columns: action.columns,
-				meta: action.columns === null ? state.meta : flagMissingKeys(state, action.columns),
+				meta:
+					action.columns === null
+						? state.meta
+						: flagMissingKeys(state, action.columns, action.sourceBlock.format),
 				suggestion: IDLE,
 			};
 		case "templateLoaded": {

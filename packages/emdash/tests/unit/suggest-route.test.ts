@@ -1055,7 +1055,13 @@ describe("templates/suggest's provider hints and dotted keys (connectors.md §2.
 		fields: [
 			{ slug: "title", label: "Name", type: "string", required: true },
 			{ slug: "units", label: "No. of units", type: "number" },
-			{ slug: "author", label: "Author", type: "reference" },
+			{
+				slug: "author",
+				label: "Author",
+				type: "reference",
+				storageless: true,
+				targetCollection: "people",
+			},
 		],
 	};
 	const JSONL_INPUT: SuggestInput = {

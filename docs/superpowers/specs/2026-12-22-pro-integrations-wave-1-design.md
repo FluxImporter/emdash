@@ -292,8 +292,10 @@ without `id`; an `id` of 201 characters; an attachment with an `ftp:` URL; `null
 ### 4.3 Source formats and the wizards (both platforms)
 
 The Source formats reference gains one rule: in JSON and JSON Lines, a key containing `.` is offered in the Map step's
-path list and by the suggester as an expression with the key in backticks (nested: ``meta.`a.b` ``). A key containing a
-backtick isn't offered. The engines don't change: they already read such expressions.
+path list and by the suggester as an expression with the key in backticks (nested: ``meta.`a.b` ``). In such a path
+every other key that isn't a plain name is in backticks too, by the rule `template-format.md` section 7.1 gives
+(`` `product-info`.`No. of units` ``); a path with no `.` in any key stays a `from` path. A key containing a backtick
+isn't offered. The engines don't change: they already read such expressions.
 
 ### 4.4 Shared files and fixtures
 

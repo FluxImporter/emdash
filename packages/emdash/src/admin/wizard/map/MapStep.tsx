@@ -369,6 +369,7 @@ export function MapStep() {
 							meta={state.meta}
 							blockers={blockers}
 							looks={looks}
+							format={state.sourceBlock.format}
 							selected={selected}
 							onSelect={setSelected}
 							onClear={(id) => setRow(id, null)}
