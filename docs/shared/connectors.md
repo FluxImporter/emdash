@@ -1260,18 +1260,20 @@ each entry as an API record (section 3.3), with rich text as HTML (section 3.5)
 lands in a URL a log might keep. Tokens are created per space under Settings → API keys. A delivery token reads only
 published content.
 
-**Hosts.** Pinned, chosen by `region` and `api`: `cdn.contentful.com` (`us`, `delivery`), `cdn.eu.contentful.com`
-(`eu`, `delivery`), `preview.contentful.com` (`us`, `preview`). `preview.eu.contentful.com` isn't documented (design
-appendix §12, F2), so `api: "preview"` with `region: "eu"` is `BAD_CONFIG` before any request: "Preview isn't available
-for EU spaces yet". A redirect is `CONNECT_FAILED`. Asset downloads (`images.ctfassets.net`, `assets.ctfassets.net` and
-the like) go through the core's media fetch, with its own guard.
+**Hosts.** Pinned, chosen by `region` and `api`, for the fetch and the pickers alike: `cdn.contentful.com` (`us`,
+`delivery`), `cdn.eu.contentful.com` (`eu`, `delivery`), `preview.contentful.com` (`us`, `preview`),
+`preview.eu.contentful.com` (`eu`, `preview`; Content Preview API reference, D32). A preview token fails on a `cdn`
+host, and an EU space on a US host. A redirect is `CONNECT_FAILED`. Asset downloads (`images.ctfassets.net`,
+`assets.ctfassets.net`, for EU spaces `images.eu.ctfassets.net`, `assets.eu.ctfassets.net`, and the like) go through
+the core's media fetch, with its own guard.
 
-**Picker** (section 2.8). Both answer the items in Contentful's order.
+**Picker** (section 2.8). Both use the fetch's host and the configured `environment`, and answer the items in
+Contentful's order.
 
 | Field | Route (EmDash; WordPress adds `flux-importer-pro/v1/`) | `after` | Items |
 | --- | --- | --- | --- |
-| `contentType` | `pro/contentful/content-types` | `space`, `token` | `GET /spaces/{space}/environments/{environment}/content_types?limit=1000`: each type's `sys.id`, labelled with its `name`. |
-| `locale` | `pro/contentful/locales` | `space`, `token` | `GET /spaces/{space}/environments/{environment}/locales?limit=1000`: each locale's `code`, labelled with its `name`. |
+| `contentType` | `pro/contentful/content-types` | `space`, `environment`, `region`, `api`, `token` | `GET /spaces/{space}/environments/{environment}/content_types?limit=1000`: each type's `sys.id`, labelled with its `name`. |
+| `locale` | `pro/contentful/locales` | `space`, `environment`, `region`, `api`, `token` | `GET /spaces/{space}/environments/{environment}/locales?limit=1000`: each locale's `code`, labelled with its `name`. |
 
 **Reading.** Every path starts with `/spaces/{space}/environments/{environment}`:
 
@@ -1282,8 +1284,10 @@ the like) go through the core's media fetch, with its own guard.
    names of `metadata.tags`.
 4. Entries: `GET …/entries?content_type=<id>&locale=<code>&include=1&limit=100&order=sys.createdAt,sys.id&cursor=true`
    (`locale` only when set), with cursor pagination, which the CDA recommends over `skip` for a whole collection. The
-   response's `pages.next` is a path with a `pageNext` token (`/spaces/…/entries?pageNext=<token>`). Each later page is
-   that path, on the same host, with `limit=<the current limit>` added; the fetch stops when `pages.next` is absent.
+   response's `pages.next` is a path with a `pageNext` token, documented without the environment
+   (`/spaces/{space}/entries?pageNext=<token>`). Only the `pageNext` value is read from it: each later page is
+   `GET …/entries?pageNext=<token>&limit=<the current limit>` on the configured environment's path and the same host
+   (D33), and the fetch stops when `pages.next` is absent.
    The CDA locks every parameter but `limit` into the cursor token (same page, "Pagination"), so a later page keeps
    `content_type`, `locale` and `include` and may change `limit`. Linked assets come in `includes.Asset`; links that
    can't be resolved (an unpublished asset) are listed in `errors` as `notResolvable`
@@ -1365,8 +1369,8 @@ as an API record (section 3.3), with Portable Text as HTML (section 3.5).
 | `projectId` | string | yes | `^[a-z0-9]{1,32}$`. |
 | `dataset` | string | yes | `^[a-z0-9][a-z0-9_-]{0,63}$`. |
 | `type` | string | yes | 1 to 256 characters. A choice from `pro/sanity/types`, `allowOther`. Sent as a GROQ parameter, never interpolated. |
-| `perspective` | `"published"` \| `"drafts"` | no, default `"published"` | A static choice. `drafts` needs a token. |
-| `language` | string | no | Read only documents whose `languageField` equals it (or that have no `languageField`, below), and pick this language from field-level translations. |
+| `perspective` | `"published"` \| `"drafts"` | no, default `"published"` | A static choice. `drafts` needs a token: without one it is `BAD_CONFIG`, "Reading drafts needs a token", before any request (D38). |
+| `language` | string | no | Read only documents whose `languageField` equals it (without `baseLanguage`, also those that have no `languageField`; below), and pick this language from field-level translations. |
 | `languageField` | string | no, default `language` | `^[A-Za-z_][A-Za-z0-9_]{0,63}$`. |
 | `baseLanguage` | string | no | With `language`: write `_translationOf`, the ID of the document's base-language version (below). |
 | `token` | string, secret | no | A robot token (Viewer is enough), 1 to 1,024 characters. Public datasets need none for published documents. |
@@ -1405,10 +1409,13 @@ built. A redirect is `CONNECT_FAILED`. Asset downloads (`cdn.sanity.io`) go thro
 | `type` | `pro/sanity/types` | `projectId`, `dataset` | The query `array::unique(*[!(_id in path("_.**"))]._type)` with `params` `{}`, on the `published` perspective (with the token when one is set): each type, labelled with itself, sorted in code-point order. Types starting with `sanity.` or `system.`, and `translation.metadata`, are left out. |
 
 **Reading** (paging by `_id`, as Sanity recommends over large offsets,
-<https://www.sanity.io/docs/content-lake/paginating-with-groq>). `<filter>` is `_type == $type`, or with `language`
-`_type == $type && (!defined(<languageField>) || <languageField> == $language)`. `languageField` is checked against
-its pattern before it goes into the query. A document without the language field is read whatever `language` says: a
-dataset that translates field by field has none, and `language` then only picks the values (below).
+<https://www.sanity.io/docs/content-lake/paginating-with-groq>). `<filter>` is `_type == $type`; with `language` and no
+`baseLanguage`, `_type == $type && (!defined(<languageField>) || <languageField> == $language)`; with `language` and
+`baseLanguage`, `_type == $type && <languageField> == $language` (D35). `languageField` is checked against its pattern
+before it goes into the query. Without `baseLanguage` a document without the language field is read whatever
+`language` says: a dataset that translates field by field has none, and `language` then only picks the values (below),
+and a base-language source keeps documents written before the translation plugin was added. A translation source
+(`baseLanguage` set) reads only documents labelled with its language.
 
 1. The check of section 4 (one request).
 2. Documents: the query `*[<filter> && _id > $lastId] | order(_id) [0...500]` with `params`
@@ -1458,7 +1465,7 @@ Portable Text may hold custom blocks beside the `block`s.
 
 | Answer | Code and message |
 | --- | --- |
-| `401`, `403` | `AUTH_FAILED`: "Sanity refused the token" (with `drafts` and no token: "Reading drafts needs a token"). |
+| `401`, `403` | `AUTH_FAILED`: "Sanity refused the token". |
 | `404` | `NOT_FOUND`, with Sanity's `message` (an unknown dataset or project). |
 | `400` | `BAD_CONFIG`, with the error's `description` (a GROQ error, such as a `languageField` that is a GROQ keyword). |
 | `429` | Wait `Retry-After` when it fits in the total, at most 3 times, then `RATE_LIMITED`. |
@@ -1528,6 +1535,8 @@ alone), with no query or fragment, and quoted through `quoteSafely`.
    (<https://docs.strapi.io/cms/api/rest/populate-select>); `populate=*` reaches one level, which reaches cover images,
    authors and categories. Deeper components need the `populate` fragment, which the docs explain.
 3. A response whose `data` items have an `attributes` object and no `documentId` is Strapi 4: `BAD_CONFIG` as above.
+   An empty Strapi 4 collection (`data: []`) can't be told apart, so it stages an empty file; its first entry then
+   fails the fetch as Strapi 4.
 
 **Output keys.** The metadata keys (section 3.3): `_id` (the `documentId`, shared by a document's locales), `_type`
 (the collection), `_locale` (the entry's `locale`, or `null`), `_createdAt`, `_updatedAt`, `_publishedAt` (`createdAt`,
@@ -1541,16 +1550,16 @@ tested before related documents):
 | Shape | Output |
 | --- | --- |
 | An array of Blocks nodes (a non-empty array whose every item is an object with a `type` in `paragraph`, `heading`, `list`, `quote`, `code`, `image` and a `children` array) | HTML, by the mapping of section 3.5 |
-| A media object (`url`, `mime` and `hash`) | an attachment object: `id` `strapi:` + SHA-256 hex of the base URL's origin (`https://cms.example.com`, no trailing `/`) and the media `hash`, each followed by LF; `url` made absolute against the base URL's origin when it starts with `/` (the local upload provider's form); `filename` `name`; `type` `mime`; `size` (Strapi gives KB: × 1,000, rounded); `width`, `height` when they are numbers; then `alt` (`alternativeText`) and `caption`, `null` when Strapi gives none |
+| A media object (`url`, `mime` and `hash`) | an attachment object: `url` made absolute against the whole base URL, path prefix included, when it starts with `/` (the local upload provider's form: `https://example.com/cms` and `/uploads/a.jpg` give `https://example.com/cms/uploads/a.jpg`, D34), else kept; `id` `strapi:` + SHA-256 hex of that absolute `url` followed by LF; `filename` `name`; `type` `mime`; `size` (Strapi gives KB: × 1,000, rounded); `width`, `height` when they are numbers; then `alt` (`alternativeText`) and `caption`, `null` when Strapi gives none |
 | A list of media objects | list of attachment objects |
 | A related document (an object with `documentId`) | its `documentId` |
 | A list of related documents | list of `documentId`s |
 | A component, a repeatable component, a dynamic-zone item (`__component`) | kept as objects, values normalised, so a child map can read them; a component's `id` is kept |
 | A string (Markdown rich text, text, UID) | kept as it is |
 
-The identity uses `hash`, not the media `id`, because a Blocks `image` node's image object has `hash` but no `id`
-(`@strapi/blocks-react-renderer` types). So one file is one media item whether it appears in a media field, in Blocks,
-or both. Markdown and plain text are both strings, and a read-only token can't read which a field is; the preset maps
+The identity uses the absolute `url`, not the media `id`, because a Blocks `image` node's image object has `url` and
+`hash` but no `id` (`@strapi/blocks-react-renderer` types). So one file is one media item whether it appears in a
+media field, in Blocks, or both, and a replaced file (a new `hash`, so a new `url`) is a new one. Markdown and plain text are both strings, and a read-only token can't read which a field is; the preset maps
 a body as HTML (the design appendix's D7; owner question 6).
 
 **Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
@@ -1615,7 +1624,10 @@ requires. It is the one secret allowed in a URL: it is never logged and never qu
 `Authorization: Ghost <token>`. The key is split at `:`; the secret is hex-decoded; the token is a JWT with the header
 `{"alg":"HS256","typ":"JWT","kid":"<id>"}` and the payload `{"iat":<now>,"exp":<now + 300>,"aud":"/admin/"}`, in that
 key order, JSON without spaces, `now` in whole seconds (rounded down), each part base64url without padding, signed with
-HMAC-SHA-256. A new token is made when less than 60 s of it is left. HMAC with SHA-256 is deterministic, so
+HMAC-SHA-256. A token is made at the start of a fetch or picker call and reused for each of its requests; a new one
+is made when less than 60 s of it is left. A fetch's 120 s total never runs past that, so in practice a token lives
+for one fetch or one picker call: the renewal is defensive, and each platform's unit test covers it
+(`ghost/jwt-reused` pins the reuse). HMAC with SHA-256 is deterministic, so
 `docs/shared/fixtures/connectors/ghost-jwt.json` pins the exact token for a fixed clock on both platforms. The current
 token joins the stored secrets in the map `quoteSafely` withholds, so an upstream message that echoes it is never
 quoted.
@@ -2185,7 +2197,8 @@ Where the tables above leave a choice, `docs/shared/fixtures/rich-text/` pins th
   Strapi's by media `hash` (section 2.16). An image's `src` is its entry's `url` and its `data-flux-attachment-id` its
   entry's `id`, so a file in a field and in rich text is one media item. An image whose asset isn't in the map writes
   nothing, as does one whose entry's `url` isn't `http` or `https`. A Contentful embedded asset is an image when its
-  entry's `type` starts with `image/`.
+  entry's `type` starts with `image/`. Any other embedded asset is a link, so one whose `url` isn't `http` or `https`
+  keeps its label as a paragraph without a link (`<p>title, else file name</p>`), as a refused scheme does.
 - **Alt text and captions.** Contentful's come from the asset (its `description` and `title`, as the map entry has
   them); Sanity's and Strapi's from the node (`alt` and `caption`; `alternativeText` and `caption`), not from the map.
   A `null` or missing one is "none".
@@ -2194,18 +2207,25 @@ Where the tables above leave a choice, `docs/shared/fixtures/rich-text/` pins th
   gets its own `<a>`. A Contentful `asset-hyperlink` whose asset isn't in the map keeps its text, without a link, as a
   refused scheme does.
 - **"Its children's text"** (Contentful's and Strapi's last row) is the text of every text node under the node, in
-  order, escaped as text with each LF as `<br>`, without marks or links and with no element around it.
-- **Code** follows the text rules: `<`, `&` and `"` are escaped, and each LF is `<br>`, as in Notion's code blocks.
+  order, escaped as text with each LF as `<br>`, without marks or links and with no element around it, at block level
+  too: an unknown block between two paragraphs writes its bare text between them (`Note: bold<p>After.</p>`), as the
+  tables say. Each platform's HTML handling then reads it as its own paragraph.
+- **Code** follows the text rules: `<`, `&` and `"` are escaped, and each LF is `<br>`, as in Notion's code blocks. A
+  Sanity code block whose `language` is `""` has no language: `<pre><code>`, without a class.
 - **Sanity marks** that are neither a known decorator nor the key of a `markDefs` entry are ignored. A `listItem`
-  other than `bullet` and `number` is a `bullet`.
+  other than `bullet` and `number` is a `bullet`. An item shallower than the first item's level joins the top list,
+  and its level becomes the top from then on (levels 2, 1, 2: the third item nests inside the second).
 - **Empty blocks.** A Contentful `blockquote`, a Sanity `blockquote` and a Strapi `quote` whose content writes no
   characters are skipped, as paragraphs and headings are. A table cell's empty paragraphs give an empty cell.
 - **Table cells.** A Contentful `table-header-cell` outside a header row stays a `<th>`, inside `<tbody>`.
+- **Link schemes** are allowed, not denied: only a URL that starts with `http:`, `https:` or `mailto:` (in any case)
+  is a link. So `vbscript:`, `JaVaScRiPt:`, and a `javascript:` URL with a space or tab before it keep their text, as
+  a relative URL does.
 
 ## 4. Change detection
 
 A schedule skips an unchanged source, as URL sources do with `ETag`. A run with `force` skips the checks and always
-fetches (a SQL kind's watermark check still runs, only to store the new `state`; below).
+fetches (a SQL kind's watermark check and the Wave 6 check still run, only to store the new `state`; below).
 
 - **Files.** The connector records the chosen file's path, size and modification time. Before downloading, it compares
   them with the last successful fetch: all three equal means unchanged, and nothing is downloaded. After a download,
@@ -2282,7 +2302,7 @@ fetches (a SQL kind's watermark check still runs, only to store the new `state`;
      means unchanged: the previous file is kept, and only `state.startedAt` moves, with `fullAt` as step 3 says. The links in the kept
      file have expired by the next run, and refresh (section 3.3) covers any new media.
 
-- **Contentful, Sanity, Strapi, Ghost** (Wave 6, design appendix §4.5, D23). `state` holds the configuration fields
+- **Contentful, Sanity, Strapi, Ghost** (Wave 6, design appendix §4.5, D31, D36). `state` holds the configuration fields
   that shape the output, then the check's answer, then `fullAt`:
 
   | Connector | `state` |
@@ -2298,7 +2318,8 @@ fetches (a SQL kind's watermark check still runs, only to store the new `state`;
   writes it (`""` when there is no record), and `fullAt` the start of the last fetch that read everything, an ISO
   8601 UTC instant with milliseconds.
 
-  1. **The check** runs first on every fetch, and its answer is the new `state`'s `count` and `updated`:
+  1. **The check** runs first on every fetch, with `force` too (D36), and its answer is the new `state`'s `count` and
+     `updated`:
 
      | CMS | Check |
      | --- | --- |
@@ -2645,8 +2666,8 @@ Sections 2.6, 2.7, 2.9, 2.10 and 2.11 map each answer, and their messages say wh
 
 Wave 6 adds no code. Contentful, Sanity, Strapi and Ghost (sections 2.14 to 2.17) use `BAD_CONFIG`, `CONNECT_FAILED`,
 `AUTH_FAILED`, `NOT_FOUND`, `TOO_LARGE`, `TIMEOUT` and `RATE_LIMITED` as those sections map them. `BAD_CONFIG` also
-covers a refused Strapi `populate` fragment, a Strapi 4 server, Contentful preview with the EU region, a Sanity GROQ
-error and a Ghost source with both keys or neither. `CONNECT_FAILED` also covers a guard refusal or a redirect of a
+covers a refused Strapi `populate` fragment, a Strapi 4 server, Sanity drafts without a token, a Sanity GROQ error and
+a Ghost source with both keys or neither. `CONNECT_FAILED` also covers a guard refusal or a redirect of a
 Strapi or Ghost URL. Ghost withholds its Content key and its current JWT from every quoted message, as stored secrets
 are.
 
@@ -2922,24 +2943,55 @@ Settled:
   Flux Importer Pro marks `google` `required`, and a `google` callback without `iss` is refused. The design appendix
   (§4.3) said to accept an absent `iss`. The cost: if Google ever omits `iss`, every Google sign-in fails with `mixup`;
   the remedy is to flip the `google` profile's flag in a Pro release, with no free-core release.
-
-- **D21 Dedicated CMS connectors (Wave 6, owner, 2026-12-23).** Contentful, Sanity, Strapi and Ghost each get a thin
+- **D29 Dedicated CMS connectors (Wave 6, owner, 2026-12-23).** Contentful, Sanity, Strapi and Ghost each get a thin
   connector that writes API records (sections 2.14 to 2.17), plus one preset per CMS over it, rather than a preset over
   the URL source or the GraphQL connector. Over the URL source Contentful loses `includes` after the first page, so
   assets can't be resolved, and its rich text stays JSON; Sanity's `_id` paging isn't a URL paging kind; Strapi's
   Blocks are JSON and its media URLs relative; Ghost's members-only posts and newsletters need the Admin key's JWT,
   which a URL source can't mint. The presets still carry the field mapping. (Design appendix D1.)
-- **D22 Rich text through HTML (Wave 6, owner, 2026-12-23).** Contentful Rich Text, Sanity Portable Text (not passed
+- **D30 Rich text through HTML (Wave 6, owner, 2026-12-23).** Contentful Rich Text, Sanity Portable Text (not passed
   through to EmDash as Portable Text) and Strapi Blocks are converted to HTML in the Pro connectors, at fetch time, by
   one normative mapping each with exact-byte rules (section 3.5), pinned by shared fixtures as Notion's blocks are.
   EmDash turns the HTML into Portable Text with the core's existing converter; WordPress stores it through
   `wp_kses_post`. No free core gains a rich-text format, no vendor renderer is used, and Ghost needs no converter.
   Embedded entries, custom blocks other than images and code, and Ghost embed cards are dropped and documented.
   (Design appendix D3 and D10.)
-- **D23 Change detection by count and newest time (Wave 6, owner, 2026-12-23).** The four CMS connectors can't tell
+- **D31 Change detection by count and newest time (Wave 6, owner, 2026-12-23).** The four CMS connectors can't tell
   exactly whether anything changed: a check of the record count and the newest update time (and Contentful's assets)
   skips an unchanged source, and a full fetch runs at least every 24 hours and with every `force`, as Airtable does
   (D14; section 4). (Design appendix D8.)
+- **D32 Contentful preview in the EU (Wave 6, coordinator ruling on review I2, 2026-12-23).** `region` `eu` with `api`
+  `preview` reads from `preview.eu.contentful.com`, which the Content Preview API reference gives as the EU base URL
+  and the EU data residency page lists. This replaces the design appendix's F2 refusal (`BAD_CONFIG` "Preview isn't
+  available for EU spaces yet"), which rested on the host not being documented.
+- **D33 Contentful later pages on the configured environment (Wave 6, coordinator ruling on review I3, 2026-12-23).**
+  The CDA documents `pages.next` without the environment segment (`/spaces/:space_id/entries?pageNext=…`). The
+  connector reads only its `pageNext` value and requests `/spaces/{space}/environments/{environment}/entries` with
+  `pageNext` and `limit`, so a source on an environment other than `master` never drifts to the space's default.
+  The live check confirms the form (design appendix F3a).
+- **D34 Strapi relative media under a path prefix (Wave 6, coordinator ruling on review I4, 2026-12-23).** A media
+  `url` starting with `/` is made absolute against the whole base URL, path prefix included
+  (`https://example.com/cms` + `/uploads/a.jpg` is `https://example.com/cms/uploads/a.jpg`): Strapi served under a
+  subpath behind a proxy stores `/uploads/…` relative to its own root, and its admin prefixes the backend URL the same
+  way. The attachment ID is the SHA-256 of that absolute URL. This replaces the design appendix §4.3's origin-only rule.
+- **D35 The Sanity language filter (Wave 6, coordinator ruling on review I5, 2026-12-23).** Without `baseLanguage`, a
+  document that has no language field passes the filter (`!defined(<languageField>) || <languageField> == $language`):
+  a dataset that translates field by field has none, and the base-language source keeps documents written before the
+  translation plugin was added. With `baseLanguage` (a translation source, document-level by definition) the filter is
+  strict (`<languageField> == $language`), so an unlabelled document is never imported as a translation. The design
+  appendix §4.2's strict filter alone would read nothing from a field-level dataset.
+- **D36 The Wave 6 check runs on every fetch (Wave 6, implementer, confirmed by review, 2026-12-23).** The check of
+  section 4 runs first on every fetch, with `force` and when a full fetch is due too, and its answer is always the new
+  state's `count` and `updated`. Values from the full read could disagree with the check's (Strapi's `total`, Ghost's
+  date format), and a full fetch can't give Contentful's asset count. It costs one request (two for Contentful), which
+  section 5 counts. This refines the design appendix §4.5's "unless force … one check runs first".
+- **D37 Contentful's refusals (Wave 6, implementer, confirmed by review, 2026-12-23).** A response over 7 MB halves
+  `limit` 100, 50, 25, 12, 10, keeps the smaller `limit` for the rest of the fetch, and is `TOO_LARGE` at 10; the CDA
+  lets `limit` change on a later cursor page. A `400 InvalidQuery` naming `unknownContentType` is `NOT_FOUND`, since
+  the check's `entries` request answers it before the schema request could answer `404` (section 2.14).
+- **D38 Sanity drafts need a token (Wave 6, review minor 6, 2026-12-23).** `perspective` `drafts` without a token is
+  `BAD_CONFIG` before any request: "Reading drafts needs a token". Sanity may answer an anonymous drafts query with
+  published documents only, and the user would believe drafts had been imported.
 
 The Wave 6 owner questions (design appendix §14, questions 1 to 15) were all answered with their defaults on
 2026-12-23: among them, one manual live check before the go that re-records the Contentful and Sanity exchanges (1),

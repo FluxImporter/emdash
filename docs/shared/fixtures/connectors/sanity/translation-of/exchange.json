@@ -21,7 +21,7 @@
 				"authorization": "Bearer test-sanity-token-not-real"
 			},
 			"body": {
-				"query": "{\"n\": count(*[_type == $type && (!defined(language) || language == $language)]), \"u\": *[_type == $type && (!defined(language) || language == $language)] | order(_updatedAt desc)[0]._updatedAt}",
+				"query": "{\"n\": count(*[_type == $type && language == $language]), \"u\": *[_type == $type && language == $language] | order(_updatedAt desc)[0]._updatedAt}",
 				"params": {
 					"type": "post",
 					"language": "fr"
@@ -52,7 +52,7 @@
 				"authorization": "Bearer test-sanity-token-not-real"
 			},
 			"body": {
-				"query": "*[_type == $type && (!defined(language) || language == $language) && _id > $lastId] | order(_id) [0...500]",
+				"query": "*[_type == $type && language == $language && _id > $lastId] | order(_id) [0...500]",
 				"params": {
 					"type": "post",
 					"language": "fr",

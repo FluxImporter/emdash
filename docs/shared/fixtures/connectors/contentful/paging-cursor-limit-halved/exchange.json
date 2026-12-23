@@ -321,7 +321,7 @@
 					],
 					"includes": {},
 					"pages": {
-						"next": "/spaces/fluxspace001/environments/master/entries?pageNext=eyJjIjoiYmxvZ1Bvc3QiLCJwIjoxfQ"
+						"next": "/spaces/fluxspace001/entries?pageNext=eyJjIjoiYmxvZ1Bvc3QiLCJwIjoxfQ"
 					}
 				}
 			}
@@ -451,7 +451,7 @@
 					],
 					"includes": {},
 					"pages": {
-						"next": "/spaces/fluxspace001/environments/master/entries?pageNext=eyJjIjoiYmxvZ1Bvc3QiLCJwIjoyfQ"
+						"next": "/spaces/fluxspace001/entries?pageNext=eyJjIjoiYmxvZ1Bvc3QiLCJwIjoyfQ"
 					}
 				}
 			}

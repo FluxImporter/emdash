@@ -48,7 +48,7 @@
 	],
 	"assets": {
 		"odd_1a2b3c": {
-			"id": "strapi:ffd7253ae9a9700f05e84c13874492baf5e8ead8f4b686e75aa627d5dc170097",
+			"id": "strapi:e0c79ee4850b5fa3796f10a1e8fbbe0be45296dccfa01e6142912d52158169d4",
 			"url": "javascript:alert(1)",
 			"filename": "desk-lamp.jpg",
 			"type": "image/jpeg",

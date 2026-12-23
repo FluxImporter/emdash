@@ -145,8 +145,10 @@ layout above as it is. Their conventions:
   recording is built from the providers' public API reference pages (the design appendix's §15 lists them), not
   captured from a live service. The owner accepted the one manual live check before the go (design appendix §12,
   question 1): once the capture accounts exist, the Contentful and Sanity exchanges are re-recorded from real
-  responses, by hand, with the secrets replaced by these test values, and any fact that fails (F2 to F4, F6, F8, F10)
-  is fixed on both platforms before release. Until then, treat a response body here as the documented shape, not as
+  responses, by hand, with the secrets replaced by these test values, and any fact that fails (F3, F3a, F4, F6, F8,
+  F10) is fixed on both platforms before release. The Strapi and Ghost exchanges are re-recorded the same way against
+  the local Docker Strapi 5 and Ghost of the release checks (Task 17), which settles F8, F10 and F12 in the fixtures
+  themselves. Until then, treat a response body here as the documented shape, not as
   proof of it.
 - **Clock and credentials.** Every case uses the clock `2026-12-01T12:00:00.000Z`. The tokens are
   `test-contentful-token-not-real`, `test-contentful-preview-token-not-real`, `test-sanity-token-not-real` and
@@ -164,7 +166,8 @@ layout above as it is. Their conventions:
 - **What a case can't say.** A header a connector must not send isn't expressible (`requests[].headers` compares only
   the headers it lists), and nor is text a message must not contain. So each suite also checks: no `authorization`
   header in `sanity/public-no-token` and `strapi/public-no-token`; no Ghost token in the message of
-  `ghost/jwt-echo-withheld`; no Content key in the message of `ghost/redirect-key-withheld`; no e-mail address in any
+  `ghost/jwt-echo-withheld`; no Content key in the message of `ghost/redirect-key-withheld` or `ghost/guard-refused`
+  (EmDash's guard names only the host; WordPress's `HostGuard` message is held to the same rule); no e-mail address in any
   Ghost output.
 
 ### `expected.*`
@@ -268,10 +271,12 @@ content of 16 of 20 pages read, under either reading of the 350 ms pacing), `pic
 second `incomplete`: the notice), `refresh-block-file`, `refresh-property-file` (item 2 of a `files` property),
 `refresh-gone` (the cover was removed: `null`).
 
-Contentful (`connectors.md` §2.14 and §4), 29 cases, space `fluxspace001`, environment `master`. A fetch makes the two
+Contentful (`connectors.md` §2.14 and §4), 32 cases, space `fluxspace001`, environment `master`. A fetch makes the two
 checks first, then the schema, tags and entries requests: `entries-basic` (the default locale, unset, so no `locale`
 parameter; a resolved hero image, an author link, an empty trailing paragraph in the rich text, a `Date` with an offset
-written with `Z`), `paging-cursor` (`pages.next`, then the next page with `pageNext` and `limit`), `paging-cursor-limit-halved`
+written with `Z`), `paging-cursor` (`pages.next` in the documented form, without the environment; the next page on the
+configured path with `pageNext` and `limit`), `paging-cursor-environment` (the same on environment `staging`: every
+request stays on `/environments/staging/`, and the attachment IDs hash `staging`), `paging-cursor-limit-halved`
 (page 2 refused as too big at 100, repeated at 50, and the rest of the fetch at 50), `all-field-types` (each type of
 §2.14's table, and a `disabled` field left out), `field-types-key` (a Markdown `Text` body beside a `RichText` one, as
 `_fieldTypes` shows), `rich-text-field`, `assets-resolved` (an image and a PDF without dimensions), `asset-not-resolvable`
@@ -279,24 +284,27 @@ written with `Z`), `paging-cursor` (`pages.next`, then the next page with `pageN
 IDs), `assets-stable` (one asset in two entries and in rich text: one ID), `asset-replaced` (the asset check moved and
 the asset's `file.url` changed: a new ID for the same asset ID), `locale-fr`, `locale-fallback` (`fr-CA` falling back
 to `fr`, as the CDA answers; a field neither has is `null`), `tags` (a tag the listing lacks gives its ID),
-`preview-api`, `eu-region`, `eu-preview-refused` (`BAD_CONFIG`, no request), `response-too-big` (refused at 100, 50, 25,
+`preview-api`, `eu-region` (assets on `images.eu.ctfassets.net`), `eu-preview` (`preview.eu.contentful.com`, D32), `response-too-big` (refused at 100, 50, 25,
 12 and 10: `TOO_LARGE` naming entries 1 to 10), `check-unchanged` (two requests), `check-changed-asset` (only the asset
-check moved: a full fetch), `full-due` (25 hours since `fullAt`: a full fetch though the checks are equal),
+check moved: a full fetch), `check-changed-same-output` (the same, with `previous.sha256` the output's own: unchanged,
+with the new state), `full-due` (25 hours since `fullAt`: a full fetch though the checks are equal),
 `rate-limited-reset` (`429`, `X-Contentful-RateLimit-Reset: 2`, then `200`), `rate-limited-thrice` (`429` waited 3
 times, then `RATE_LIMITED`), `token-invalid`, `content-type-missing` (the check's `400 InvalidQuery` with
 `unknownContentType`: `NOT_FOUND`), `bad-content-type-id` (`BAD_CONFIG`, no request), `name-collision` (Contentful
 field IDs start with a letter, so none can take a metadata key's name: fields named `id`, `type`, `locale`, `tags`,
-`createdAt` and `fieldTypes` stay as they are, with no `_2`), `picker-content-types`, `picker-locales`.
+`createdAt` and `fieldTypes` stay as they are, with no `_2`), `picker-content-types`, `picker-locales`, `picker-content-types-eu-preview` (EU preview
+on environment `staging`: the pickers use the fetch's host and environment).
 
-Sanity (`connectors.md` §2.15 and §4), 22 cases, project `flux0proj`, dataset `production`: `documents-basic`,
+Sanity (`connectors.md` §2.15 and §4), 23 cases, project `flux0proj`, dataset `production`: `documents-basic`,
 `paging-by-id` (a full page of 500, then 2, the second page from `post-0500`), `portable-text-field`, `images-and-files`
 (an image with `alt` and `caption`, a gallery, a PDF), `asset-missing` (an asset the assets query doesn't return:
 `null`, and nothing in Portable Text), `references` (strong, weak, and a `drafts.` reference, which loses its prefix),
 `slug-objects` (at the top level and nested), `nested-arrays` (object arrays with `_key`, Portable Text, images and
 references inside them, and an array of arrays), `drafts-perspective` (`perspective=drafts`; a draft overlay's
-`_originalId` left out), `language-filter`, `field-level-i18n-v5` and `field-level-i18n-v4` (`language` picks the `fr`
+`_originalId` left out), `drafts-no-token` (`BAD_CONFIG`, no request, D38), `language-filter` (no `baseLanguage`: a
+document without the language field is read, with `_locale` `fr`), `field-level-i18n-v5` and `field-level-i18n-v4` (`language` picks the `fr`
 value in the plugin's `language` and `_key` shapes; a list without `fr` is `null`; documents without a language field
-pass the filter), `translation-of` (`baseLanguage` `en`: the metadata in both shapes, a `drafts.` reference, and a
+pass the filter), `translation-of` (`baseLanguage` `en`: the strict filter, D35; the metadata in both shapes, a `drafts.` reference, and a
 document with none: `null`), `public-no-token`, `union-keys` (keys in order of first appearance, `null` where missing;
 `_originalId` and `_system` left out), `check-unchanged`, `check-changed`, `rate-limited` (`429`, `Retry-After: 2`,
 then `200`), `token-invalid`, `dataset-missing`, `query-error` (a `languageField` of `in`, a GROQ keyword:
@@ -307,13 +315,13 @@ Strapi (`connectors.md` §2.16 and §4), 26 cases on `https://cms.example.com`, 
 `v4-refused` (the check answers in Strapi 4's `attributes` shape: `BAD_CONFIG`), `paging` (101 entries: pages of 100
 and 1), `max-limit-lower` (the server answers pages of 2: three entries over `pageCount` 2), `blocks-field`,
 `markdown-field` (a string, kept as it is), `media-relative-url` (`/uploads/…` made absolute; KB × 1,000; a PDF
-without dimensions), `media-absolute-url` (an S3 URL kept; the ID still from the origin and `hash`),
+without dimensions), `media-absolute-url` (an S3 URL kept, and the ID from it),
 `media-has-document-id` (media objects carry `documentId` and stay files), `same-file-cover-and-blocks` (one ID),
 `relations` (a single relation, a list, `null` and `[]`), `components-and-dynamic-zone` (a component with its `id`
 and a media field, a repeatable component, dynamic-zone items with `__component`), `locale` (`localizations` left
 out), `draft-status` (`status=draft`; `_publishedAt` `null`), `populate-fragment` (its pairs on the entries request,
 not on the check), `populate-refused` (`BAD_CONFIG`, no request), `base-path-prefix` (`https://example.com/cms`:
-`/cms/api/…`, media made absolute against `https://example.com`), `public-no-token`, `check-unchanged`,
+`/cms/api/…`, and `/uploads/…` made absolute as `https://example.com/cms/uploads/…`, D34), `public-no-token`, `check-unchanged`,
 `check-changed`, `forbidden` (`403`: `AUTH_FAILED` with the remedy), `collection-missing` (`404`: `NOT_FOUND` with the
 remedy), `guard-refused`, `redirect-refused` (`http` to `https`: the target cut to `https://cms.example.com`),
 `picker-locales`, `picker-locales-forbidden` (`403`: no items and the notice).
@@ -324,10 +332,10 @@ empty `html` for a members-only post, written as given), `admin-key-posts`, `adm
 `email_only` `true`), `admin-status-all` (no status filter: a draft and a scheduled post), `paging` (101 posts:
 `meta.pagination.next` 2, then `null`), `tags-and-authors` (an internal tag kept with its `visibility`; two authors,
 whose Admin API e-mail addresses are dropped), `dates-with-offset` (`+02:00`, `-05:00` and `+01:00` written with
-`Z`), `subdirectory-install` (`https://example.com/blog`: `/blog/ghost/api/…`), `jwt-renewed` (the check answers
-after 100 s on the replay's clock and the page request still carries the token of `ghost-jwt.json`: a token is kept
-while more than 60 s of it is left, which a fetch's 120 s total never runs past, so a connector that made a new token
-for each request fails the case; renewal itself is each platform's unit test), `jwt-echo-withheld` (a `401` whose
+`Z`), `subdirectory-install` (`https://example.com/blog`: `/blog/ghost/api/…`), `jwt-reused` (the check answers `429` with
+`Retry-After: 50` twice, so the page request comes 100 s into the fetch on the replay's clock, with no answer near the
+15 s request limit, and every request carries the token of `ghost-jwt.json`: a connector that made a new token for
+each request fails the case; renewal itself is each platform's unit test, `connectors.md` §2.17), `jwt-echo-withheld` (a `401` whose
 message echoes the token: `AUTH_FAILED`, the token never quoted), `check-unchanged`, `check-changed`, `bad-key`,
 `not-ghost` (`404` with an HTML page: `NOT_FOUND` with the remedy), `guard-refused`, `redirect-refused` (a custom
 domain's Admin API redirected to `*.ghost.io`, which the message names), `redirect-key-withheld` (a Content API
@@ -386,7 +394,8 @@ no Ghost site accepts, with a fixed clock and the exact token `connectors.md` §
 (`2026-12-01T12:00:00Z`), `iat` and `exp` (`now` and `now + 300`, in seconds), `header` and `payload` (the JSON texts,
 in their key order and without spaces) and `token`. HMAC-SHA-256 is deterministic, so any correct signer gives exactly
 these bytes: WebCrypto `HMAC` with `SHA-256` on EmDash (Node and workerd), `hash_hmac('sha256', …, true)` on
-WordPress, the secret hex-decoded first in both. The token was computed once with a throwaway Node script
+WordPress, the secret hex-decoded first in both. On WordPress, encode the header and payload with
+`JSON_UNESCAPED_SLASHES`: PHP's `json_encode` writes `"\/admin\/"` otherwise, and the token no longer matches. The token was computed once with a throwaway Node script
 (`node:crypto` HMAC), then the script was deleted; the unit test recomputes it.
 
 ## `../rich-text/`
@@ -401,19 +410,22 @@ trailing newline (`contentful/empty-document.html` is empty).
 - `sanity/<case>.json`: `{ "blocks", "assets" }`, a Portable Text array, and each asset `_id` to its attachment object
   (§2.15, without `alt` and `caption`).
 - `strapi/<case>.json`: `{ "blocks", "assets" }`, a Blocks array, and each media `hash` to its attachment object
-  (§2.16).
+  (§2.16, its `id` from its absolute `url`).
 
-Each mapping has one case per row of its node table, named after the row, then these: Contentful `marks-all`,
+Each mapping has one case per row of its node table, named after the row, then these: Contentful
+`embedded-asset-other-unsafe-url`, `marks-all`,
 `marks-nesting`, `unsafe-links`, `unsafe-image-src`, `empty-trailing-paragraph`, `paragraph-only-embedded-entry`,
 `list-item-paragraphs`, `list-item-nested-list`, `table-header-row`, `table-cell-paragraphs`,
-`apostrophe-not-escaped`, `empty-document`; Sanity `list-levels`, `list-level-jump`, `list-mixed`, `inline-object`,
+`apostrophe-not-escaped`, `empty-document`; Sanity `list-levels`, `list-level-jump`, `list-level-shallower`, `list-mixed`, `inline-object`,
+`code-block-empty-language`,
 `unsafe-links`, `unsafe-image-src`, `newlines`, `custom-blocks-dropped`; Strapi `nested-list-first`, `unsafe-links`,
 `unsafe-image-src`, `modifiers-all`, `empty-paragraph`. The rows' cases are Contentful `document`, `paragraph`,
 `headings`, `lists`, `blockquote`, `hr`, `table`, `embedded-asset-image`, `embedded-asset-other`, `hyperlink`,
 `asset-hyperlink`, `entry-hyperlink`, `embedded-entries`, `text-marks`, `unknown-node`; Sanity `block-normal`,
 `block-headings`, `block-blockquote`, `list-items`, `decorators`, `link-annotation`, `other-annotation`,
 `inline-node`, `image-block`, `code-block`, `custom-block`; Strapi `paragraph`, `headings`, `lists`, `quote`, `code`,
-`image`, `link`, `text-modifiers`, `unknown-node`. `connectors.md` §3.5, "What the fixtures settle", gives the
+`image`, `link`, `text-modifiers`, `unknown-node`. Each `unsafe-links` case holds `javascript:`, `data:`, `vbscript:`, `JaVaScRiPt:`, and `javascript:`
+after a space and after a tab, none of which may become a link. `connectors.md` §3.5, "What the fixtures settle", gives the
 readings they pin where the tables leave a choice.
 
 The attachment IDs in the asset maps and in the Contentful and Strapi exchanges' outputs were computed once with a

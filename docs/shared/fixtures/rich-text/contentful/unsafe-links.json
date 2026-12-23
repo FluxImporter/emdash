@@ -103,6 +103,86 @@
 					},
 					{
 						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "vbscript:msgbox(1)"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "vb",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "JaVaScRiPt:alert(1)"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "mixed",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": " javascript:alert(1)"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "space",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": " ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "\tjavascript:alert(1)"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "tab",
+								"marks": [],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
 						"value": " <script>alert(1)</script>",
 						"marks": [],
 						"data": {}

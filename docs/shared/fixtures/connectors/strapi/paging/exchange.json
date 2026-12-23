@@ -70,8 +70,7 @@
 							"title": "Lamp 1",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 2,
@@ -79,8 +78,7 @@
 							"title": "Lamp 2",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 3,
@@ -88,8 +86,7 @@
 							"title": "Lamp 3",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 4,
@@ -97,8 +94,7 @@
 							"title": "Lamp 4",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 5,
@@ -106,8 +102,7 @@
 							"title": "Lamp 5",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 6,
@@ -115,8 +110,7 @@
 							"title": "Lamp 6",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 7,
@@ -124,8 +118,7 @@
 							"title": "Lamp 7",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 8,
@@ -133,8 +126,7 @@
 							"title": "Lamp 8",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 9,
@@ -142,8 +134,7 @@
 							"title": "Lamp 9",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 10,
@@ -151,8 +142,7 @@
 							"title": "Lamp 10",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 11,
@@ -160,8 +150,7 @@
 							"title": "Lamp 11",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 12,
@@ -169,8 +158,7 @@
 							"title": "Lamp 12",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 13,
@@ -178,8 +166,7 @@
 							"title": "Lamp 13",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 14,
@@ -187,8 +174,7 @@
 							"title": "Lamp 14",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 15,
@@ -196,8 +182,7 @@
 							"title": "Lamp 15",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 16,
@@ -205,8 +190,7 @@
 							"title": "Lamp 16",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 17,
@@ -214,8 +198,7 @@
 							"title": "Lamp 17",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 18,
@@ -223,8 +206,7 @@
 							"title": "Lamp 18",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 19,
@@ -232,8 +214,7 @@
 							"title": "Lamp 19",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 20,
@@ -241,8 +222,7 @@
 							"title": "Lamp 20",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 21,
@@ -250,8 +230,7 @@
 							"title": "Lamp 21",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 22,
@@ -259,8 +238,7 @@
 							"title": "Lamp 22",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 23,
@@ -268,8 +246,7 @@
 							"title": "Lamp 23",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 24,
@@ -277,8 +254,7 @@
 							"title": "Lamp 24",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 25,
@@ -286,8 +262,7 @@
 							"title": "Lamp 25",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 26,
@@ -295,8 +270,7 @@
 							"title": "Lamp 26",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 27,
@@ -304,8 +278,7 @@
 							"title": "Lamp 27",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 28,
@@ -313,8 +286,7 @@
 							"title": "Lamp 28",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 29,
@@ -322,8 +294,7 @@
 							"title": "Lamp 29",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 30,
@@ -331,8 +302,7 @@
 							"title": "Lamp 30",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 31,
@@ -340,8 +310,7 @@
 							"title": "Lamp 31",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 32,
@@ -349,8 +318,7 @@
 							"title": "Lamp 32",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 33,
@@ -358,8 +326,7 @@
 							"title": "Lamp 33",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 34,
@@ -367,8 +334,7 @@
 							"title": "Lamp 34",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 35,
@@ -376,8 +342,7 @@
 							"title": "Lamp 35",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 36,
@@ -385,8 +350,7 @@
 							"title": "Lamp 36",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 37,
@@ -394,8 +358,7 @@
 							"title": "Lamp 37",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 38,
@@ -403,8 +366,7 @@
 							"title": "Lamp 38",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 39,
@@ -412,8 +374,7 @@
 							"title": "Lamp 39",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 40,
@@ -421,8 +382,7 @@
 							"title": "Lamp 40",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 41,
@@ -430,8 +390,7 @@
 							"title": "Lamp 41",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 42,
@@ -439,8 +398,7 @@
 							"title": "Lamp 42",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 43,
@@ -448,8 +406,7 @@
 							"title": "Lamp 43",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 44,
@@ -457,8 +414,7 @@
 							"title": "Lamp 44",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 45,
@@ -466,8 +422,7 @@
 							"title": "Lamp 45",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 46,
@@ -475,8 +430,7 @@
 							"title": "Lamp 46",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 47,
@@ -484,8 +438,7 @@
 							"title": "Lamp 47",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 48,
@@ -493,8 +446,7 @@
 							"title": "Lamp 48",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 49,
@@ -502,8 +454,7 @@
 							"title": "Lamp 49",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 50,
@@ -511,8 +462,7 @@
 							"title": "Lamp 50",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 51,
@@ -520,8 +470,7 @@
 							"title": "Lamp 51",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 52,
@@ -529,8 +478,7 @@
 							"title": "Lamp 52",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 53,
@@ -538,8 +486,7 @@
 							"title": "Lamp 53",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 54,
@@ -547,8 +494,7 @@
 							"title": "Lamp 54",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 55,
@@ -556,8 +502,7 @@
 							"title": "Lamp 55",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 56,
@@ -565,8 +510,7 @@
 							"title": "Lamp 56",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 57,
@@ -574,8 +518,7 @@
 							"title": "Lamp 57",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 58,
@@ -583,8 +526,7 @@
 							"title": "Lamp 58",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 59,
@@ -592,8 +534,7 @@
 							"title": "Lamp 59",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 60,
@@ -601,8 +542,7 @@
 							"title": "Lamp 60",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 61,
@@ -610,8 +550,7 @@
 							"title": "Lamp 61",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 62,
@@ -619,8 +558,7 @@
 							"title": "Lamp 62",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 63,
@@ -628,8 +566,7 @@
 							"title": "Lamp 63",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 64,
@@ -637,8 +574,7 @@
 							"title": "Lamp 64",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 65,
@@ -646,8 +582,7 @@
 							"title": "Lamp 65",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 66,
@@ -655,8 +590,7 @@
 							"title": "Lamp 66",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 67,
@@ -664,8 +598,7 @@
 							"title": "Lamp 67",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 68,
@@ -673,8 +606,7 @@
 							"title": "Lamp 68",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 69,
@@ -682,8 +614,7 @@
 							"title": "Lamp 69",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 70,
@@ -691,8 +622,7 @@
 							"title": "Lamp 70",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 71,
@@ -700,8 +630,7 @@
 							"title": "Lamp 71",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 72,
@@ -709,8 +638,7 @@
 							"title": "Lamp 72",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 73,
@@ -718,8 +646,7 @@
 							"title": "Lamp 73",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 74,
@@ -727,8 +654,7 @@
 							"title": "Lamp 74",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 75,
@@ -736,8 +662,7 @@
 							"title": "Lamp 75",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 76,
@@ -745,8 +670,7 @@
 							"title": "Lamp 76",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 77,
@@ -754,8 +678,7 @@
 							"title": "Lamp 77",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 78,
@@ -763,8 +686,7 @@
 							"title": "Lamp 78",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 79,
@@ -772,8 +694,7 @@
 							"title": "Lamp 79",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 80,
@@ -781,8 +702,7 @@
 							"title": "Lamp 80",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 81,
@@ -790,8 +710,7 @@
 							"title": "Lamp 81",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 82,
@@ -799,8 +718,7 @@
 							"title": "Lamp 82",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 83,
@@ -808,8 +726,7 @@
 							"title": "Lamp 83",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 84,
@@ -817,8 +734,7 @@
 							"title": "Lamp 84",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 85,
@@ -826,8 +742,7 @@
 							"title": "Lamp 85",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 86,
@@ -835,8 +750,7 @@
 							"title": "Lamp 86",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 87,
@@ -844,8 +758,7 @@
 							"title": "Lamp 87",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 88,
@@ -853,8 +766,7 @@
 							"title": "Lamp 88",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 89,
@@ -862,8 +774,7 @@
 							"title": "Lamp 89",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 90,
@@ -871,8 +782,7 @@
 							"title": "Lamp 90",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 91,
@@ -880,8 +790,7 @@
 							"title": "Lamp 91",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 92,
@@ -889,8 +798,7 @@
 							"title": "Lamp 92",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 93,
@@ -898,8 +806,7 @@
 							"title": "Lamp 93",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 94,
@@ -907,8 +814,7 @@
 							"title": "Lamp 94",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 95,
@@ -916,8 +822,7 @@
 							"title": "Lamp 95",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 96,
@@ -925,8 +830,7 @@
 							"title": "Lamp 96",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 97,
@@ -934,8 +838,7 @@
 							"title": "Lamp 97",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 98,
@@ -943,8 +846,7 @@
 							"title": "Lamp 98",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 99,
@@ -952,8 +854,7 @@
 							"title": "Lamp 99",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 100,
@@ -961,8 +862,7 @@
 							"title": "Lamp 100",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						}
 					],
 					"meta": {
@@ -1002,8 +902,7 @@
 							"title": "Lamp 101",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-20T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						}
 					],
 					"meta": {

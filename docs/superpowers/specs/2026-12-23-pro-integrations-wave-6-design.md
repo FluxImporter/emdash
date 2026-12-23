@@ -113,7 +113,8 @@ fields are mapped by the presets, not by a hint.
 ### 4.1 Contentful (`contentful`)
 
 **API.** The Content Delivery API (CDA), `https://cdn.contentful.com`, or `https://cdn.eu.contentful.com` for EU data
-residency; the Content Preview API (`preview.contentful.com`) for drafts
+residency; the Content Preview API (`preview.contentful.com`, or `preview.eu.contentful.com` for EU data residency)
+for drafts
 (<https://www.contentful.com/developers/docs/references/content-delivery-api/>).
 
 **Configuration.**
@@ -607,10 +608,10 @@ store and never written to `config` (the secret names join `connectors.md` §2's
 
 | Host | Used by | Rule |
 | --- | --- | --- |
-| `cdn.contentful.com`, `cdn.eu.contentful.com`, `preview.contentful.com` | Contentful | Pinned, chosen by `region` and `api`. `preview.eu.contentful.com` joins only once F2 is confirmed. |
+| `cdn.contentful.com`, `cdn.eu.contentful.com`, `preview.contentful.com`, `preview.eu.contentful.com` | Contentful | Pinned, chosen by `region` and `api` (F2; `connectors.md` D32). |
 | `<projectId>.api.sanity.io` | Sanity | Pinned pattern: `projectId` checked against its rule before the host is built. |
 | The Strapi base URL, the Ghost admin domain | Strapi, Ghost | The core's guard (Wave 3 §3.1, `connectors.md` D15): public addresses only, private ones in development, no redirect followed. |
-| `images.ctfassets.net`, `assets.ctfassets.net` and the like, `cdn.sanity.io`, the Strapi upload host, Ghost's image host | The core's media download | Not the connector: the core's media fetch and its guard. |
+| `images.ctfassets.net`, `assets.ctfassets.net`, their EU forms `images.eu.ctfassets.net`, `assets.eu.ctfassets.net`, and the like, `cdn.sanity.io`, the Strapi upload host, Ghost's image host | The core's media download | Not the connector: the core's media fetch and its guard. |
 
 The Pro README's "Outbound hosts" table gains these rows.
 
@@ -696,7 +697,8 @@ The Pro README's "Outbound hosts" table gains these rows.
 | # | Fact | Status |
 | --- | --- | --- |
 | F1 | Contentful CDA: Bearer token, `cdn.eu.contentful.com` for EU, 55 req/s uncached (78 paid), cursor pagination with every parameter but `limit` locked in the cursor, `include` up to 10, `notResolvable` errors, 7 MB responses. | CDA reference, links and technical limits pages (2026-12-23). |
-| F2 | `preview.eu.contentful.com` exists for EU preview. | **Not found in the docs.** Until it is confirmed, `api: "preview"` with `region: "eu"` is refused as `BAD_CONFIG` ("Preview isn't available for EU spaces yet"), and the host isn't pinned. If the live check confirms it before the go, the host and the case are added in the same release. |
+| F2 | `preview.eu.contentful.com` exists for EU preview. | **Answered** (review of the contract, 2026-12-23): the Content Preview API reference gives it as the EU base URL, and the EU data residency page lists it. The host is pinned and `eu` with `preview` is supported (`connectors.md` D32, which replaces the refusal this row first set). |
+| F3a | The exact form of the CDA's `pages.next`: with or without the `/environments/{environment}` segment. | **Documented without it** (the CDA reference's example is `/spaces/:space_id/entries?pageNext=…`). The connector reads only the `pageNext` value and builds each later request on the configured environment's path (`connectors.md` D33), so either form works. Live check for the form, and that the token keeps the environment. |
 | F3 | Cursor pagination works with `content_type`, `locale` and `include`. | **Largely answered**: the CDA locks every parameter but `limit` in the cursor. Live check for `include`. |
 | F4 | How the CDA refuses a response over 7 MB. | **Status not documented.** The halving rule triggers on any `400` whose message mentions the size. Live check. |
 | F5 | Sanity `v2025-02-19` defaults to `published`; 500 req/s per IP; `_id` paging. | Query, limits and pagination pages. |
@@ -709,15 +711,16 @@ The Pro README's "Outbound hosts" table gains these rows.
 | F12 | Ghost email-only newsletters have status `sent` and `email_only: true`. | **To confirm** against the local Docker Ghost (Task 17); the filter falls back to `email_only:true` if not. |
 | F13 | Workers: 50 subrequests on Free, 10,000 on Paid; 128 MB per isolate. | Cloudflare Workers limits page (Wave 3 F6). |
 
-**Confirming F2-F4, F6, F8 and F10 before the go.** Recorded exchanges written from the docs can't settle them.
+**Confirming F3, F3a, F4, F6, F8 and F10 before the go.** Recorded exchanges written from the docs can't settle them.
 Programme call 4 keeps live accounts for articles, so this needs the owner's answer (open question 1):
 
 - **If the owner agrees** (the default): once the capture accounts exist, a builder runs one manual live check before
   the go. They confirm each fact against the owner's Contentful space and Sanity project and re-record the Contentful
   and Sanity exchanges from the real responses, by hand, with secrets replaced by test values. Any fact that fails is
   fixed on both platforms before release. F8, F10 and F12 are also checked against the local Docker Strapi and Ghost,
-  which are emulators, not accounts. The release notes say the facts were confirmed.
-- **If not**: EU preview stays refused (F2), and the other facts ship unconfirmed. The release notes, the Pro
+  which are emulators, not accounts, and the Strapi and Ghost exchanges are re-recorded against them by hand at the same
+time. The release notes say the facts were confirmed.
+- **If not**: the facts ship unconfirmed. The release notes, the Pro
   changelog and each docs page say so plainly ("Contentful responses over 7 MB and Sanity document translations are
   untested against the live API"), and the first article capture confirms them, with a fix release on both platforms
   if one fails.
@@ -752,8 +755,8 @@ animations only, a top and an end `GuideCTA`, links to the docs page, `/pricing/
 
 Most important first. Each has the default the builder takes if there is no answer. The plan repeats this list.
 
-1. **One manual live check before the go.** *Default:* yes, once the capture accounts exist: confirm F2-F4, F6, F8 and
-   F10 and re-record the Contentful and Sanity exchanges from real responses, by hand, before release.
+1. **One manual live check before the go.** *Default:* yes, once the capture accounts exist: confirm F3, F3a, F4, F6, F8
+   and F10 and re-record the Contentful and Sanity exchanges from real responses, by hand, before release.
 2. **Test spaces and accounts.** *Default:* the owner creates a free Contentful space (a small blog model with a second
    locale, a delivery and a preview token) and a free Sanity project (blog template, two languages, a Viewer robot
    token), keys in 1Password; Strapi and Ghost run locally in Docker, with no accounts.

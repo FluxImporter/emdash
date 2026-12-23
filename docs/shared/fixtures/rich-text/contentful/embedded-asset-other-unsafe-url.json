@@ -1,0 +1,32 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "embedded-asset-block",
+				"data": {
+					"target": {
+						"sys": {
+							"type": "Link",
+							"linkType": "Asset",
+							"id": "ftpAsset1"
+						}
+					}
+				},
+				"content": []
+			}
+		]
+	},
+	"assets": {
+		"ftpAsset1": {
+			"id": "contentful:47052c338aaf71a285c16df8e4a0b211e996020dac95e4560b52d4e6c98f72e6",
+			"url": "ftp://files.example.com/fluxspace001/spec.pdf",
+			"filename": "spec.pdf",
+			"type": "application/pdf",
+			"size": 88123,
+			"title": "Spec & sizes",
+			"description": null
+		}
+	}
+}

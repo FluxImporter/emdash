@@ -57,6 +57,62 @@
 				},
 				{
 					"type": "text",
+					"text": " "
+				},
+				{
+					"type": "link",
+					"url": "vbscript:msgbox(1)",
+					"children": [
+						{
+							"type": "text",
+							"text": "vb"
+						}
+					]
+				},
+				{
+					"type": "text",
+					"text": " "
+				},
+				{
+					"type": "link",
+					"url": "JaVaScRiPt:alert(1)",
+					"children": [
+						{
+							"type": "text",
+							"text": "mixed"
+						}
+					]
+				},
+				{
+					"type": "text",
+					"text": " "
+				},
+				{
+					"type": "link",
+					"url": " javascript:alert(1)",
+					"children": [
+						{
+							"type": "text",
+							"text": "space"
+						}
+					]
+				},
+				{
+					"type": "text",
+					"text": " "
+				},
+				{
+					"type": "link",
+					"url": "\tjavascript:alert(1)",
+					"children": [
+						{
+							"type": "text",
+							"text": "tab"
+						}
+					]
+				},
+				{
+					"type": "text",
 					"text": " <script>alert(1)</script>"
 				}
 			]

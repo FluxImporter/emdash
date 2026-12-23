@@ -34,7 +34,7 @@
 				"body": {
 					"query": "{\"n\": count(*[_type == $type && (!defined(language) || language == $language)]), \"u\": *[_type == $type && (!defined(language) || language == $language)] | order(_updatedAt desc)[0]._updatedAt}",
 					"result": {
-						"n": 2,
+						"n": 3,
 						"u": "2026-11-21T10:15:00Z"
 					},
 					"ms": 4
@@ -83,6 +83,14 @@
 							"_updatedAt": "2026-11-21T10:15:00Z",
 							"language": "fr",
 							"title": "Lampadaires et lecture"
+						},
+						{
+							"_createdAt": "2026-10-15T09:00:00Z",
+							"_id": "post-legacy-1",
+							"_rev": "rev9AbCdEf",
+							"_type": "post",
+							"_updatedAt": "2026-10-16T10:15:00Z",
+							"title": "Lampes : le guide (avant les traductions)"
 						}
 					],
 					"ms": 4

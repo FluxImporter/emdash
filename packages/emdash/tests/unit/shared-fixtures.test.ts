@@ -1077,6 +1077,7 @@ const WAVE_6_CASES: Record<string, string[]> = {
 	contentful: [
 		"entries-basic",
 		"paging-cursor",
+		"paging-cursor-environment",
 		"paging-cursor-limit-halved",
 		"all-field-types",
 		"field-types-key",
@@ -1091,10 +1092,11 @@ const WAVE_6_CASES: Record<string, string[]> = {
 		"tags",
 		"preview-api",
 		"eu-region",
-		"eu-preview-refused",
+		"eu-preview",
 		"response-too-big",
 		"check-unchanged",
 		"check-changed-asset",
+		"check-changed-same-output",
 		"full-due",
 		"rate-limited-reset",
 		"rate-limited-thrice",
@@ -1104,6 +1106,7 @@ const WAVE_6_CASES: Record<string, string[]> = {
 		"name-collision",
 		"picker-content-types",
 		"picker-locales",
+		"picker-content-types-eu-preview",
 	],
 	sanity: [
 		"documents-basic",
@@ -1115,6 +1118,7 @@ const WAVE_6_CASES: Record<string, string[]> = {
 		"slug-objects",
 		"nested-arrays",
 		"drafts-perspective",
+		"drafts-no-token",
 		"language-filter",
 		"field-level-i18n-v5",
 		"field-level-i18n-v4",
@@ -1168,7 +1172,7 @@ const WAVE_6_CASES: Record<string, string[]> = {
 		"tags-and-authors",
 		"dates-with-offset",
 		"subdirectory-install",
-		"jwt-renewed",
+		"jwt-reused",
 		"jwt-echo-withheld",
 		"check-unchanged",
 		"check-changed",
@@ -1199,6 +1203,7 @@ const RICH_TEXT_CASES: Record<string, string[]> = {
 		"embedded-entries",
 		"text-marks",
 		"unknown-node",
+		"embedded-asset-other-unsafe-url",
 		"marks-all",
 		"marks-nesting",
 		"unsafe-links",
@@ -1226,8 +1231,10 @@ const RICH_TEXT_CASES: Record<string, string[]> = {
 		"custom-block",
 		"list-levels",
 		"list-level-jump",
+		"list-level-shallower",
 		"list-mixed",
 		"inline-object",
+		"code-block-empty-language",
 		"unsafe-links",
 		"unsafe-image-src",
 		"newlines",
@@ -1380,15 +1387,16 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 		}
 	});
 
-	it("strapi attachment IDs hash the base URL's origin and the media hash", () => {
+	it("strapi attachment IDs hash the media's absolute URL, a relative one resolved against the whole base URL", () => {
 		for (const name of WAVE_6_CASES.strapi ?? []) {
 			const exchange = readExchange("strapi", name);
-			const origin = new URL(exchange.config.url ?? "").origin;
+			const base = (exchange.config.url ?? "").replace(/\/$/, "");
 			const known = new Set<string>();
 			for (const r of exchange.requests) {
 				walk(r.response.body, (v) => {
-					if (v !== null && typeof v === "object" && "hash" in v && "mime" in v) {
-						known.add(`strapi:${sha256(`${origin}\n${String((v as { hash: unknown }).hash)}\n`)}`);
+					if (v !== null && typeof v === "object" && "hash" in v && "mime" in v && "url" in v) {
+						const url = String((v as { url: unknown }).url);
+						known.add(`strapi:${sha256(`${url.startsWith("/") ? base + url : url}\n`)}`);
 					}
 				});
 			}
@@ -1399,6 +1407,48 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 		const ids = attachmentIds(readRecords("strapi", "same-file-cover-and-blocks"), "strapi:");
 		expect(ids).toHaveLength(2);
 		expect(new Set(ids).size).toBe(1);
+		// Under a path prefix, a relative media URL keeps the prefix.
+		expect(JSON.stringify(readRecords("strapi", "base-path-prefix"))).toContain(
+			'"url":"https://example.com/cms/uploads/desk_lamp_3f2a1b9c.jpg"',
+		);
+	});
+
+	it("rich-text strapi asset maps take their IDs from each entry's url", () => {
+		for (const name of RICH_TEXT_CASES.strapi ?? []) {
+			const { assets }: { assets: Record<string, { id: string; url: string }> } = JSON.parse(
+				readFileSync(join(richText, "strapi", `${name}.json`), "utf8"),
+			);
+			for (const a of Object.values(assets)) {
+				expect(a.id, `strapi/${name}`).toBe(`strapi:${sha256(`${a.url}\n`)}`);
+			}
+		}
+	});
+
+	it("contentful later pages stay on the configured environment's path", () => {
+		for (const name of [
+			"paging-cursor",
+			"paging-cursor-environment",
+			"paging-cursor-limit-halved",
+		]) {
+			const exchange = readExchange("contentful", name);
+			const env = exchange.config.environment ?? "master";
+			for (const r of exchange.requests) {
+				expect(r.path, `contentful/${name}`).toMatch(
+					new RegExp(`^/spaces/fluxspace001/environments/${env}/`),
+				);
+				const next = (r.response.body as { pages?: { next?: string } })?.pages?.next;
+				if (next)
+					expect(next, `contentful/${name}`).toMatch(/^\/spaces\/fluxspace001\/entries\?pageNext=/);
+			}
+		}
+	});
+
+	it("ghost/jwt-reused reaches 100 s with no answer taking 15 s", () => {
+		const exchange: { requests: { wait?: { min: number }; response: { delayMs?: number } }[] } =
+			JSON.parse(readFileSync(join(connectors, "ghost", "jwt-reused", "exchange.json"), "utf8"));
+		const waited = exchange.requests.reduce((s, r) => s + (r.wait?.min ?? 0), 0);
+		expect(waited).toBeGreaterThanOrEqual(100_000);
+		for (const r of exchange.requests) expect(r.response.delayMs ?? 0).toBeLessThan(15_000);
 	});
 
 	it("ghost output carries no e-mail address", () => {
@@ -1408,7 +1458,7 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 				? readFileSync(join(connectors, "ghost", name, "expected.jsonl"), "utf8")
 				: "";
 			if (name === "tags-and-authors") expect(text).toContain("ben@example.com");
-			expect(out, `ghost/${name}`).not.toMatch(/@example\.com/);
+			expect(out, `ghost/${name}`).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
 		}
 	});
 });

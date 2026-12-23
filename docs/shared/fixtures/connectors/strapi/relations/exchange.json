@@ -75,8 +75,7 @@
 								"email": "ada@example.com",
 								"createdAt": "2026-10-01T09:00:00.000Z",
 								"updatedAt": "2026-10-01T09:00:00.000Z",
-								"publishedAt": "2026-10-01T09:00:00.000Z",
-								"locale": null
+								"publishedAt": "2026-10-01T09:00:00.000Z"
 							},
 							"categories": [
 								{
@@ -86,8 +85,7 @@
 									"slug": "lighting",
 									"createdAt": "2026-10-01T09:00:00.000Z",
 									"updatedAt": "2026-10-01T09:00:00.000Z",
-									"publishedAt": "2026-10-01T09:00:00.000Z",
-									"locale": null
+									"publishedAt": "2026-10-01T09:00:00.000Z"
 								},
 								{
 									"id": 5,
@@ -96,16 +94,14 @@
 									"slug": "desks",
 									"createdAt": "2026-10-01T09:00:00.000Z",
 									"updatedAt": "2026-10-01T09:00:00.000Z",
-									"publishedAt": "2026-10-01T09:00:00.000Z",
-									"locale": null
+									"publishedAt": "2026-10-01T09:00:00.000Z"
 								}
 							],
 							"editor": null,
 							"related": [],
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-21T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						}
 					],
 					"meta": {

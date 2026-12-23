@@ -22,11 +22,88 @@
 				"authorization": "Ghost eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2NyJ9.eyJpYXQiOjE3OTYxMjY0MDAsImV4cCI6MTc5NjEyNjcwMCwiYXVkIjoiL2FkbWluLyJ9.WOhEZAOhFvdW5CA4ngJnuBe_5ikXGjRtU63AsEezFS0"
 			},
 			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"retry-after": "50"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Too many requests",
+							"context": null,
+							"type": "TooManyRequestsError",
+							"details": null,
+							"property": null,
+							"help": null,
+							"code": null,
+							"id": "a1b2c3d4-0000-4000-8000-000000000050",
+							"ghostErrorCode": null
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/admin/posts/",
+			"query": [
+				["limit", "1"],
+				["order", "updated_at desc"],
+				["fields", "updated_at"],
+				["filter", "status:[published,sent]"]
+			],
+			"headers": {
+				"accept-version": "v5.0",
+				"authorization": "Ghost eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2NyJ9.eyJpYXQiOjE3OTYxMjY0MDAsImV4cCI6MTc5NjEyNjcwMCwiYXVkIjoiL2FkbWluLyJ9.WOhEZAOhFvdW5CA4ngJnuBe_5ikXGjRtU63AsEezFS0"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"retry-after": "50"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Too many requests",
+							"context": null,
+							"type": "TooManyRequestsError",
+							"details": null,
+							"property": null,
+							"help": null,
+							"code": null,
+							"id": "a1b2c3d4-0000-4000-8000-000000000050",
+							"ghostErrorCode": null
+						}
+					]
+				}
+			},
+			"wait": {
+				"min": 50000,
+				"max": 50000
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/admin/posts/",
+			"query": [
+				["limit", "1"],
+				["order", "updated_at desc"],
+				["fields", "updated_at"],
+				["filter", "status:[published,sent]"]
+			],
+			"headers": {
+				"accept-version": "v5.0",
+				"authorization": "Ghost eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2NyJ9.eyJpYXQiOjE3OTYxMjY0MDAsImV4cCI6MTc5NjEyNjcwMCwiYXVkIjoiL2FkbWluLyJ9.WOhEZAOhFvdW5CA4ngJnuBe_5ikXGjRtU63AsEezFS0"
+			},
+			"response": {
 				"status": 200,
 				"headers": {
 					"content-type": "application/json; charset=utf-8"
 				},
-				"delayMs": 100000,
 				"body": {
 					"posts": [
 						{
@@ -44,6 +121,10 @@
 						}
 					}
 				}
+			},
+			"wait": {
+				"min": 50000,
+				"max": 50000
 			}
 		},
 		{

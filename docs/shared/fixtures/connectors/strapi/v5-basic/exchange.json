@@ -72,8 +72,7 @@
 							"description": "What to look for.",
 							"createdAt": "2026-11-01T09:00:00.000Z",
 							"updatedAt": "2026-11-21T10:15:00.000Z",
-							"publishedAt": "2026-11-01T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-01T09:30:00.000Z"
 						},
 						{
 							"id": 2,
@@ -83,8 +82,7 @@
 							"description": null,
 							"createdAt": "2026-11-02T09:00:00.000Z",
 							"updatedAt": "2026-11-22T10:15:00.000Z",
-							"publishedAt": "2026-11-02T09:30:00.000Z",
-							"locale": null
+							"publishedAt": "2026-11-02T09:30:00.000Z"
 						}
 					],
 					"meta": {
