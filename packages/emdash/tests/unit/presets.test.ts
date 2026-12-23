@@ -19,6 +19,7 @@ const readJson = (url: URL): unknown => JSON.parse(readFileSync(url, "utf8"));
 const preset = (id: string) => readJson(new URL(`${id}.json`, presetsDir)) as PresetFile;
 const RSS = preset("rss");
 const MERCHANT = preset("google-merchant");
+const WORDPRESS = preset("wordpress");
 const variantOf = (p: PresetFile, id: string) =>
 	p.variants.find((v) => v.id === id) as PresetVariant;
 
@@ -63,6 +64,41 @@ describe("presetProblems", () => {
 	it("accepts the shipped presets", () => {
 		expect(presetProblems(RSS)).toEqual([]);
 		expect(presetProblems(MERCHANT)).toEqual([]);
+		expect(presetProblems(WORDPRESS)).toEqual([]);
+	});
+
+	it("takes post_status as a role's WordPress target, and no other bare core field", () => {
+		const withStatus = structuredClone(RSS);
+		withStatus.roles = {
+			...withStatus.roles,
+			title: { label: "Title", match: ["title"], wordpress: "post_status" },
+		};
+		expect(presetProblems(withStatus)).toEqual([]);
+		const withDate = structuredClone(RSS);
+		withDate.roles = {
+			...withDate.roles,
+			title: { label: "Title", match: ["title"], wordpress: "post_date" },
+		};
+		expect(presetProblems(withDate)).toEqual([
+			expect.stringContaining("roles.title.wordpress: not a WordPress target"),
+		]);
+	});
+
+	it("keeps a WordPress post that isn't public unpublished on WordPress (connectors.md D43)", async () => {
+		const fields = variantOf(WORDPRESS, "post").template.fields as Record<string, { expr: string }>;
+		const compiled = compileExpression((fields.post_status as { expr: string }).expr);
+		if (!compiled.ok) throw new Error(compiled.problem);
+		const got = [];
+		for (const record of [
+			{ status: "publish", protected: false },
+			{ status: "private", protected: false },
+			{ status: "draft", protected: false },
+			{ status: "publish", protected: true },
+		]) {
+			const result = await compiled.expression.evaluate(record);
+			got.push(result.ok ? result.value : result.message);
+		}
+		expect(got).toEqual(["publish", "private", "draft", "draft"]);
 	});
 
 	it("names a field key that isn't a role, an unknown key and a left-out template key", () => {

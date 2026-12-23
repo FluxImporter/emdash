@@ -167,7 +167,8 @@ if (presetsInvalid) {
 // docs/shared/fixtures/connectors/: hand-written and normative (its README), so neither generated
 // nor compared. Only their shape is checked, with --check too: every exchange.json is valid JSON;
 // every notion-blocks/<case>.json has its <case>.html (and the other way round); every
-// wxr/<case>.xml has its <case>.jsonl unless its <case>.config.json expects an error; and every
+// wxr/<case>.xml has its <case>.jsonl unless its <case>.config.json expects an error or is a picker
+// case; and every
 // mirror/<case>/ has previous.jsonl, listing.json, fetched.jsonl and expected.jsonl.
 // `--connectors <dir>` checks another folder (the unit test's broken copy).
 // ---------------------------------------------------------------------------------------------
@@ -208,7 +209,8 @@ function connectorProblems(dir) {
 			problems.push(`${shown(file)}: the case "${name}" has no ${name}${other}`);
 		}
 	}
-	// Wave 5: wxr/<case>.xml has its <case>.jsonl, unless its <case>.config.json expects an error.
+	// Wave 5: wxr/<case>.xml has its <case>.jsonl, unless its <case>.config.json expects an error or
+	// is a picker case (`picker`, with the expected `items`).
 	const wxr = join(dir, "wxr");
 	const wxrFiles = new Set(all.filter((p) => dirname(p) === wxr));
 	const parsed = (file) => {
@@ -233,12 +235,20 @@ function connectorProblems(dir) {
 				problems.push(`${shown(file)}: the case "${name}" has no ${name}.xml`);
 			continue;
 		}
-		const error = wxrFiles.has(config) ? parsed(config)?.error : undefined;
+		const caseConfig = wxrFiles.has(config) ? parsed(config) : undefined;
+		const error = caseConfig?.error;
+		const picker = caseConfig?.picker;
 		const hasJsonl = wxrFiles.has(join(wxr, `${name}.jsonl`));
-		if (error === undefined && !hasJsonl) {
+		if (error === undefined && picker === undefined && !hasJsonl) {
 			problems.push(`${shown(file)}: the case "${name}" has no ${name}.jsonl`);
 		} else if (error !== undefined && hasJsonl) {
 			problems.push(`${shown(file)}: the case "${name}" expects ${error} and has a ${name}.jsonl`);
+		} else if (picker !== undefined && hasJsonl) {
+			problems.push(`${shown(file)}: the case "${name}" is a picker case and has a ${name}.jsonl`);
+		} else if (picker !== undefined && !Array.isArray(caseConfig?.items)) {
+			problems.push(
+				`${shown(file)}: the picker case "${name}" has no items in ${name}.config.json`,
+			);
 		}
 	}
 	// Wave 5: every mirror/<case>/ has its four files; its JSON files parse.

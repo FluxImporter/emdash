@@ -97,6 +97,38 @@
     <wp:meta_key>broken</wp:meta_key>
     <wp:meta_value><![CDATA[a:2:{i:0;s:3:"red";]]></wp:meta_value>
   </wp:postmeta>
+  <wp:postmeta>
+    <wp:meta_key>float_one</wp:meta_key>
+    <wp:meta_value><![CDATA[d:1;]]></wp:meta_value>
+  </wp:postmeta>
+  <wp:postmeta>
+    <wp:meta_key>float_one_point_zero</wp:meta_key>
+    <wp:meta_value><![CDATA[d:1.0;]]></wp:meta_value>
+  </wp:postmeta>
+  <wp:postmeta>
+    <wp:meta_key>negative_zero</wp:meta_key>
+    <wp:meta_value><![CDATA[d:-0;]]></wp:meta_value>
+  </wp:postmeta>
+  <wp:postmeta>
+    <wp:meta_key>infinity</wp:meta_key>
+    <wp:meta_value><![CDATA[d:INF;]]></wp:meta_value>
+  </wp:postmeta>
+  <wp:postmeta>
+    <wp:meta_key>not_a_number</wp:meta_key>
+    <wp:meta_value><![CDATA[d:NAN;]]></wp:meta_value>
+  </wp:postmeta>
+  <wp:postmeta>
+    <wp:meta_key>past_2_53</wp:meta_key>
+    <wp:meta_value><![CDATA[i:9007199254740993;]]></wp:meta_value>
+  </wp:postmeta>
+  <wp:postmeta>
+    <wp:meta_key>reference</wp:meta_key>
+    <wp:meta_value><![CDATA[a:2:{i:0;s:1:"x";i:1;R:2;}]]></wp:meta_value>
+  </wp:postmeta>
+  <wp:postmeta>
+    <wp:meta_key>escaped_string</wp:meta_key>
+    <wp:meta_value><![CDATA[S:3:"abc";]]></wp:meta_value>
+  </wp:postmeta>
 </item>
   </channel>
 </rss>

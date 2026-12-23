@@ -6,7 +6,7 @@ Recorded API exchanges for the HTTPS connectors (`docs/shared/connectors.md` §2
 neither compares nor removes them. Its `--check` checks their shape only: every `exchange.json` is valid JSON; every
 `notion-blocks/<case>.json` has its `<case>.html` (and the other way round); every `../rich-text/<kind>/<case>.json`
 is valid JSON and has its `<case>.html` (and the other way round); every `wxr/<case>.xml` has its `<case>.jsonl`,
-unless its `<case>.config.json` expects an error, and then has none; and every `mirror/<case>/` has
+unless its `<case>.config.json` expects an error or is a picker case, and then has none; and every `mirror/<case>/` has
 `previous.jsonl`, `listing.json`, `fetched.jsonl` and `expected.jsonl`. Both Pro plugins replay every case from pinned copies
 (EmDash Pro: `packages/connectors/test/fixtures/shared/`; WordPress Pro: its own pinned copy), each with the emdash
 commit it came from in a `SOURCE` file. **A changed fixture is a contract change** (`../README.md`).
@@ -357,19 +357,31 @@ redirect whose `Location` carries `?key=`: the message names `https://www.exampl
 
 **Where the recordings come from.** The REST answers and the WXR 1.2 export were recorded on 2026-12-23 from a
 throwaway local WordPress 7.1.5 container (the official `wordpress` image with MariaDB 11.4,
-`WP_ENVIRONMENT_TYPE=local`), seeded with posts, pages, a `book` type with a `genre` taxonomy, an `event` type
+`WP_ENVIRONMENT_TYPE=local`), seeded with posts, pages, a `book` type with a `genre` taxonomy (registered on posts
+too), an `event` type
 registered under another namespace, a featured image, drafts, comments and an application password. They were then
 trimmed (`_links`, `avatar_urls`, `media_details` and `class_list` removed), the container's address
 `http://127.0.0.1:9471` replaced by `https://blog.example.com`, and the dates of the seeded draft and pending posts
 moved before the clock. The container is gone; nothing in these files came from a live site. These parts are
 **doc-derived**, written by hand from the REST API handbook and WordPress core's shapes rather than recorded:
 
-- the generated posts of `paging-total-pages`, `total-changed-restart` and `total-changed-twice` (100 to 201 posts,
-  each cut to the fields the connector reads);
+- the generated posts of `paging-total-pages`, `total-changed-restart`, `total-changed-twice` and
+  `page-past-last-restart` (100 to 201 posts, each cut to the fields the connector reads);
 - the error items of `author-embed` (`rest_user_cannot_view`) and `no-featured-image` (`rest_post_invalid_id`);
-- the reordered `wp:term` lists of `terms-by-taxonomy-not-index`, and the `image_credit` taxonomy of `name-collision`;
+- the reordered `wp:term` lists of `terms-by-taxonomy-not-index`, and the taxonomy named `featured_image` of
+  `name-collision`;
 - the third and fourth posts of the incremental cases, and the edits between their two fetches;
-- the 3xx, 404 HTML, 503 and index answers of the discovery and error cases;
+- the protected post of `protected-post`, built from the recorded second post as WordPress answers a protected post
+  without its password (`content` and `excerpt` `""`, `protected: true`, the title prefixed "Protected: ");
+- the 3xx, 404 HTML, 400, 401 and 503 answers and the index of the discovery and error cases, among them
+  `auth-401-wrong-password`'s `incorrect_password`, which follows core's `rest_application_password_check_errors`
+  (the container answered a wrong password with `rest_forbidden_context` on the `context=edit` page instead, which
+  `auth-401-header-dropped` records);
+- **the taxonomies answer of most post cases.** The container registered `genre` on posts too, so its recorded
+  `taxonomies?type=post` has `category`, `post_tag` and `genre`. Only `custom-taxonomy`, `terms-by-taxonomy-not-index`,
+  `with-app-password-raw-title`, `without-password-entities`, `date-gmt-null-for-draft` and `status-param-refused`
+  keep that answer; every other post case has it cut to `category` and `post_tag`, with the posts' third `wp:term`
+  list and `genres` field removed to match. Each case is consistent with itself;
 - the WXR 1.0 and 1.1 files, written from those versions' namespaces and element sets, and every WXR case but
   `wxr-1.2-posts`, built from the recorded export's items in WordPress's export format.
 
@@ -378,7 +390,8 @@ store.
 
 **Credentials.** The user is `editor` and the application password `test-wordpress-app-password-not-real`, so
 `authorization` is `Basic ZWRpdG9yOnRlc3Qtd29yZHByZXNzLWFwcC1wYXNzd29yZC1ub3QtcmVhbA==`. Nothing looks like a real
-application password (WordPress's are six groups of four characters); the unit test checks it.
+application password (WordPress's are six groups of four characters); the unit test checks it, and decodes every
+recorded `authorization` to check it is exactly that pair.
 
 ### `wordpress/<case>/`
 
@@ -387,9 +400,11 @@ exchange names it, as above. No key is new. In each:
 
 - `config` is the source's configuration without `appPassword`, which is in `secrets`;
 - the clock is `2026-12-01T12:00:00.000Z`;
-- the site is `https://blog.example.com`, except in `redirect-to-www` (`https://example.com`) and `guard-refusal`
-  (`https://metadata.google.internal`, a name the guard blocks, so the case makes no request: the replay's guarded
-  fetch refuses it as the core's guard does, section 4.2);
+- the site is `https://blog.example.com`, except in `redirect-to-www` (`https://example.com`), `password-over-http`
+  (`http://blog.example.com`) and `guard-refusal` (`https://metadata.google.internal`, a name the guard blocks, so
+  the case makes no request: the replay's guarded fetch refuses it as the core's guard does, section 4.2);
+- an exchange records `host`, `path` and `query`, not the scheme, so `root-other-origin` pins the scheme rule by its
+  error and by having no request after the discovery;
 - the first request is always the discovery `GET /`, whose body the connector doesn't read;
 - requests with a password list `headers.authorization`, and the discovery and probe requests never send one (the
   replay checks there is none, though `headers` can't say so);
@@ -398,30 +413,38 @@ exchange names it, as above. No key is new. In each:
 - `previous.sha256` is the SHA-256 of `previous.jsonl`, and `previous.state.configHash` is the case's own
   configuration's hash, so only `full-refresh-due` is a full refresh.
 
-Cases, 33:
+Cases, 38:
 
-- **Finding the API**: `discover-link-header` (three links in one `Link` header), `discover-fallback-wp-json` (no
+- **Finding the API**: `discover-link-header` (three links in one `Link` header, the root's second, and a quoted
+  `title="JSON, v2"` holding a comma), `discover-fallback-wp-json` (no
   link; the index lists `wp/v2`), `discover-rest-route` (`?rest_route=/`: every route in that parameter),
-  `no-rest-api` (no link, and `/wp-json/` is an HTML 404: `NOT_FOUND`).
+  `no-rest-api` (no link, and `/wp-json/` is an HTML 404: `NOT_FOUND`), `root-other-origin` (a password, and a `Link`
+  root on `http://`: `CONNECT_FAILED` before any authenticated request).
 - **Reading**: `posts-basic`, `pages` (a child page with `parent` and `menu_order`; the taxonomies answer `{}`),
-  `custom-type` (`book`, with `genres` and the `isbn` meta key), `paging-total-pages` (three pages of 100, 100 and 1),
-  `total-changed-restart` (`X-WP-Total` moves on page 2: page 1 again, and the second pass is the output),
-  `total-changed-twice` (`CONNECT_FAILED`).
-- **Passwords and statuses**: `with-app-password-raw-title` (`context=edit`: raw title, content and excerpt),
-  `without-password-entities` (`title.rendered` and the term names decoded), `drafts-need-password` (`BAD_CONFIG`,
-  no request), `status-param-refused` (`400 rest_invalid_param` naming `status`: `AUTH_FAILED`).
+  `custom-type` (`book`, with the `genre` taxonomy and the `isbn` meta key), `paging-total-pages` (three pages of
+  100, 100 and 1), `total-changed-restart` (`X-WP-Total` moves on page 2: page 1 again, and the second pass is the
+  output), `total-changed-twice` (`CONNECT_FAILED`), `page-past-last-restart` (a post deleted between pages: page 2
+  answers `400 rest_post_invalid_page_number`, so page 1 again, now the only page), `protected-post` (a protected
+  post without the application password: empty content, `protected: true`).
+- **Passwords and statuses**: `with-app-password-raw-title` (`context=edit`: the raw title, and the rendered
+  content and excerpt, D42), `without-password-entities` (`title.rendered` and the term names decoded),
+  `drafts-need-password` (`BAD_CONFIG`, no request), `status-param-refused` (a password whose user can't read
+  drafts: `400 rest_invalid_param` naming `status`, `AUTH_FAILED` "The application password's user can't read
+  publish, draft"), `password-over-http` (`BAD_CONFIG`, no request).
 - **Terms, images and meta**: `terms-by-taxonomy-not-index` (`wp:term[0]` is the custom `genre`), `custom-taxonomy`,
   `featured-image`, `no-featured-image` (`featured_media` 0, and an embed that is an error), `meta-show-in-rest` (a
   missing key is `null`; `footnotes`, which WordPress adds, is left out).
 - **Values**: `author-embed` (an author WordPress won't embed: `name` and `slug` `null`), `date-gmt-null-for-draft`
-  (a draft and a pending post whose `date_gmt` WordPress filled in: `null`), `name-collision` (`featured_image_2`).
+  (a draft and a pending post whose `date_gmt` WordPress filled in: `null`), `name-collision` (a taxonomy named
+  `featured_image`: `featured_image_2` and `featured_image_slugs`).
 - **List and reuse**: `incremental-reuse` (one post edited: one `include` request, two lines reused byte for byte),
   `incremental-new-and-gone`, `incremental-within-minute` (an unchanged `modified_gmt` 30 s before the previous
   start: read again), `full-refresh-due` (`fullAt` exactly 24 hours ago: a full read, no listing), `unchanged` (no
   `include` request: `{ "unchanged": true }`).
-- **Errors**: `auth-401-header-dropped` (`401 rest_forbidden_context`, as WordPress 7.1.5 answers a dropped header and
-  a wrong password alike), `rest-no-route` (`event`, registered under `tribe/v1`), `redirect-to-www`,
-  `server-error-retry` (`503`, 2 s, then the page), `guard-refusal`.
+- **Errors**: `auth-401-header-dropped` (`401 rest_forbidden_context` on the `context=edit` page),
+  `auth-401-wrong-password` (`401 incorrect_password` on the first request, `types/post`), `rest-no-route` (`event`,
+  whose type answer names `tribe/v1`: `NOT_FOUND` with no page request), `redirect-to-www`, `server-error-retry`
+  (`503`, 2 s, then the page), `guard-refusal`.
 - **The picker**: `picker-post-types` (`post`, `page` and `book`; `attachment`, `nav_menu_item`, the `wp_` types and
   `event` left out).
 
@@ -432,19 +455,26 @@ reader opens it). The others:
 
 - `<case>.config.json` (optional): `{ "config": { … } }`, the configuration without `file`; without it the
   configuration is `{ "mode": "wxr" }` with its defaults. With `"error"` (and `"message"`, text the message contains)
-  the fetch fails with that code, and the case has no `.jsonl`.
+  the fetch fails with that code, and the case has no `.jsonl`. With `"picker": "pro/wordpress/post-types"` and
+  `"items"`, the case is the picker's: the picker reader (`connectors.md` §2.8) serves the `.xml`, the picker answers
+  exactly `items`, and the case has no `.jsonl`.
 - `<case>.jsonl`: the staged output, byte for byte, as `expected.jsonl` above (0 bytes for no records).
 
-The cases, 19: `wxr-1.2-posts` (the container's own export, whole), `wxr-1.1`, `wxr-1.0` (no `wp:author`, each term
+The cases, 25: `wxr-1.2-posts` (the container's own export, whole), `wxr-1.1`, `wxr-1.0` (no `wp:author`, each term
 twice), `pages-and-custom-type` (`page`, from a file with posts and books), `statuses-filter` (a pending post left out),
 `featured-from-thumbnail-id` (the attachment after the post), `thumbnail-id-missing-attachment`, `terms-domains`
 (keys in order of first appearance, `post_format` included, empty lists where a post has none), `custom-domain`
 (`book` with `genre`), `meta-named-only`, `meta-serialised-array` (a list, an object, nesting, a serialised integer,
-plain text and a broken value kept), `meta-serialised-object-kept-as-string`, `comments-approved-only` (pending and
+plain text, `d:1;`, `d:1.0;` and `d:-0;` as JSON writes them, and kept as strings: a broken value, `d:INF;`,
+`d:NAN;`, an `i:` past 2^53, an `R:` reference and an `S:` string), `meta-serialised-object-kept-as-string`, `comments-approved-only` (pending and
 trashed comments left out, a pingback kept), `comments-no-email-or-ip`, `zero-dates-null`, `entities-and-cdata` (a
 title in entities, a title in CDATA kept as written, `]]>` split across CDATA sections, term names decoded),
 `not-wxr`, `external-entity-refused` (an external entity in an internal subset: `BAD_CONFIG`, and nothing read),
-`no-items-of-type`. A WXR case's state isn't pinned: `{ upload, configHash }` needs no fixture.
+`doctype-internal-entities-only` (nested entities, no external identifier), `doctype-external-dtd` (an external DTD,
+no subset), `encoding-not-utf8` (`encoding="ISO-8859-1"`: `not-wxr`'s error), `utf8-bom` (a UTF-8 byte order mark and
+`encoding="utf-8"`: read), `protected-post` (a non-empty `wp:post_password`: `protected: true`, and the password not
+output), `no-items-of-type`, and the picker's `picker-post-types` (`post`, `page` and `book`, the attachment left
+out). A WXR case's state isn't pinned: `{ upload, configHash }` needs no fixture.
 
 ### `mirror/<case>/`
 
@@ -459,17 +489,23 @@ The list-and-reuse helper (`connectors.md` §4.3) on its own, with no API and no
     no listing (a case fails if the helper asks for one then);
   - `plan`: `{ "kind": "full" | "list" | "hint-only", "fetch": "all" | [<IDs in order>], "unchanged" }`;
   - `state`: the state the fetch records;
-- `fetched.jsonl`: what the fetch of `plan.fetch` returns, in any order (a hinted ID gone upstream is missing);
+- `fetched.jsonl`: what the fetch of `plan.fetch` returns, in any order, so the helper sorts (`connectors.md` §4.3; a
+  hinted ID gone upstream is missing);
 - `expected.jsonl`: the output, byte for byte;
 - `hints.json` (train 5D): `{ "seq", "overflow", "rows": [{ "seq", "recordId" }] }`, the inbox the fetch read up to
   `seq` (design appendix §9.4).
 
-Every case uses the clock `2026-12-01T12:00:00.000Z` and a previous start of `11:00:00.000Z`. The cases, 14:
-`first-fetch`, `nothing-changed`, `one-changed`, `one-new`, `one-gone`, `within-minute-refetched` (an unchanged
-time 30 s before the previous start), `full-due-24h` (exactly 24 hours), `config-changed`, `force`, `order-by-id` (9
-before 10 before 100, and an ID listed twice), and for train 5D `hints-merge` (251 rows, so the fetch lists; a hinted
-ID the listing doesn't have is gone), `hint-gone-upstream`, `hint-only-skips-listing` (2 rows: no listing, a new ID
-added) and `overflow-full`.
+Every case uses the clock `2026-12-01T12:00:00.000Z` and a previous start of `11:00:00.000Z`. The cases, 18:
+`first-fetch`, `nothing-changed`, `one-changed` (the reused line for 3 keeps its escaped `"Caf\u00e9"`, which
+parse-and-stringify would rewrite), `one-new`, `one-gone`, `within-minute-refetched` (an unchanged time 30 s before
+the previous start), `within-minute-boundary` (exactly 60 s before the start counts, 61 s doesn't, a time after the
+start counts), `refetched-identical` (the re-read line is byte for byte the previous one: unchanged by the bytes
+rule), `full-due-24h` (exactly 24 hours), `config-changed`, `state-malformed-full` (a previous state without
+`inboxMark`: a full refresh, unchanged by its bytes), `force` (equal bytes, and still not unchanged), `order-by-id`
+(9 before 10 before 100, and an ID listed twice), and for train 5D `hints-merge` (251 rows, so the fetch lists; a
+hinted ID the listing doesn't have is gone), `hint-only-250` (exactly 250 rows: still hint-only),
+`hint-gone-upstream`, `hint-only-skips-listing` (2 rows: no listing, a new ID added) and `overflow-full` (the
+inbox's `seq` recorded after a full fetch).
 
 ### `html-entities.json`
 

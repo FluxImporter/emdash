@@ -7,7 +7,15 @@
 			"nested",
 			"plain",
 			"count",
-			"broken"
+			"broken",
+			"float_one",
+			"float_one_point_zero",
+			"negative_zero",
+			"infinity",
+			"not_a_number",
+			"past_2_53",
+			"reference",
+			"escaped_string"
 		]
 	}
 }

@@ -1,0 +1,12 @@
+{
+	"config": {
+		"mode": "rest",
+		"site": "http://blog.example.com",
+		"user": "editor"
+	},
+	"secrets": {
+		"appPassword": "test-wordpress-app-password-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}

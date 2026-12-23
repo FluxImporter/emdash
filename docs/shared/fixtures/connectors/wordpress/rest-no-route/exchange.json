@@ -45,68 +45,6 @@
 					"template_lock": false
 				}
 			}
-		},
-		{
-			"method": "GET",
-			"host": "blog.example.com",
-			"path": "/wp-json/wp/v2/taxonomies",
-			"query": [
-				[
-					"type",
-					"event"
-				]
-			],
-			"response": {
-				"status": 200,
-				"headers": {
-					"content-type": "application/json; charset=UTF-8"
-				},
-				"body": {}
-			}
-		},
-		{
-			"method": "GET",
-			"host": "blog.example.com",
-			"path": "/wp-json/wp/v2/events",
-			"query": [
-				[
-					"status",
-					"publish"
-				],
-				[
-					"per_page",
-					"100"
-				],
-				[
-					"page",
-					"1"
-				],
-				[
-					"orderby",
-					"id"
-				],
-				[
-					"order",
-					"asc"
-				],
-				[
-					"_embed",
-					"author,wp:featuredmedia,wp:term"
-				]
-			],
-			"response": {
-				"status": 404,
-				"headers": {
-					"content-type": "application/json; charset=UTF-8"
-				},
-				"body": {
-					"code": "rest_no_route",
-					"message": "No route was found matching the URL and request method.",
-					"data": {
-						"status": 404
-					}
-				}
-			}
 		}
 	]
 }

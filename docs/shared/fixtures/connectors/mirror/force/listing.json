@@ -19,7 +19,7 @@
 	"plan": {
 		"kind": "full",
 		"fetch": "all",
-		"unchanged": true
+		"unchanged": false
 	},
 	"state": {
 		"startedAt": "2026-12-01T12:00:00.000Z",

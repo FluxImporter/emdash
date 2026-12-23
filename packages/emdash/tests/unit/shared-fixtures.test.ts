@@ -707,6 +707,11 @@ const WAVE_5_WORDPRESS_CASES = [
 	"server-error-retry",
 	"guard-refusal",
 	"picker-post-types",
+	"auth-401-wrong-password",
+	"root-other-origin",
+	"password-over-http",
+	"protected-post",
+	"page-past-last-restart",
 ];
 const WAVE_5_WXR_CASES = [
 	"wxr-1.2-posts",
@@ -728,6 +733,12 @@ const WAVE_5_WXR_CASES = [
 	"not-wxr",
 	"external-entity-refused",
 	"no-items-of-type",
+	"protected-post",
+	"doctype-internal-entities-only",
+	"doctype-external-dtd",
+	"encoding-not-utf8",
+	"utf8-bom",
+	"picker-post-types",
 ];
 const WAVE_5_MIRROR_CASES = [
 	"first-fetch",
@@ -744,13 +755,22 @@ const WAVE_5_MIRROR_CASES = [
 	"hint-gone-upstream",
 	"hint-only-skips-listing",
 	"overflow-full",
+	"within-minute-boundary",
+	"refetched-identical",
+	"state-malformed-full",
+	"hint-only-250",
 ];
 
 type MirrorListing = {
 	keys: { id: string; modified: string };
 	previous: { state: Record<string, unknown> } | null;
 	listing: { id: number | string; modified: string }[] | null;
-	plan: { kind: "full" | "list" | "hint-only"; fetch: "all" | (number | string)[] };
+	force: boolean;
+	plan: {
+		kind: "full" | "list" | "hint-only";
+		fetch: "all" | (number | string)[];
+		unchanged: boolean;
+	};
 	state: { count: number };
 };
 
@@ -778,10 +798,22 @@ describe("connectors/ (Wave 5: WordPress, WXR, list and reuse)", () => {
 			for (const value of Object.values(secrets)) expect(value, name).toMatch(/^test-.*-not-real$/);
 			// WordPress's own format: six groups of four characters.
 			expect(text, name).not.toMatch(/\b[A-Za-z0-9]{4}( [A-Za-z0-9]{4}){5}\b/);
+			// Every recorded Authorization header is the fixture user and password, and nothing else.
+			const { requests } = JSON.parse(text) as {
+				requests: { headers?: Record<string, string> }[];
+			};
+			for (const r of requests) {
+				const header = r.headers?.authorization;
+				if (header === undefined) continue;
+				expect(header, name).toMatch(/^Basic [A-Za-z0-9+/=]+$/);
+				expect(Buffer.from(header.slice(6), "base64").toString("utf8"), name).toBe(
+					"editor:test-wordpress-app-password-not-real",
+				);
+			}
 		}
 	});
 
-	it("wxr holds the listed cases, an error case with no .jsonl", () => {
+	it("wxr holds the listed cases, an error or picker case with no .jsonl", () => {
 		const files = readdirSync(join(connectors, "wxr"));
 		const names = [...new Set(files.map((f) => f.replace(/\.(xml|jsonl|config\.json)$/, "")))];
 		expect(names.sort()).toEqual([...WAVE_5_WXR_CASES].sort());
@@ -789,7 +821,9 @@ describe("connectors/ (Wave 5: WordPress, WXR, list and reuse)", () => {
 			const config = files.includes(`${name}.config.json`)
 				? JSON.parse(readFileSync(join(connectors, "wxr", `${name}.config.json`), "utf8"))
 				: {};
-			expect(files.includes(`${name}.jsonl`), name).toBe(config.error === undefined);
+			expect(files.includes(`${name}.jsonl`), name).toBe(
+				config.error === undefined && config.picker === undefined,
+			);
 		}
 	});
 
@@ -810,6 +844,8 @@ describe("connectors/ (Wave 5: WordPress, WXR, list and reuse)", () => {
 			// A listing is given exactly when the plan lists.
 			expect(listing.listing === null, name).toBe(listing.plan.kind !== "list");
 			expect(listing.plan.fetch === "all", name).toBe(listing.plan.kind === "full");
+			// A forced fetch is never unchanged (connectors.md section 4.3).
+			if (listing.force) expect(listing.plan.unchanged, name).toBe(false);
 		}
 	});
 

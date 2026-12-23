@@ -10,7 +10,7 @@ Every file here is generated, except these, which are **hand-written** and norma
 feeds `presets/*.xml`. Don't edit the generated files by hand. The script neither compares nor removes the
 hand-written ones; for `connectors/` it only checks that every `exchange.json` is valid JSON, that every
 `notion-blocks/<case>.json` has its `<case>.html`, that every `wxr/<case>.xml` has its `<case>.jsonl` (unless its
-`<case>.config.json` expects an error) and that every `mirror/<case>/` has `previous.jsonl`, `listing.json`,
+`<case>.config.json` expects an error or is a picker case) and that every `mirror/<case>/` has `previous.jsonl`, `listing.json`,
 `fetched.jsonl` and `expected.jsonl`, for `rich-text/` that every `<case>.json` is valid JSON and has its
 `<case>.html`, and for `oauth/` that every `.json` file is valid JSON and that every `token/<case>/` has both
 `exchange.json` and `expected.json`. The preset files themselves are in `docs/shared/presets/` (its README), and

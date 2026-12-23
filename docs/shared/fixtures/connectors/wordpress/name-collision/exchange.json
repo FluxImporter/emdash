@@ -87,15 +87,15 @@
 						"rest_base": "tags",
 						"rest_namespace": "wp/v2"
 					},
-					"image_credit": {
+					"featured_image": {
 						"name": "Image credits",
-						"slug": "image_credit",
+						"slug": "featured_image",
 						"description": "",
 						"types": [
 							"post"
 						],
 						"hierarchical": false,
-						"rest_base": "featured_image",
+						"rest_base": "image-credits",
 						"rest_namespace": "wp/v2"
 					}
 				}
@@ -251,15 +251,15 @@
 								[
 									{
 										"id": 9,
-										"link": "https://blog.example.com/image_credit/ada/",
+										"link": "https://blog.example.com/featured_image/ada/",
 										"name": "Ada Editor",
 										"slug": "ada",
-										"taxonomy": "image_credit"
+										"taxonomy": "featured_image"
 									}
 								]
 							]
 						},
-						"featured_image": [
+						"image-credits": [
 							9
 						]
 					}

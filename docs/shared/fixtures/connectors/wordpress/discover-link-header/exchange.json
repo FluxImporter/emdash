@@ -15,7 +15,7 @@
 				"status": 200,
 				"headers": {
 					"content-type": "text/html; charset=UTF-8",
-					"link": "<https://blog.example.com/wp-json/>; rel=\"https://api.w.org/\", <https://blog.example.com/wp-json/wp/v2/pages/11>; rel=\"alternate\"; title=\"JSON\"; type=\"application/json\", <https://blog.example.com/>; rel=shortlink"
+					"link": "<https://blog.example.com/wp-json/wp/v2/pages/11>; rel=\"alternate\"; title=\"JSON, v2\"; type=\"application/json\", <https://blog.example.com/wp-json/>; rel=\"https://api.w.org/\", <https://blog.example.com/>; rel=shortlink"
 				},
 				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Blog</title></head><body></body></html>\n"
 			}

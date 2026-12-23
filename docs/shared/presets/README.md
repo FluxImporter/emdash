@@ -9,7 +9,7 @@ template. These files are normative for both platforms (Wave 1 design appendix,
 | --- | --- |
 | `rss.json` | RSS 2.0, RSS 1.0 (RDF) and Atom 1.0 feeds (appendix §5.1). |
 | `google-merchant.json` | Google Merchant product feeds in RSS 2.0 or Atom (appendix §5.2). |
-| `wordpress.json` | Posts, pages and any other post type from the `wordpress` source, REST or WXR (`docs/shared/connectors.md` §2.18.5; Wave 5 design appendix §5.5). One variant, `post`, which `requires` `modified_gmt` and `link` so it doesn't match other JSON Lines feeds. No children (`connectors.md` D40). |
+| `wordpress.json` | Posts, pages and any other post type from the `wordpress` source, REST or WXR (`docs/shared/connectors.md` §2.18.5; Wave 5 design appendix §5.5). One variant, `post`, which `requires` `modified_gmt` and `link` so it doesn't match other JSON Lines feeds. Its `post_status` role keeps posts WordPress doesn't show publicly unpublished (`connectors.md` §2.18.5, D43). Its `excerpt` is a `text` mapping of the HTML excerpt, as the RSS preset's `description`: REST gives `<p>…</p>` with typographic entities, which a plain text field shows as written, so a collection whose excerpt is rich text should change the mapping to `portableText` with `format: "html"`. No children (`connectors.md` D40). |
 
 The files are written by hand. Each Pro plugin ships a byte-for-byte copy, pinned to the emdash commit it came from
 (`packages/emdash-pro/src/presets/` in the Pro repo, `presets/` in WordPress Pro), and a test there compares the copy
@@ -79,7 +79,7 @@ formats stays byte for byte the same.
 | `roles` | object | Required: each role's name (the syntax of an EmDash field slug, `^[a-z][a-z0-9_]{0,62}$`) to `{ label, match, wordpress? }`. Key order is priority order. |
 | `roles.<role>.label` | string | Required: 1 to 100 characters. |
 | `roles.<role>.match` | array of strings, 1 to 12 | Names, of 1 to 100 characters each, a field may have for the role to match it (EmDash only). |
-| `roles.<role>.wordpress` | string | Optional: the WordPress field target the role maps to (`post_title`, `post_content`, `post_excerpt`, `post_thumbnail` or a `meta:<key>`). Without it the role isn't mapped on WordPress unless the user maps it. |
+| `roles.<role>.wordpress` | string | Optional: the WordPress field target the role maps to (`post_title`, `post_content`, `post_excerpt`, `post_thumbnail`, `post_status` or a `meta:<key>`). Without it the role isn't mapped on WordPress unless the user maps it. `post_status` is accepted from the Wave 5 5B core release on (for the `wordpress` preset, `connectors.md` D43); an older core leaves a preset that uses it out with a warning, as for any invalid preset. |
 | `taxonomies` | object | Optional: at least one taxonomy role, each to `{ label, match, wordpress? }`, as for roles; `wordpress` names a taxonomy (1 to 32 characters of `a-z`, `0-9`, `_` and `-`). A taxonomy role never has the name of a role in `roles`. |
 
 Any other key is refused. Both plugins check a preset file when they load it, against these rules and against their

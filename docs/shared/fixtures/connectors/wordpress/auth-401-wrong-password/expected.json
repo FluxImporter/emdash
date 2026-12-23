@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "Some hosts drop the Authorization header"
+}

@@ -24,7 +24,8 @@
 						"from": "content"
 					},
 					"excerpt": { "type": "text", "from": "excerpt" },
-					"featured_image": { "type": "image", "from": "featured_image" }
+					"featured_image": { "type": "image", "from": "featured_image" },
+					"post_status": { "type": "text", "expr": "protected = true ? 'draft' : status" }
 				},
 				"taxonomies": {
 					"categories": { "from": "categories", "create": true },
@@ -55,6 +56,11 @@
 			"label": "Featured image",
 			"match": ["featured image", "image", "cover", "thumbnail", "picture", "photo", "hero"],
 			"wordpress": "post_thumbnail"
+		},
+		"post_status": {
+			"label": "Status",
+			"match": ["post_status"],
+			"wordpress": "post_status"
 		}
 	},
 	"taxonomies": {

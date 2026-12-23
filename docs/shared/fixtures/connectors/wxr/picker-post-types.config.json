@@ -1,0 +1,20 @@
+{
+	"config": {
+		"mode": "wxr"
+	},
+	"picker": "pro/wordpress/post-types",
+	"items": [
+		{
+			"value": "post",
+			"label": "post"
+		},
+		{
+			"value": "page",
+			"label": "page"
+		},
+		{
+			"value": "book",
+			"label": "book"
+		}
+	]
+}

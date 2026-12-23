@@ -47,7 +47,8 @@ export interface PresetRole {
 
 export const PRESET_ID = /^[a-z0-9-]{1,64}$/;
 const ROLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;
-const WORDPRESS_FIELD = /^(post_title|post_content|post_excerpt|post_thumbnail|meta:.+)$/;
+const WORDPRESS_FIELD =
+	/^(post_title|post_content|post_excerpt|post_thumbnail|post_status|meta:.+)$/;
 const WORDPRESS_TAXONOMY = /^[a-z0-9_-]{1,32}$/;
 /** Template keys a preset variant leaves to the wizard or doesn't take (§2.2). */
 const PRESET_LEFT_OUT = ["collection", "locale", "target", "bylines", "translationOf", "publishAt"];
