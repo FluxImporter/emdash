@@ -1550,7 +1550,7 @@ tested before related documents):
 | Shape | Output |
 | --- | --- |
 | An array of Blocks nodes (a non-empty array whose every item is an object with a `type` in `paragraph`, `heading`, `list`, `quote`, `code`, `image` and a `children` array) | HTML, by the mapping of section 3.5 |
-| A media object (`url`, `mime` and `hash`) | an attachment object: `url` made absolute against the whole base URL, path prefix included, when it starts with `/` (the local upload provider's form: `https://example.com/cms` and `/uploads/a.jpg` give `https://example.com/cms/uploads/a.jpg`, D34), else kept; `id` `strapi:` + SHA-256 hex of that absolute `url` followed by LF; `filename` `name`; `type` `mime`; `size` (Strapi gives KB: × 1,000, rounded); `width`, `height` when they are numbers; then `alt` (`alternativeText`) and `caption`, `null` when Strapi gives none |
+| A media object (`url`, `mime` and `hash`) | an attachment object: `url` made absolute when it starts with `/` (the local upload provider's form) by string concatenation, not URL resolution: the base URL without a trailing `/`, then the path (`https://example.com/cms` or `https://example.com/cms/` and `/uploads/a.jpg` give `https://example.com/cms/uploads/a.jpg`, D34), else kept as given, query included, for the download; `id` `strapi:` + SHA-256 hex of that absolute URL without its query and fragment, followed by LF, so a private bucket's signed URL (`…?X-Amz-Signature=…`, new on every fetch) keeps one ID; `filename` `name`; `type` `mime`; `size` (Strapi gives KB: × 1,000, rounded); `width`, `height` when they are numbers; then `alt` (`alternativeText`) and `caption`, `null` when Strapi gives none |
 | A list of media objects | list of attachment objects |
 | A related document (an object with `documentId`) | its `documentId` |
 | A list of related documents | list of `documentId`s |
@@ -2209,7 +2209,7 @@ Where the tables above leave a choice, `docs/shared/fixtures/rich-text/` pins th
 - **"Its children's text"** (Contentful's and Strapi's last row) is the text of every text node under the node, in
   order, escaped as text with each LF as `<br>`, without marks or links and with no element around it, at block level
   too: an unknown block between two paragraphs writes its bare text between them (`Note: bold<p>After.</p>`), as the
-  tables say. Each platform's HTML handling then reads it as its own paragraph.
+  tables say.
 - **Code** follows the text rules: `<`, `&` and `"` are escaped, and each LF is `<br>`, as in Notion's code blocks. A
   Sanity code block whose `language` is `""` has no language: `<pre><code>`, without a class.
 - **Sanity marks** that are neither a known decorator nor the key of a `markDefs` entry are ignored. A `listItem`
@@ -2943,6 +2943,10 @@ Settled:
   Flux Importer Pro marks `google` `required`, and a `google` callback without `iss` is refused. The design appendix
   (§4.3) said to accept an absent `iss`. The cost: if Google ever omits `iss`, every Google sign-in fails with `mixup`;
   the remedy is to flip the `google` profile's flag in a Pro release, with no free-core release.
+Where the Wave 6 design appendix (`docs/superpowers/specs/2026-12-23-pro-integrations-wave-6-design.md`) and this
+contract differ, implementers follow this contract: D32 to D38 below record each departure, and sections 2.14 to 2.17,
+3.5 and 4 state the rules as they stand.
+
 - **D29 Dedicated CMS connectors (Wave 6, owner, 2026-12-23).** Contentful, Sanity, Strapi and Ghost each get a thin
   connector that writes API records (sections 2.14 to 2.17), plus one preset per CMS over it, rather than a preset over
   the URL source or the GraphQL connector. Over the URL source Contentful loses `includes` after the first page, so
@@ -2970,10 +2974,13 @@ Settled:
   `pageNext` and `limit`, so a source on an environment other than `master` never drifts to the space's default.
   The live check confirms the form (design appendix F3a).
 - **D34 Strapi relative media under a path prefix (Wave 6, coordinator ruling on review I4, 2026-12-23).** A media
-  `url` starting with `/` is made absolute against the whole base URL, path prefix included
-  (`https://example.com/cms` + `/uploads/a.jpg` is `https://example.com/cms/uploads/a.jpg`): Strapi served under a
-  subpath behind a proxy stores `/uploads/…` relative to its own root, and its admin prefixes the backend URL the same
-  way. The attachment ID is the SHA-256 of that absolute URL. This replaces the design appendix §4.3's origin-only rule.
+  `url` starting with `/` is made absolute against the whole base URL, path prefix included, by string concatenation:
+  the base URL without a trailing `/`, then the path (`https://example.com/cms` + `/uploads/a.jpg` is
+  `https://example.com/cms/uploads/a.jpg`). URL resolution (`new URL(path, base)`) would drop the prefix. Strapi served
+  under a subpath behind a proxy stores `/uploads/…` relative to its own root, and its admin prefixes the backend URL
+  the same way. The attachment ID is the SHA-256 of that absolute URL without its query and fragment (fix round 2 of
+  the review, 2026-12-23): Strapi's S3 provider with a private ACL serves signed URLs that change on every fetch, and
+  the ID must not. The download uses the URL as given. This replaces the design appendix §4.3's origin-only rule.
 - **D35 The Sanity language filter (Wave 6, coordinator ruling on review I5, 2026-12-23).** Without `baseLanguage`, a
   document that has no language field passes the filter (`!defined(<languageField>) || <languageField> == $language`):
   a dataset that translates field by field has none, and the base-language source keeps documents written before the

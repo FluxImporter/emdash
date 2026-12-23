@@ -112,6 +112,9 @@ fields are mapped by the presets, not by a hint.
 
 ### 4.1 Contentful (`contentful`)
 
+> Superseded in part by `connectors.md` D32 (EU preview on `preview.eu.contentful.com`), D33 (later pages on the
+> configured environment) and D37 (the size and unknown-type refusals). Implementers follow `connectors.md` §2.14.
+
 **API.** The Content Delivery API (CDA), `https://cdn.contentful.com`, or `https://cdn.eu.contentful.com` for EU data
 residency; the Content Preview API (`preview.contentful.com`, or `preview.eu.contentful.com` for EU data residency)
 for drafts
@@ -189,6 +192,9 @@ fetch while the total allows, then `RATE_LIMITED`.
 
 ### 4.2 Sanity (`sanity`)
 
+> Superseded in part by `connectors.md` D35 (the language filter depends on `baseLanguage`) and D38 (drafts without a
+> token are refused before any request). Implementers follow `connectors.md` §2.15.
+
 **API.** The HTTP query API with GROQ: `POST https://<projectId>.api.sanity.io/v2025-02-19/data/query/<dataset>`, body
 `{ "query", "params" }`, `perspective` as a URL parameter (<https://www.sanity.io/docs/http-reference/query>). From
 `v2025-02-19` the default perspective is `published`. The live API, not the API CDN, so a re-run never reads a stale
@@ -244,6 +250,9 @@ recursively, everywhere in the document, in this order of precedence:
 | Any other object or array | kept, with its items normalised (so a child map can read it); `_key` is kept |
 
 ### 4.3 Strapi (`strapi`)
+
+> Superseded in part by `connectors.md` D34 (relative media keep the base URL's path prefix, and the media ID is the
+> SHA-256 of the absolute URL without its query). Implementers follow `connectors.md` §2.16.
 
 **API.** The REST API of Strapi 5 (<https://docs.strapi.io/cms/api/rest>): `GET <url>/api/<pluralApiId>`. Strapi 4 is
 not supported (section 11 D9): a response in its `data[].attributes` shape is `BAD_CONFIG`, "This is Strapi 4: upgrade
@@ -365,6 +374,9 @@ lives 5 minutes); `404` is `NOT_FOUND` ("No Ghost API at <url>: use the admin do
 most 3 times, then `RATE_LIMITED`; `5xx` retried once after 2 s, then `CONNECT_FAILED`.
 
 ### 4.5 Change detection (all four)
+
+> Refined by `connectors.md` D36 (the check runs on every fetch, with `force` too). Implementers follow `connectors.md`
+> §4.
 
 `state` holds the configuration fields that shape the output, plus `count`, `updated` and `fullAt`. Unless `force` is
 set, there is no previous fetch, a shaping field changed, or 24 hours have passed since `fullAt`, one check runs first:

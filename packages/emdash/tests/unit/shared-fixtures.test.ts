@@ -1142,6 +1142,7 @@ const WAVE_6_CASES: Record<string, string[]> = {
 		"markdown-field",
 		"media-relative-url",
 		"media-absolute-url",
+		"media-signed-url",
 		"media-has-document-id",
 		"same-file-cover-and-blocks",
 		"relations",
@@ -1387,7 +1388,7 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 		}
 	});
 
-	it("strapi attachment IDs hash the media's absolute URL, a relative one resolved against the whole base URL", () => {
+	it("strapi attachment IDs hash the media's absolute URL without its query, a relative one joined to the whole base URL", () => {
 		for (const name of WAVE_6_CASES.strapi ?? []) {
 			const exchange = readExchange("strapi", name);
 			const base = (exchange.config.url ?? "").replace(/\/$/, "");
@@ -1396,7 +1397,8 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 				walk(r.response.body, (v) => {
 					if (v !== null && typeof v === "object" && "hash" in v && "mime" in v && "url" in v) {
 						const url = String((v as { url: unknown }).url);
-						known.add(`strapi:${sha256(`${url.startsWith("/") ? base + url : url}\n`)}`);
+						const absolute = url.startsWith("/") ? base + url : url;
+						known.add(`strapi:${sha256(`${absolute.replace(/[?#].*$/, "")}\n`)}`);
 					}
 				});
 			}
@@ -1407,10 +1409,31 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 		const ids = attachmentIds(readRecords("strapi", "same-file-cover-and-blocks"), "strapi:");
 		expect(ids).toHaveLength(2);
 		expect(new Set(ids).size).toBe(1);
+		// A signed URL keeps its query for the download, and the ID of the unsigned URL.
+		const [signed] = readRecords("strapi", "media-signed-url") as {
+			cover: { id: string; url: string };
+		}[];
+		const [plain] = readRecords("strapi", "media-absolute-url") as { cover: { id: string } }[];
+		expect(signed?.cover.url).toContain("&X-Amz-Signature=");
+		expect(signed?.cover.id).toBe(plain?.cover.id);
 		// Under a path prefix, a relative media URL keeps the prefix.
 		expect(JSON.stringify(readRecords("strapi", "base-path-prefix"))).toContain(
 			'"url":"https://example.com/cms/uploads/desk_lamp_3f2a1b9c.jpg"',
 		);
+	});
+
+	it("contentful/check-changed-same-output's previous SHA-256 is check-changed-asset's output", () => {
+		const exchange: { previous: { sha256: string } } = JSON.parse(
+			readFileSync(
+				join(connectors, "contentful", "check-changed-same-output", "exchange.json"),
+				"utf8",
+			),
+		);
+		const bytes = readFileSync(
+			join(connectors, "contentful", "check-changed-asset", "expected.jsonl"),
+			"utf8",
+		);
+		expect(exchange.previous.sha256).toBe(sha256(bytes));
 	});
 
 	it("rich-text strapi asset maps take their IDs from each entry's url", () => {
@@ -1419,7 +1442,9 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 				readFileSync(join(richText, "strapi", `${name}.json`), "utf8"),
 			);
 			for (const a of Object.values(assets)) {
-				expect(a.id, `strapi/${name}`).toBe(`strapi:${sha256(`${a.url}\n`)}`);
+				expect(a.id, `strapi/${name}`).toBe(
+					`strapi:${sha256(`${a.url.replace(/[?#].*$/, "")}\n`)}`,
+				);
 			}
 		}
 	});

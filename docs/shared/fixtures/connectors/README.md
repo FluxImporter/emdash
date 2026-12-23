@@ -15,8 +15,9 @@ records, base schema, field model and errors; the design appendix's §12 lists t
 S3's ListObjectsV2, GetObject, ListBuckets and error XML, the GraphQL response format, and Notion's `2026-12-01`
 data source, query, page, block, property item, search and error shapes (the Wave 3 design appendix's §14 lists the
 pages). The Wave 6 recordings follow the Contentful Content Delivery API, Sanity's HTTP query API, Strapi 5's REST API
-and Ghost's Content and Admin APIs as their reference pages document them; they are doc-derived, and the Contentful
-and Sanity ones are re-recorded from real responses before the release ("Wave 6", below).
+and Ghost's Content and Admin APIs as their reference pages document them; they are doc-derived: the Contentful
+and Sanity ones are re-recorded from real responses at the live check, and the Strapi and Ghost ones against the local
+Docker emulators at Task 17, before the release ("Wave 6", below).
 
 ## Layout
 
@@ -311,11 +312,12 @@ then `200`), `token-invalid`, `dataset-missing`, `query-error` (a `languageField
 `BAD_CONFIG` with Sanity's description), `picker-types` (sorted; `sanity.*`, `system.*` and `translation.metadata`
 left out).
 
-Strapi (`connectors.md` §2.16 and §4), 26 cases on `https://cms.example.com`, collection `articles`: `v5-basic`,
+Strapi (`connectors.md` §2.16 and §4), 27 cases on `https://cms.example.com`, collection `articles`: `v5-basic`,
 `v4-refused` (the check answers in Strapi 4's `attributes` shape: `BAD_CONFIG`), `paging` (101 entries: pages of 100
 and 1), `max-limit-lower` (the server answers pages of 2: three entries over `pageCount` 2), `blocks-field`,
 `markdown-field` (a string, kept as it is), `media-relative-url` (`/uploads/…` made absolute; KB × 1,000; a PDF
-without dimensions), `media-absolute-url` (an S3 URL kept, and the ID from it),
+without dimensions), `media-absolute-url` (an S3 URL kept, and the ID from it), `media-signed-url` (a private bucket's signed URL: `url`
+kept with its query for the download, the ID from the URL without it, the same as `media-absolute-url`'s),
 `media-has-document-id` (media objects carry `documentId` and stay files), `same-file-cover-and-blocks` (one ID),
 `relations` (a single relation, a list, `null` and `[]`), `components-and-dynamic-zone` (a component with its `id`
 and a media field, a repeatable component, dynamic-zone items with `__component`), `locale` (`localizations` left
