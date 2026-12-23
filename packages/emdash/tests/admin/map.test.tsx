@@ -1193,7 +1193,7 @@ describe("MapStep: child records (template-format.md §13, Task 42)", () => {
 	};
 	const SESSION_FIELDS = [
 		fieldRow("title", "Title", "string", 0),
-		fieldRow("starts_at", "Starts at", "datetime", 1),
+		fieldRow("starts_at", "Starts at", "datetime", 1, { required: true }),
 		fieldRow("seats", "Seats", "number", 2),
 		fieldRow("course", "Course", "reference", 3, {
 			validation: { targetCollection: "courses", relation: "course_sessions" },
@@ -1302,13 +1302,13 @@ describe("MapStep: child records (template-format.md §13, Task 42)", () => {
 		const { user } = renderMap(COURSES);
 		await addSessions(user);
 		await choose(user, "Import children as", "Sessions");
-		await screen.findByRole("combobox", { name: "Field starts writes" });
-		await choose(user, "Field starts writes", "Starts at");
+		await screen.findByRole("combobox", { name: "Field for starts" });
+		await choose(user, "Field for starts", "Starts at");
 		expect(template().children?.sessions?.fields.starts_at).toEqual({
 			type: "date",
 			from: "starts",
 		});
-		await choose(user, "Field seats writes", "Leave it out");
+		await choose(user, "Field for seats", "Leave it out");
 		expect(template().children?.sessions?.fields).not.toHaveProperty("seats");
 	});
 
@@ -1337,6 +1337,43 @@ describe("MapStep: child records (template-format.md §13, Task 42)", () => {
 		expect(template().children?.sessions).not.toHaveProperty("missing");
 		await user.click(within(section()).getByRole("button", { name: "Remove sessions" }));
 		expect(template()).not.toHaveProperty("children");
+	});
+
+	it("names a required child field no column writes, and holds Next on an unreadable threshold (review Minors 8, 9)", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await addSessions(user);
+		await choose(user, "Import children as", "Sessions");
+		// Starts at is required, and the sample's column is named starts, not starts_at.
+		expect(
+			await within(section()).findByText("Starts at is required: choose the column that writes it"),
+		).toBeVisible();
+		await choose(user, "Field for starts", "Starts at");
+		expect(within(section()).queryByText(/is required/)).toBeNull();
+		await choose(user, "When a child leaves its record", "Move it to the Trash");
+		const threshold = within(section()).getByRole("textbox", {
+			name: "Remove none if more than this share of children is missing (%)",
+		});
+		await user.clear(threshold);
+		await user.type(threshold, "abc");
+		expect(next()).toHaveAccessibleDescription(
+			"Enter a whole number from 0 to 100 for the child records sessions",
+		);
+		await user.clear(threshold);
+		await user.type(threshold, "40");
+		expect(next()).toBeEnabled();
+		expect(template().children?.sessions?.maxPercent).toBe(40);
+	});
+
+	it("moves focus to a map just added, and to the section when a map is removed (review Minor 12)", async () => {
+		childRoutes();
+		const { user } = renderMap(COURSES);
+		await addSessions(user);
+		await waitFor(() =>
+			expect(within(section()).getByRole("combobox", { name: "Import children as" })).toHaveFocus(),
+		);
+		await user.click(within(section()).getByRole("button", { name: "Remove sessions" }));
+		await waitFor(() => expect(section()).toHaveFocus());
 	});
 
 	it("shows no section for a CSV source", async () => {

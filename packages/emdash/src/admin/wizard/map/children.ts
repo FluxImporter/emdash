@@ -1,8 +1,8 @@
 import type { SourceFormat } from "../../../sources/reader.js";
+import { compatibleTypes } from "../../limits.js";
 import type { SampleColumn, SchemaField } from "../../types.js";
 import { resolvePath } from "../sample.js";
 import type { ChildDraft, RowMapping, ValueSource } from "../state.js";
-import { compatibleTypes } from "./detail/DetailPanel.js";
 
 /**
  * Map's Child records section (template-format.md §13, Task 42): the pure helpers that read the

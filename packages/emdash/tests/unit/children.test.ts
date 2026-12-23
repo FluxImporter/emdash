@@ -853,6 +853,74 @@ describe("child records", () => {
 		expect(batches.act).toBeLessThanOrEqual(4);
 	}, 120_000);
 
+	it("resumes a child step saved before 0.12.0, mid-count and mid-act, within the budget (review Minor 6)", async () => {
+		// A Task 41 step has no `unseen` or `decided`. Resumed mid-count, `unseen` tallies only the
+		// parents left, so it can undercount; the act stage's check before each decide still keeps
+		// the batch in its budget. Resumed mid-act, the reserve is the full one, as before 0.12.0.
+		const strip = (value: unknown): unknown => {
+			if (Array.isArray(value)) return value.map(strip);
+			if (typeof value !== "object" || value === null) return value;
+			return Object.fromEntries(
+				Object.entries(value)
+					.filter(([k]) => k !== "unseen" && k !== "decided")
+					.map(([k, v]) => [k, strip(v)]),
+			);
+		};
+		for (const at of ["count", "act"] as const) {
+			const { deps } = makeDeps();
+			let queries = 0;
+			const wrap = (obj: object, name: string, cost: number) => {
+				const target = obj as Record<string, unknown>;
+				const f = target[name];
+				if (typeof f !== "function") return;
+				const bound = f.bind(obj) as (...a: unknown[]) => Promise<unknown>;
+				target[name] = (...a: unknown[]) => {
+					queries += cost;
+					return bound(...a);
+				};
+			};
+			for (const store of [deps.links, deps.records, deps.journal]) {
+				for (const name of ["get", "put", "query", "delete", "compareAndSet"]) wrap(store, name, 1);
+			}
+			for (const name of ["get", "getIncludingTrashed"]) wrap(deps.content, name, 14);
+			for (const name of ["trash", "revertStep"]) wrap(deps.content, name, 33);
+			for (const name of ["isLocked", "translations"]) wrap(deps.content, name, 1);
+			const t = template({ sessions: { missing: "trash", maxPercent: 100 } });
+			const PARENTS = 500;
+			const GONE = 25;
+			const courses = Array.from({ length: PARENTS }, (_, i) => ({
+				id: `C-${i}`,
+				title: `Course ${i}`,
+				sessions: [session("1")],
+			}));
+			await run(deps, courses, { template: t, batchSize: 500 });
+			const later = courses.map((c, i) => (i < PARENTS - GONE ? c : { ...c, sessions: [] }));
+			let job: Job | null = await start(deps, later, { template: t, batchSize: 500 });
+			let seen = 0;
+			let stripped = false;
+			let most = 0;
+			for (let i = 0; i < 5000 && (job?.status === "running" || job?.status === "created"); i++) {
+				const stage = job.phase === "missing" ? job.childMissing?.stage : undefined;
+				if (stage === at && seen > 0 && !stripped) {
+					job = {
+						...job,
+						childMissing: strip(job.childMissing) as NonNullable<Job["childMissing"]>,
+					};
+					await deps.jobs.put(job.id, job);
+					stripped = true;
+				}
+				if (stage === at) seen++;
+				queries = 0;
+				job = await runBatch(deps, job.id, "h", 10, 600);
+				if (stage !== undefined) most = Math.max(most, queries + 60);
+			}
+			expect(stripped, at).toBe(true);
+			expect(job?.status).toBe("completed");
+			expect(job?.counters.childrenRemoved, at).toBe(GONE);
+			expect(most, at).toBeLessThan(900);
+		}
+	}, 240_000);
+
 	it("leaves the children of a parent with a keyless child, with a warning", async () => {
 		const { deps } = makeDeps();
 		const t = template({ sessions: { missing: "trash", maxPercent: 100, key: { from: "id" } } });

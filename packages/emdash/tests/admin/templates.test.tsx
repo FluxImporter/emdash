@@ -1162,6 +1162,45 @@ describe("The Import template dialog's re-map step", () => {
 			expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ remap: pinned.remap }));
 		});
 
+		it("focuses a child map's first question when only it is left (review Minor 12)", async () => {
+			const wp = file as { template: object };
+			const own = { ...wp, template: { ...wp.template, collection: "courses" } };
+			const needs = { ...(pinned.needs as object), collection: false, fields: [] };
+			await remapStep(own, needs, routes, "Import children as");
+			const group = await screen.findByRole("group", { name: "Child records sessions" });
+			await waitFor(() =>
+				expect(document.activeElement).toBe(
+					within(group).getByRole("combobox", { name: "Import children as" }),
+				),
+			);
+		});
+
+		it("never offers one map's collection to another", async () => {
+			const wp = file as { template: { children: Record<string, unknown> } };
+			const two = {
+				...wp,
+				template: {
+					...wp.template,
+					children: { ...wp.template.children, tutors: wp.template.children.sessions },
+				},
+			};
+			const base = pinned.needs as { children: Record<string, unknown> };
+			const needs = { ...base, children: { ...base.children, tutors: base.children.sessions } };
+			const { user } = await remapStep(two, needs, routes);
+			await choose(user, "Collection", "Courses");
+			const sessions = screen.getByRole("group", { name: "Child records sessions" });
+			const tutors = screen.getByRole("group", { name: "Child records tutors" });
+			await user.click(within(sessions).getByRole("combobox", { name: "Import children as" }));
+			await user.click(
+				within(await screen.findByRole("listbox")).getByRole("option", { name: "Sessions" }),
+			);
+			await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+			await user.click(within(tutors).getByRole("combobox", { name: "Import children as" }));
+			const listbox = await screen.findByRole("listbox");
+			expect(within(listbox).queryByRole("option", { name: "Sessions" })).toBeNull();
+			expect(within(listbox).getByRole("option", { name: "Books" })).toBeVisible();
+		});
+
 		it("drops a child map", async () => {
 			const { user, spy } = await remapStep(file, pinned.needs, routes);
 			await choose(user, "Collection", "Courses");

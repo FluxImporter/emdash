@@ -120,7 +120,8 @@ async function foreignCollectionFields(
 /**
  * For a file another platform wrote, the field slugs of each child map's collection on this
  * site, by map name, null for a collection the site lacks; otherwise undefined (Task 42, §6
- * "Child maps"). A map without a valid `collection` is left out: it is asked in full.
+ * "Child maps"). A map without a valid `collection` is left out: the re-map asks its collection
+ * only when the key is missing, so one with an invalid value is refused by the template check.
  */
 async function foreignChildFields(
 	deps: TemplateDeps,

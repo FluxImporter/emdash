@@ -2,7 +2,7 @@ import { Badge, Banner, Button } from "@cloudflare/kumo";
 import { useLingui } from "@lingui/react";
 import { useId } from "react";
 import { type Msg, useT, type Values } from "../../../i18n.js";
-import { COMPATIBLE, type MappingType } from "../../../limits.js";
+import { compatibleTypes, type MappingType } from "../../../limits.js";
 import type { SampleColumn, SchemaField, TaxonomyInfo } from "../../../types.js";
 import { keyOfSource } from "../../sample.js";
 import type { RowId, RowMapping, RowMeta, ValueSource } from "../../state.js";
@@ -28,13 +28,6 @@ export interface DetailRow {
 	kind: "key" | "slug" | "publishedAt" | "field" | "taxonomy" | "bylines" | "translationOf";
 	field?: SchemaField;
 	taxonomy?: TaxonomyInfo;
-}
-
-const MAPPING_TYPES = Object.keys(COMPATIBLE) as MappingType[];
-
-/** The mapping types that can write a field type, in `COMPATIBLE`'s order. */
-export function compatibleTypes(fieldType: string): MappingType[] {
-	return MAPPING_TYPES.filter((type) => COMPATIBLE[type].includes(fieldType));
 }
 
 function sourceOf(mapping: RowMapping | undefined): ValueSource | null {

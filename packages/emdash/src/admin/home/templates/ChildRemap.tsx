@@ -93,6 +93,10 @@ export function ChildRemap(props: {
 	answers: ChildAnswers | undefined;
 	onAnswers(next: ChildAnswers): void;
 	busy: boolean;
+	/** The step's id for the map, so its focus can find the map's first question. */
+	choiceId: string;
+	/** The collections the other maps' answers send their children to: two maps can't share one. */
+	taken: readonly string[];
 }) {
 	const t = useT();
 	const { name, need, site, busy } = props;
@@ -105,7 +109,11 @@ export function ChildRemap(props: {
 
 	const collectionItems = [
 		...(need.collection
-			? site.collections.filter((c) => c.slug !== props.parentCollection)
+			? site.collections.filter(
+					(c) =>
+						c.slug === value ||
+						(c.slug !== props.parentCollection && !props.taken.includes(c.slug)),
+				)
 			: site.collections.filter((c) => c.slug === own.collection)
 		).map((c) => ({
 			value: c.slug,
@@ -230,7 +238,10 @@ export function ChildRemap(props: {
 	}
 
 	return (
-		<fieldset className="space-y-3 rounded-lg border border-kumo-line p-3">
+		<fieldset
+			data-choice={props.choiceId}
+			className="space-y-3 rounded-lg border border-kumo-line p-3"
+		>
 			<legend className="px-1 text-sm font-semibold">{t(M.childHeading, { map: name })}</legend>
 			<p className="text-sm text-kumo-subtle">{t(M.childIntro)}</p>
 			<Select

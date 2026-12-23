@@ -229,7 +229,8 @@ export const CHILD = {
 	slug: { id: "fluximporter.map.child-slug", message: "Child slug" },
 	slugHelp: {
 		id: "fluximporter.map.child-slug-help",
-		message: "A collection with pages publishes no entry without a slug.",
+		message:
+			"A collection with pages publishes no entry without a slug. Slugs must be unique in the collection, so a column such as a title can collide across records.",
 	},
 	noSlug: { id: "fluximporter.map.child-no-slug", message: "No slug" },
 	parent: { id: "fluximporter.map.child-parent", message: "Link to the parent through" },
@@ -248,12 +249,17 @@ export const CHILD = {
 	missingTrash: { id: "fluximporter.map.child-missing-trash", message: "Move it to the Trash" },
 	maxPercent: {
 		id: "fluximporter.map.child-max-percent",
-		message: "Remove none if more than this share of children left (%)",
+		message: "Remove none if more than this share of children is missing (%)",
 	},
 	fieldColumn: { id: "fluximporter.map.child-field-column", message: "Child field" },
 	writesColumn: { id: "fluximporter.map.child-writes-column", message: "Writes" },
 	/** A column's select, named by the child item's field (or the expression it reads). */
-	writes: { id: "fluximporter.map.child-writes", message: "Field {key} writes" },
+	writes: { id: "fluximporter.map.child-writes", message: "Field for {key}" },
+	/** A required field of the child collection that no column writes. */
+	requiredUnmapped: {
+		id: "fluximporter.map.child-required-unmapped",
+		message: "{field} is required: choose the column that writes it",
+	},
 	leaveOut: { id: "fluximporter.map.child-leave-out", message: "Leave it out" },
 	fieldsLoading: { id: "fluximporter.map.child-fields-loading", message: "Loading the fields" },
 	remove: { id: "fluximporter.map.child-remove", message: "Remove {map}" },

@@ -1,5 +1,5 @@
 import { Banner, Button, Input, Loader, Select } from "@cloudflare/kumo";
-import { type ChangeEvent, useEffect, useId, useState } from "react";
+import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
 import { describeError } from "../../errors.js";
 import { useT } from "../../i18n.js";
 import { M as SHARED } from "../../messages.js";
@@ -48,6 +48,13 @@ const readOf = (m: RowMapping): string =>
 export function ChildRecords() {
 	const t = useT();
 	const { state, dispatch } = useWizard();
+	const sectionRef = useRef<HTMLFieldSetElement>(null);
+	// Focus moves with what it was on: to a map just added, or to the section when one is removed.
+	const [added, setAdded] = useState<string | null>(null);
+	const [removed, setRemoved] = useState(0);
+	useEffect(() => {
+		if (removed > 0) sectionRef.current?.focus();
+	}, [removed]);
 	const { children } = state;
 	const format = state.sourceBlock.format;
 	if (!CHILD_FORMATS.includes(format) || state.target === null) return null;
@@ -59,7 +66,11 @@ export function ChildRecords() {
 		dispatch({ type: "childrenChanged", children: next });
 
 	return (
-		<fieldset className="flex flex-col gap-4 rounded-lg border border-kumo-hairline bg-kumo-base p-4">
+		<fieldset
+			ref={sectionRef}
+			tabIndex={-1}
+			className="flex flex-col gap-4 rounded-lg border border-kumo-hairline bg-kumo-base p-4"
+		>
 			<legend className="px-1 text-base font-semibold">{t(M.heading)}</legend>
 			<p className="text-sm text-kumo-subtle">{t(M.intro)}</p>
 			{names.map((name) => (
@@ -68,10 +79,13 @@ export function ChildRecords() {
 					name={name}
 					map={children[name]!}
 					columns={columns}
+					focusOnMount={name === added}
 					onChange={(map) => {
 						const next = { ...children };
-						if (map === null) delete next[name];
-						else next[name] = map;
+						if (map === null) {
+							delete next[name];
+							setRemoved((n) => n + 1);
+						} else next[name] = map;
 						set(next);
 					}}
 				/>
@@ -85,7 +99,9 @@ export function ChildRecords() {
 						value={null}
 						onValueChange={chosen((path) => {
 							const map = newChildMap(path, state.rows.key, columns, format);
-							set({ ...children, [mapName(path, names)]: map });
+							const name = mapName(path, names);
+							setAdded(name);
+							set({ ...children, [name]: map });
 						})}
 						items={paths.map((p) => ({ value: p, label: p }))}
 					/>
@@ -107,10 +123,17 @@ function ChildMap(props: {
 	name: string;
 	map: ChildDraft;
 	columns: readonly SampleColumn[];
+	/** A map just added: its first question takes the focus the Add select had. */
+	focusOnMount?: boolean;
 	onChange(map: ChildDraft | null): void;
 }) {
 	const t = useT();
 	const { state } = useWizard();
+	const rootRef = useRef<HTMLFieldSetElement>(null);
+	const focusOnMount = props.focusOnMount === true;
+	useEffect(() => {
+		if (focusOnMount) rootRef.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+	}, [focusOnMount]);
 	const site = useSite();
 	const { name, map, onChange } = props;
 	const parentCollection = state.target?.collection ?? "";
@@ -197,19 +220,23 @@ function ChildMap(props: {
 				missing: value,
 				...(map.maxPercent === undefined ? {} : { maxPercent: map.maxPercent }),
 			});
-		} else onChange(rest as ChildDraft);
+		} else {
+			setPercentText(String(MAX_PERCENT_DEFAULT));
+			onChange(rest as ChildDraft);
+		}
 	};
 	const changePercent = (text: string) => {
 		setPercentText(text);
 		const n = /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : null;
-		if (n === null || n > 100) return;
 		const { maxPercent: _p, ...rest } = map;
-		onChange(n === MAX_PERCENT_DEFAULT ? (rest as ChildDraft) : { ...rest, maxPercent: n });
+		// An unreadable threshold is kept as NaN, which holds Next (`childBlockers`).
+		if (n === null || n > 100) onChange({ ...rest, maxPercent: Number.NaN });
+		else onChange(n === MAX_PERCENT_DEFAULT ? (rest as ChildDraft) : { ...rest, maxPercent: n });
 	};
 	const percentValid = /^\d{1,3}$/.test(percentText.trim()) && Number(percentText.trim()) <= 100;
 
 	return (
-		<fieldset className="flex flex-col gap-3 rounded-md border border-kumo-line p-3">
+		<fieldset ref={rootRef} className="flex flex-col gap-3 rounded-md border border-kumo-line p-3">
 			<legend className="px-1 text-sm font-semibold">
 				{t(M.legend, { map: name, path: map.from ?? map.expr ?? "" })}
 			</legend>
@@ -325,7 +352,19 @@ function ChildFields(props: {
 			.map((read) => ({ read, label: read.slice(5) })),
 	];
 	const writable = writableFields(fields, map.parent);
-	if (rows.length === 0) return null;
+	// Required fields no column writes: job creation would refuse the template for each.
+	const required = fields.filter(
+		(f) => f.required && f.slug !== map.parent && !Object.hasOwn(map.fields, f.slug),
+	);
+	const notes =
+		required.length === 0 ? null : (
+			<ul className="space-y-1 text-sm text-kumo-danger">
+				{required.map((f) => (
+					<li key={f.slug}>{t(M.requiredUnmapped, { field: f.label })}</li>
+				))}
+			</ul>
+		);
+	if (rows.length === 0) return notes;
 
 	const setRow = (read: string, target: string) => {
 		const next = { ...map.fields };
@@ -351,52 +390,55 @@ function ChildFields(props: {
 	};
 
 	return (
-		<div className="overflow-x-auto">
-			<table className="w-full text-sm">
-				<thead>
-					<tr className="text-left text-kumo-subtle">
-						<th scope="col" className="py-1 pr-3 font-medium">
-							{t(M.fieldColumn)}
-						</th>
-						<th scope="col" className="py-1 font-medium">
-							{t(M.writesColumn)}
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-					{rows.map((row) => {
-						const current = written.get(row.read);
-						const items = [
-							{ value: NONE, label: t(M.leaveOut) },
-							...writable.map((f) => ({ value: f.slug, label: f.label })),
-							...(current !== undefined && !writable.some((f) => f.slug === current)
-								? [
-										{
-											value: current,
-											label: fields.find((f) => f.slug === current)?.label ?? current,
-										},
-									]
-								: []),
-						];
-						return (
-							<tr key={row.read} className="border-t border-kumo-line">
-								<th scope="row" className="py-1.5 pr-3 text-left font-mono font-normal break-all">
-									{row.label}
-								</th>
-								<td className="py-1.5">
-									<Select
-										className="w-full min-w-40"
-										aria-label={t(M.writes, { key: row.label })}
-										value={current ?? NONE}
-										onValueChange={chosen((target) => setRow(row.read, target))}
-										items={items}
-									/>
-								</td>
-							</tr>
-						);
-					})}
-				</tbody>
-			</table>
+		<div className="space-y-2">
+			{notes}
+			<div className="overflow-x-auto">
+				<table className="w-full text-sm">
+					<thead>
+						<tr className="text-left text-kumo-subtle">
+							<th scope="col" className="py-1 pr-3 font-medium">
+								{t(M.fieldColumn)}
+							</th>
+							<th scope="col" className="py-1 font-medium">
+								{t(M.writesColumn)}
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{rows.map((row) => {
+							const current = written.get(row.read);
+							const items = [
+								{ value: NONE, label: t(M.leaveOut) },
+								...writable.map((f) => ({ value: f.slug, label: f.label })),
+								...(current !== undefined && !writable.some((f) => f.slug === current)
+									? [
+											{
+												value: current,
+												label: fields.find((f) => f.slug === current)?.label ?? current,
+											},
+										]
+									: []),
+							];
+							return (
+								<tr key={row.read} className="border-t border-kumo-line">
+									<th scope="row" className="py-1.5 pr-3 text-left font-mono font-normal break-all">
+										{row.label}
+									</th>
+									<td className="py-1.5">
+										<Select
+											className="w-full min-w-40"
+											aria-label={t(M.writes, { key: row.label })}
+											value={current ?? NONE}
+											onValueChange={chosen((target) => setRow(row.read, target))}
+											items={items}
+										/>
+									</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</div>
 		</div>
 	);
 }

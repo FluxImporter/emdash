@@ -964,9 +964,10 @@ export function mapBlockers(state: WizardState, fields: readonly SchemaField[]):
 }
 
 /**
- * What a child map leaves unchosen (Task 42): its collection, then the field that links each
- * child to its parent. The Child records section shows the rest (a required field, a mapping the
- * collection can't take) as the job's own checks report them.
+ * What a child map leaves unchosen or unreadable (Task 42): its collection, then the field that
+ * links each child to its parent, and a threshold that isn't a whole number from 0 to 100 (the
+ * section keeps one as NaN). Map can't know the child collection's fields here, so the section
+ * names a required field no column writes, and job creation refuses it.
  */
 export function childBlockers(state: Pick<WizardState, "children">): Blocker[] {
 	const blockers: Blocker[] = [];
@@ -975,6 +976,10 @@ export function childBlockers(state: Pick<WizardState, "children">): Blocker[] {
 			blockers.push({ row: null, msg: M.childCollectionUnset, values: { map } });
 		else if (m.parent === "")
 			blockers.push({ row: null, msg: M.childParentUnset, values: { map } });
+		const p = m.maxPercent;
+		if (p !== undefined && !(Number.isInteger(p) && p >= 0 && p <= 100)) {
+			blockers.push({ row: null, msg: M.childThresholdInvalid, values: { map } });
+		}
 	}
 	return blockers;
 }

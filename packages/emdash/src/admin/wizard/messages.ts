@@ -44,6 +44,10 @@ export const M = {
 		id: "fluximporter.wizard.child-parent-unset",
 		message: "Choose the field that links the child records {map} to their parent",
 	},
+	childThresholdInvalid: {
+		id: "fluximporter.wizard.child-threshold-invalid",
+		message: "Enter a whole number from 0 to 100 for the child records {map}",
+	},
 	publishingNow: {
 		id: "fluximporter.wizard.publishing-now",
 		message: "Entries will be published.",

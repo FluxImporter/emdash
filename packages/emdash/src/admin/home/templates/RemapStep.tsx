@@ -205,7 +205,14 @@ export function RemapStep(props: {
 	}
 	const updateFields = a.updateFields.filter((n) => names.some((x) => x.value === n));
 
-	/** The first choice still empty, in the order the step shows them. */
+	// Task 42: each child map asked about, and its answer (undefined while unanswered).
+	const childNeeds = Object.entries(needs.children ?? {});
+	const childMaps = isObject(template.children) ? template.children : {};
+	const childAnswers = childNeeds.map(
+		([name, need]) => [name, childAnswer(need, childMaps[name], get(a.children, name))] as const,
+	);
+
+	/** The first choice still empty, in the order the step shows them; a child map's last. */
 	const firstEmpty = (() => {
 		if (collection === null) return idOf("collection");
 		for (const f of needs.fields) {
@@ -218,7 +225,8 @@ export function RemapStep(props: {
 		for (const name of needs.taxonomies) {
 			if (get(a.taxonomies, name) === undefined) return idOf(`taxonomy-${name}`);
 		}
-		return null;
+		const child = childAnswers.find(([, answer]) => answer === undefined);
+		return child === undefined ? null : idOf(`child-${child[0]}`);
 	})();
 
 	// Focus goes to the first empty choice once it shows, else to the first choice or Import: the
@@ -245,15 +253,7 @@ export function RemapStep(props: {
 		target.focus();
 	});
 
-	// Task 42: each child map asked about, and its answer (undefined while unanswered).
-	const childNeeds = Object.entries(needs.children ?? {});
-	const childMaps = isObject(template.children) ? template.children : {};
-	const childAnswers = childNeeds.map(
-		([name, need]) => [name, childAnswer(need, childMaps[name], get(a.children, name))] as const,
-	);
-
 	const complete =
-		childAnswers.every(([, answer]) => answer !== undefined) &&
 		firstEmpty === null &&
 		!clash &&
 		locale !== null &&
@@ -553,6 +553,10 @@ export function RemapStep(props: {
 							setA((prev) => ({ ...prev, children: { ...prev.children, [name]: next } }))
 						}
 						busy={busy}
+						choiceId={idOf(`child-${name}`)}
+						taken={childNeeds
+							.filter(([other]) => other !== name)
+							.map(([other]) => get(a.children, other)?.collection ?? "")}
 					/>
 				))}
 			</div>
