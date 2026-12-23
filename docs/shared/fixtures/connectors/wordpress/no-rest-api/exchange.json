@@ -1,0 +1,36 @@
+{
+	"config": {
+		"mode": "rest",
+		"site": "https://blog.example.com"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8"
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Blog</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/",
+			"query": [],
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8"
+				},
+				"body": "<!DOCTYPE html>\n<html><body><h1>Page not found</h1></body></html>\n"
+			}
+		}
+	]
+}

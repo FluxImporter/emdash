@@ -1,0 +1,9 @@
+{
+	"config": {
+		"mode": "rest",
+		"site": "https://metadata.google.internal"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}

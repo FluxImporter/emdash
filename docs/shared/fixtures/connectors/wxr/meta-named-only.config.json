@@ -1,0 +1,9 @@
+{
+	"config": {
+		"mode": "wxr",
+		"meta": [
+			"subtitle",
+			"isbn"
+		]
+	}
+}

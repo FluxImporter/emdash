@@ -1,0 +1,72 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "wordpress",
+	"label": "WordPress site",
+	"description": "Posts, pages or any other post type from the WordPress source, read from a live site's REST API or from a WordPress export file (WXR).",
+	"variants": [
+		{
+			"id": "post",
+			"label": "WordPress post (any post type)",
+			"requires": ["modified_gmt", "link"],
+			"template": {
+				"version": 1,
+				"source": { "format": "jsonl" },
+				"key": { "from": "_id" },
+				"slug": { "from": "slug" },
+				"fields": {
+					"title": { "type": "text", "from": "title" },
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"from": "content"
+					},
+					"excerpt": { "type": "text", "from": "excerpt" },
+					"featured_image": { "type": "image", "from": "featured_image" }
+				},
+				"taxonomies": {
+					"categories": { "from": "categories", "create": true },
+					"tags": { "from": "tags", "create": true }
+				},
+				"publishedAt": { "from": "date_gmt" },
+				"rules": { "mode": "upsert" }
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": ["title", "name", "headline"],
+			"wordpress": "post_title"
+		},
+		"content": {
+			"label": "Content",
+			"match": ["content", "body", "text", "article"],
+			"wordpress": "post_content"
+		},
+		"excerpt": {
+			"label": "Excerpt",
+			"match": ["excerpt", "summary", "description", "teaser", "dek"],
+			"wordpress": "post_excerpt"
+		},
+		"featured_image": {
+			"label": "Featured image",
+			"match": ["featured image", "image", "cover", "thumbnail", "picture", "photo", "hero"],
+			"wordpress": "post_thumbnail"
+		}
+	},
+	"taxonomies": {
+		"categories": {
+			"label": "Categories",
+			"match": ["category", "categories", "topics", "sections"],
+			"wordpress": "category"
+		},
+		"tags": {
+			"label": "Tags",
+			"match": ["tag", "tags", "keywords", "labels"],
+			"wordpress": "post_tag"
+		}
+	}
+}

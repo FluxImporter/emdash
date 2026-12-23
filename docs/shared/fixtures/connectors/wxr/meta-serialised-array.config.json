@@ -1,0 +1,13 @@
+{
+	"config": {
+		"mode": "wxr",
+		"meta": [
+			"colours",
+			"sizes",
+			"nested",
+			"plain",
+			"count",
+			"broken"
+		]
+	}
+}

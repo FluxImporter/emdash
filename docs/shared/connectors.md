@@ -19,6 +19,8 @@ A connector produces one staged file that the existing readers parse. The import
   (section 3.3).
 - **Contentful, Sanity, Strapi, Ghost** (HTTPS API connectors too, Wave 6) read every entry, document or post of one
   content type from a CMS and write API records (section 3.3), with rich text converted to HTML (section 3.5).
+- **WordPress** (an HTTPS API connector, Wave 5) reads one post type from a live site's REST API, or from an uploaded
+  WordPress export file (WXR), and writes API records (sections 2.18 and 3.3).
 
 The file is read in the format the template's `source.format` names, which defaults to `"csv"` as in template v1
 (`docs/shared/template-format.md` §1). Neither platform reads the format from a file name or extension. So a template
@@ -77,6 +79,7 @@ Where each connector runs:
 | Sanity | `sanity` | direct | direct | direct |
 | Strapi | `strapi` | direct | direct | direct |
 | Ghost | `ghost` | direct | direct | direct |
+| WordPress | `wordpress` | direct | direct | direct |
 
 "Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
 with a credential, on WordPress as the staged-file URL source of parity slice 3 with a credential header (section 8.7).
@@ -670,6 +673,27 @@ Wave 6 adds (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations
     locale, and every record would fail.
   - **WordPress.** `ProviderForm` accepts the key and ignores it: WordPress ignores `translationOf`
     (`template-format.md` §5).
+
+Wave 5 train 5B adds (design appendix §10.3, whose text the first three items keep):
+
+- **File fields.** `ProviderFormField.type` gains `"file"`, with `accept` (1 to 10 extensions) and the site's upload
+  limit. The dialog uploads through the core's staged-upload path. The config stores
+  `{ uploadId, name, bytes, sha256 }`.
+- **Retention.** A staged file a source names is kept while the source names it, and is deleted when it is replaced or
+  the source is deleted.
+- **Fetch input.**
+  - EmDash: `ProviderFetchInput.readFile(field)`, which can be called more than once.
+  - WordPress: `FetchStepInput::file($field)`, a path in the plugin's protected uploads folder.
+- **The exact form.** `accept` is a list of 1 to 10 extensions, each `.` and 1 to 10 of `a-z` and `0-9` (`[".xml"]`
+  for WXR); a form with another `accept` is refused when it is registered. The dialog's file input takes those
+  extensions, and the core refuses an upload whose name ends in none of them (case-insensitive) with `BAD_CONFIG`.
+  The upload limit is the site's, as for uploads (section 5): `maxSourceBytes` on EmDash, `wp_max_upload_size()` on
+  WordPress; past it is `TOO_LARGE`, and nothing is staged. `uploadId` is the core's identifier for the staged file
+  (on WordPress the staged ID), `name` the file's name as uploaded, `bytes` its size, and `sha256` its SHA-256 in
+  lowercase hex, computed by the core as it stages. The config stores that object under the field's name, like any
+  non-secret field; a template, a template file and a preset never hold it. A file field has a value for `after`
+  (above) once it has an upload, and a picker request carries the object in `config`. Without Flux Importer Pro the
+  field is never shown, because only a Pro form uses it. WXR (section 2.18) is its only user in Wave 5.
 
 ### 2.9 S3 and R2
 
@@ -1686,6 +1710,337 @@ Ghost's messages go through `quoteSafely`, cut to 500 characters, with the Conte
 **Tests.** `docs/shared/fixtures/connectors/ghost/` and `docs/shared/fixtures/connectors/ghost-jwt.json`. A local
 Docker Ghost is an emulator for the docs and the release checks, not for automated tests.
 
+### 2.18 WordPress
+
+Wave 5, train 5B (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md` §5). Sections
+2.18.1 to 2.18.5 are that appendix's §5.1 to §5.5 word for word, with its cross-references pointed at this document
+(its W3 §3.1 is section 4.2 here, its section 8 is section 4.3, its section 10.3 is section 2.8's file fields, W1
+§5.4 is the repeated-header rule of section 2.6, and its section 18 stays the appendix's). Section 2.18.6 fixes the
+exact rules the shared fixtures pin (`docs/shared/fixtures/connectors/wordpress/`, `wxr/` and `html-entities.json`),
+and section 2.18.7 lists what re-reading the REST API handbook and a real WordPress 7.1.5 changed.
+
+#### 2.18.1 Configuration
+
+| Field | Type | Mode | Rule |
+| --- | --- | --- | --- |
+| `mode` | `"rest"` \| `"wxr"` | both | static choice, default `rest` |
+| `site` | string | rest | The site's address, as WordPress's **Settings → General** gives it, checked by the guard of section 4.2. The REST root is discovered from the `Link: <…>; rel="https://api.w.org/"` header of `GET <site>/`, else `<site>/wp-json/`. |
+| `postType` | string | both | The type's slug. A choice from `pro/wordpress/post-types` (rest: `GET /wp/v2/types`, types with `rest_base`; wxr: the types found in the uploaded file), with `allowOther`. Default `post`. |
+| `statuses` | list of `publish`, `future`, `draft`, `pending`, `private` | both | Default `["publish"]`. In rest mode, anything but `publish` needs the application password. |
+| `user` | string | rest | optional: the WordPress user name |
+| `appPassword` | secret | rest | optional, with `user`: sent as `Authorization: Basic base64(user:password)`. Application passwords work over `https`, or on a site whose environment type is `local`. The docs note that a host ending TLS at a proxy must pass `HTTPS` through to WordPress. |
+| `meta` | list of strings | both | Meta keys to output, at most 50. rest: keys registered with `show_in_rest`; wxr: any key in the file. |
+| `comments` | boolean | wxr | default `false` (section 2.18.4) |
+| `file` | file field | wxr | an uploaded export (section 2.8), required in wxr mode |
+
+```json
+{
+  "kind": "wordpress",
+  "config": {
+    "mode": "rest",
+    "site": "https://blog.example.com",
+    "postType": "post",
+    "statuses": ["publish", "draft"],
+    "user": "editor",
+    "meta": ["subtitle"],
+    "credentials": { "appPassword": "blog-editor-app-password" }
+  }
+}
+```
+
+```json
+{
+  "kind": "wordpress",
+  "config": {
+    "mode": "wxr",
+    "postType": "page",
+    "comments": true,
+    "file": {
+      "uploadId": "01JFXR3W2Q4M8N6P7R9S0T1V2W",
+      "name": "flux-fixture-blog.WordPress.2026-12-01.xml",
+      "bytes": 48213,
+      "sha256": "<64 hex>"
+    }
+  }
+}
+```
+
+#### 2.18.2 Output (both modes)
+
+One API record per post. The keys always appear, in this order:
+
+| Key | Value |
+| --- | --- |
+| `_id` | the post ID (number) |
+| `type`, `status`, `slug`, `link` | strings (`link` is `null` in wxr when the item has none) |
+| `title` | rest with a password: `title.raw`. rest without one: `title.rendered` with HTML entities decoded (the named entities WordPress emits through `wptexturize` and `esc_html`, and numeric references), so "Tea &#038; cake" arrives as "Tea & cake". wxr: the `<title>` text. |
+| `content`, `excerpt` | HTML: rest `content.rendered` and `excerpt.rendered` (`raw` with a password); wxr `content:encoded` and `excerpt:encoded` |
+| `date_gmt` | ISO 8601 with `Z`, or `null` unless the status is `publish`, `private` or `future` |
+| `modified_gmt` | ISO 8601 with `Z`; in wxr, `wp:post_modified_gmt` when the file has it, else `null` |
+| `author` | `{ "id", "name", "slug" }` (rest from `_embed=author`; wxr from the channel's `wp:author`) |
+| `parent`, `menu_order` | numbers (`0` when none) |
+| `featured_image` | an attachment object or `null`: `id` `wordpress:<site host>:media:<attachment id>`, `url`, `alt`, `filename` |
+| `<taxonomy>` | one key per taxonomy on the type, by REST base (rest) or WXR `domain` (wxr; `category` and `post_tag` become `categories` and `tags`): the term **names** |
+| `<taxonomy>_slugs` | the same terms' slugs |
+| `meta` | an object of the named meta keys |
+| `comments` | wxr with `comments: true` only (section 2.18.4) |
+
+Keys from taxonomies or meta that clash with a fixed key get `_2` added (as repeated headers do, section 2.6). ACF's
+REST output is later (design appendix section 18). Meanwhile ACF fields registered with `show_in_rest` arrive through
+`meta`.
+
+#### 2.18.3 REST mode
+
+- **Requests.** `GET <root>wp/v2/<rest_base>?status=<statuses>&per_page=100&page=<n>&orderby=id&order=asc&_embed=author,wp:featuredmedia,wp:term`,
+  with `context=edit` when a password is set. Paging is by `X-WP-TotalPages`.
+- **A moving total.** An `X-WP-Total` that changes between pages restarts once, then fails with `CONNECT_FAILED`:
+  "Posts changed while reading; try again".
+- **Taxonomies** come from `GET <root>wp/v2/taxonomies?type=<postType>`. Embedded `wp:term` lists are matched by each
+  term's `taxonomy`, never by position.
+- **Incremental** (section 4.3). The listing is `?_fields=id,modified_gmt&per_page=100`, and changed posts are fetched
+  with `include=<up to 100 IDs>`.
+- **Errors.**
+
+  | Answer | Code and message |
+  | --- | --- |
+  | `401` with a password | `AUTH_FAILED`: "WordPress refused the application password. Some hosts drop the Authorization header; ask the host to pass it through". |
+  | `400 rest_invalid_param` naming `status` | `AUTH_FAILED`: "Reading drafts and other statuses needs the application password". |
+  | `404 rest_no_route` | `NOT_FOUND`: "<postType> isn't available in the REST API (show_in_rest is off)". |
+  | `401`/`403` without a password | `AUTH_FAILED`: "The REST API is restricted on this site; add an application password". |
+  | No REST link and no `/wp-json/` | `NOT_FOUND`: "No WordPress REST API at <site>". |
+  | `3xx` | `CONNECT_FAILED`: "WordPress redirects to <host>; use the address in Settings → General". |
+
+#### 2.18.4 WXR mode
+
+WXR is WordPress's export format (Tools → Export): RSS 2.0 with the `wp:` namespace `http://wordpress.org/export/1.2/`.
+Versions 1.0 and 1.1 are read too.
+
+- **The reader.** It streams the uploaded file, with no DOM. A DOCTYPE with an internal subset or an external entity is
+  refused before anything is read. It makes two passes over the upload, which `readFile` / `file()` can re-open: first
+  attachments, then items.
+- **Items.** Each `<item>` whose `wp:post_type` is `postType` and whose `wp:status` is in `statuses` is one record.
+  Attachment items map `wp:post_id` to `wp:attachment_url` and `_wp_attachment_image_alt`.
+- **The featured image** is `_thumbnail_id` resolved through that map, or `null`.
+- **Terms.** `<category domain nicename>` adds its text to `<domain>` and its nicename to `<domain>_slugs`.
+- **Comments** (`comments: true`). Each approved `wp:comment` becomes `{ "_id", "author", "date_gmt", "content",
+  "parent" }`, with no e-mail, URL or IP.
+  - EmDash can map them with `children` into a comments collection.
+  - On WordPress, children are posts only (`template-format.md` §13), so comments can become posts of a chosen type,
+    not WordPress comments.
+- **Dates.** `0000-00-00 00:00:00` is `null`.
+- **Change detection.** The upload's SHA-256 equal to the previous fetch's means unchanged.
+- **Errors.** Not WXR gives `BAD_CONFIG`: "This isn't a WordPress export file (WXR)". No items of `postType` succeeds
+  with no records.
+
+WXR from a URL is later (design appendix section 18).
+
+#### 2.18.5 Preset
+
+The shared file is `docs/shared/presets/wordpress.json`, with one variant, `post`, which fits any post type (posts
+and pages have the same record shape). Its `requires` is `["modified_gmt", "link"]`, so it doesn't match other JSON
+Lines feeds in the wizard. It maps:
+
+- title, slug, content (as HTML, images imported), excerpt and the featured image;
+- terms by name (create missing);
+- `date_gmt` as the published date;
+- the key `_id`.
+
+Per the presets README it sets no `rules.missing`. Each Pro package ships a byte-for-byte copy.
+
+#### 2.18.6 Exact rules the fixtures pin
+
+**Configuration.** Strict, as every connector's (section 2). After parsing:
+
+- `mode` is `rest` or `wxr`. `site`, `user` and `appPassword` belong to `rest`; `comments` and `file` to `wxr`; a
+  field of the other mode is `BAD_CONFIG`. `site` is required in `rest` mode and `file` in `wxr` mode.
+- `site` is an `http` or `https` URL without query or fragment, at most 2,048 characters, and its trailing `/` is
+  removed. The guard of section 4.2 checks it when the source is saved and at each use, and checks every address the
+  connector derives from it, the REST root included. A refusal is `CONNECT_FAILED` with the guard's message, and no
+  request is sent (`guard-refusal`).
+- `postType` is 1 to 20 characters of `a-z`, `0-9`, `_` and `-` (WordPress's own limit for a post type key).
+- `statuses` is a non-empty subset of the five statuses, kept in the order `publish`, `future`, `draft`, `pending`,
+  `private` without repeats, whatever order the configuration lists them in.
+- `user` is 1 to 60 characters, and `appPassword` 1 to 1,024 (section 2's `password` rule); each needs the other.
+- `meta` holds at most 50 keys of 1 to 255 characters, without repeats.
+- In `rest` mode, a status other than `publish` without `appPassword` is `BAD_CONFIG`: "Reading drafts and other
+  statuses needs the application password", before any request (`drafts-need-password`).
+- `configHash` is the SHA-256 (lowercase hex) of the parsed configuration as compact JSON in this order, without
+  `credentials` and without `file` (the upload has its own hash): `rest` `{ mode, site, postType, statuses, user?,
+  meta }` (`user` only when set); `wxr` `{ mode, postType, statuses, meta, comments }`.
+
+**Finding the REST root.**
+
+1. `GET <site>/` through the guarded fetch, with no `Authorization` header. Its body isn't read. A `3xx` is
+   `CONNECT_FAILED`: "WordPress redirects to <host>; use the address in Settings → General", with the host of its
+   `Location` (`redirect-to-www`). A `5xx` is retried as below.
+2. The root is the URI reference of the first link of the `Link` header (RFC 8288: links separated by `,`, parameters
+   by `;`, `rel` quoted or not) whose `rel` is `https://api.w.org/`, resolved against `<site>/`
+   (`discover-link-header`, where the header has three links).
+3. Without such a link, `GET <site>/wp-json/` (no `Authorization`). A `2xx` whose body is a JSON object with a
+   `namespaces` list holding `"wp/v2"` makes `<site>/wp-json/` the root (`discover-fallback-wp-json`). Anything else
+   is `NOT_FOUND`: "No WordPress REST API at <site>" (`no-rest-api`), except a `3xx` (step 1's error) and a `5xx`
+   (retried).
+4. **A route** is joined to the root this way: when the root's query has `rest_route` (plain permalinks,
+   `<site>/?rest_route=/`), the route is appended to that parameter's value, and the request's other parameters join
+   the query (`/?rest_route=/wp/v2/posts&status=publish&…`, `discover-rest-route`); otherwise the route is appended to
+   the root's path, which ends with `/`.
+
+**Requests**, each through the guarded fetch, in this order. With a password, every request to a route of the root
+sends `Authorization: Basic base64(<user>:<appPassword>)` (the UTF-8 bytes); the requests that find the root never
+do.
+
+1. `GET wp/v2/types/<postType>`: its `rest_base`. A `404` (WordPress answers `rest_type_invalid`) is `NOT_FOUND`:
+   "<postType> isn't available in the REST API (show_in_rest is off)".
+2. `GET wp/v2/taxonomies?type=<postType>`: an object keyed by taxonomy slug, each with `slug` and `rest_base`; `{}`
+   (and `[]`) means none (`pages`). Its key order is the order of the taxonomy keys in the output.
+3. The records, by one of three requests, each with `status=<statuses joined with ",">`, `per_page=100`,
+   `orderby=id`, `order=asc`, and `context=edit` with a password:
+   - a page of a full fetch: `page=<n>` and `_embed=author,wp:featuredmedia,wp:term`;
+   - a page of the listing (section 4.3): `page=<n>` and `_fields=id,modified_gmt`;
+   - a batch of changed posts: `include=<up to 100 IDs, ascending, joined with ",">` and the same `_embed`, with no
+     `page`.
+
+   The `X-WP-TotalPages` of page 1 is the number of pages (`0` and `1` both mean page 1 is the last). Every later
+   page's `X-WP-Total` is compared with page 1's of the same pass; a difference starts the pass again from page 1,
+   once (`total-changed-restart`, whose output is the second pass's), and a second difference is `CONNECT_FAILED`:
+   "Posts changed while reading; try again" (`total-changed-twice`). A missing or non-numeric header is
+   `CONNECT_FAILED`.
+
+**Answers.**
+
+- A `5xx` is retried once after 2 s, then `CONNECT_FAILED` (`server-error-retry`). A `429` waits `Retry-After`
+  (seconds or an HTTP date) when it fits in the total, at most 3 times, then `RATE_LIMITED`. This is GraphQL's rule
+  (section 2.10).
+- With a password, a `401` or `403` from a route is section 2.18.3's first row. WordPress 7.1.5 answers a wrong
+  password and a dropped header alike, with `401 rest_forbidden_context` on the first `context=edit` request
+  (`auth-401-header-dropped`). Without a password, it is the fourth row.
+- A `400` whose `code` is `rest_invalid_param` and whose `data.params` has `status` is the second row. WordPress
+  checks parameters before permissions, so it answers this, not `401`, for a password whose user can't edit the type,
+  and for a dropped header with a draft status (`status-param-refused`).
+- A `404` whose `code` is `rest_no_route` is the third row: a type that other code registered under another
+  namespace (`rest_namespace`), whose `wp/v2` route doesn't exist (`rest-no-route`).
+- Any other `4xx` is `CONNECT_FAILED`: "<host> answered HTTP <status>", with WordPress's `code` when the body has
+  one. A body that isn't the JSON the route answers is `CONNECT_FAILED`. Quoted text goes through `quoteSafely`, cut
+  to 500 characters, as everywhere.
+- The connector declares a 240 s total (section 6). The bytes received count against the site's limit, as GraphQL's
+  do (section 5), and so do the bytes written.
+
+**Records** (section 2.18.2, REST):
+
+- `title` without a password, and every term name in both modes, go through the entity decoder: `&amp;`, `&lt;`,
+  `&gt;`, `&quot;`, `&apos;` and `&nbsp;` (U+00A0), and decimal and hexadecimal references (`&#038;`, `&#x2019;`,
+  `&#X2019;`), each with its `;`, in one pass, so `&amp;lt;` gives `&lt;`. Any other named entity, a reference without
+  `;`, and a reference to 0, a surrogate or a number past U+10FFFF stay as written. Tags stay as written.
+  `docs/shared/fixtures/connectors/html-entities.json` pins it. Term names need it because WordPress stores them
+  escaped (`Recipes &amp; Tips`), and both the REST API and WXR give that stored form.
+- `content` and `excerpt` are the strings WordPress gives (`rendered`, or `raw` with a password), unchanged.
+- `date_gmt` and `modified_gmt` are WordPress's `YYYY-MM-DDTHH:MM:SS` with `Z` added. For a `draft` or `pending` post
+  WordPress fills `date_gmt` with a date computed from the local date, never `null`, so the status rule decides
+  (`date-gmt-null-for-draft`).
+- `author` is the first `_embedded.author` item's `id`, `name` and `slug`. When that item is an error (it has a
+  `code`; WordPress refuses to embed a user with no published posts to an anonymous reader) or is missing, `author` is
+  `{ "id": <the post's author>, "name": null, "slug": null }` (`author-embed`).
+- `parent` and `menu_order` are the post's when it has them (hierarchical types, and types with page attributes),
+  else `0`.
+- `featured_image` is `null` unless `featured_media` is above 0 and the first `_embedded["wp:featuredmedia"]` item has
+  no `code` (`no-featured-image`). Then it is `{ "id", "url", "alt", "filename" }`: `id` is
+  `wordpress:<host>:media:<its id>`, where `<host>` is `site`'s host, lower-cased, with its port when it isn't the
+  scheme's default; `url` its `source_url`; `alt` its `alt_text` (`""` when it has none); and `filename` the last
+  segment of the URL's path, percent-decoded.
+- The taxonomy keys come in pairs, the names key and then its `_slugs` key, one pair per taxonomy in the order of
+  step 2. Each key is checked on its own against the fixed keys of section 2.18.2 and the keys before it, and gets
+  `_2`, `_3` and so on when it is taken (`name-collision`: a taxonomy whose `rest_base` is `featured_image` gives
+  `featured_image_2` and `featured_image_slugs`). The names and slugs are those of the embedded terms whose
+  `taxonomy` is the taxonomy's `slug`, in WordPress's order (`terms-by-taxonomy-not-index`). A taxonomy with no
+  terms on the post gives two empty lists.
+- `meta` holds each configured key, in the configuration's order, with the value of the post's `meta.<key>`, or
+  `null` when it has none (`meta-show-in-rest`).
+- A full fetch writes the records in the API's order, ascending IDs, which is section 4.3's order.
+
+**State and change detection.** `rest`: section 4.3, with `inboxMark` 0 (WordPress has no push). `wxr`:
+`{ upload, configHash }`, with `upload` the file field's `sha256`. Both equal to `previous.state` is unchanged, with
+no read. Otherwise the file is read, and an output whose SHA-256 equals `previous.sha256` is unchanged too.
+
+**The picker** `pro/wordpress/post-types` (section 2.8): `after` names `site` in `rest` mode and `file` in `wxr` mode.
+
+- `rest`: the root (above), then `GET wp/v2/types`, with `Authorization` when a password is given. The items are the
+  types with a `rest_base` whose `rest_namespace` is `wp/v2` or absent, leaving out `attachment`, `nav_menu_item` and
+  every slug that starts with `wp_` (WordPress's own blocks, templates, navigation, styles and fonts), in the
+  answer's order, each `{ "value": <slug>, "label": "<name> (<slug>)" }` (`picker-post-types`).
+- `wxr`: every distinct `wp:post_type` of the upload's items except `attachment`, in order of first appearance, each
+  labelled with its slug.
+
+**The WXR reader.**
+
+- **The prolog.** Before parsing, the bytes before the root element are read: a `<!DOCTYPE` with an internal subset
+  (`[`) or an external identifier (`SYSTEM` or `PUBLIC`) is `BAD_CONFIG`: "This export file declares a DOCTYPE with
+  entities; Flux doesn't read it" (`external-entity-refused`). No entity is resolved and no other file or URL is
+  opened. Only XML's five predefined entities and character references are read; any other entity reference is a
+  parse error.
+- **Is it WXR.** The root element is `rss` and the document binds a namespace to `http://wordpress.org/export/1.0/`,
+  `1.1/` or `1.2/`, which is how elements are matched (by namespace, not by prefix). Anything else, and any XML parse
+  error, is `BAD_CONFIG`: "This isn't a WordPress export file (WXR)" (`not-wxr`).
+- **Pass 1** reads the attachments: each item whose `wp:post_type` is `attachment` maps its `wp:post_id` to its
+  `wp:attachment_url` and its first `_wp_attachment_image_alt` meta value (`""` without one). **Pass 2** writes the
+  records, in the file's order. So an attachment after the post that uses it still resolves
+  (`featured-from-thumbnail-id`).
+- **Values**: `_id`, `parent` and `menu_order` from `wp:post_id`, `wp:post_parent` and `wp:menu_order` as numbers
+  (`0` when empty); `type`, `status` and `slug` from `wp:post_type`, `wp:status` and `wp:post_name` (`""` when
+  empty); `link` from `<link>`, `null` when absent or empty; `title`, `content` and `excerpt` from `<title>`,
+  `content:encoded` and `excerpt:encoded` as their text, CDATA included, with no HTML decoding
+  (`entities-and-cdata`); `date_gmt` from `wp:post_date_gmt` and `modified_gmt` from `wp:post_modified_gmt`,
+  `YYYY-MM-DD HH:MM:SS` as `YYYY-MM-DDTHH:MM:SSZ`, and `null` when empty, absent (1.0 and 1.1 have no modified
+  time) or `0000-00-00 00:00:00`. A draft's `wp:post_modified_gmt` is `0000-00-00 00:00:00` too
+  (`zero-dates-null`).
+- **`author`**: the channel's `wp:author` whose `wp:author_login` is the item's `dc:creator` gives
+  `{ "id": <wp:author_id>, "name": <wp:author_display_name>, "slug": <the login> }`. Without one (WXR 1.0 has no
+  `wp:author`), it is `{ "id": null, "name": null, "slug": <dc:creator, or null when empty> }`.
+- **`featured_image`**: the item's first `_thumbnail_id` meta value, resolved through pass 1's map, as REST's, with
+  `<host>` the host of the channel's `wp:base_blog_url` (else its `<link>`). An ID with no attachment is `null`
+  (`thumbnail-id-missing-attachment`).
+- **Terms.** Only a `<category>` with both `domain` and `nicename` counts: WXR 1.0 writes each term twice, once
+  without them (`wxr-1.0`). The domain `tag` (1.0) is `post_tag`. The keys are `categories` for `category`, `tags`
+  for `post_tag`, and the domain itself otherwise (`genre`, `post_format`), in order of first appearance over the
+  selected items in the file's order; every record has every key (`terms-domains`). A name is the element's text
+  through the entity decoder above; a slug is its `nicename`. The clash rule is REST's.
+- **`meta`**: for each configured key, the item's `wp:postmeta` values with that `wp:meta_key`: none is `null`, one is
+  its value, several are a list in the file's order (`meta-named-only`). A value in PHP's serialised form (`N;`,
+  `b:`, `i:`, `d:`, `s:` or `a:`, read to its end) is decoded, as WordPress itself reads meta: an array whose keys are
+  0 to n-1 in order is a list, any other array an object with its keys as strings, `s:` lengths counting UTF-8 bytes
+  (`meta-serialised-array`). A value holding an object anywhere (`O:` or `C:`) is kept as the string it is, and so is
+  anything malformed (`meta-serialised-object-kept-as-string`). Nothing is ever instantiated: on WordPress the reader
+  parses the form itself, or calls `unserialize()` with `allowed_classes` set to `false` and keeps the string when the
+  result holds an object.
+- **`comments`** (`comments: true`): every `wp:comment` whose `wp:comment_approved` is `1`, whatever its
+  `wp:comment_type` (pingbacks included), in the file's order, as `{ "_id": <wp:comment_id>, "author":
+  <wp:comment_author>, "date_gmt": <wp:comment_date_gmt as above>, "content": <wp:comment_content>, "parent":
+  <wp:comment_parent> }` (`comments-approved-only`, `comments-no-email-or-ip`). An item with none gives `[]`.
+- **No items** of `postType` with those statuses write an empty file (0 bytes), a success (`no-items-of-type`).
+- The connector declares a 240 s total, and the bytes written count against the site's limit; the upload's own limit
+  is section 2.8's.
+
+#### 2.18.7 What re-reading WordPress changed
+
+The REST API handbook (posts, post types, taxonomies, pagination, linking and embedding, global parameters,
+authentication and discovery) was re-read on 2026-12-23, and the fixtures' recordings come from a local WordPress
+7.1.5 container (the connector fixtures' README). Implementers follow section 2.18.6 where it adds to the appendix:
+
+- **Term names are escaped.** WordPress stores `Recipes & Tips` as `Recipes &amp; Tips`, and the REST API and WXR
+  both give that, so term names go through the title's entity decoder in both modes.
+- **A draft's `date_gmt` is never `null` in REST.** The posts controller fills it from the local date, so the
+  output's status rule is what makes it `null`. In WXR a draft's dates are `0000-00-00 00:00:00`, its modified time
+  included.
+- **A wrong application password isn't `incorrect_password`.** WordPress 7.1.5 answers it as it answers a dropped
+  header, `401 rest_forbidden_context`, so section 2.18.3's first row covers both, as its message already says.
+- **`rest_invalid_param` comes before permissions**, so a password whose user can't edit the type gets section
+  2.18.3's second row, not the first.
+- **The type's `rest_base` needs its own request** (`GET wp/v2/types/<postType>`), and a type registered under
+  another namespace has no `wp/v2` route: the third row.
+- **`_embed` takes a list of relations** since WordPress 5.4, as section 2.18.3 uses it. `_embedded["wp:term"]` is a
+  list of lists in the order of the post's `wp:term` links, one list per taxonomy.
+- **WXR 1.2 has `wp:post_modified_gmt`** in current WordPress; 1.0 and 1.1 don't, so their `modified_gmt` is `null`,
+  and the preset's `requires` doesn't match such a file (D40 notes it).
+
 ## 3. Output
 
 ### 3.1 Files (FTP, FTPS, SFTP, S3)
@@ -1952,7 +2307,7 @@ from the server). PostgreSQL has no `base64` `values.json` case, because no driv
 bytes: `cases.json`'s "postgres: a SQL_ASCII database: bytes that aren't UTF-8" runs against a `SQL_ASCII` database in
 the fixture server, and expects the server's error.
 
-### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost)
+### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress)
 
 Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
 `source.format: "jsonl"`, which the provider form names (section 2.8), so the wizard proposes it.
@@ -2301,6 +2656,11 @@ fetches (a SQL kind's watermark check and the Wave 6 check still run, only to st
      the plain SHA-256 would never match. Equal `stableHash` (with the same `dataSource`, `content` and `archived`)
      means unchanged: the previous file is kept, and only `state.startedAt` moves, with `fullAt` as step 3 says. The links in the kept
      file have expired by the next run, and refresh (section 3.3) covers any new media.
+- **WordPress** (Wave 5, section 2.18). In `rest` mode, list and reuse (section 4.3): `state` is
+  `{ startedAt, fullAt, configHash, count, inboxMark }`, every fetch lists every post's ID and `modified_gmt`, reads only
+  the changed ones, and reuses the rest of the previous output; nothing changed and nothing gone is unchanged. In `wxr`
+  mode, `state` is `{ upload, configHash }`: the uploaded file's SHA-256 and the configuration's hash both equal to
+  `previous.state` is unchanged, with no read.
 
 - **Contentful, Sanity, Strapi, Ghost** (Wave 6, design appendix §4.5, D31, D36). `state` holds the configuration fields
   that shape the output, then the check's answer, then `fullAt`:
@@ -2509,7 +2869,7 @@ the provider gets back as `previous` (absent with `force`, or once its staged fi
 | `at` | the fetch time (`now()`) |
 | `status` | `200`, always (it is the HTTP status for URL sources) |
 | `sha256`, `bytes`, `uploadId` | from `stage`'s result for a changed fetch; `previous`'s for an unchanged one |
-| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"?, "seenAt", "queriedAt" }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). Contentful, Sanity, Strapi and Ghost: the configuration fields, `count`, `updated` and `fullAt` (Contentful also `assetCount` and `assetUpdated`; section 4). |
+| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"?, "seenAt", "queriedAt" }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). Contentful, Sanity, Strapi and Ghost: the configuration fields, `count`, `updated` and `fullAt` (Contentful also `assetCount` and `assetUpdated`; section 4).WordPress: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` in `rest` mode (section 4.3), `{ "upload", "configHash" }` in `wxr` mode (section 2.18). |
 | `etag`, `lastModified`, `records` | not set by connectors (`records` is the core's, kept from `previous`) |
 
 `state` is an optional object of strings and finite numbers; the core stores it, hands it back as `previous.state`,
@@ -2543,6 +2903,79 @@ Importer Pro uses them; a site without Pro behaves as before.
   null>`, which opens `previous.uploadId`'s staged file, read-only; on WordPress, `FetchStepInput::previousFile()` gives
   the absolute path of `previous->stagedId`'s staged file, which providers only read. Both answer `null` without
   `previous` (so always with `force`) or when the file is gone. Notion reads it to reuse page content (section 4).
+
+Wave 5 adds a third (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md` §10.3),
+dormant until Flux Importer Pro uses it too:
+
+- **A file field's upload.** On EmDash, `ProviderFetchInput` gains `readFile(field): Promise<ReadableStream<Uint8Array>>`,
+  which opens the staged upload a `file` field (section 2.8) names, read-only, and can be called more than once (the
+  WXR reader makes two passes, section 2.18). On WordPress, `FetchStepInput::file($field)` gives the absolute path of
+  that upload in the plugin's protected uploads folder, which providers only read. A field with no upload, or an
+  upload that is gone, is `BAD_CONFIG` ("Upload the file again"), raised by the core before the provider runs. The
+  provider never learns where the core keeps the file on EmDash, and never writes to it on either platform.
+
+### 4.3 List and reuse
+
+Wave 5 (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md` §8). Every Wave 5
+connector that reads an API incrementally cites this section: `wordpress` in `rest` mode (section 2.18) in train 5B,
+and `shopify` and `woocommerce` in train 5C. Push hints (train 5D) join it as the appendix's §9.4 and §9.5 say. The
+numbered list is the appendix's §8 word for word, with its section references pointed at the appendix:
+
+One shared helper gives WordPress REST, Shopify and WooCommerce the same rules: `packages/connectors/src/api/mirror.ts`
+on EmDash and `Connectors/Api/Mirror.php` in WordPress Pro.
+
+1. **List** every ID with its modified time.
+2. **Decide which records changed.** A record is changed when:
+   - its ID is new;
+   - its modified time differs;
+   - its modified time is within 60 s before the previous fetch's `startedAt`;
+   - or push hinted it (appendix §9).
+
+   Records gone from the listing are gone from the output.
+3. **Fetch** changed records in batches.
+4. **Reuse** every other line from the previous output, byte for byte.
+5. **Order** the output by ID, so equal content gives an equal file.
+6. **Full refresh** is due with no previous output, with `force`, on a changed configuration (`configHash`), 24 hours
+   after `fullAt`, or with the inbox's `overflow` set (appendix §9.4).
+7. **Unchanged.** Nothing changed and nothing gone keeps the previous file.
+8. **State:** `{ startedAt, fullAt, configHash, count, inboxMark }`. `inboxMark` is the inbox sequence number the fetch
+   read up to (appendix §9.4), or 0.
+
+**Exact rules**, which `docs/shared/fixtures/connectors/mirror/` pins without any API (each connector's own fixtures
+pin its listing and batch requests):
+
+- **The plan**, decided before any listing, in this order:
+  1. `full` when there is no previous output (`readPrevious` / `previousFile()` answers `null`, which is always the
+     case with `force` on EmDash), when `force` is set, when `previous.state.configHash` differs from this fetch's,
+     when the fetch starts 24 hours or more after `previous.state.fullAt` (exactly 24 hours is due), or when the
+     inbox's `overflow` is set. A full fetch reads every record the connector's own way, with no listing.
+  2. `hint-only` when the inbox gave 1 to 250 rows (rows, not distinct IDs) and none of the above holds (appendix
+     §9.4). There is no listing: the hinted IDs are read again and every other previous line is reused.
+  3. Otherwise `list`: the listing, then the changed records.
+- **IDs and times.** The helper is given each record's ID key and modified-time key (WordPress: `_id` and
+  `modified_gmt`). IDs are JSON numbers, compared as numbers, or strings, compared by UTF-16 code units, so `9` comes
+  before `10` but `"10"` comes before `"9"`; a connector whose API has numeric IDs gives numbers. The listing's
+  modified time is written exactly as the connector writes it in a record (WordPress: `modified_gmt` with `Z`), and
+  "differs" is a comparison of those strings. "Within 60 s before `startedAt`" is the modified time, read as an
+  instant, at or after `previous.state.startedAt` minus 60 s, so times after the start count too.
+- **The listing** may give an ID more than once (a post published while the pages were read moves the others by one):
+  it counts once, with its first modified time. An ID the previous output has and the listing doesn't is gone.
+- **Changed records** are fetched in ascending ID order, in batches the connector sets (WordPress: 100 IDs a request).
+  A changed or hinted ID that the batch doesn't return (deleted or unpublished since the listing) is gone too. A
+  hinted ID that the listing doesn't have is gone, and isn't fetched.
+- **The output** is every remaining ID in ascending order: a fetched record's new line, or the previous line byte for
+  byte. A full fetch's records are ordered the same way, so a full fetch and a reuse give the same bytes whenever
+  nothing changed in between.
+- **Unchanged.** The plan fetched nothing and nothing is gone, or the output's bytes equal the previous output's: the
+  fetch is unchanged (`{ changed: false, fetch: { ...previous, at } }` on EmDash), with the new `state`.
+- **State.** `startedAt` is this fetch's start; `fullAt` is this fetch's start after a full fetch, else
+  `previous.state.fullAt`; `configHash` is this fetch's; `count` is the number of output records; `inboxMark` is the
+  inbox's `seq` that the fetch read up to, or 0 for a source without push. Times are ISO 8601 UTC instants with
+  milliseconds.
+- **Not a partial feed.** The output is always the whole feed, so the missing-entries and rollback rules apply as for
+  any full fetch (`template-format.md` §10). Records gone from it follow `rules.missing`, which by default leaves them.
+
+D39 records why this can't be exact between full refreshes for WordPress term renames and WooCommerce variations.
 
 ## 5. Limits
 
@@ -2602,14 +3035,15 @@ Either one running out is `TIMEOUT`, and the connection is closed.
 A paged URL source (`source.paging`) applies the 15 s connect timeout to each page request, and the 120 s total to all
 of its requests together. Any failure on any page fails the whole fetch, and nothing is staged.
 
-The API connectors (Google Sheets, Airtable, GraphQL, Notion) and S3 apply both per request and per fetch: 15 s to
+The API connectors (Google Sheets, Airtable, GraphQL, Notion, WordPress) and S3 apply both per request and per fetch: 15 s to
 connect to each request, until its response headers arrive, and 120 s for the whole fetch, every request and every wait
 for a rate limit included. On WordPress the 120 s are summed over the fetch's steps (D8).
 
 A provider may declare a total of up to 270 s (`totalMs` on EmDash's `SourceProvider`, 120,000 to 270,000; WordPress's
 `DeclaresLimits::totalSeconds()`, 120 to 270). A larger value is refused when the provider registers. 270 s stays under
 Node's default `server.requestTimeout` of 300 s (<https://nodejs.org/api/http.html#serverrequesttimeout>), and EmDash
-fetches inside the admin's request. Notion declares 240 s (D17). Per-request limits don't change.
+fetches inside the admin's request. Notion declares 240 s (D17), and so does WordPress (section 2.18), whose first
+fetch of a large site and WXR reading at the size limit need it. Per-request limits don't change.
 
 **SQL kinds.** The connect limit covers session setup too (section 3.2). The watermark check counts against the total.
 MySQL, MariaDB and PostgreSQL also set the server's own limit, so a statement the client gave up on doesn't keep
@@ -3005,6 +3439,16 @@ The Wave 6 owner questions (design appendix §14, questions 1 to 15) were all an
 both Ghost keys (3), email-only newsletters with the Admin key (4), large Workers migrations on the Paid plan (5),
 Markdown bodies mapped as HTML by default (6), Strapi 5 only (8), drafts opt-in (10), dropped rich-text parts
 documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recommended (15).
+- **D39 List and reuse isn't exact between full refreshes (Wave 5 D5, owner, 2026-12-23).** A WordPress term
+  renamed or a WooCommerce variation edited doesn't move its post's or product's modified time, so a reuse keeps the
+  old name or variation until the next full refresh. Full refreshes run every 24 hours and with every `force`, and push
+  hints map a variation to its parent (section 4.3; design appendix §8 and §9). (Design appendix §16 D5.)
+- **D40 Presets carry no children (Wave 5 D11, owner, 2026-12-23).** The preset format has no roles for a child
+  collection or a parent field, so the `wordpress`, `shopify` and `woocommerce` presets map the parent records only,
+  and the docs give the children map (WXR comments, Shopify variants, WooCommerce variations) as a manual step. The
+  preset format is extended later, with Wave 6's `sources` key. The `wordpress` preset's `requires` of `modified_gmt`
+  and `link` also means it doesn't match a WXR 1.0 or 1.1 file, which has no modified times: such a file is mapped
+  by hand (section 2.18.7). (Design appendix §16 D11 and §5.5.)
 
 ## 10. OAuth 2.0 credentials
 

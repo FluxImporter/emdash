@@ -115,6 +115,32 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 		}
 	}, 60_000);
 
+	it("fail --check naming the case when a wxr case has no .jsonl", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "connectors-"));
+		try {
+			cpSync(connectors, dir, { recursive: true });
+			rmSync(join(dir, "wxr", "wxr-1.1.jsonl"));
+			const run = await checkConnectors(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain('the case "wxr-1.1" has no wxr-1.1.jsonl');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when a mirror case has no listing.json", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "connectors-"));
+		try {
+			cpSync(connectors, dir, { recursive: true });
+			rmSync(join(dir, "mirror", "one-gone", "listing.json"));
+			const run = await checkConnectors(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain('the case "one-gone" has no listing.json');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
 	it("fail --check naming the case when an oauth token case has no expected.json", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "oauth-"));
 		try {
@@ -644,6 +670,174 @@ describe("connectors/ (Wave 3: S3, GraphQL, Notion)", () => {
 			);
 		},
 	);
+});
+
+/** The Wave 5 train 5B cases `connectors/README.md` lists. */
+const WAVE_5_WORDPRESS_CASES = [
+	"discover-link-header",
+	"discover-fallback-wp-json",
+	"discover-rest-route",
+	"no-rest-api",
+	"posts-basic",
+	"pages",
+	"custom-type",
+	"paging-total-pages",
+	"total-changed-restart",
+	"total-changed-twice",
+	"with-app-password-raw-title",
+	"without-password-entities",
+	"drafts-need-password",
+	"status-param-refused",
+	"terms-by-taxonomy-not-index",
+	"custom-taxonomy",
+	"featured-image",
+	"no-featured-image",
+	"meta-show-in-rest",
+	"author-embed",
+	"date-gmt-null-for-draft",
+	"name-collision",
+	"incremental-reuse",
+	"incremental-new-and-gone",
+	"incremental-within-minute",
+	"full-refresh-due",
+	"unchanged",
+	"auth-401-header-dropped",
+	"rest-no-route",
+	"redirect-to-www",
+	"server-error-retry",
+	"guard-refusal",
+	"picker-post-types",
+];
+const WAVE_5_WXR_CASES = [
+	"wxr-1.2-posts",
+	"wxr-1.1",
+	"wxr-1.0",
+	"pages-and-custom-type",
+	"statuses-filter",
+	"featured-from-thumbnail-id",
+	"thumbnail-id-missing-attachment",
+	"terms-domains",
+	"custom-domain",
+	"meta-named-only",
+	"meta-serialised-array",
+	"meta-serialised-object-kept-as-string",
+	"comments-approved-only",
+	"comments-no-email-or-ip",
+	"zero-dates-null",
+	"entities-and-cdata",
+	"not-wxr",
+	"external-entity-refused",
+	"no-items-of-type",
+];
+const WAVE_5_MIRROR_CASES = [
+	"first-fetch",
+	"nothing-changed",
+	"one-changed",
+	"one-new",
+	"one-gone",
+	"within-minute-refetched",
+	"full-due-24h",
+	"config-changed",
+	"force",
+	"order-by-id",
+	"hints-merge",
+	"hint-gone-upstream",
+	"hint-only-skips-listing",
+	"overflow-full",
+];
+
+type MirrorListing = {
+	keys: { id: string; modified: string };
+	previous: { state: Record<string, unknown> } | null;
+	listing: { id: number | string; modified: string }[] | null;
+	plan: { kind: "full" | "list" | "hint-only"; fetch: "all" | (number | string)[] };
+	state: { count: number };
+};
+
+describe("connectors/ (Wave 5: WordPress, WXR, list and reuse)", () => {
+	it("wordpress holds the listed cases, each with one outcome", () => {
+		const dir = join(connectors, "wordpress");
+		expect(readdirSync(dir).sort()).toEqual([...WAVE_5_WORDPRESS_CASES].sort());
+		for (const name of WAVE_5_WORDPRESS_CASES) {
+			const files = readdirSync(join(dir, name));
+			const exchange: Exchange = JSON.parse(readFileSync(join(dir, name, "exchange.json"), "utf8"));
+			expect(
+				[files.includes("expected.jsonl"), files.includes("expected.json")].filter(Boolean),
+				name,
+			).toHaveLength(1);
+			// API records come with their list-and-reuse state.
+			expect(files.includes("expected.state.json"), name).toBe(files.includes("expected.jsonl"));
+			if (exchange.previousFile !== undefined) expect(files).toContain(exchange.previousFile);
+		}
+	});
+
+	it("no wordpress exchange holds a real-looking application password", () => {
+		for (const name of WAVE_5_WORDPRESS_CASES) {
+			const text = readFileSync(join(connectors, "wordpress", name, "exchange.json"), "utf8");
+			const { secrets } = JSON.parse(text) as { secrets: Record<string, string> };
+			for (const value of Object.values(secrets)) expect(value, name).toMatch(/^test-.*-not-real$/);
+			// WordPress's own format: six groups of four characters.
+			expect(text, name).not.toMatch(/\b[A-Za-z0-9]{4}( [A-Za-z0-9]{4}){5}\b/);
+		}
+	});
+
+	it("wxr holds the listed cases, an error case with no .jsonl", () => {
+		const files = readdirSync(join(connectors, "wxr"));
+		const names = [...new Set(files.map((f) => f.replace(/\.(xml|jsonl|config\.json)$/, "")))];
+		expect(names.sort()).toEqual([...WAVE_5_WXR_CASES].sort());
+		for (const name of WAVE_5_WXR_CASES) {
+			const config = files.includes(`${name}.config.json`)
+				? JSON.parse(readFileSync(join(connectors, "wxr", `${name}.config.json`), "utf8"))
+				: {};
+			expect(files.includes(`${name}.jsonl`), name).toBe(config.error === undefined);
+		}
+	});
+
+	it("mirror holds the listed cases, and each output is ordered by ID with the state's count", () => {
+		const dir = join(connectors, "mirror");
+		expect(readdirSync(dir).sort()).toEqual([...WAVE_5_MIRROR_CASES].sort());
+		for (const name of WAVE_5_MIRROR_CASES) {
+			const listing: MirrorListing = JSON.parse(
+				readFileSync(join(dir, name, "listing.json"), "utf8"),
+			);
+			const lines = readFileSync(join(dir, name, "expected.jsonl"), "utf8")
+				.split("\n")
+				.filter((l) => l !== "");
+			const ids = lines.map((l) => JSON.parse(l)[listing.keys.id] as number);
+			expect(ids, name).toEqual([...ids].sort((a, b) => a - b));
+			expect(new Set(ids).size, name).toBe(ids.length);
+			expect(listing.state.count, name).toBe(ids.length);
+			// A listing is given exactly when the plan lists.
+			expect(listing.listing === null, name).toBe(listing.plan.kind !== "list");
+			expect(listing.plan.fetch === "all", name).toBe(listing.plan.kind === "full");
+		}
+	});
+
+	it("html-entities decodes only the listed named entities and valid numeric references", () => {
+		const { cases }: { cases: { name: string; input: string; output: string }[] } = JSON.parse(
+			readFileSync(join(connectors, "html-entities.json"), "utf8"),
+		);
+		const named: Record<string, string> = {
+			amp: "&",
+			lt: "<",
+			gt: ">",
+			quot: '"',
+			apos: "'",
+			nbsp: "\u00a0",
+		};
+		const decode = (s: string) =>
+			s.replace(/&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);/g, (all, body: string) => {
+				if (body.startsWith("#")) {
+					const hex = body[1] === "x" || body[1] === "X";
+					const n = Number.parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
+					if (n === 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) return all;
+					return String.fromCodePoint(n);
+				}
+				return named[body] ?? all;
+			});
+		for (const c of cases) expect(decode(c.input), c.name).toBe(c.output);
+		expect(cases.find((c) => c.name === "wptexturize-ampersand")?.output).toBe("Tea & cake");
+	});
 });
 
 /** The token cases connectors.md section 10 and the fixtures README list. */

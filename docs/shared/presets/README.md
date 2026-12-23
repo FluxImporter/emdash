@@ -9,6 +9,7 @@ template. These files are normative for both platforms (Wave 1 design appendix,
 | --- | --- |
 | `rss.json` | RSS 2.0, RSS 1.0 (RDF) and Atom 1.0 feeds (appendix §5.1). |
 | `google-merchant.json` | Google Merchant product feeds in RSS 2.0 or Atom (appendix §5.2). |
+| `wordpress.json` | Posts, pages and any other post type from the `wordpress` source, REST or WXR (`docs/shared/connectors.md` §2.18.5; Wave 5 design appendix §5.5). One variant, `post`, which `requires` `modified_gmt` and `link` so it doesn't match other JSON Lines feeds. No children (`connectors.md` D40). |
 
 The files are written by hand. Each Pro plugin ships a byte-for-byte copy, pinned to the emdash commit it came from
 (`packages/emdash-pro/src/presets/` in the Pro repo, `presets/` in WordPress Pro), and a test there compares the copy
@@ -143,5 +144,7 @@ expression rather than a `from` path, because of how the XML reader gives record
   `"` written as `%22` and `&` as `&amp;` in each URL, and imported as Portable Text images. A product with no
   additional image gets no gallery.
 
-`docs/shared/fixtures/presets/` holds sample feeds for both presets, and `<feed>.expected.json` what each preset gives
-for them on EmDash.
+`docs/shared/fixtures/presets/` holds sample feeds for the `rss` and `google-merchant` presets, and
+`<feed>.expected.json` what each preset gives for them on EmDash. The `wordpress` preset reads the `wordpress`
+source's API records, so its samples are that connector's outputs (`docs/shared/fixtures/connectors/wordpress/*/expected.jsonl`
+and `connectors/wxr/*.jsonl`).

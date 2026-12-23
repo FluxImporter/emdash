@@ -1,0 +1,24 @@
+{
+	"config": {
+		"mode": "rest",
+		"site": "https://example.com"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 301,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"location": "https://www.example.com/"
+				},
+				"body": ""
+			}
+		}
+	]
+}

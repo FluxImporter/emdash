@@ -1,0 +1,16 @@
+{
+	"items": [
+		{
+			"value": "post",
+			"label": "Posts (post)"
+		},
+		{
+			"value": "page",
+			"label": "Pages (page)"
+		},
+		{
+			"value": "book",
+			"label": "Books (book)"
+		}
+	]
+}

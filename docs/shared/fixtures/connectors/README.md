@@ -1,11 +1,13 @@
 # Connector fixtures
 
 Recorded API exchanges for the HTTPS connectors (`docs/shared/connectors.md` §2.6, §2.7, §2.9 to §2.11, §2.14 to
-§2.17, §3.3 to §3.5 and §4), and what each fetch must give, plus the rich-text cases in `../rich-text/` (below).
+§2.18, §3.3 to §3.5 and §4), and what each fetch must give, plus the rich-text cases in `../rich-text/` (below).
 **They are hand-written and normative**, like the preset files: nothing generates them, and `shared-fixtures.mjs`
-neither compares nor removes them. Its `--check` makes three checks only: every `exchange.json` is valid JSON, every
-`notion-blocks/<case>.json` has its `<case>.html` (and the other way round), and every `../rich-text/<kind>/<case>.json`
-is valid JSON and has its `<case>.html` (and the other way round). Both Pro plugins replay every case from pinned copies
+neither compares nor removes them. Its `--check` checks their shape only: every `exchange.json` is valid JSON; every
+`notion-blocks/<case>.json` has its `<case>.html` (and the other way round); every `../rich-text/<kind>/<case>.json`
+is valid JSON and has its `<case>.html` (and the other way round); every `wxr/<case>.xml` has its `<case>.jsonl`,
+unless its `<case>.config.json` expects an error, and then has none; and every `mirror/<case>/` has
+`previous.jsonl`, `listing.json`, `fetched.jsonl` and `expected.jsonl`. Both Pro plugins replay every case from pinned copies
 (EmDash Pro: `packages/connectors/test/fixtures/shared/`; WordPress Pro: its own pinned copy), each with the emdash
 commit it came from in a `SOURCE` file. **A changed fixture is a contract change** (`../README.md`).
 
@@ -40,6 +42,10 @@ ghost-jwt.json                                         the Ghost Admin token vec
 ../rich-text/contentful/<case>.json, <case>.html       Wave 6 rich text (below)
 ../rich-text/sanity/<case>.json, <case>.html
 ../rich-text/strapi/<case>.json, <case>.html
+wordpress/<case>/exchange.json, expected.*, previous.jsonl    (Wave 5, below)
+wxr/<case>.xml, <case>.jsonl, <case>.config.json
+mirror/<case>/previous.jsonl, listing.json, fetched.jsonl, expected.jsonl, hints.json
+html-entities.json
 ```
 
 ### `exchange.json`
@@ -123,8 +129,9 @@ helpers on both platforms learn. A Wave 1 case has none of them and replays as b
 #### Wave 5 additions
 
 Wave 5 adds an optional key (`connectors.md` §2.8 and §10; the Wave 5 design appendix's §11), which the replay helpers
-on both platforms learn. A case without it replays as before. (The `push` and `fileField` keys of that section come
-with their trains.)
+on both platforms learn. A case without it replays as before. (The `push` key of that section comes with train 5D.
+Train 5B needs no `fileField` key: the WXR cases have their own layout, below, whose `<case>.xml` is the file
+`readFile` / `file()` serves.)
 
 - `tokens`: scripted token-source answers, for a connector or picker whose configuration names an OAuth credential
   (`auth: "oauth"`). An object keyed by the `credential` field's name (`ProviderFetchInput.tokens.<field>` on EmDash,
@@ -343,6 +350,133 @@ message echoes the token: `AUTH_FAILED`, the token never quoted), `check-unchang
 domain's Admin API redirected to `*.ghost.io`, which the message names), `redirect-key-withheld` (a Content API
 redirect whose `Location` carries `?key=`: the message names `https://www.example.com` only), `rate-limited`
 (`429`, `Retry-After: 2`, then `200`).
+
+## Wave 5, train 5B: WordPress, WXR and list and reuse
+
+`connectors.md` §2.18 (the `wordpress` source) and §4.3 (list and reuse).
+
+**Where the recordings come from.** The REST answers and the WXR 1.2 export were recorded on 2026-12-23 from a
+throwaway local WordPress 7.1.5 container (the official `wordpress` image with MariaDB 11.4,
+`WP_ENVIRONMENT_TYPE=local`), seeded with posts, pages, a `book` type with a `genre` taxonomy, an `event` type
+registered under another namespace, a featured image, drafts, comments and an application password. They were then
+trimmed (`_links`, `avatar_urls`, `media_details` and `class_list` removed), the container's address
+`http://127.0.0.1:9471` replaced by `https://blog.example.com`, and the dates of the seeded draft and pending posts
+moved before the clock. The container is gone; nothing in these files came from a live site. These parts are
+**doc-derived**, written by hand from the REST API handbook and WordPress core's shapes rather than recorded:
+
+- the generated posts of `paging-total-pages`, `total-changed-restart` and `total-changed-twice` (100 to 201 posts,
+  each cut to the fields the connector reads);
+- the error items of `author-embed` (`rest_user_cannot_view`) and `no-featured-image` (`rest_post_invalid_id`);
+- the reordered `wp:term` lists of `terms-by-taxonomy-not-index`, and the `image_credit` taxonomy of `name-collision`;
+- the third and fourth posts of the incremental cases, and the edits between their two fetches;
+- the 3xx, 404 HTML, 503 and index answers of the discovery and error cases;
+- the WXR 1.0 and 1.1 files, written from those versions' namespaces and element sets, and every WXR case but
+  `wxr-1.2-posts`, built from the recorded export's items in WordPress's export format.
+
+The owner's live WordPress site checks them at article capture, as Shopify's recordings are checked against a dev
+store.
+
+**Credentials.** The user is `editor` and the application password `test-wordpress-app-password-not-real`, so
+`authorization` is `Basic ZWRpdG9yOnRlc3Qtd29yZHByZXNzLWFwcC1wYXNzd29yZC1ub3QtcmVhbA==`. Nothing looks like a real
+application password (WordPress's are six groups of four characters); the unit test checks it.
+
+### `wordpress/<case>/`
+
+`exchange.json`, `expected.jsonl` with `expected.state.json`, or `expected.json`, and `previous.jsonl` where the
+exchange names it, as above. No key is new. In each:
+
+- `config` is the source's configuration without `appPassword`, which is in `secrets`;
+- the clock is `2026-12-01T12:00:00.000Z`;
+- the site is `https://blog.example.com`, except in `redirect-to-www` (`https://example.com`) and `guard-refusal`
+  (`https://metadata.google.internal`, a name the guard blocks, so the case makes no request: the replay's guarded
+  fetch refuses it as the core's guard does, section 4.2);
+- the first request is always the discovery `GET /`, whose body the connector doesn't read;
+- requests with a password list `headers.authorization`, and the discovery and probe requests never send one (the
+  replay checks there is none, though `headers` can't say so);
+- `expected.state.json` is the list-and-reuse state (`connectors.md` §4.3), so a full fetch's has `fullAt` equal to
+  `startedAt`, and an incremental one keeps the previous `fullAt`;
+- `previous.sha256` is the SHA-256 of `previous.jsonl`, and `previous.state.configHash` is the case's own
+  configuration's hash, so only `full-refresh-due` is a full refresh.
+
+Cases, 33:
+
+- **Finding the API**: `discover-link-header` (three links in one `Link` header), `discover-fallback-wp-json` (no
+  link; the index lists `wp/v2`), `discover-rest-route` (`?rest_route=/`: every route in that parameter),
+  `no-rest-api` (no link, and `/wp-json/` is an HTML 404: `NOT_FOUND`).
+- **Reading**: `posts-basic`, `pages` (a child page with `parent` and `menu_order`; the taxonomies answer `{}`),
+  `custom-type` (`book`, with `genres` and the `isbn` meta key), `paging-total-pages` (three pages of 100, 100 and 1),
+  `total-changed-restart` (`X-WP-Total` moves on page 2: page 1 again, and the second pass is the output),
+  `total-changed-twice` (`CONNECT_FAILED`).
+- **Passwords and statuses**: `with-app-password-raw-title` (`context=edit`: raw title, content and excerpt),
+  `without-password-entities` (`title.rendered` and the term names decoded), `drafts-need-password` (`BAD_CONFIG`,
+  no request), `status-param-refused` (`400 rest_invalid_param` naming `status`: `AUTH_FAILED`).
+- **Terms, images and meta**: `terms-by-taxonomy-not-index` (`wp:term[0]` is the custom `genre`), `custom-taxonomy`,
+  `featured-image`, `no-featured-image` (`featured_media` 0, and an embed that is an error), `meta-show-in-rest` (a
+  missing key is `null`; `footnotes`, which WordPress adds, is left out).
+- **Values**: `author-embed` (an author WordPress won't embed: `name` and `slug` `null`), `date-gmt-null-for-draft`
+  (a draft and a pending post whose `date_gmt` WordPress filled in: `null`), `name-collision` (`featured_image_2`).
+- **List and reuse**: `incremental-reuse` (one post edited: one `include` request, two lines reused byte for byte),
+  `incremental-new-and-gone`, `incremental-within-minute` (an unchanged `modified_gmt` 30 s before the previous
+  start: read again), `full-refresh-due` (`fullAt` exactly 24 hours ago: a full read, no listing), `unchanged` (no
+  `include` request: `{ "unchanged": true }`).
+- **Errors**: `auth-401-header-dropped` (`401 rest_forbidden_context`, as WordPress 7.1.5 answers a dropped header and
+  a wrong password alike), `rest-no-route` (`event`, registered under `tribe/v1`), `redirect-to-www`,
+  `server-error-retry` (`503`, 2 s, then the page), `guard-refusal`.
+- **The picker**: `picker-post-types` (`post`, `page` and `book`; `attachment`, `nav_menu_item`, the `wp_` types and
+  `event` left out).
+
+### `wxr/`
+
+One case per `<case>.xml`: the uploaded file, which `readFile` / `file()` serves for the `file` field (as often as the
+reader opens it). The others:
+
+- `<case>.config.json` (optional): `{ "config": { … } }`, the configuration without `file`; without it the
+  configuration is `{ "mode": "wxr" }` with its defaults. With `"error"` (and `"message"`, text the message contains)
+  the fetch fails with that code, and the case has no `.jsonl`.
+- `<case>.jsonl`: the staged output, byte for byte, as `expected.jsonl` above (0 bytes for no records).
+
+The cases, 19: `wxr-1.2-posts` (the container's own export, whole), `wxr-1.1`, `wxr-1.0` (no `wp:author`, each term
+twice), `pages-and-custom-type` (`page`, from a file with posts and books), `statuses-filter` (a pending post left out),
+`featured-from-thumbnail-id` (the attachment after the post), `thumbnail-id-missing-attachment`, `terms-domains`
+(keys in order of first appearance, `post_format` included, empty lists where a post has none), `custom-domain`
+(`book` with `genre`), `meta-named-only`, `meta-serialised-array` (a list, an object, nesting, a serialised integer,
+plain text and a broken value kept), `meta-serialised-object-kept-as-string`, `comments-approved-only` (pending and
+trashed comments left out, a pingback kept), `comments-no-email-or-ip`, `zero-dates-null`, `entities-and-cdata` (a
+title in entities, a title in CDATA kept as written, `]]>` split across CDATA sections, term names decoded),
+`not-wxr`, `external-entity-refused` (an external entity in an internal subset: `BAD_CONFIG`, and nothing read),
+`no-items-of-type`. A WXR case's state isn't pinned: `{ upload, configHash }` needs no fixture.
+
+### `mirror/<case>/`
+
+The list-and-reuse helper (`connectors.md` §4.3) on its own, with no API and no connector. Records are
+`{ "_id", "modified", "title" }`. Each case has:
+
+- `previous.jsonl`: the previous output (empty when there is none);
+- `listing.json`: the inputs and what the helper must decide:
+  - `keys`: `{ "id": "_id", "modified": "modified" }`, the record keys the helper is given;
+  - `now`, `configHash` (this fetch's), `force`, and `previous`: `{ "state" }` or `null` (no previous output);
+  - `listing`: what the listing answers, in the API's order, each `{ id, modified }`, or `null` when the plan makes
+    no listing (a case fails if the helper asks for one then);
+  - `plan`: `{ "kind": "full" | "list" | "hint-only", "fetch": "all" | [<IDs in order>], "unchanged" }`;
+  - `state`: the state the fetch records;
+- `fetched.jsonl`: what the fetch of `plan.fetch` returns, in any order (a hinted ID gone upstream is missing);
+- `expected.jsonl`: the output, byte for byte;
+- `hints.json` (train 5D): `{ "seq", "overflow", "rows": [{ "seq", "recordId" }] }`, the inbox the fetch read up to
+  `seq` (design appendix §9.4).
+
+Every case uses the clock `2026-12-01T12:00:00.000Z` and a previous start of `11:00:00.000Z`. The cases, 14:
+`first-fetch`, `nothing-changed`, `one-changed`, `one-new`, `one-gone`, `within-minute-refetched` (an unchanged
+time 30 s before the previous start), `full-due-24h` (exactly 24 hours), `config-changed`, `force`, `order-by-id` (9
+before 10 before 100, and an ID listed twice), and for train 5D `hints-merge` (251 rows, so the fetch lists; a hinted
+ID the listing doesn't have is gone), `hint-gone-upstream`, `hint-only-skips-listing` (2 rows: no listing, a new ID
+added) and `overflow-full`.
+
+### `html-entities.json`
+
+`{ "cases": [{ "name", "input", "output" }] }`: a WordPress title or term name and what the entity decoder gives
+(`connectors.md` §2.18.6): `wptexturize`'s and `esc_html`'s references, the six named entities, hexadecimal and
+decimal references, one pass only, and what stays as written (other named entities, a missing `;`, invalid code
+points, tags).
 
 ## `s3-sigv4/cases.json`
 

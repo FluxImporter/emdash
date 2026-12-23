@@ -1,0 +1,44 @@
+{
+	"keys": {
+		"id": "_id",
+		"modified": "modified"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+	"force": false,
+	"previous": {
+		"state": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z",
+			"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+			"count": 3,
+			"inboxMark": 0
+		}
+	},
+	"listing": [
+		{
+			"id": 1,
+			"modified": "2026-11-20T08:00:00Z"
+		},
+		{
+			"id": 2,
+			"modified": "2026-11-21T08:00:00Z"
+		},
+		{
+			"id": 3,
+			"modified": "2026-11-22T08:00:00Z"
+		}
+	],
+	"plan": {
+		"kind": "list",
+		"fetch": [],
+		"unchanged": true
+	},
+	"state": {
+		"startedAt": "2026-12-01T12:00:00.000Z",
+		"fullAt": "2026-12-01T06:00:00.000Z",
+		"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+		"count": 3,
+		"inboxMark": 0
+	}
+}

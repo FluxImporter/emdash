@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "Reading drafts and other statuses needs the application password"
+}

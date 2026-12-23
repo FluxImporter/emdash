@@ -1,0 +1,409 @@
+{
+	"config": {
+		"mode": "rest",
+		"site": "https://blog.example.com"
+	},
+	"secrets": {},
+	"previous": {
+		"at": "2026-12-01T11:00:00.000Z",
+		"sha256": "192a74a25c03a799cadbaa30c4eae98258567970aeb46cbf68535d6a5b42aacd",
+		"state": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-11-30T12:00:00.000Z",
+			"configHash": "fa98539b6c4b0a8f79c32a11adfe56866808f87194f9d2628e55b31198e96b9a",
+			"count": 3,
+			"inboxMark": 0
+		}
+	},
+	"previousFile": "previous.jsonl",
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://blog.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Blog</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/types/post",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"description": "",
+					"hierarchical": false,
+					"has_archive": false,
+					"name": "Posts",
+					"slug": "post",
+					"icon": "dashicons-admin-post",
+					"taxonomies": [
+						"category",
+						"post_tag",
+						"genre"
+					],
+					"rest_base": "posts",
+					"rest_namespace": "wp/v2",
+					"template": [],
+					"template_lock": false
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/taxonomies",
+			"query": [
+				[
+					"type",
+					"post"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"category": {
+						"name": "Categories",
+						"slug": "category",
+						"description": "",
+						"types": [
+							"post"
+						],
+						"hierarchical": true,
+						"rest_base": "categories",
+						"rest_namespace": "wp/v2"
+					},
+					"post_tag": {
+						"name": "Tags",
+						"slug": "post_tag",
+						"description": "",
+						"types": [
+							"post"
+						],
+						"hierarchical": false,
+						"rest_base": "tags",
+						"rest_namespace": "wp/v2"
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/posts",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				],
+				[
+					"_embed",
+					"author,wp:featuredmedia,wp:term"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "3",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 5,
+						"date": "2026-11-20T11:30:00",
+						"date_gmt": "2026-11-20T09:30:00",
+						"guid": {
+							"rendered": "https://blog.example.com/tea-and-cake/"
+						},
+						"modified": "2026-11-20T11:30:00",
+						"modified_gmt": "2026-11-20T09:30:00",
+						"slug": "tea-and-cake",
+						"status": "publish",
+						"type": "post",
+						"link": "https://blog.example.com/tea-and-cake/",
+						"title": {
+							"rendered": "Tea &#038; &#8220;cake&#8221; &#8212; Ada&#8217;s choice&#8230;"
+						},
+						"content": {
+							"rendered": "\n<p class=\"wp-block-paragraph\">Brew the tea for <strong>four</strong> minutes.</p>\n",
+							"protected": false
+						},
+						"excerpt": {
+							"rendered": "<p>Tea, then cake.</p>\n",
+							"protected": false
+						},
+						"author": 1,
+						"featured_media": 4,
+						"comment_status": "open",
+						"ping_status": "open",
+						"sticky": false,
+						"template": "",
+						"format": "standard",
+						"meta": {
+							"subtitle": "A short one",
+							"isbn": "",
+							"footnotes": ""
+						},
+						"categories": [
+							2,
+							3
+						],
+						"tags": [
+							7,
+							6
+						],
+						"_embedded": {
+							"author": [
+								{
+									"id": 1,
+									"name": "Ada Editor",
+									"url": "https://blog.example.com",
+									"description": "",
+									"link": "https://blog.example.com/author/editor/",
+									"slug": "editor"
+								}
+							],
+							"wp:featuredmedia": [
+								{
+									"id": 4,
+									"date": "2026-11-18T10:00:00",
+									"slug": "teapot-photo",
+									"type": "attachment",
+									"link": "https://blog.example.com/teapot-photo/",
+									"title": {
+										"rendered": "Teapot photo"
+									},
+									"author": 0,
+									"featured_media": 0,
+									"caption": {
+										"rendered": ""
+									},
+									"alt_text": "A teapot & two cups",
+									"media_type": "image",
+									"mime_type": "image/png",
+									"source_url": "https://blog.example.com/wp-content/uploads/2026/11/teapot-photo.png"
+								}
+							],
+							"wp:term": [
+								[
+									{
+										"id": 2,
+										"link": "https://blog.example.com/category/news/",
+										"name": "News",
+										"slug": "news",
+										"taxonomy": "category"
+									},
+									{
+										"id": 3,
+										"link": "https://blog.example.com/category/recipes/",
+										"name": "Recipes &amp; Tips",
+										"slug": "recipes",
+										"taxonomy": "category"
+									}
+								],
+								[
+									{
+										"id": 7,
+										"link": "https://blog.example.com/tag/cake/",
+										"name": "cake",
+										"slug": "cake",
+										"taxonomy": "post_tag"
+									},
+									{
+										"id": 6,
+										"link": "https://blog.example.com/tag/tea/",
+										"name": "tea",
+										"slug": "tea",
+										"taxonomy": "post_tag"
+									}
+								]
+							]
+						}
+					},
+					{
+						"id": 6,
+						"date": "2026-11-21T09:00:00",
+						"date_gmt": "2026-11-21T07:00:00",
+						"guid": {
+							"rendered": "https://blog.example.com/second-post/"
+						},
+						"modified": "2026-12-01T12:40:00",
+						"modified_gmt": "2026-12-01T10:40:00",
+						"slug": "second-post",
+						"status": "publish",
+						"type": "post",
+						"link": "https://blog.example.com/second-post/",
+						"title": {
+							"rendered": "Second post, revised"
+						},
+						"content": {
+							"rendered": "<p>Longer now.</p>\n",
+							"protected": false
+						},
+						"excerpt": {
+							"rendered": "<p>Short.</p>\n",
+							"protected": false
+						},
+						"author": 2,
+						"featured_media": 0,
+						"comment_status": "open",
+						"ping_status": "open",
+						"sticky": false,
+						"template": "",
+						"format": "standard",
+						"meta": {
+							"subtitle": "",
+							"isbn": "",
+							"footnotes": ""
+						},
+						"categories": [
+							1
+						],
+						"tags": [
+							6
+						],
+						"_embedded": {
+							"author": [
+								{
+									"id": 2,
+									"name": "Grace Writer",
+									"url": "",
+									"description": "",
+									"link": "https://blog.example.com/author/grace/",
+									"slug": "grace"
+								}
+							],
+							"wp:term": [
+								[
+									{
+										"id": 1,
+										"link": "https://blog.example.com/category/uncategorized/",
+										"name": "Uncategorized",
+										"slug": "uncategorized",
+										"taxonomy": "category"
+									}
+								],
+								[
+									{
+										"id": 6,
+										"link": "https://blog.example.com/tag/tea/",
+										"name": "tea",
+										"slug": "tea",
+										"taxonomy": "post_tag"
+									}
+								]
+							]
+						}
+					},
+					{
+						"id": 14,
+						"date": "2026-11-25T10:00:00",
+						"date_gmt": "2026-11-25T08:00:00",
+						"guid": {
+							"rendered": "https://blog.example.com/?p=14"
+						},
+						"modified": "2026-11-25T10:00:00",
+						"modified_gmt": "2026-11-25T08:00:00",
+						"slug": "third-post",
+						"status": "publish",
+						"type": "post",
+						"link": "https://blog.example.com/third-post/",
+						"title": {
+							"rendered": "Third post"
+						},
+						"content": {
+							"rendered": "<p>Third.</p>\n",
+							"protected": false
+						},
+						"excerpt": {
+							"rendered": "<p>Third.</p>\n",
+							"protected": false
+						},
+						"author": 2,
+						"featured_media": 0,
+						"comment_status": "open",
+						"ping_status": "open",
+						"sticky": false,
+						"template": "",
+						"format": "standard",
+						"meta": {
+							"subtitle": "",
+							"isbn": "",
+							"footnotes": ""
+						},
+						"categories": [
+							1
+						],
+						"tags": [
+							6
+						],
+						"_embedded": {
+							"author": [
+								{
+									"id": 2,
+									"name": "Grace Writer",
+									"url": "",
+									"description": "",
+									"link": "https://blog.example.com/author/grace/",
+									"slug": "grace"
+								}
+							],
+							"wp:term": [
+								[
+									{
+										"id": 1,
+										"link": "https://blog.example.com/category/uncategorized/",
+										"name": "Uncategorized",
+										"slug": "uncategorized",
+										"taxonomy": "category"
+									}
+								],
+								[
+									{
+										"id": 6,
+										"link": "https://blog.example.com/tag/tea/",
+										"name": "tea",
+										"slug": "tea",
+										"taxonomy": "post_tag"
+									}
+								]
+							]
+						}
+					}
+				]
+			}
+		}
+	]
+}

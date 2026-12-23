@@ -1,0 +1,166 @@
+{
+	"config": {
+		"mode": "rest",
+		"site": "https://blog.example.com",
+		"user": "editor"
+	},
+	"secrets": {
+		"appPassword": "test-wordpress-app-password-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://blog.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Blog</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/types/post",
+			"query": [],
+			"headers": {
+				"authorization": "Basic ZWRpdG9yOnRlc3Qtd29yZHByZXNzLWFwcC1wYXNzd29yZC1ub3QtcmVhbA=="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"description": "",
+					"hierarchical": false,
+					"has_archive": false,
+					"name": "Posts",
+					"slug": "post",
+					"icon": "dashicons-admin-post",
+					"taxonomies": [
+						"category",
+						"post_tag",
+						"genre"
+					],
+					"rest_base": "posts",
+					"rest_namespace": "wp/v2",
+					"template": [],
+					"template_lock": false
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/taxonomies",
+			"query": [
+				[
+					"type",
+					"post"
+				]
+			],
+			"headers": {
+				"authorization": "Basic ZWRpdG9yOnRlc3Qtd29yZHByZXNzLWFwcC1wYXNzd29yZC1ub3QtcmVhbA=="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"category": {
+						"name": "Categories",
+						"slug": "category",
+						"description": "",
+						"types": [
+							"post"
+						],
+						"hierarchical": true,
+						"rest_base": "categories",
+						"rest_namespace": "wp/v2"
+					},
+					"post_tag": {
+						"name": "Tags",
+						"slug": "post_tag",
+						"description": "",
+						"types": [
+							"post"
+						],
+						"hierarchical": false,
+						"rest_base": "tags",
+						"rest_namespace": "wp/v2"
+					},
+					"genre": {
+						"name": "Genres",
+						"slug": "genre",
+						"description": "",
+						"types": [
+							"book",
+							"post"
+						],
+						"hierarchical": true,
+						"rest_base": "genres",
+						"rest_namespace": "wp/v2"
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/posts",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				],
+				[
+					"_embed",
+					"author,wp:featuredmedia,wp:term"
+				],
+				[
+					"context",
+					"edit"
+				]
+			],
+			"headers": {
+				"authorization": "Basic ZWRpdG9yOnRlc3Qtd29yZHByZXNzLWFwcC1wYXNzd29yZC1ub3QtcmVhbA=="
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"code": "rest_forbidden_context",
+					"message": "Sorry, you are not allowed to edit posts in this post type.",
+					"data": {
+						"status": 401
+					}
+				}
+			}
+		}
+	]
+}
