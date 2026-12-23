@@ -391,6 +391,11 @@ its description as escaped text.
 "Ignored and kept" means the key is validated as the EmDash page defines it, has no effect, and is written back
 unchanged on save and export.
 
+**Proposing `translationOf` (Wave 6).** On EmDash, when the Target step names a translation locale and the source's
+provider form has `suggest.translationOf` (`connectors.md` §2.8), the Map step proposes `translationOf` as
+`{ "from": "<hint>" }`, only when the sample has that key. It is a proposal like any other: the template key and its
+meaning don't change. WordPress's provider form accepts the hint and ignores it, as it ignores `translationOf`.
+
 **Date formats.** A `date` mapping's `format` and `output`, and `publishAt`'s `format`, are Luxon formats. EmDash
 accepts every Luxon token. WordPress implements the tokens below, with Luxon's meaning, and refuses any other unquoted
 letter, when the template is validated, with the problem `unsupported_date_format` at the key's path

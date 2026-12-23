@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "The token can't read articles: give it find, or make find public"
+}

@@ -1,0 +1,42 @@
+{
+	"blocks": [
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": "Text."
+				}
+			]
+		},
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": ""
+				}
+			]
+		},
+		{
+			"type": "heading",
+			"level": 2,
+			"children": [
+				{
+					"type": "text",
+					"text": ""
+				}
+			]
+		},
+		{
+			"type": "quote",
+			"children": [
+				{
+					"type": "text",
+					"text": ""
+				}
+			]
+		}
+	],
+	"assets": {}
+}

@@ -1,0 +1,1021 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"collection": "articles"
+	},
+	"secrets": {
+		"token": "test-strapi-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/api/articles",
+			"query": [
+				["pagination[pageSize]", "1"],
+				["sort[0]", "updatedAt:desc"],
+				["fields[0]", "updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-strapi-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": [
+						{
+							"id": 9,
+							"documentId": "zq8x7w6v5u4t3s2r1p0o9n8m",
+							"updatedAt": "2026-11-20T10:15:00.000Z"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"pageSize": 1,
+							"pageCount": 101,
+							"total": 101
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/api/articles",
+			"query": [
+				["pagination[page]", "1"],
+				["pagination[pageSize]", "100"],
+				["sort[0]", "id:asc"],
+				["populate", "*"]
+			],
+			"headers": {
+				"authorization": "Bearer test-strapi-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": [
+						{
+							"id": 1,
+							"documentId": "doc001aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 1",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 2,
+							"documentId": "doc002aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 2",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 3,
+							"documentId": "doc003aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 3",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 4,
+							"documentId": "doc004aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 4",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 5,
+							"documentId": "doc005aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 5",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 6,
+							"documentId": "doc006aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 6",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 7,
+							"documentId": "doc007aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 7",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 8,
+							"documentId": "doc008aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 8",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 9,
+							"documentId": "doc009aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 9",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 10,
+							"documentId": "doc010aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 10",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 11,
+							"documentId": "doc011aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 11",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 12,
+							"documentId": "doc012aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 12",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 13,
+							"documentId": "doc013aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 13",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 14,
+							"documentId": "doc014aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 14",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 15,
+							"documentId": "doc015aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 15",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 16,
+							"documentId": "doc016aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 16",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 17,
+							"documentId": "doc017aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 17",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 18,
+							"documentId": "doc018aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 18",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 19,
+							"documentId": "doc019aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 19",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 20,
+							"documentId": "doc020aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 20",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 21,
+							"documentId": "doc021aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 21",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 22,
+							"documentId": "doc022aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 22",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 23,
+							"documentId": "doc023aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 23",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 24,
+							"documentId": "doc024aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 24",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 25,
+							"documentId": "doc025aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 25",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 26,
+							"documentId": "doc026aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 26",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 27,
+							"documentId": "doc027aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 27",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 28,
+							"documentId": "doc028aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 28",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 29,
+							"documentId": "doc029aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 29",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 30,
+							"documentId": "doc030aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 30",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 31,
+							"documentId": "doc031aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 31",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 32,
+							"documentId": "doc032aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 32",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 33,
+							"documentId": "doc033aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 33",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 34,
+							"documentId": "doc034aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 34",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 35,
+							"documentId": "doc035aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 35",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 36,
+							"documentId": "doc036aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 36",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 37,
+							"documentId": "doc037aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 37",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 38,
+							"documentId": "doc038aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 38",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 39,
+							"documentId": "doc039aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 39",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 40,
+							"documentId": "doc040aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 40",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 41,
+							"documentId": "doc041aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 41",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 42,
+							"documentId": "doc042aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 42",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 43,
+							"documentId": "doc043aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 43",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 44,
+							"documentId": "doc044aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 44",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 45,
+							"documentId": "doc045aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 45",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 46,
+							"documentId": "doc046aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 46",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 47,
+							"documentId": "doc047aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 47",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 48,
+							"documentId": "doc048aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 48",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 49,
+							"documentId": "doc049aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 49",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 50,
+							"documentId": "doc050aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 50",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 51,
+							"documentId": "doc051aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 51",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 52,
+							"documentId": "doc052aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 52",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 53,
+							"documentId": "doc053aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 53",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 54,
+							"documentId": "doc054aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 54",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 55,
+							"documentId": "doc055aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 55",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 56,
+							"documentId": "doc056aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 56",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 57,
+							"documentId": "doc057aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 57",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 58,
+							"documentId": "doc058aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 58",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 59,
+							"documentId": "doc059aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 59",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 60,
+							"documentId": "doc060aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 60",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 61,
+							"documentId": "doc061aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 61",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 62,
+							"documentId": "doc062aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 62",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 63,
+							"documentId": "doc063aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 63",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 64,
+							"documentId": "doc064aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 64",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 65,
+							"documentId": "doc065aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 65",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 66,
+							"documentId": "doc066aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 66",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 67,
+							"documentId": "doc067aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 67",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 68,
+							"documentId": "doc068aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 68",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 69,
+							"documentId": "doc069aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 69",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 70,
+							"documentId": "doc070aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 70",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 71,
+							"documentId": "doc071aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 71",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 72,
+							"documentId": "doc072aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 72",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 73,
+							"documentId": "doc073aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 73",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 74,
+							"documentId": "doc074aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 74",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 75,
+							"documentId": "doc075aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 75",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 76,
+							"documentId": "doc076aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 76",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 77,
+							"documentId": "doc077aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 77",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 78,
+							"documentId": "doc078aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 78",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 79,
+							"documentId": "doc079aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 79",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 80,
+							"documentId": "doc080aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 80",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 81,
+							"documentId": "doc081aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 81",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 82,
+							"documentId": "doc082aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 82",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 83,
+							"documentId": "doc083aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 83",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 84,
+							"documentId": "doc084aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 84",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 85,
+							"documentId": "doc085aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 85",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 86,
+							"documentId": "doc086aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 86",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 87,
+							"documentId": "doc087aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 87",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 88,
+							"documentId": "doc088aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 88",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 89,
+							"documentId": "doc089aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 89",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 90,
+							"documentId": "doc090aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 90",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 91,
+							"documentId": "doc091aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 91",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 92,
+							"documentId": "doc092aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 92",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 93,
+							"documentId": "doc093aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 93",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 94,
+							"documentId": "doc094aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 94",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 95,
+							"documentId": "doc095aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 95",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 96,
+							"documentId": "doc096aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 96",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 97,
+							"documentId": "doc097aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 97",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 98,
+							"documentId": "doc098aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 98",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 99,
+							"documentId": "doc099aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 99",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						},
+						{
+							"id": 100,
+							"documentId": "doc100aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 100",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"pageSize": 100,
+							"pageCount": 2,
+							"total": 101
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/api/articles",
+			"query": [
+				["pagination[page]", "2"],
+				["pagination[pageSize]", "100"],
+				["sort[0]", "id:asc"],
+				["populate", "*"]
+			],
+			"headers": {
+				"authorization": "Bearer test-strapi-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"data": [
+						{
+							"id": 101,
+							"documentId": "doc101aaaaaaaaaaaaaaaaaa",
+							"title": "Lamp 101",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-20T10:15:00.000Z",
+							"publishedAt": "2026-11-01T09:30:00.000Z",
+							"locale": null
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 2,
+							"pageSize": 100,
+							"pageCount": 2,
+							"total": 101
+						}
+					}
+				}
+			}
+		}
+	]
+}

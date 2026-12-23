@@ -1,0 +1,36 @@
+{
+	"blocks": [
+		{
+			"type": "list",
+			"format": "unordered",
+			"children": [
+				{
+					"type": "list",
+					"format": "ordered",
+					"indentLevel": 1,
+					"children": [
+						{
+							"type": "list-item",
+							"children": [
+								{
+									"type": "text",
+									"text": "Desk"
+								}
+							]
+						}
+					]
+				},
+				{
+					"type": "list-item",
+					"children": [
+						{
+							"type": "text",
+							"text": "Lamps"
+						}
+					]
+				}
+			]
+		}
+	],
+	"assets": {}
+}

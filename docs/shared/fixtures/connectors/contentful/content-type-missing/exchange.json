@@ -1,0 +1,48 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"contentType": "blogPosts"
+	},
+	"secrets": {
+		"token": "test-contentful-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "blogPosts"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Error",
+						"id": "InvalidQuery"
+					},
+					"message": "The query you sent was invalid. Probably a filter or ordering specification is not applicable to the type of a field.",
+					"details": {
+						"errors": [
+							{
+								"name": "unknownContentType",
+								"value": "blogPosts"
+							}
+						]
+					},
+					"requestId": "fixture-request-0001"
+				}
+			}
+		}
+	]
+}

@@ -5,12 +5,14 @@ P10). Both platforms implement `docs/shared/template-format.md`; these files pin
 the EmDash engine, so the two platforms are tested against the same outputs rather than two readings of the docs.
 
 Every file here is generated, except these, which are **hand-written** and normative: this README, everything in
-`connectors/` (recorded API exchanges, `connectors/README.md`), everything in `oauth/` (OAuth vectors and recorded
-token exchanges, below) and the sample feeds `presets/*.xml`. Don't edit the generated files by hand. The script
-neither compares nor removes the hand-written ones; for `connectors/` it only checks that every `exchange.json` is
-valid JSON and that every `notion-blocks/<case>.json` has its `<case>.html`, and for `oauth/` that every `.json` file
-is valid JSON and that every `token/<case>/` has both `exchange.json` and `expected.json`. The preset files themselves
-are in `docs/shared/presets/` (its README), and the script checks them before it writes anything.
+`connectors/` (recorded API exchanges, `connectors/README.md`), everything in `rich-text/` (Wave 6's rich-text cases,
+`connectors/README.md`), everything in `oauth/` (OAuth vectors and recorded token exchanges, below) and the sample
+feeds `presets/*.xml`. Don't edit the generated files by hand. The script neither compares nor removes the
+hand-written ones; for `connectors/` it only checks that every `exchange.json` is valid JSON and that every
+`notion-blocks/<case>.json` has its `<case>.html`, for `rich-text/` that every `<case>.json` is valid JSON and has
+its `<case>.html`, and for `oauth/` that every `.json` file is valid JSON and that every `token/<case>/` has both
+`exchange.json` and `expected.json`. The preset files themselves are in `docs/shared/presets/` (its README), and
+the script checks them before it writes anything.
 
 ## Regenerating
 
@@ -65,6 +67,9 @@ protocols run the protocol layer of every token case).
 | `connectors/notion/` | **Hand-written.** Recorded Notion exchanges, with a `previous.jsonl` where a case reuses page content. |
 | `connectors/notion-blocks/<case>.json`, `<case>.html` | **Hand-written.** Notion block trees and the exact HTML the block mapping writes for each (`connectors.md` §3.4). |
 | `connectors/notion-properties.json` | **Hand-written.** One Notion property value of each type and its output value. |
+| `connectors/contentful/`, `connectors/sanity/`, `connectors/strapi/`, `connectors/ghost/` | **Hand-written.** Recorded Contentful, Sanity, Strapi and Ghost exchanges (Wave 6, `connectors.md` §2.14 to §2.17), written from the providers' API reference pages: doc-derived, re-recorded from real responses at the live check before the release. |
+| `connectors/ghost-jwt.json` | **Hand-written.** A test-only Ghost Admin API key, a fixed clock and the exact HS256 token for them. |
+| `rich-text/contentful/<case>.json`, `rich-text/sanity/<case>.json`, `rich-text/strapi/<case>.json`, each with its `<case>.html` | **Hand-written.** Contentful Rich Text, Sanity Portable Text and Strapi Blocks inputs, with the asset map each converter is given, and the exact HTML each mapping writes (`connectors.md` §3.5). |
 | `oauth/pkce.json`, `oauth/authorize-urls.json`, `oauth/shopify-callback-hmac.json` | **Hand-written.** PKCE pairs (RFC 7636 Appendix B first), authorisation URLs byte for byte, and Shopify callback `hmac` vectors (Shopify's published example first) (`connectors.md` §10.9; below). |
 | `oauth/callback/<case>.json` | **Hand-written.** A callback's state record and raw query, and the redirect it gives (`connectors.md` §10.3, §10.8). |
 | `oauth/token/<case>/exchange.json`, `expected.json` | **Hand-written.** Recorded token-endpoint exchanges (client credentials, code exchange, refresh, Google revocation) and the token state, error or completion result each gives (`connectors.md` §10.3 to §10.7). |

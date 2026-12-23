@@ -1,0 +1,9 @@
+{
+	"url": "https://blog.example.com",
+	"resource": "posts",
+	"status": "all",
+	"key": "admin",
+	"count": 3,
+	"updated": "2026-11-30T09:00:00.000+00:00",
+	"fullAt": "2026-12-01T12:00:00.000Z"
+}

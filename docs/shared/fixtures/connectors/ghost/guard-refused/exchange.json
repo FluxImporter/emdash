@@ -1,0 +1,10 @@
+{
+	"config": {
+		"url": "http://169.254.169.254"
+	},
+	"secrets": {
+		"contentKey": "abcdef0123456789abcdef0123"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}

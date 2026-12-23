@@ -1,0 +1,85 @@
+{
+	"blocks": [
+		{
+			"_key": "b20",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s19",
+					"_type": "span",
+					"marks": [],
+					"text": "Brass"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "bullet",
+			"level": 1
+		},
+		{
+			"_key": "b22",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s21",
+					"_type": "span",
+					"marks": [],
+					"text": "Oak"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "bullet",
+			"level": 1
+		},
+		{
+			"_key": "b24",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s23",
+					"_type": "span",
+					"marks": [],
+					"text": "Unpack"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "number",
+			"level": 1
+		},
+		{
+			"_key": "b26",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s25",
+					"_type": "span",
+					"marks": [],
+					"text": "Plug in"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "number",
+			"level": 1
+		},
+		{
+			"_key": "b28",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s27",
+					"_type": "span",
+					"marks": [],
+					"text": "Checked"
+				}
+			],
+			"markDefs": [],
+			"style": "normal",
+			"listItem": "check",
+			"level": 1
+		}
+	],
+	"assets": {}
+}

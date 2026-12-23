@@ -1,0 +1,66 @@
+{
+	"blocks": [
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "link",
+					"url": "javascript:alert(1)",
+					"children": [
+						{
+							"type": "text",
+							"text": "js"
+						}
+					]
+				},
+				{
+					"type": "text",
+					"text": " "
+				},
+				{
+					"type": "link",
+					"url": "data:text/html,x",
+					"children": [
+						{
+							"type": "text",
+							"text": "data"
+						}
+					]
+				},
+				{
+					"type": "text",
+					"text": " "
+				},
+				{
+					"type": "link",
+					"url": "Https://Example.com/",
+					"children": [
+						{
+							"type": "text",
+							"text": "mixed"
+						}
+					]
+				},
+				{
+					"type": "text",
+					"text": " "
+				},
+				{
+					"type": "link",
+					"url": "mailto:hello@example.com",
+					"children": [
+						{
+							"type": "text",
+							"text": "mail"
+						}
+					]
+				},
+				{
+					"type": "text",
+					"text": " <script>alert(1)</script>"
+				}
+			]
+		}
+	],
+	"assets": {}
+}

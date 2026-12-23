@@ -1,0 +1,51 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "See ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "hyperlink",
+						"data": {
+							"uri": "https://example.com/guide?a=1&b=2"
+						},
+						"content": [
+							{
+								"nodeType": "text",
+								"value": "the ",
+								"marks": [],
+								"data": {}
+							},
+							{
+								"nodeType": "text",
+								"value": "guide",
+								"marks": [
+									{
+										"type": "bold"
+									}
+								],
+								"data": {}
+							}
+						]
+					},
+					{
+						"nodeType": "text",
+						"value": ".",
+						"marks": [],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

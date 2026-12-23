@@ -1,0 +1,155 @@
+{
+	"config": {
+		"url": "https://blog.example.com",
+		"resource": "pages"
+	},
+	"secrets": {
+		"contentKey": "abcdef0123456789abcdef0123"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/content/pages/",
+			"query": [
+				["limit", "1"],
+				["order", "updated_at desc"],
+				["fields", "updated_at"],
+				["key", "abcdef0123456789abcdef0123"]
+			],
+			"headers": {
+				"accept-version": "v5.0"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"pages": [
+						{
+							"updated_at": "2026-11-20T10:15:00.000+00:00"
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"limit": 1,
+							"pages": 1,
+							"total": 1,
+							"next": null,
+							"prev": null
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/ghost/api/content/pages/",
+			"query": [
+				["limit", "100"],
+				["page", "1"],
+				["include", "tags,authors"],
+				["formats", "html"],
+				["order", "created_at asc"],
+				["key", "abcdef0123456789abcdef0123"]
+			],
+			"headers": {
+				"accept-version": "v5.0"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"pages": [
+						{
+							"id": "6741b2c3d4e5f6a7b8c9d003",
+							"uuid": "0e3f9a1c-2b4d-4e6f-8a0b-1c2d3e4f5003",
+							"title": "About",
+							"slug": "about",
+							"html": "<p>We write about light.</p>",
+							"comment_id": "6741b2c3d4e5f6a7b8c9d003",
+							"feature_image": null,
+							"featured": false,
+							"visibility": "public",
+							"created_at": "2026-11-01T09:00:00.000+00:00",
+							"updated_at": "2026-11-20T10:15:00.000+00:00",
+							"published_at": "2026-11-01T09:30:00.000+00:00",
+							"custom_excerpt": null,
+							"codeinjection_head": null,
+							"codeinjection_foot": null,
+							"custom_template": null,
+							"canonical_url": null,
+							"tags": [],
+							"authors": [
+								{
+									"id": "1",
+									"name": "Ada Lamp",
+									"slug": "ada",
+									"profile_image": "https://blog.example.com/content/images/2026/10/ada.jpg",
+									"cover_image": null,
+									"bio": "Writes about light.",
+									"website": null,
+									"location": "Amsterdam",
+									"facebook": null,
+									"twitter": null,
+									"meta_title": null,
+									"meta_description": null,
+									"url": "https://blog.example.com/author/ada/"
+								}
+							],
+							"url": "https://blog.example.com/about/",
+							"excerpt": "We write about light.",
+							"reading_time": 1,
+							"access": true,
+							"comments": false,
+							"og_image": null,
+							"og_title": null,
+							"og_description": null,
+							"twitter_image": null,
+							"twitter_title": null,
+							"twitter_description": null,
+							"meta_title": null,
+							"meta_description": null,
+							"email_subject": null,
+							"frontmatter": null,
+							"feature_image_alt": null,
+							"feature_image_caption": null,
+							"primary_author": {
+								"id": "1",
+								"name": "Ada Lamp",
+								"slug": "ada",
+								"profile_image": "https://blog.example.com/content/images/2026/10/ada.jpg",
+								"cover_image": null,
+								"bio": "Writes about light.",
+								"website": null,
+								"location": "Amsterdam",
+								"facebook": null,
+								"twitter": null,
+								"meta_title": null,
+								"meta_description": null,
+								"url": "https://blog.example.com/author/ada/"
+							},
+							"primary_tag": null
+						}
+					],
+					"meta": {
+						"pagination": {
+							"page": 1,
+							"limit": 100,
+							"pages": 1,
+							"total": 1,
+							"next": null,
+							"prev": null
+						}
+					}
+				}
+			}
+		}
+	]
+}

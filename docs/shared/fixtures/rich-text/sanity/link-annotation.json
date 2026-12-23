@@ -1,0 +1,48 @@
+{
+	"blocks": [
+		{
+			"_key": "b40",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s36",
+					"_type": "span",
+					"marks": [],
+					"text": "See "
+				},
+				{
+					"_key": "s37",
+					"_type": "span",
+					"marks": [
+						"l1"
+					],
+					"text": "the guide"
+				},
+				{
+					"_key": "s38",
+					"_type": "span",
+					"marks": [],
+					"text": " and "
+				},
+				{
+					"_key": "s39",
+					"_type": "span",
+					"marks": [
+						"l1",
+						"strong"
+					],
+					"text": "this"
+				}
+			],
+			"markDefs": [
+				{
+					"_key": "l1",
+					"_type": "link",
+					"href": "https://example.com/guide?a=1&b=2"
+				}
+			],
+			"style": "normal"
+		}
+	],
+	"assets": {}
+}

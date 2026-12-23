@@ -1,0 +1,255 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"contentType": "page"
+	},
+	"secrets": {
+		"token": "test-contentful-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "page"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 1,
+					"skip": 0,
+					"limit": 1,
+					"items": [
+						{
+							"sys": {
+								"type": "Entry",
+								"updatedAt": "2026-11-19T09:00:00.000Z"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/assets",
+			"query": [["limit", "1"], ["order", "-sys.updatedAt"], ["select", "sys.updatedAt"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 0,
+					"skip": 0,
+					"limit": 1,
+					"items": []
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/content_types/page",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"space": {
+							"sys": {
+								"type": "Link",
+								"linkType": "Space",
+								"id": "fluxspace001"
+							}
+						},
+						"id": "page",
+						"type": "ContentType",
+						"createdAt": "2026-09-01T08:00:00.000Z",
+						"updatedAt": "2026-10-01T08:00:00.000Z",
+						"environment": {
+							"sys": {
+								"id": "master",
+								"type": "Link",
+								"linkType": "Environment"
+							}
+						},
+						"revision": 3
+					},
+					"displayField": "title",
+					"name": "Page",
+					"description": "",
+					"fields": [
+						{
+							"id": "title",
+							"name": "Title",
+							"type": "Symbol",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "body",
+							"name": "Body",
+							"type": "Text",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "content",
+							"name": "Content",
+							"type": "RichText",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/tags",
+			"query": [["skip", "0"], ["limit", "1000"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 0,
+					"skip": 0,
+					"limit": 1000,
+					"items": []
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "page"],
+				["include", "1"],
+				["limit", "100"],
+				["order", "sys.createdAt,sys.id"],
+				["cursor", "true"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"limit": 100,
+					"items": [
+						{
+							"metadata": {
+								"tags": [],
+								"concepts": []
+							},
+							"sys": {
+								"space": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Space",
+										"id": "fluxspace001"
+									}
+								},
+								"id": "page1",
+								"type": "Entry",
+								"createdAt": "2026-11-03T09:00:00.000Z",
+								"updatedAt": "2026-11-19T09:00:00.000Z",
+								"environment": {
+									"sys": {
+										"id": "master",
+										"type": "Link",
+										"linkType": "Environment"
+									}
+								},
+								"publishedVersion": 7,
+								"revision": 2,
+								"contentType": {
+									"sys": {
+										"type": "Link",
+										"linkType": "ContentType",
+										"id": "page"
+									}
+								},
+								"locale": "en-US"
+							},
+							"fields": {
+								"title": "About us",
+								"body": "## Who we are\n\nWe make *lamps*.",
+								"content": {
+									"nodeType": "document",
+									"data": {},
+									"content": [
+										{
+											"nodeType": "paragraph",
+											"data": {},
+											"content": [
+												{
+													"nodeType": "text",
+													"value": "We make lamps.",
+													"marks": [],
+													"data": {}
+												}
+											]
+										}
+									]
+								}
+							}
+						}
+					],
+					"includes": {},
+					"pages": {}
+				}
+			}
+		}
+	]
+}

@@ -1,0 +1,16 @@
+{
+	"items": [
+		{
+			"value": "author",
+			"label": "author"
+		},
+		{
+			"value": "category",
+			"label": "category"
+		},
+		{
+			"value": "post",
+			"label": "post"
+		}
+	]
+}

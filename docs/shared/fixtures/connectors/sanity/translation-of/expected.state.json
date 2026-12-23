@@ -1,0 +1,12 @@
+{
+	"projectId": "flux0proj",
+	"dataset": "production",
+	"type": "post",
+	"perspective": "published",
+	"language": "fr",
+	"languageField": "language",
+	"baseLanguage": "en",
+	"count": 3,
+	"updated": "2026-11-22T10:15:00Z",
+	"fullAt": "2026-12-01T12:00:00.000Z"
+}

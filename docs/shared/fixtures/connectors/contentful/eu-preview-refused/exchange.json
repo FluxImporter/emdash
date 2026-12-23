@@ -1,0 +1,13 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"contentType": "blogPost",
+		"region": "eu",
+		"api": "preview"
+	},
+	"secrets": {
+		"token": "test-contentful-preview-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}

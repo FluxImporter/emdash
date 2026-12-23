@@ -1,0 +1,181 @@
+{
+	"config": {
+		"projectId": "flux0proj",
+		"dataset": "production",
+		"type": "post",
+		"language": "fr",
+		"baseLanguage": "en"
+	},
+	"secrets": {
+		"token": "test-sanity-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux0proj.api.sanity.io",
+			"path": "/v2025-02-19/data/query/production",
+			"query": [["perspective", "published"]],
+			"headers": {
+				"content-type": "application/json",
+				"authorization": "Bearer test-sanity-token-not-real"
+			},
+			"body": {
+				"query": "{\"n\": count(*[_type == $type && (!defined(language) || language == $language)]), \"u\": *[_type == $type && (!defined(language) || language == $language)] | order(_updatedAt desc)[0]._updatedAt}",
+				"params": {
+					"type": "post",
+					"language": "fr"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"query": "{\"n\": count(*[_type == $type && (!defined(language) || language == $language)]), \"u\": *[_type == $type && (!defined(language) || language == $language)] | order(_updatedAt desc)[0]._updatedAt}",
+					"result": {
+						"n": 3,
+						"u": "2026-11-22T10:15:00Z"
+					},
+					"ms": 4
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux0proj.api.sanity.io",
+			"path": "/v2025-02-19/data/query/production",
+			"query": [["perspective", "published"]],
+			"headers": {
+				"content-type": "application/json",
+				"authorization": "Bearer test-sanity-token-not-real"
+			},
+			"body": {
+				"query": "*[_type == $type && (!defined(language) || language == $language) && _id > $lastId] | order(_id) [0...500]",
+				"params": {
+					"type": "post",
+					"language": "fr",
+					"lastId": ""
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"query": "*[_type == $type && (!defined(language) || language == $language) && _id > $lastId] | order(_id) [0...500]",
+					"result": [
+						{
+							"_createdAt": "2026-11-01T09:00:00Z",
+							"_id": "post-fr-1",
+							"_rev": "rev0AbCdEf",
+							"_type": "post",
+							"_updatedAt": "2026-11-20T10:15:00Z",
+							"language": "fr",
+							"title": "Choisir une lampe de bureau"
+						},
+						{
+							"_createdAt": "2026-11-02T09:00:00Z",
+							"_id": "post-fr-2",
+							"_rev": "rev1AbCdEf",
+							"_type": "post",
+							"_updatedAt": "2026-11-21T10:15:00Z",
+							"language": "fr",
+							"title": "Une page sans original"
+						},
+						{
+							"_createdAt": "2026-11-03T09:00:00Z",
+							"_id": "post-fr-3",
+							"_rev": "rev2AbCdEf",
+							"_type": "post",
+							"_updatedAt": "2026-11-22T10:15:00Z",
+							"language": "fr",
+							"title": "Lampadaires et lecture"
+						}
+					],
+					"ms": 4
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux0proj.api.sanity.io",
+			"path": "/v2025-02-19/data/query/production",
+			"query": [["perspective", "published"]],
+			"headers": {
+				"content-type": "application/json",
+				"authorization": "Bearer test-sanity-token-not-real"
+			},
+			"body": {
+				"query": "*[_type == \"translation.metadata\" && references($ids)]{ translations }",
+				"params": {
+					"ids": [
+						"post-fr-1",
+						"post-fr-2",
+						"post-fr-3"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"query": "*[_type == \"translation.metadata\" && references($ids)]{ translations }",
+					"result": [
+						{
+							"translations": [
+								{
+									"_key": "en",
+									"_type": "internationalizedArrayReferenceValue",
+									"value": {
+										"_ref": "post-en-1",
+										"_type": "reference",
+										"_weak": true
+									}
+								},
+								{
+									"_key": "fr",
+									"_type": "internationalizedArrayReferenceValue",
+									"value": {
+										"_ref": "post-fr-1",
+										"_type": "reference",
+										"_weak": true
+									}
+								}
+							]
+						},
+						{
+							"translations": [
+								{
+									"_key": "a7c1",
+									"_type": "internationalizedArrayReferenceValue",
+									"language": "en",
+									"value": {
+										"_ref": "drafts.post-en-3",
+										"_type": "reference",
+										"_weak": true
+									}
+								},
+								{
+									"_key": "b2d4",
+									"_type": "internationalizedArrayReferenceValue",
+									"language": "fr",
+									"value": {
+										"_ref": "post-fr-3",
+										"_type": "reference",
+										"_weak": true
+									}
+								}
+							]
+						}
+					],
+					"ms": 4
+				}
+			}
+		}
+	]
+}

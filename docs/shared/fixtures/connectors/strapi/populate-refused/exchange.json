@@ -1,0 +1,12 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"collection": "articles",
+		"populate": "populate=*&filters[secret][$eq]=1"
+	},
+	"secrets": {
+		"token": "test-strapi-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}

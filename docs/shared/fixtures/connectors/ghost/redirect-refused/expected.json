@@ -1,0 +1,4 @@
+{
+	"error": "CONNECT_FAILED",
+	"message": "https://blog.example.com redirects to https://example-blog.ghost.io: enter that URL instead"
+}

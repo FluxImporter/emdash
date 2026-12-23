@@ -1,0 +1,11 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"contentType": "blog post"
+	},
+	"secrets": {
+		"token": "test-contentful-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}

@@ -1,0 +1,10 @@
+{
+	"testOnly": "TEST ONLY: a made-up Ghost Admin API key. No Ghost site accepts it; it exists only to pin the token bytes.",
+	"adminKey": "0123456789abcdef01234567:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+	"now": "2026-12-01T12:00:00Z",
+	"iat": 1796126400,
+	"exp": 1796126700,
+	"header": "{\"alg\":\"HS256\",\"typ\":\"JWT\",\"kid\":\"0123456789abcdef01234567\"}",
+	"payload": "{\"iat\":1796126400,\"exp\":1796126700,\"aud\":\"/admin/\"}",
+	"token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2NyJ9.eyJpYXQiOjE3OTYxMjY0MDAsImV4cCI6MTc5NjEyNjcwMCwiYXVkIjoiL2FkbWluLyJ9.WOhEZAOhFvdW5CA4ngJnuBe_5ikXGjRtU63AsEezFS0"
+}

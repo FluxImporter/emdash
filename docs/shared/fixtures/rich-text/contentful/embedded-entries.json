@@ -1,0 +1,91 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Before.",
+						"marks": [],
+						"data": {}
+					}
+				]
+			},
+			{
+				"nodeType": "embedded-entry-block",
+				"data": {
+					"target": {
+						"sys": {
+							"type": "Link",
+							"linkType": "Entry",
+							"id": "cta1"
+						}
+					}
+				},
+				"content": []
+			},
+			{
+				"nodeType": "embedded-resource-block",
+				"data": {
+					"target": {
+						"sys": {
+							"type": "ResourceLink",
+							"linkType": "Contentful:Entry",
+							"urn": "crn:contentful:::content:spaces/otherspace01/entries/shop1"
+						}
+					}
+				},
+				"content": []
+			},
+			{
+				"nodeType": "paragraph",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "text",
+						"value": "Inline ",
+						"marks": [],
+						"data": {}
+					},
+					{
+						"nodeType": "embedded-entry-inline",
+						"data": {
+							"target": {
+								"sys": {
+									"type": "Link",
+									"linkType": "Entry",
+									"id": "cta2"
+								}
+							}
+						},
+						"content": []
+					},
+					{
+						"nodeType": "embedded-resource-inline",
+						"data": {
+							"target": {
+								"sys": {
+									"type": "ResourceLink",
+									"linkType": "Contentful:Entry",
+									"urn": "crn:contentful:::content:spaces/otherspace01/entries/shop1"
+								}
+							}
+						},
+						"content": []
+					},
+					{
+						"nodeType": "text",
+						"value": "entries.",
+						"marks": [],
+						"data": {}
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

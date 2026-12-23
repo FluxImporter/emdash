@@ -1,0 +1,637 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"contentType": "kitchenSink"
+	},
+	"secrets": {
+		"token": "test-contentful-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "kitchenSink"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 1,
+					"skip": 0,
+					"limit": 1,
+					"items": [
+						{
+							"sys": {
+								"type": "Entry",
+								"updatedAt": "2026-11-21T16:45:30.250Z"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/assets",
+			"query": [["limit", "1"], ["order", "-sys.updatedAt"], ["select", "sys.updatedAt"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 2,
+					"skip": 0,
+					"limit": 1,
+					"items": [
+						{
+							"sys": {
+								"type": "Asset",
+								"updatedAt": "2026-10-10T09:00:00.000Z"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/content_types/kitchenSink",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"space": {
+							"sys": {
+								"type": "Link",
+								"linkType": "Space",
+								"id": "fluxspace001"
+							}
+						},
+						"id": "kitchenSink",
+						"type": "ContentType",
+						"createdAt": "2026-09-01T08:00:00.000Z",
+						"updatedAt": "2026-10-01T08:00:00.000Z",
+						"environment": {
+							"sys": {
+								"id": "master",
+								"type": "Link",
+								"linkType": "Environment"
+							}
+						},
+						"revision": 3
+					},
+					"displayField": "symbol",
+					"name": "Kitchen sink",
+					"description": "",
+					"fields": [
+						{
+							"id": "symbol",
+							"name": "Symbol",
+							"type": "Symbol",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "text",
+							"name": "Text",
+							"type": "Text",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "integer",
+							"name": "Integer",
+							"type": "Integer",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "number",
+							"name": "Number",
+							"type": "Number",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "flag",
+							"name": "Flag",
+							"type": "Boolean",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "dateOnly",
+							"name": "Date only",
+							"type": "Date",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "dateTime",
+							"name": "Date and time",
+							"type": "Date",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "localTime",
+							"name": "Local time",
+							"type": "Date",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "location",
+							"name": "Location",
+							"type": "Location",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "settings",
+							"name": "Settings",
+							"type": "Object",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "richText",
+							"name": "Rich text",
+							"type": "RichText",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false
+						},
+						{
+							"id": "image",
+							"name": "Image",
+							"type": "Link",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"linkType": "Asset"
+						},
+						{
+							"id": "related",
+							"name": "Related",
+							"type": "Link",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"linkType": "Entry"
+						},
+						{
+							"id": "keywords",
+							"name": "Keywords",
+							"type": "Array",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"items": {
+								"type": "Symbol",
+								"validations": []
+							}
+						},
+						{
+							"id": "gallery",
+							"name": "Gallery",
+							"type": "Array",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"items": {
+								"type": "Link",
+								"linkType": "Asset",
+								"validations": []
+							}
+						},
+						{
+							"id": "relatedPosts",
+							"name": "Related posts",
+							"type": "Array",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"items": {
+								"type": "Link",
+								"linkType": "Entry",
+								"validations": []
+							}
+						},
+						{
+							"id": "external",
+							"name": "External",
+							"type": "ResourceLink",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"allowedResources": [
+								{
+									"type": "Contentful:Entry",
+									"source": "crn:contentful:::content:spaces/otherspace01",
+									"contentTypes": [
+										"article"
+									]
+								}
+							]
+						},
+						{
+							"id": "externals",
+							"name": "Externals",
+							"type": "Array",
+							"localized": false,
+							"required": false,
+							"disabled": false,
+							"omitted": false,
+							"items": {
+								"type": "ResourceLink",
+								"validations": []
+							},
+							"allowedResources": [
+								{
+									"type": "Contentful:Entry",
+									"source": "crn:contentful:::content:spaces/otherspace01",
+									"contentTypes": [
+										"article"
+									]
+								}
+							]
+						},
+						{
+							"id": "legacy",
+							"name": "Legacy",
+							"type": "Symbol",
+							"localized": false,
+							"required": false,
+							"disabled": true,
+							"omitted": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/tags",
+			"query": [["skip", "0"], ["limit", "1000"]],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"total": 0,
+					"skip": 0,
+					"limit": 1000,
+					"items": []
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "kitchenSink"],
+				["include", "1"],
+				["limit", "100"],
+				["order", "sys.createdAt,sys.id"],
+				["cursor", "true"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json"
+				},
+				"body": {
+					"sys": {
+						"type": "Array"
+					},
+					"limit": 100,
+					"items": [
+						{
+							"metadata": {
+								"tags": [],
+								"concepts": []
+							},
+							"sys": {
+								"space": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Space",
+										"id": "fluxspace001"
+									}
+								},
+								"id": "sink1",
+								"type": "Entry",
+								"createdAt": "2026-11-05T09:00:00.000Z",
+								"updatedAt": "2026-11-21T16:45:30.250Z",
+								"environment": {
+									"sys": {
+										"id": "master",
+										"type": "Link",
+										"linkType": "Environment"
+									}
+								},
+								"publishedVersion": 7,
+								"revision": 2,
+								"contentType": {
+									"sys": {
+										"type": "Link",
+										"linkType": "ContentType",
+										"id": "kitchenSink"
+									}
+								},
+								"locale": "en-US"
+							},
+							"fields": {
+								"symbol": "SKU-0042",
+								"text": "Line one\nLine two",
+								"integer": 42,
+								"number": 24.9,
+								"flag": true,
+								"dateOnly": "2026-12-24",
+								"dateTime": "2026-11-20T10:30:00.000+02:00",
+								"localTime": "2026-11-20T10:30",
+								"location": {
+									"lat": 52.3676,
+									"lon": 4.9041
+								},
+								"settings": {
+									"theme": "dark",
+									"sizes": [
+										1,
+										2,
+										3
+									],
+									"nested": {
+										"on": false
+									}
+								},
+								"richText": {
+									"nodeType": "document",
+									"data": {},
+									"content": [
+										{
+											"nodeType": "paragraph",
+											"data": {},
+											"content": [
+												{
+													"nodeType": "text",
+													"value": "Bold ",
+													"marks": [
+														{
+															"type": "bold"
+														}
+													],
+													"data": {}
+												},
+												{
+													"nodeType": "text",
+													"value": "and plain.",
+													"marks": [],
+													"data": {}
+												}
+											]
+										}
+									]
+								},
+								"image": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Asset",
+										"id": "heroAsset1"
+									}
+								},
+								"related": {
+									"sys": {
+										"type": "Link",
+										"linkType": "Entry",
+										"id": "post2"
+									}
+								},
+								"keywords": [
+									"brass",
+									"oak"
+								],
+								"gallery": [
+									{
+										"sys": {
+											"type": "Link",
+											"linkType": "Asset",
+											"id": "heroAsset1"
+										}
+									},
+									{
+										"sys": {
+											"type": "Link",
+											"linkType": "Asset",
+											"id": "specSheet1"
+										}
+									}
+								],
+								"relatedPosts": [
+									{
+										"sys": {
+											"type": "Link",
+											"linkType": "Entry",
+											"id": "post1"
+										}
+									},
+									{
+										"sys": {
+											"type": "Link",
+											"linkType": "Entry",
+											"id": "post2"
+										}
+									}
+								],
+								"external": {
+									"sys": {
+										"type": "ResourceLink",
+										"linkType": "Contentful:Entry",
+										"urn": "crn:contentful:::content:spaces/otherspace01/environments/master/entries/article7"
+									}
+								},
+								"externals": [
+									{
+										"sys": {
+											"type": "ResourceLink",
+											"linkType": "Contentful:Entry",
+											"urn": "crn:contentful:::content:spaces/otherspace01/environments/master/entries/article7"
+										}
+									},
+									{
+										"sys": {
+											"type": "ResourceLink",
+											"linkType": "Contentful:Entry",
+											"urn": "crn:contentful:::content:spaces/otherspace01/environments/master/entries/article8"
+										}
+									}
+								],
+								"legacy": "old value"
+							}
+						}
+					],
+					"includes": {
+						"Asset": [
+							{
+								"metadata": {
+									"tags": [],
+									"concepts": []
+								},
+								"sys": {
+									"space": {
+										"sys": {
+											"type": "Link",
+											"linkType": "Space",
+											"id": "fluxspace001"
+										}
+									},
+									"id": "heroAsset1",
+									"type": "Asset",
+									"createdAt": "2026-10-10T09:00:00.000Z",
+									"updatedAt": "2026-10-10T09:00:00.000Z",
+									"environment": {
+										"sys": {
+											"id": "master",
+											"type": "Link",
+											"linkType": "Environment"
+										}
+									},
+									"publishedVersion": 3,
+									"revision": 1,
+									"locale": "en-US"
+								},
+								"fields": {
+									"title": "Desk lamp",
+									"description": "A brass desk lamp on an oak desk",
+									"file": {
+										"url": "//images.ctfassets.net/fluxspace001/heroAsset1/0f1e2d3c4b5a69788796a5b4c3d2e1f0/desk-lamp.jpg",
+										"details": {
+											"size": 245760,
+											"image": {
+												"width": 1600,
+												"height": 900
+											}
+										},
+										"fileName": "desk-lamp.jpg",
+										"contentType": "image/jpeg"
+									}
+								}
+							},
+							{
+								"metadata": {
+									"tags": [],
+									"concepts": []
+								},
+								"sys": {
+									"space": {
+										"sys": {
+											"type": "Link",
+											"linkType": "Space",
+											"id": "fluxspace001"
+										}
+									},
+									"id": "specSheet1",
+									"type": "Asset",
+									"createdAt": "2026-10-10T09:00:00.000Z",
+									"updatedAt": "2026-10-10T09:00:00.000Z",
+									"environment": {
+										"sys": {
+											"id": "master",
+											"type": "Link",
+											"linkType": "Environment"
+										}
+									},
+									"publishedVersion": 3,
+									"revision": 1,
+									"locale": "en-US"
+								},
+								"fields": {
+									"title": "Desk lamp spec sheet",
+									"file": {
+										"url": "//assets.ctfassets.net/fluxspace001/specSheet1/a1b2c3d4e5f60718293a4b5c6d7e8f90/desk-lamp-spec.pdf",
+										"details": {
+											"size": 88123
+										},
+										"fileName": "desk-lamp-spec.pdf",
+										"contentType": "application/pdf"
+									}
+								}
+							}
+						]
+					},
+					"pages": {}
+				}
+			}
+		}
+	]
+}

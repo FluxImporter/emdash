@@ -1,0 +1,254 @@
+{
+	"config": {
+		"projectId": "flux0proj",
+		"dataset": "production",
+		"type": "post"
+	},
+	"secrets": {
+		"token": "test-sanity-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux0proj.api.sanity.io",
+			"path": "/v2025-02-19/data/query/production",
+			"query": [["perspective", "published"]],
+			"headers": {
+				"content-type": "application/json",
+				"authorization": "Bearer test-sanity-token-not-real"
+			},
+			"body": {
+				"query": "{\"n\": count(*[_type == $type]), \"u\": *[_type == $type] | order(_updatedAt desc)[0]._updatedAt}",
+				"params": {
+					"type": "post"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"query": "{\"n\": count(*[_type == $type]), \"u\": *[_type == $type] | order(_updatedAt desc)[0]._updatedAt}",
+					"result": {
+						"n": 1,
+						"u": "2026-11-20T10:15:00Z"
+					},
+					"ms": 4
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux0proj.api.sanity.io",
+			"path": "/v2025-02-19/data/query/production",
+			"query": [["perspective", "published"]],
+			"headers": {
+				"content-type": "application/json",
+				"authorization": "Bearer test-sanity-token-not-real"
+			},
+			"body": {
+				"query": "*[_type == $type && _id > $lastId] | order(_id) [0...500]",
+				"params": {
+					"type": "post",
+					"lastId": ""
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"query": "*[_type == $type && _id > $lastId] | order(_id) [0...500]",
+					"result": [
+						{
+							"_createdAt": "2026-11-01T09:00:00Z",
+							"_id": "post-1",
+							"_rev": "rev0AbCdEf",
+							"_type": "post",
+							"_updatedAt": "2026-11-20T10:15:00Z",
+							"title": "Choosing a desk lamp",
+							"body": [
+								{
+									"_key": "b3",
+									"_type": "block",
+									"children": [
+										{
+											"_key": "s100",
+											"_type": "span",
+											"marks": [],
+											"text": "Brightness"
+										}
+									],
+									"markDefs": [],
+									"style": "h2"
+								},
+								{
+									"_key": "b4",
+									"_type": "block",
+									"children": [
+										{
+											"_key": "s90",
+											"_type": "span",
+											"marks": [],
+											"text": "Look for "
+										},
+										{
+											"_key": "s101",
+											"_type": "span",
+											"marks": [
+												"strong"
+											],
+											"text": "800 lumens"
+										},
+										{
+											"_key": "s140",
+											"_type": "span",
+											"marks": [],
+											"text": " or more; see "
+										},
+										{
+											"_key": "s101",
+											"_type": "span",
+											"marks": [
+												"lnk1"
+											],
+											"text": "this guide"
+										},
+										{
+											"_key": "s10",
+											"_type": "span",
+											"marks": [],
+											"text": "."
+										}
+									],
+									"markDefs": [
+										{
+											"_key": "lnk1",
+											"_type": "link",
+											"href": "https://example.com/lumens?a=1&b=2"
+										}
+									],
+									"style": "normal"
+								},
+								{
+									"_key": "b5",
+									"_type": "block",
+									"children": [
+										{
+											"_key": "s50",
+											"_type": "span",
+											"marks": [],
+											"text": "Brass"
+										}
+									],
+									"markDefs": [],
+									"style": "normal",
+									"listItem": "bullet",
+									"level": 1
+								},
+								{
+									"_key": "b6",
+									"_type": "block",
+									"children": [
+										{
+											"_key": "s30",
+											"_type": "span",
+											"marks": [],
+											"text": "Oak"
+										}
+									],
+									"markDefs": [],
+									"style": "normal",
+									"listItem": "bullet",
+									"level": 1
+								},
+								{
+									"_key": "img1",
+									"_type": "image",
+									"asset": {
+										"_ref": "image-a1b2c3d4e5f60718293a4b5c6d7e8f9012345678-1600x900-jpg",
+										"_type": "reference"
+									},
+									"alt": "A brass desk lamp on an oak desk",
+									"caption": "Desk lamp"
+								},
+								{
+									"_key": "code1",
+									"_type": "code",
+									"code": "const lumens = 800;\nlight(lumens);",
+									"language": "js"
+								},
+								{
+									"_key": "b7",
+									"_type": "block",
+									"children": [
+										{
+											"_key": "s160",
+											"_type": "span",
+											"marks": [],
+											"text": "Light is a tool."
+										}
+									],
+									"markDefs": [],
+									"style": "blockquote"
+								},
+								{
+									"_key": "yt1",
+									"_type": "youtube",
+									"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+								}
+							]
+						}
+					],
+					"ms": 4
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux0proj.api.sanity.io",
+			"path": "/v2025-02-19/data/query/production",
+			"query": [["perspective", "published"]],
+			"headers": {
+				"content-type": "application/json",
+				"authorization": "Bearer test-sanity-token-not-real"
+			},
+			"body": {
+				"query": "*[_id in $ids]{ _id, url, originalFilename, mimeType, size, \"dimensions\": metadata.dimensions }",
+				"params": {
+					"ids": [
+						"image-a1b2c3d4e5f60718293a4b5c6d7e8f9012345678-1600x900-jpg"
+					]
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"query": "*[_id in $ids]{ _id, url, originalFilename, mimeType, size, \"dimensions\": metadata.dimensions }",
+					"result": [
+						{
+							"_id": "image-a1b2c3d4e5f60718293a4b5c6d7e8f9012345678-1600x900-jpg",
+							"url": "https://cdn.sanity.io/images/flux0proj/production/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678-1600x900.jpg",
+							"originalFilename": "desk-lamp.jpg",
+							"mimeType": "image/jpeg",
+							"size": 245760,
+							"dimensions": {
+								"_type": "sanity.imageDimensions",
+								"aspectRatio": 1.7777777777777777,
+								"height": 900,
+								"width": 1600
+							}
+						}
+					],
+					"ms": 4
+				}
+			}
+		}
+	]
+}

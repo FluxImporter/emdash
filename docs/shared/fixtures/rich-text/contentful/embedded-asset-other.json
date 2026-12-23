@@ -1,0 +1,54 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "embedded-asset-block",
+				"data": {
+					"target": {
+						"sys": {
+							"type": "Link",
+							"linkType": "Asset",
+							"id": "specSheet1"
+						}
+					}
+				},
+				"content": []
+			},
+			{
+				"nodeType": "embedded-asset-block",
+				"data": {
+					"target": {
+						"sys": {
+							"type": "Link",
+							"linkType": "Asset",
+							"id": "manual1"
+						}
+					}
+				},
+				"content": []
+			}
+		]
+	},
+	"assets": {
+		"specSheet1": {
+			"id": "contentful:410a299490b578c367040247b45fbef755e174700ea338ea8f3573af5a365d2f",
+			"url": "https://assets.ctfassets.net/fluxspace001/specSheet1/a1b2c3d4e5f60718293a4b5c6d7e8f90/desk-lamp-spec.pdf",
+			"filename": "desk-lamp-spec.pdf",
+			"type": "application/pdf",
+			"size": 88123,
+			"title": "Spec sheet & sizes",
+			"description": null
+		},
+		"manual1": {
+			"id": "contentful:9a3951fe3174eaf17cdeba528e98aa979f19061190113f03ccf44e5a0119693e",
+			"url": "https://assets.ctfassets.net/fluxspace001/manual1/b2c3/manual.pdf",
+			"filename": "manual.pdf",
+			"type": "application/pdf",
+			"size": 88123,
+			"title": null,
+			"description": null
+		}
+	}
+}

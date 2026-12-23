@@ -1,0 +1,14 @@
+{
+	"blocks": [
+		{
+			"type": "quote",
+			"children": [
+				{
+					"type": "text",
+					"text": "Light is a tool."
+				}
+			]
+		}
+	],
+	"assets": {}
+}

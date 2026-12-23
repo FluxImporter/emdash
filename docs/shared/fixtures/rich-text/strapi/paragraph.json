@@ -1,0 +1,14 @@
+{
+	"blocks": [
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": "Desk lamps & floor lamps."
+				}
+			]
+		}
+	],
+	"assets": {}
+}

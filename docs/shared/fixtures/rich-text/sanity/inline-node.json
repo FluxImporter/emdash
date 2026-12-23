@@ -1,0 +1,43 @@
+{
+	"blocks": [
+		{
+			"_key": "b47",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s45",
+					"_type": "span",
+					"marks": [],
+					"text": "Rated "
+				},
+				{
+					"_key": "st1",
+					"_type": "stars",
+					"value": 5
+				},
+				{
+					"_key": "s46",
+					"_type": "span",
+					"marks": [],
+					"text": " stars."
+				}
+			],
+			"markDefs": [],
+			"style": "normal"
+		},
+		{
+			"_key": "b48",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "st2",
+					"_type": "stars",
+					"value": 4
+				}
+			],
+			"markDefs": [],
+			"style": "normal"
+		}
+	],
+	"assets": {}
+}

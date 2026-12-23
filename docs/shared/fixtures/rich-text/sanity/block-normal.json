@@ -1,0 +1,33 @@
+{
+	"blocks": [
+		{
+			"_key": "b2",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s1",
+					"_type": "span",
+					"marks": [],
+					"text": "Plain."
+				}
+			],
+			"markDefs": [],
+			"style": "normal"
+		},
+		{
+			"_key": "b4",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s3",
+					"_type": "span",
+					"marks": [],
+					"text": "Lead text."
+				}
+			],
+			"markDefs": [],
+			"style": "lead"
+		}
+	],
+	"assets": {}
+}

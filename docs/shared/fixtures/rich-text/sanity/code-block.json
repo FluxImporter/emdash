@@ -1,0 +1,16 @@
+{
+	"blocks": [
+		{
+			"_key": "c1",
+			"_type": "code",
+			"code": "if (a < b && c) {\n  light();\n}",
+			"language": "javascript"
+		},
+		{
+			"_key": "c2",
+			"_type": "code",
+			"code": "plain text"
+		}
+	],
+	"assets": {}
+}

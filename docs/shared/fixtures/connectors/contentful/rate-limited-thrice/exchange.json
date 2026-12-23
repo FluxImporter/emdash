@@ -1,0 +1,144 @@
+{
+	"config": {
+		"space": "fluxspace001",
+		"contentType": "blogPost"
+	},
+	"secrets": {
+		"token": "test-contentful-token-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "blogPost"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json",
+					"x-contentful-ratelimit-second-limit": "55",
+					"x-contentful-ratelimit-reset": "1"
+				},
+				"body": {
+					"sys": {
+						"type": "Error",
+						"id": "RateLimitExceeded"
+					},
+					"message": "You have exceeded the rate limit of the Organization this Space belongs to by making too many API requests within a short timespan. Please wait a moment before trying the request again.",
+					"requestId": "fixture-request-0001"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "blogPost"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json",
+					"x-contentful-ratelimit-second-limit": "55",
+					"x-contentful-ratelimit-reset": "1"
+				},
+				"body": {
+					"sys": {
+						"type": "Error",
+						"id": "RateLimitExceeded"
+					},
+					"message": "You have exceeded the rate limit of the Organization this Space belongs to by making too many API requests within a short timespan. Please wait a moment before trying the request again.",
+					"requestId": "fixture-request-0001"
+				}
+			},
+			"wait": {
+				"min": 1000,
+				"max": 1000
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "blogPost"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json",
+					"x-contentful-ratelimit-second-limit": "55",
+					"x-contentful-ratelimit-reset": "1"
+				},
+				"body": {
+					"sys": {
+						"type": "Error",
+						"id": "RateLimitExceeded"
+					},
+					"message": "You have exceeded the rate limit of the Organization this Space belongs to by making too many API requests within a short timespan. Please wait a moment before trying the request again.",
+					"requestId": "fixture-request-0001"
+				}
+			},
+			"wait": {
+				"min": 1000,
+				"max": 1000
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cdn.contentful.com",
+			"path": "/spaces/fluxspace001/environments/master/entries",
+			"query": [
+				["content_type", "blogPost"],
+				["limit", "1"],
+				["order", "-sys.updatedAt"],
+				["select", "sys.updatedAt"]
+			],
+			"headers": {
+				"authorization": "Bearer test-contentful-token-not-real"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/vnd.contentful.delivery.v1+json",
+					"x-contentful-ratelimit-second-limit": "55",
+					"x-contentful-ratelimit-reset": "1"
+				},
+				"body": {
+					"sys": {
+						"type": "Error",
+						"id": "RateLimitExceeded"
+					},
+					"message": "You have exceeded the rate limit of the Organization this Space belongs to by making too many API requests within a short timespan. Please wait a moment before trying the request again.",
+					"requestId": "fixture-request-0001"
+				}
+			},
+			"wait": {
+				"min": 1000,
+				"max": 1000
+			}
+		}
+	]
+}

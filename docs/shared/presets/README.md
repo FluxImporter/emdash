@@ -1,7 +1,7 @@
 # Shared presets
 
-A preset is a Flux Importer Pro mapping for a well-known feed shape: the user picks a URL source and a preset, and gets
-a template already mapped onto their collection (EmDash) or post type (WordPress). Once saved it is an ordinary
+A preset is a Flux Importer Pro mapping for a well-known feed shape: the user picks a source and a preset, and gets a
+template already mapped onto their collection (EmDash) or post type (WordPress). Once saved it is an ordinary
 template. These files are normative for both platforms (Wave 1 design appendix,
 `docs/superpowers/specs/2026-12-22-pro-integrations-wave-1-design.md` §2).
 
@@ -69,6 +69,7 @@ formats stays byte for byte the same.
 | `format`, `formatVersion` | `"fluximporter.preset"`, `1` | Required. |
 | `id` | string | Required: 1 to 64 characters of `a-z`, `0-9` and `-`. Unique among the presets a plugin ships. The file is named `<id>.json`. |
 | `label`, `description` | string | Required: 1 to 100 and 1 to 300 characters, plain text. |
+| `sources` | array of 1 to 16 strings | Optional. The source kinds the preset is offered for: `"url"` (the built-in URL source), `"upload"` (a file the user uploaded), or a provider kind (`"contentful"`). **Absent means every source**, which is what every preset meant before this key. Each item is `url`, `upload` or matches the provider kind rule (`^[a-z0-9-]{1,64}$`). See "Offering a preset" below. |
 | `variants` | array, 1 to 8 items | Required. Tried in order (below). |
 | `variants[].id` | string | Required: as `id`, unique within the preset. |
 | `variants[].label` | string | Required: 1 to 100 characters. |
@@ -84,6 +85,25 @@ Any other key is refused. Both plugins check a preset file when they load it, ag
 template validation: every variant's template is a valid template once a collection (EmDash) or a target (WordPress)
 is added, its expressions included. An invalid preset is a bug in the Pro plugin, so the Pro plugins' unit tests load
 every shipped file. At runtime an invalid preset is left out of the list and logged, rather than failing the plugin.
+
+## Offering a preset
+
+Wave 6 (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-6-design.md` §3.1). The wizard's
+"Start from a preset" group appears for every source once its data is sampled, so the RSS and Merchant presets are
+offered on S3, FTP, FTPS, SFTP and GraphQL sources too, and an XML feed picked up from SFTP or S3 is a real case. That
+stays. The optional key `sources` narrows it:
+
+- `presets/list` takes an optional input, `sourceKind`. With it, a preset is listed when it has no `sources`, or when
+  its `sources` include that kind. Without it, every preset is listed, as before.
+- The wizard sends the source's kind: `url` for a URL source, `upload` for an upload, the provider's kind for a
+  provider source.
+- `presets/apply` doesn't check `sources`: the filter is a convenience, not a guard, and the variant rules (below)
+  still decide.
+- `rss.json` and `google-merchant.json` have no `sources`, and stay offered everywhere. The Contentful, Sanity,
+  Strapi and Ghost presets set `sources` to their connector's kind.
+- A core older than the release that adds `sources` refuses a preset file with it ("unknown key") and leaves it out
+  with a warning. So the Pro release that ships a preset with `sources` requires the core release that has the key,
+  by its dependency range (EmDash) or its feature check (WordPress).
 
 ## Choosing the variant
 

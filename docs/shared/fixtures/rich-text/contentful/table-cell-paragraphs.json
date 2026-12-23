@@ -1,0 +1,111 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "table",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "table-row",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "table-cell",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "paragraph",
+										"data": {},
+										"content": [
+											{
+												"nodeType": "text",
+												"value": "Brass",
+												"marks": [],
+												"data": {}
+											}
+										]
+									},
+									{
+										"nodeType": "paragraph",
+										"data": {},
+										"content": [
+											{
+												"nodeType": "text",
+												"value": "polished",
+												"marks": [],
+												"data": {}
+											}
+										]
+									}
+								]
+							},
+							{
+								"nodeType": "table-cell",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "paragraph",
+										"data": {},
+										"content": [
+											{
+												"nodeType": "text",
+												"value": "49",
+												"marks": [],
+												"data": {}
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"nodeType": "table-row",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "table-header-cell",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "paragraph",
+										"data": {},
+										"content": [
+											{
+												"nodeType": "text",
+												"value": "Note",
+												"marks": [],
+												"data": {}
+											}
+										]
+									}
+								]
+							},
+							{
+								"nodeType": "table-cell",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "paragraph",
+										"data": {},
+										"content": [
+											{
+												"nodeType": "text",
+												"value": "",
+												"marks": [],
+												"data": {}
+											}
+										]
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}

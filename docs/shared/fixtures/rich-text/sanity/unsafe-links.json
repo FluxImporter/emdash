@@ -1,0 +1,90 @@
+{
+	"blocks": [
+		{
+			"_key": "b87",
+			"_type": "block",
+			"children": [
+				{
+					"_key": "s79",
+					"_type": "span",
+					"marks": [
+						"a"
+					],
+					"text": "js"
+				},
+				{
+					"_key": "s80",
+					"_type": "span",
+					"marks": [],
+					"text": " "
+				},
+				{
+					"_key": "s81",
+					"_type": "span",
+					"marks": [
+						"b"
+					],
+					"text": "data"
+				},
+				{
+					"_key": "s82",
+					"_type": "span",
+					"marks": [],
+					"text": " "
+				},
+				{
+					"_key": "s83",
+					"_type": "span",
+					"marks": [
+						"c"
+					],
+					"text": "upper"
+				},
+				{
+					"_key": "s84",
+					"_type": "span",
+					"marks": [],
+					"text": " "
+				},
+				{
+					"_key": "s85",
+					"_type": "span",
+					"marks": [
+						"d"
+					],
+					"text": "mail"
+				},
+				{
+					"_key": "s86",
+					"_type": "span",
+					"marks": [],
+					"text": " <script>alert(1)</script>"
+				}
+			],
+			"markDefs": [
+				{
+					"_key": "a",
+					"_type": "link",
+					"href": "javascript:alert(1)"
+				},
+				{
+					"_key": "b",
+					"_type": "link",
+					"href": "data:text/html,<b>x</b>"
+				},
+				{
+					"_key": "c",
+					"_type": "link",
+					"href": "HTTP://EXAMPLE.COM/"
+				},
+				{
+					"_key": "d",
+					"_type": "link",
+					"href": "mailto:hello@example.com"
+				}
+			],
+			"style": "normal"
+		}
+	],
+	"assets": {}
+}

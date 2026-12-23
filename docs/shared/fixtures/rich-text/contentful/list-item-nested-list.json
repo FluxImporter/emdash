@@ -1,0 +1,93 @@
+{
+	"document": {
+		"nodeType": "document",
+		"data": {},
+		"content": [
+			{
+				"nodeType": "unordered-list",
+				"data": {},
+				"content": [
+					{
+						"nodeType": "list-item",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "paragraph",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "text",
+										"value": "Lamps",
+										"marks": [],
+										"data": {}
+									}
+								]
+							},
+							{
+								"nodeType": "ordered-list",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "list-item",
+										"data": {},
+										"content": [
+											{
+												"nodeType": "paragraph",
+												"data": {},
+												"content": [
+													{
+														"nodeType": "text",
+														"value": "Desk",
+														"marks": [],
+														"data": {}
+													}
+												]
+											}
+										]
+									},
+									{
+										"nodeType": "list-item",
+										"data": {},
+										"content": [
+											{
+												"nodeType": "paragraph",
+												"data": {},
+												"content": [
+													{
+														"nodeType": "text",
+														"value": "Floor",
+														"marks": [],
+														"data": {}
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						]
+					},
+					{
+						"nodeType": "list-item",
+						"data": {},
+						"content": [
+							{
+								"nodeType": "paragraph",
+								"data": {},
+								"content": [
+									{
+										"nodeType": "text",
+										"value": "Shades",
+										"marks": [],
+										"data": {}
+									}
+								]
+							}
+						]
+					}
+				]
+			}
+		]
+	},
+	"assets": {}
+}
