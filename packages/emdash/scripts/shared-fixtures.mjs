@@ -5,12 +5,21 @@
 //   node packages/emdash/scripts/shared-fixtures.mjs           writes the fixtures
 //   node packages/emdash/scripts/shared-fixtures.mjs --check   exits 1 if a fixture is stale,
 //                                                              a preset file is invalid, or a
-//                                                              connector fixture is malformed
+//                                                              connector or OAuth fixture is
+//                                                              malformed
 //
 // The engine's TypeScript is bundled with the workspace's esbuild (Astro's dependency); its npm
 // dependencies stay external and resolve from packages/emdash/node_modules.
 import { Buffer } from "node:buffer";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -206,6 +215,52 @@ if (connectorIssues.length > 0) {
 	console.error(
 		"Fix the connector fixtures: docs/shared/fixtures/connectors/README.md gives the layout",
 	);
+	process.exit(1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// docs/shared/fixtures/oauth/: hand-written and normative too (connectors.md section 10, the
+// fixtures README). Two checks only, with --check too: every .json file under it is valid JSON,
+// and every token/<case>/ has both exchange.json and expected.json. `--oauth <dir>` checks
+// another folder (the unit test's broken copy).
+// ---------------------------------------------------------------------------------------------
+
+const oauthAt = process.argv.indexOf("--oauth");
+const oauthDir = oauthAt === -1 ? join(outDir, "oauth") : process.argv[oauthAt + 1];
+
+function oauthProblems(dir) {
+	const shown = (p) => relative(repo, p).split(sep).join("/");
+	const problems = [];
+	for (const file of filesUnder(dir).filter((p) => p.endsWith(".json"))) {
+		try {
+			JSON.parse(readFileSync(file, "utf8"));
+		} catch (e) {
+			problems.push(`${shown(file)}: not valid JSON: ${e.message}`);
+		}
+	}
+	const tokens = join(dir, "token");
+	let cases = [];
+	try {
+		cases = readdirSync(tokens, { withFileTypes: true }).filter((e) => e.isDirectory());
+	} catch {
+		// No token cases: nothing more to check.
+	}
+	for (const { name } of cases) {
+		for (const needed of ["exchange.json", "expected.json"]) {
+			try {
+				statSync(join(tokens, name, needed));
+			} catch {
+				problems.push(`${shown(join(tokens, name))}: the case "${name}" has no ${needed}`);
+			}
+		}
+	}
+	return problems.sort();
+}
+
+const oauthIssues = oauthProblems(oauthDir);
+if (oauthIssues.length > 0) {
+	for (const p of oauthIssues) console.error(`invalid oauth fixture: ${p}`);
+	console.error("Fix the OAuth fixtures: docs/shared/fixtures/README.md gives the layout");
 	process.exit(1);
 }
 
@@ -4609,13 +4664,16 @@ files.set("preset-cases.json", json(presetCases));
 files.set("children-cases.json", json(await engine.childrenCases()));
 
 // ---------------------------------------------------------------------------------------------
-// Write the fixtures, or with --check compare them. README.md, connectors/ and the sample feeds
-// presets/*.xml are written by hand (the fixtures README), so they are neither compared nor
-// removed (connectors/ has its own two checks above).
+// Write the fixtures, or with --check compare them. README.md, connectors/, oauth/ and the sample
+// feeds presets/*.xml are written by hand (the fixtures README), so they are neither compared nor
+// removed (connectors/ and oauth/ have their own two checks above).
 // ---------------------------------------------------------------------------------------------
 
 const handWritten = (p) =>
-	p === "README.md" || p.startsWith("connectors/") || /^presets\/[^/]+\.xml$/.test(p);
+	p === "README.md" ||
+	p.startsWith("connectors/") ||
+	p.startsWith("oauth/") ||
+	/^presets\/[^/]+\.xml$/.test(p);
 
 function existing(dir) {
 	let entries;

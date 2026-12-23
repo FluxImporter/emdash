@@ -299,10 +299,14 @@ Reads one tab of a Google Sheets spreadsheet through the Sheets API and writes i
 | `spreadsheet` | string | yes | A spreadsheet ID (`^[A-Za-z0-9_-]{20,128}$`), or a Sheets URL, from which `parseConfig` keeps the ID (`/spreadsheets/d/<id>/`). |
 | `sheetId` | integer, 0 to 2^31 - 1 | yes | The tab's `sheetId` (the URL's `gid`), which stays the same when the tab is renamed. |
 | `headerRow` | integer, 1 to 1,000 | no, default `1` | The row that holds the column names. Rows above it are ignored. |
-| `serviceAccountKey` | string, secret | one of the two | A Google service account key, as the JSON file Google gives. |
-| `apiKey` | string, secret | one of the two | An API key, for a sheet shared with "Anyone with the link". |
+| `auth` | `"serviceAccount"` \| `"apiKey"` \| `"oauth"` | no | A static choice (Wave 5). Absent: the key that is set decides, as before, so a source saved before Wave 5 needs no change. |
+| `serviceAccountKey` | string, secret | one of the three | A Google service account key, as the JSON file Google gives. |
+| `apiKey` | string, secret | one of the three | An API key, for a sheet shared with "Anyone with the link". |
+| `credential` | `credential` field (section 2.8), kinds `["oauth2-code"]`, profile `google` | one of the three | A sign-in credential (section 10) for a person's own Google account. Only with `auth: "oauth"`. |
 
-Exactly one of `serviceAccountKey` and `apiKey` is set.
+Exactly one of `serviceAccountKey`, `apiKey` and `credential` is set, and it is the one `auth` names when `auth` is
+set (`serviceAccount`: `serviceAccountKey`; `apiKey`: `apiKey`; `oauth`: `credential`). Anything else is `BAD_CONFIG`.
+`credential` is set only with `auth: "oauth"`.
 
 ```json
 {
@@ -339,9 +343,36 @@ Exactly one of `serviceAccountKey` and `apiKey` is set.
   once a key is stored (the `tabs` picker answers it as its `notice`).
 - *API key.* Sent as `key=` on each Sheets and Drive request, never in a header the core might log. It reads only
   files shared with "Anyone on the Internet with this link" (same page).
-- OAuth for a person's own Google account isn't offered yet.
+- *Google account* (`auth: "oauth"`, Wave 5, section 10.6). The credential is an `oauth2-code` credential of profile
+  `google`, signed in once with the scope `https://www.googleapis.com/auth/spreadsheets.readonly` only. The connector
+  never sees the credential: it gets a token source from the core (`ProviderFetchInput.tokens`, section 2.8;
+  `ProviderContext.tokenSource(name)` on the picker routes) and sends `Authorization: Bearer <token>` on each Sheets
+  request. After a `401` it calls `invalidate()` once and repeats the request; a second `401` is `AUTH_FAILED`. A
+  granted scope without `spreadsheets.readonly` is `AUTH_FAILED` naming it. This path has no Drive scope (the Drive
+  scope `drive.metadata.readonly` is restricted, section 10.6), so:
+  - the user pastes the spreadsheet URL, and there is no spreadsheet picker on this path (the `tabs` and `rows`
+    pickers below use the Sheets API and work);
+  - Drive's `files.get` isn't called, so the early skip of section 4 isn't available, and "unchanged" comes from the
+    output's SHA-256, as for GraphQL.
 
-**Hosts.** The connector sends requests to `oauth2.googleapis.com` (the token exchange, service account only),
+  Without Flux Importer Pro a free core refuses this path with `PRO_REQUIRED` (section 7), and with Pro the licence
+  gate's own refusal applies.
+
+  ```json
+  {
+    "kind": "google-sheets",
+    "config": {
+      "spreadsheet": "1FluxImporterFixtureSheet_0123456789abcdefg",
+      "sheetId": 0,
+      "headerRow": 1,
+      "auth": "oauth",
+      "credentials": { "credential": "google-sheets-sign-in" }
+    }
+  }
+  ```
+
+**Hosts.** The connector sends requests to `oauth2.googleapis.com` (the token exchange, service account only; on the
+Google account path the core's token source makes the token requests, section 10.5),
 `sheets.googleapis.com` (the pickers, the metadata and the cells) and `www.googleapis.com` (Drive `files.get`, the
 skip check), and refuses any other host before sending anything. Redirects are refused too (`redirect: "manual"` on
 EmDash, redirects off on WordPress): a `3xx` is `CONNECT_FAILED`. IDs from the configuration are checked against
@@ -352,8 +383,11 @@ their patterns and percent-encoded before they go in a path.
 | Field | Route (EmDash; WordPress adds `flux-importer-pro/v1/`) | `after` | Items |
 | --- | --- | --- | --- |
 | `spreadsheet` | (text) | | |
-| `sheetId` | `pro/google-sheets/tabs` | `["spreadsheet", ["serviceAccountKey", "apiKey"]]` | Each grid tab: `sheetId`, labelled with its title. The `notice` names the service account's email, or the spreadsheet's title. |
-| `headerRow` | `pro/google-sheets/rows` | `["spreadsheet", "sheetId", ["serviceAccountKey", "apiKey"]]` | Rows 1 to 10 of the tab, each labelled `Row <n>: <its first 6 non-empty cells, joined with ", ">`, with `valueType: "number"`. |
+| `sheetId` | `pro/google-sheets/tabs` | `["spreadsheet", ["serviceAccountKey", "apiKey", "credential"]]` | Each grid tab: `sheetId`, labelled with its title. The `notice` names the service account's email, or the spreadsheet's title. |
+| `headerRow` | `pro/google-sheets/rows` | `["spreadsheet", "sheetId", ["serviceAccountKey", "apiKey", "credential"]]` | Rows 1 to 10 of the tab, each labelled `Row <n>: <its first 6 non-empty cells, joined with ", ">`, with `valueType: "number"`. |
+
+With `auth: "oauth"` a picker gets its token from `ProviderContext.tokenSource(<credential name>)`. While another
+request refreshes that credential, the picker answers `503` "Signing in again; try in a moment" (section 10.5).
 
 **Reading the sheet.**
 
@@ -397,9 +431,9 @@ column.
 
 | Answer | Code and message |
 | --- | --- |
-| Token endpoint `400 invalid_grant` (OAuth's flat body, `{"error":"invalid_grant","error_description":…}`) | `AUTH_FAILED`: "Google refused the service account key: the key was deleted or disabled, or the server's clock is off". |
-| `401` | `AUTH_FAILED`. |
-| `403 PERMISSION_DENIED` | `AUTH_FAILED`: "The spreadsheet isn't shared with <client_email>", or with an API key, "isn't shared with Anyone with the link". |
+| Token endpoint `400 invalid_grant` (OAuth's flat body, `{"error":"invalid_grant","error_description":…}`) | `AUTH_FAILED`: "Google refused the service account key: the key was deleted or disabled, or the server's clock is off". On the Google account path, token answers follow section 10.7 instead. |
+| `401` | `AUTH_FAILED` (on the Google account path, after one `invalidate()` and a repeated request). |
+| `403 PERMISSION_DENIED` | `AUTH_FAILED`: "The spreadsheet isn't shared with <client_email>", or with an API key, "isn't shared with Anyone with the link", or with a Google account, "The signed-in Google account can't open this spreadsheet". |
 | `403` with reason `SERVICE_DISABLED` or `accessNotConfigured` | `BAD_CONFIG`: "Enable the Google Sheets API in the Google Cloud project of this key". |
 | `403` with reason `API_KEY_SERVICE_BLOCKED`, `API_KEY_HTTP_REFERRER_BLOCKED`, `API_KEY_IP_ADDRESS_BLOCKED` or another `API_KEY_<restriction>_BLOCKED` (the API key's restrictions refuse the request) | `AUTH_FAILED`, naming the restriction rather than the sharing: "The API key's API restrictions don't allow the Google Sheets API" (`API_KEY_SERVICE_BLOCKED`), that the key only allows requests from certain websites (`API_KEY_HTTP_REFERRER_BLOCKED`), or that it doesn't allow this server's IP address (`API_KEY_IP_ADDRESS_BLOCKED`), each with what to change in the Google Cloud console. |
 | `404` | `NOT_FOUND`. |
@@ -590,6 +624,26 @@ Wave 3 adds (design appendix `docs/superpowers/specs/2026-12-22-pro-integrations
   to a `portableText` field (EmDash) or to `post_content` or a `portableText` mapping (WordPress), it writes
   `"format": "html", "images": "import", "imageErrors": "drop"`. Notion sets `html: ["_content"]`.
 
+Wave 5 adds (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md` §10.2):
+
+- **Credential fields.** `type: "credential"`, with `kinds: string[]` (one or more of `"oauth2-client"` and
+  `"oauth2-code"`, section 10.2) and `profile?: string` (`"generic"`, `"google"` or `"shopify"`). The source dialog
+  shows a select of the existing credentials of those kinds and, when `profile` is set, that profile, with "Add a
+  credential" beside it. The config stores the name in `credentials` like any secret (`config.credentials.<field>`),
+  so it counts as a stored secret for `after` (above) and goes in the picker request's `credentials`, never in
+  `secrets`. A field without `profile` accepts every profile of its kinds; the connector refuses a profile it can't
+  use with `BAD_CONFIG` (GraphQL and a `shopify` credential, section 2.10). A free core lists the field and keeps the
+  name, and refuses to use it with `PRO_REQUIRED` (section 7).
+- **Token sources.** The connector never reads an OAuth credential's fields or tokens.
+  - EmDash: `ProviderFetchInput.tokens: Record<string, TokenSource>`, one per `credential` field whose credential is
+    an OAuth kind, keyed by the field's name. `ProviderContext.tokenSource(name)` serves picker routes.
+    `ProviderContext` gains nothing else.
+  - A `TokenSource` has `get()`, which answers an access token (refreshing it first when needed, section 10.5), and
+    `invalidate()`, which a source calls once after a `401`.
+  - The URL source's fetcher sends `Authorization: Bearer <token>` on every page, and after a `401` calls
+    `invalidate()` once.
+  - WordPress: `FetchStepInput::tokens()`, and `UrlProvider` does the same as EmDash's fetcher.
+
 ### 2.9 S3 and R2
 
 Downloads the newest object matching a key or a glob from a bucket, byte for byte, with the rules of the file
@@ -738,9 +792,32 @@ Reads one GraphQL query, page by page, and writes its records as API records (se
 | `sizeVariable` | string | no | When set, sent as `pageSize` on every request. Offset paging only. |
 | `pageSize` | integer | no, default `100` | 1 to 10,000. |
 | `maxPages` | integer | no, default `100` | 1 to 1,000, with `template-format.md` §10's rule 3 (one more request; records on it is `TOO_MANY_PAGES`). |
-| `auth` | `"none"` \| `"bearer"` \| `"header"` | no, default `"none"` | A static choice. |
+| `auth` | `"none"` \| `"bearer"` \| `"header"` \| `"oauth"` | no, default `"none"` | A static choice. `"oauth"` is Wave 5's (section 10). |
 | `authHeader` | string | with `header` | A header name, by the credential store's rules (`HEADER_NAME`, and not a forbidden header). |
 | `token` | string, secret | with `bearer` or `header` | 1 to 4,096 printable characters. `bearer` sends `Authorization: Bearer <token>`; `header` sends `<authHeader>: <token>`. |
+| `credential` | `credential` field (section 2.8), kinds `["oauth2-client", "oauth2-code"]`, no `profile` | with `oauth` | An OAuth credential (section 10.1): `oauth2-client` of profile `generic`, or `oauth2-code` of profile `generic` or `google`. A `shopify` credential is `BAD_CONFIG`: "Use the shopify source for a Shopify store". |
+
+`token` is set only with `bearer` or `header`, and `credential` only with `oauth`.
+
+**OAuth** (`auth: "oauth"`). The connector gets a token source from the core (`ProviderFetchInput.tokens.credential`,
+section 2.8) and sends `Authorization: Bearer <token>` on every request, the token read once per request with
+`get()`. After a `401` it calls `invalidate()` once and repeats that request; a second `401` is `AUTH_FAILED`. Token
+requests are the core's and the protocol's (section 10.5), not the connector's, and their failures are section 10.7's.
+Without Flux Importer Pro a free core refuses `auth: "oauth"` with `PRO_REQUIRED` (section 7).
+
+```json
+{
+  "kind": "graphql",
+  "config": {
+    "url": "https://api.example.com/graphql",
+    "query": "query Items($after: String) { items(first: 100, after: $after) { nodes { id name } pageInfo { hasNextPage endCursor } } }",
+    "records": "items",
+    "paging": "cursor",
+    "auth": "oauth",
+    "credentials": { "credential": "example-api-client" }
+  }
+}
+```
 
 ```json
 {
@@ -807,7 +884,7 @@ them.
 | `2xx` with no `errors` and an object `data` | The page. |
 | `2xx` with `errors` (even alongside `data`) | `QUERY_FAILED` with the first error's `message` and `path`, and the count of the others. Flux never imports a partial result. Exception: an error whose `extensions.code` is `THROTTLED` is waited out (2 s, 4 s, 8 s while the total allows), then `RATE_LIMITED`. |
 | `2xx` with `data` null or missing | `QUERY_FAILED`. |
-| `401`, `403` | `AUTH_FAILED`, with the first error message when the body has one. |
+| `401`, `403` | `AUTH_FAILED`, with the first error message when the body has one. With `auth: "oauth"`, a `401` is first answered by one `invalidate()` and a repeated request (above). |
 | `429` | Wait `Retry-After` (seconds or an HTTP date) when it fits in the total, at most 3 times. Then `RATE_LIMITED`. |
 | Another `4xx` with GraphQL `errors` (`application/graphql-response+json` uses `400` for validation errors) | `QUERY_FAILED` with the first message. |
 | Another `4xx` without them | `CONNECT_FAILED`: "<host> answered HTTP <status>". |
@@ -1881,6 +1958,7 @@ query") and the server's own message where there is one. Messages never contain 
 | `RATE_LIMITED` | (API connectors) The API kept refusing for its rate limit, or the account's monthly allowance is used up, past the waits section 2.6, 2.7, 2.10 or 2.11 allows. The message quotes the API's own. |
 | `TOO_MANY_PAGES` | (GraphQL) `maxPages` pages with records were fetched and the next page also has records, as `template-format.md` §10 defines it for URL paging. |
 | `DRIVER_MISSING` | (WordPress only, status 503) This site's PHP has no extension for the engine: PostgreSQL with neither `pgsql` nor `pdo_pgsql`, or MySQL without `mysqli`. WordPress itself needs `mysqli`, but a site on another database (the SQLite integration, as on Playground) may lack it. |
+| `PRO_REQUIRED` | (Wave 5, status 403, both platforms) A free core with no OAuth protocol registered (no Pro, or a Pro older than Wave 5) was asked to use an OAuth credential: a fetch or a picker of a source that names one, or an OAuth route (section 10.2). The message says it "needs Flux Importer Pro". On EmDash a `ServiceError`, on WordPress a `ProviderError`, each with status 403. With Pro installed, the licence gate's own `403` refusals (`LICENCE_*`) apply instead. |
 
 For the API connectors, `CONNECT_FAILED` also covers a `5xx` answer that a retry didn't cure, a redirect (refused,
 sections 2.6 and 2.7), and a second `LIST_RECORDS_ITERATOR_NOT_AVAILABLE` from Airtable; `AUTH_FAILED` a token or key
@@ -2127,3 +2205,383 @@ Settled:
 - **D20 `DRIVER_MISSING` (Wave 2, owner, 2026-12-22).** A new error code, on WordPress only (status 503), for a PHP
   without the engine's extension (PostgreSQL without `pgsql` or `pdo_pgsql`, MySQL without `mysqli`). `BAD_CONFIG` would
   wrongly tell the admin their settings are wrong, and the fix (ask the host, or use Relay) is different (section 7).
+- **D21 The free cores own the OAuth routes (Wave 5 D1, owner, 2026-12-23).** Extensions still get no public route of
+  their own. The core owns both public routes, the OAuth callback and push, and their checks, in open code;
+  extensions supply pure functions (section 10). Both public routes ship in the 5A core release, push dormant until
+  5D, so each EmDash site is asked for consent once. (Design appendix §16 D1.)
+- **D22 On EmDash the OAuth callback is public (Wave 5 D3, owner, 2026-12-23).** A provider's redirect can't land on
+  a private route. The binding to the admin's session moves to the private `oauth/complete`, which checks the
+  record's `userId` and the tab secret (section 10.3). It meets RFC 9700's browser-binding aim with EmDash's route
+  rules. (Design appendix §16 D3.)
+- **D23 Tokens in the encrypted credential store (Wave 5 D6, owner, 2026-12-23).** Tokens live in the encrypted
+  credential store on EmDash, not the KV cache Wave 4's EmDash Pro Task 40 planned, and in per-credential sealed
+  options on WordPress (section 10.4). (Design appendix §16 D6.)
+- **D24 Free-core additions for OAuth (Wave 5 D9, owner, 2026-12-23).** The free cores gain more than "only where the
+  contract needs it": the credential kinds and their refusal, the `credential` field, token storage, the token source,
+  the refresh lock and the refresh order, the state records and the routes. All of it is dormant without Pro; the only
+  visible free change is that the two OAuth kinds are named and refused with `PRO_REQUIRED` (sections 7 and 10).
+  (Design appendix §16 D9 and §10.)
+- **D25 Wave 5 in one design, four release trains (Wave 5 D10, owner, 2026-12-23).** Wave 5 is designed in one
+  document, so OAuth, list and reuse, and push are designed once, and it ships as four trains: 5A OAuth, 5B WordPress
+  sync, 5C Shopify and WooCommerce, 5D push. (Design appendix §16 D10 and §1.1.)
+- **D26 No hosted OAuth service (Wave 5 question 2, owner, 2026-12-23).** Flux runs no OAuth broker, token store or
+  relay. Every sign-in, token and refresh stays on the customer's own site, and each customer brings their own OAuth
+  client (section 10). (Design appendix §15, question 2.)
+- **D27 Google sign-in for Sheets, with the Sheets scope only (Wave 5 question 3, owner, 2026-12-23).** The
+  `google` profile asks for `spreadsheets.readonly`, which Google classes as sensitive, and never the restricted
+  `drive.metadata.readonly`. So the OAuth path has no spreadsheet picker and no Drive `modifiedTime` skip
+  (sections 2.6 and 10.6). (Design appendix §15, question 3.)
+
+## 10. OAuth 2.0 credentials
+
+Wave 5, train 5A (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md` §4 and §10.1).
+Sections 10.1 to 10.7 are that appendix's §4.1 to §4.7, with its cross-references pointed at this document; the
+corrections made after re-reading the RFCs and the providers' pages are listed in the pull request that added this
+section. Section 10.8 fixes the completion results and section 10.9 the exact rules the shared fixtures
+pin (`docs/shared/fixtures/oauth/`, fixtures README).
+
+The free cores own everything stateful: credential storage, the token source, the refresh lock, the order of refresh
+steps, the OAuth state records and the routes. Flux Importer Pro supplies the protocol only, as pure functions: the
+authorisation URL, the callback check, `exchange`, `refresh`, `clientCredentials` and Google's `revoke`. Without Pro
+the cores know both kinds, keep them, and refuse to use them with `PRO_REQUIRED` (D24).
+
+### 10.1 Where OAuth applies
+
+| Source | Field | Credential kinds and profiles |
+| --- | --- | --- |
+| The free URL source (the core's fetcher) | the source's credential | `oauth2-client` (`generic`); `oauth2-code` (`generic`, `google`) |
+| `graphql` | `auth: "oauth"`, `credential` | `oauth2-client` (`generic`); `oauth2-code` (`generic`, `google`) |
+| `google-sheets` | `auth: "oauth"`, `credential` | `oauth2-code` (`google`) |
+| `shopify` | `auth: "client-credentials"` or `"authorization-code"`, `credential` | `oauth2-client` (`shopify`); `oauth2-code` (`shopify`) |
+
+Notion's public connections and Airtable's OAuth integrations are left out (design appendix §13). The `shopify`
+connector joins this document with train 5C (design appendix §6).
+
+### 10.2 The credential kinds
+
+Both kinds are stored in the credential store beside `header` and `secret`. Secret fields are write-only.
+
+**`oauth2-client`** (client credentials):
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `profile` | `"generic"` \| `"shopify"` | default `generic` |
+| `tokenUrl` | string | `generic`: an `https` URL, checked by the guard of section 4.2 when saved and at each use (`http` and private hosts in development only). `shopify`: absent; the URL is `https://<shop>/admin/oauth/access_token`. |
+| `shop` | string | `shopify` only: `^[a-z0-9][a-z0-9-]*\.myshopify\.com$`, lower-cased |
+| `clientId` | string | 1 to 512 printable characters |
+| `clientSecret` | secret | 1 to 4,096 characters |
+| `scope` | string | `generic` only, optional, space-separated, up to 2,048 characters |
+| `audience` | string | `generic` only, optional, up to 512 characters |
+| `clientAuth` | `"basic"` \| `"post"` | `generic`: default `basic` (`client_secret_basic`, RFC 6749 §2.3.1: the ID and secret are form-encoded before base64). `shopify`: always `post`. |
+
+**`oauth2-code`** (authorisation code):
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `profile` | `"generic"` \| `"google"` \| `"shopify"` | default `generic` |
+| `authorizeUrl`, `tokenUrl` | string | `generic` only. `authorizeUrl` is `https` (`http://localhost` and `127.0.0.1` in development) and is opened in the browser, never fetched. `tokenUrl` is as for `oauth2-client`. |
+| `shop` | string | `shopify` only, as above |
+| `clientId` | string | as above |
+| `clientSecret` | secret | optional for `generic` (a public client with PKCE only); required for `google` and `shopify` |
+| `scope` | string | `generic`: optional. `google` and `shopify`: fixed by the source that uses the credential (section 10.6, and for `shopify` the design appendix §6.2), not typed. |
+| `clientAuth` | `"basic"` \| `"post"` \| `"none"` | `generic`: `basic` by default with a secret, `none` without. `google`: `post`. `shopify`: `post`. |
+
+**Token state**, stored apart from the fields above (section 10.4):
+
+`{ accessToken, refreshToken?, expiresAt?, refreshExpiresAt?, scope?, connectedAt, connectedBy, needsReconnect? }`.
+It is written only by the core's completion step and its refresh.
+
+**What the admin sees.** A listing never includes `clientSecret` or tokens. It shows:
+
+- the name, the kind and the profile;
+- for `oauth2-code`: whether it is connected, `connectedAt`, `expiresAt`, the granted `scope` and `needsReconnect`.
+
+The Credentials dialog offers "OAuth 2.0 (client credentials)" and "OAuth 2.0 (sign in)" when the extension registers
+the protocol. The second has **Connect**, **Reconnect** and **Disconnect**, and shows the redirect URL to register,
+with a copy button.
+
+**Editing.** Changing `profile`, `shop`, `tokenUrl`, `authorizeUrl`, `clientId` or `scope` drops the stored tokens: the
+user connects again. Changing only `clientSecret` keeps them. The core compares an **identity**, a SHA-256 of those
+fields, before writing tokens.
+
+**Refusals, with their codes:**
+
+| Situation | Code and status |
+| --- | --- |
+| A free core with no OAuth protocol registered (no Pro, or an older Pro) | `PRO_REQUIRED`: "needs Flux Importer Pro". On EmDash a `ServiceError` with status 403. On WordPress a `ProviderError` with the same code and status. |
+| Pro installed but its licence refuses | The gate's own refusal: `403` with `LICENCE_REQUIRED`, `LICENCE_LAPSED`, `LICENCE_REVOKED`, `LICENCE_NOT_FOUND` or `LICENCE_UNREACHABLE` (EmDash Pro `licence/gate.ts`; WordPress Pro `Licence/Gate.php`) |
+
+### 10.3 The authorisation-code flow
+
+The flow follows RFC 6749 §4.1, RFC 7636 and RFC 9700: exact redirect URLs, PKCE S256 for every client, a one-time
+`state` bound to the signed-in user, and no tokens in the browser.
+
+1. **Start.** EmDash: the private route `oauth/start`. WordPress: `POST flux-importer/v1/oauth/start` with the REST
+   nonce and `manage_options`. The input is `{ credential: "<name>" }`, and the licence gate is asked first.
+   - The core makes a `state` (32 random bytes, base64url) and a PKCE `verifier` (32 random bytes, base64url), and
+     `challenge = base64url(SHA-256(verifier))`.
+   - It also makes a **tab secret** (32 random bytes, base64url), which binds the flow to the browser tab that started
+     it.
+   - It stores the **state record** `{ credential, identity, verifier, tabSecretHash, redirectUri, userId, createdAt,
+     profile, shop? }`
+     for 600 s under `oauth:state:<hex SHA-256 of state>`. On EmDash that is the core's KV; on WordPress, an option
+     with direct-SQL reads, like the tokens.
+   - A site holds at most 20 open records; the oldest is dropped past that. The retention sweep deletes expired ones,
+     because EmDash's KV has no TTL.
+   - The extension's `authorizeUrl` builds the address (step 2), and the start route answers `{ authorizeUrl, state,
+     tabSecret }`.
+   - On both platforms the admin page keeps `{ state, tabSecret }` in `sessionStorage` (`fluximporter.oauth.<state>`),
+     then navigates the whole window to `authorizeUrl`. `sessionStorage` belongs to one tab, so a link opened in
+     another tab, even in the admin's own browser, has neither. A cookie or a session nonce wouldn't do: the admin's
+     browser carries both into any tab a link opens.
+2. **The authorisation URL** (`docs/shared/fixtures/oauth/authorize-urls.json` pins each byte for byte; section 10.9
+   gives the serialisation):
+   - `generic`: `authorizeUrl` + `response_type=code&client_id&redirect_uri&state&code_challenge&code_challenge_method=S256`
+     (+ `scope`).
+   - `google`: `https://accounts.google.com/o/oauth2/v2/auth` with the above and
+     `access_type=offline&prompt=consent&include_granted_scopes=true`.
+   - `shopify`: `https://<shop>/admin/oauth/authorize?client_id&scope&redirect_uri&state`, with the PKCE parameters.
+     Shopify's docs don't mention PKCE, so it is sent but not relied on. Offline access is Shopify's default, so no
+     `grant_options[]` is sent.
+3. **Callback.**
+   - **EmDash**: the core's public route `oauth/callback`, which takes `GET` only and doesn't exchange anything. The
+     callback is **single-use**: any outcome other than storing the first code deletes the record.
+     - It reads the state record. A missing or expired record redirects with `oauth=expired`.
+     - A record that already holds a code means a second callback for the same state. The callback deletes the record,
+       so neither side can complete, and redirects with `oauth=expired`.
+     - A provider `error` redirects with `oauth=denied`. Only the completion results of section 10.8 ever reach the
+       `Location`, never provider text.
+     - `iss`, when present (RFC 9207), must be `https://accounts.google.com` for `google`; otherwise it redirects with
+       `oauth=mixup`. The `generic` profile ignores `iss` in Wave 5 (design appendix §18).
+     - For `shopify`, `shop` must equal the record's, and the extension checks `hmac` against the **raw** query string
+       of `request.url`, with the client secret the core resolves (section 10.9).
+     - Every failure above deletes the record before redirecting.
+     - On success it stores `code` and `codeAt` by compare-and-set on the record version it read, which held no code.
+       If the compare-and-set loses, another callback got there first: it deletes the record and redirects with
+       `oauth=expired`. Otherwise it answers `303` to
+       `/_emdash/admin/plugins/fluximporter/imports?tab=sources&oauth=complete&state=<state>`. Completion must follow
+       within 120 s.
+     - The admin page completes only a state it finds in its own `sessionStorage`, so a link someone else sends
+       completes nothing. It posts `{ state, tabSecret }` to the private `oauth/complete`, removes the `sessionStorage`
+       entry, and strips the query with `history.replaceState`.
+   - **EmDash `oauth/complete`** (private, CSRF header, `import:execute`), a JSON `POST` that answers `{ result }`:
+     - it checks that `routeCtx.user.id` is the record's `userId`, else answers `{ result: "other_user" }`;
+     - it checks that SHA-256 of `tabSecret` equals `tabSecretHash` (constant time), else answers
+       `{ result: "expired" }` and deletes the record;
+     - it waits for the credential's lock as a refresh waiter does (re-reading every 500 ms, up to 90 s). If the lock
+       doesn't come free, it answers `{ result: "error" }` and leaves the record to expire. Holding the lock, it
+       deletes the record with compare-and-delete, so a second use fails;
+     - it calls the extension's `exchange`, writes the tokens, and releases the lock, so a refresh of the old tokens
+       can't overwrite them.
+   - **WordPress**: the same pattern. The callback alone never exchanges.
+     - Each state record is its own option, `flux_importer_oauth_state_<sha256(state)>`, read by direct SQL.
+     - The callback, `admin-post.php?action=flux_importer_oauth` (`admin_post_` only, so a signed-in user), checks the
+       record's `userId` against `get_current_user_id()` and `manage_options`, `iss`, and `shop` and `hmac` for
+       Shopify. It stores `code` and `codeAt` with a direct SQL `UPDATE … WHERE` the stored value still has no code.
+       A second callback, an update that affects no row, and every failed check delete the record. On success it
+       redirects to the Sources tab with `oauth=complete&state=<state>`.
+     - The Sources tab completes only a state it finds in its own `sessionStorage`, posting `{ state, tabSecret }` to
+       REST `POST flux-importer/v1/oauth/complete` with the REST nonce and `manage_options`.
+     - `oauth/complete` checks the user and the tab secret as EmDash does. It takes the credential's `OptionLock`,
+       trying every 500 ms for up to 30 s, else answers `error`. Single use comes from a direct SQL `DELETE` of the
+       record option: only the request whose `DELETE` affects one row goes on, as `OptionLock` does. Then it exchanges
+       and writes under the lock.
+4. **Exchange.** `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier` and the client
+   authentication. Shopify also gets `expiring=1` (design appendix §6.2).
+5. **The token answer** (RFC 6749 §5.1). `access_token` is required.
+   - `token_type` must be `Bearer` (case-insensitive) for `generic` and `google`. `shopify` ignores it: Shopify's
+     answers have none, and its tokens go in `X-Shopify-Access-Token`.
+   - `expires_in` sets `expiresAt`. Without it the token is used until a `401`.
+   - `refresh_token`, and `refresh_token_expires_in` (Shopify's, and Google's for time-based access), are kept.
+   - A narrower `scope` is stored and shown. A source needing a missing scope fails with `AUTH_FAILED` naming it. An
+     answer without `scope` was granted the scope requested (RFC 6749 §5.1), which is stored; with none requested
+     either, no scope is stored. A refresh answer without `scope` keeps the stored scope (RFC 6749 §6).
+
+**The redirect URL is per site.**
+- **EmDash**: `<siteUrl>/_emdash/api/plugins/fluximporter/oauth/callback`, from `siteUrl` or `EMDASH_SITE_URL`, which
+  EmDash also uses to check a public route's `Location`.
+- **WordPress**: `admin_url('admin-post.php?action=flux_importer_oauth')`. Google's redirect-URI rules allow a query
+  string (they refuse fragments, user info, wildcards, path traversal and open redirects; checked 2026-12-23).
+  Shopify's docs say only that the URL must exactly match one of the app's allowed redirection URLs, and say nothing
+  either way about a query string, so this is confirmed against a Shopify dev store when the WordPress Shopify flow is
+  first run end to end. If Shopify refuses it, WordPress registers the rewrite path `<site>/flux-importer-oauth/`,
+  which hands over to the same handler with the same cookie and user checks (design appendix §14 F13).
+
+The URL must be `https`, or `http` on `localhost` or `127.0.0.1` in development. Otherwise **Connect** answers
+`BAD_CONFIG`: "Set the site's public URL to an https address to sign in with OAuth". The browser follows the redirect, so
+a local development site can connect to a provider that accepts a `localhost` redirect.
+
+### 10.4 Token storage
+
+- **EmDash.** The token state is part of the credential entry inside the `credentials` setting. That setting is
+  `type: "secret"`, encrypted by EmDash with AES-GCM and `EMDASH_ENCRYPTION_KEY` (`plugin/credentials.ts`).
+  - `setOAuthTokens(settings, name, tokens, expectedIdentity, deadline)` writes through the store's compare-and-set
+    loop. It writes only while the identity matches.
+  - It keeps retrying the compare-and-set until it lands, until the identity no longer matches (which drops the
+    tokens), or until `deadline`: 10 s before the lock expires, or the fetch's deadline if that comes first. Past the
+    deadline it logs and fails with `CONNECT_FAILED`: "Couldn't save the new sign-in; reconnect if the next run fails".
+    The lock is still held then, so no second refresh can start with the old token.
+- **WordPress.** The free `CredentialStore` reads and writes the whole credential list without a lock (`update_option`),
+  so a concurrent edit could write back stale tokens. Tokens therefore live apart, in one option per credential:
+  - the option is `flux_importer_oauth_<sha256(name)>`, holding `SecretBox::seal(json)`, autoload off;
+  - it is written only while holding that credential's `OptionLock` (`flux_importer_oauth_lock_<sha256(name)>`,
+    constructed as `new OptionLock($wpdb, null, 90)`), by direct SQL (`INSERT … ON DUPLICATE KEY UPDATE` on the options
+    table) followed by `wp_cache_delete`;
+  - it is read with direct SQL, as `OptionLock` reads, so a persistent object cache can't serve a stale copy. The
+    identity compared at write time is read past the cache in the same way;
+  - editing or deleting the credential deletes the option, under the same lock. A save while a refresh holds the lock
+    waits up to 30 s for it, then answers "A sign-in is being refreshed; try again in a moment".
+- **Nowhere else.**
+  - The state record holds the verifier and, for at most 120 s, the code. It holds no token.
+  - Locks hold a holder ID and a time.
+  - Messages quote the provider's `error` and `error_description` through `quoteSafely`, never a token, code, verifier
+    or secret.
+  - Templates and site exports carry the credential's name only (`template-format.md` §14).
+
+### 10.5 Using and refreshing tokens
+
+The core owns the token source. Providers and the URL source get a `TokenSource` (`get()`, `invalidate()`); a picker
+route gets one from `ProviderContext.tokenSource(name)`. The extension never touches storage.
+
+**`get()`** first calls the protocol's `require(context)`, the licence gate, so the free URL source can't use or refresh
+a token without an active licence. It then answers the stored access token while `expiresAt` is more than 60 s away
+(`OAUTH_TOKEN_SKEW_MS`). Otherwise it runs these steps, in order:
+
+1. Take the credential's lock.
+   - EmDash: `oauth:lock:<name>` in the core's KV, by `compareAndSet`.
+   - WordPress: `OptionLock`, constructed with a 90 s TTL.
+   - The lock lasts 90 s with no renewal. A token request is capped at 30 s, and the write has until 10 s before the
+     lock expires, so the holder always finishes or gives up first.
+2. Re-read the token state. If another holder refreshed while this one waited, use its token and stop.
+3. Call the extension: `refresh({ credential, clientSecret, refreshToken, fetch })` for `oauth2-code`, or
+   `clientCredentials({ credential, clientSecret, fetch })` for `oauth2-client`. `fetch` is the core's guarded fetch.
+4. Write the answer (section 10.4). The new refresh token replaces the old one when the answer has one, and the old one
+   is kept when it doesn't. The write retries until it lands; only a changed identity drops it.
+5. Release the lock.
+
+Rules around those steps:
+
+- **A refresh is never retried once its request was sent.** A provider may have processed it and rotated the token, so
+  a retry with the old token gives `invalid_grant`, or on providers that detect reuse, revokes the whole family.
+  - It is retried only after a connection failure before any byte was sent (DNS, TCP connect).
+  - A `5xx`, a timeout after sending, or a lost answer gives `CONNECT_FAILED`: "The refresh may have succeeded; try
+    again, and reconnect if it keeps failing". The next `get()` refreshes with the stored token. If the provider had
+    rotated it, that gives `invalid_grant` and Reconnect, which is honest. The same holds when a holder times out at
+    30 s: the next caller may get `invalid_grant`, and the credential shows Reconnect.
+- **A client-credentials request** is idempotent, so it gets one retry after 2 s on `429` or `5xx`.
+- **Waiters.**
+  - On EmDash, a waiter re-reads every 500 ms for up to 90 s.
+  - On WordPress, a waiter inside a fetch step yields with `retryAt` 2 s later instead of sleeping, so a 5-second step
+    isn't spent waiting.
+  - A waiter on a picker route answers `503` "Signing in again; try in a moment".
+- **After a `401`**, the source calls `invalidate()` once. That runs the steps above even if `expiresAt` is in the
+  future. If it fails again, the source fails with `AUTH_FAILED`.
+- **`invalid_grant`** on refresh sets `needsReconnect`. Every source using the credential then fails with `AUTH_FAILED`:
+  "Reconnect <name>: the provider no longer accepts the saved sign-in".
+- **Disconnect** deletes the tokens. For `google` it first posts the token to `https://oauth2.googleapis.com/revoke`
+  (RFC 7009), whatever the answer: the refresh token when one is stored, else the access token, in the form body
+  (`token=<token>`), never in the URL. Revocation for `generic` is later (design appendix §18).
+- **Undecryptable tokens** (a changed `EMDASH_ENCRYPTION_KEY` or WordPress salts) are treated as none. A client
+  credential fetches a new token; a sign-in credential shows Reconnect.
+
+### 10.6 The `google` profile and Sheets with a Google account
+
+- **Scope:** `https://www.googleapis.com/auth/spreadsheets.readonly`, which Google classes as sensitive. The Drive scope
+  that the service-account path uses for `modifiedTime` (`drive.metadata.readonly`) is **restricted**. A published
+  External app using it needs restricted-scope verification and a yearly security assessment. So the OAuth path leaves
+  it out (D27):
+  - the user pastes the spreadsheet URL, and there is no spreadsheet picker on this path;
+  - the `modifiedTime` skip isn't available, so "unchanged" comes from the output's SHA-256, as for GraphQL.
+- **Token URL:** `https://oauth2.googleapis.com/token`, already in `GOOGLE_HOSTS`. `accounts.google.com` opens in the
+  browser only.
+- **Sheets.** `auth` gains `"oauth"` beside `serviceAccount` and `apiKey`, with a `credential` field filtered to
+  `oauth2-code`, profile `google` (section 2.6).
+- **The user brings their own OAuth client** (a "Web application" client in their Google Cloud project). The docs say:
+  - **Internal** (Google Workspace) apps need no verification;
+  - **External** apps left in **Testing** issue refresh tokens that expire after 7 days;
+  - a published External app with the sensitive Sheets scope goes through Google's verification, or shows the
+    unverified-app screen with its user cap.
+
+### 10.7 Errors
+
+The body's `error` decides before the status: a `401` whose body says `invalid_grant` (Shopify has been reported to
+answer a dead refresh token that way) is an `invalid_grant`.
+
+| Answer | Code and message |
+| --- | --- |
+| Token endpoint `invalid_client`, or a `401` whose body names no other error | `AUTH_FAILED`: "The provider refused the client ID or secret". |
+| `400 invalid_grant` on code exchange | completion result `invalid_grant`: "The sign-in expired or was already used; connect again". |
+| `400 invalid_grant` on refresh | `AUTH_FAILED` and `needsReconnect` (section 10.5). |
+| `400 invalid_scope` | `AUTH_FAILED`, quoting the provider's description. |
+| Any other `error` | `AUTH_FAILED: <error>`, as Wave 4 Task 39 says, with the description quoted safely. |
+| A non-JSON or HTML body, or a JSON answer without a string `access_token` | `AUTH_FAILED`: "<host> didn't answer with an OAuth token (HTTP <status>)". No body text is quoted. |
+| A `token_type` other than `Bearer` (`generic`, `google`) | `AUTH_FAILED`: "<host> answered a <token_type> token; Flux sends Bearer tokens only". |
+| `429`, `5xx` | Client credentials: one retry after 2 s, then `CONNECT_FAILED`. Exchange and refresh: no retry (section 10.5), `CONNECT_FAILED`. |
+| `3xx` | `CONNECT_FAILED`: redirects aren't followed. |
+| The guard refuses `tokenUrl` | When saved: `BAD_CONFIG`, with the guard's `URL_BLOCKED` message. At use: `CONNECT_FAILED`. |
+
+On code exchange every failure but `invalid_grant` is the completion result `error`, with the code and message above
+(section 10.8).
+
+### 10.8 Completion results
+
+A fixed set of names. They are the only values from the flow that reach a URL (the `oauth` parameter of the callback's
+redirect) or a completion answer (`{ "result": "<name>" }`), so no provider text, token, code, verifier or secret can.
+The callback's success is not a result: it redirects with `oauth=complete&state=<state>`, and the admin page then
+asks `oauth/complete`.
+
+| Result | Answered by | When |
+| --- | --- | --- |
+| `connected` | completion | The code was exchanged and the tokens written. |
+| `expired` | callback, completion | No state record, or an expired one (600 s, or 120 s from `codeAt` at completion); a second callback for the same state, or a lost compare-and-set; a tab secret that doesn't match. |
+| `denied` | callback | The provider answered with an `error` (the user refused, or the provider did). |
+| `mixup` | callback | `iss` is present and isn't the profile's issuer (`google`: `https://accounts.google.com`). |
+| `bad_signature` | callback | `shopify`: the `hmac` doesn't verify (section 10.9). |
+| `shop_mismatch` | callback | `shopify`: `shop` isn't the record's. |
+| `other_user` | completion, WordPress callback | The signed-in user isn't the one who started the flow, or (WordPress) lacks `manage_options`. |
+| `invalid_grant` | completion | The token endpoint answered `invalid_grant` to the code (section 10.7). |
+| `error` | callback, completion | Anything else: a callback with neither `code` nor `error`, the lock not coming free, or an exchange failure other than `invalid_grant`. A completion answer adds the failure's `code` and `message` (section 10.7). |
+| `pro_required` | callback, completion | No OAuth protocol is registered any more: Pro was removed or downgraded between start and completion, or before the callback of a `shopify` state, whose `hmac` only the protocol checks. |
+
+Every result but `connected` leaves the credential's stored tokens as they were. Every callback result deletes the
+state record. At completion, `expired` for a tab secret that doesn't match deletes it, while `other_user` and `error`
+for a lock that didn't come free leave it to expire (section 10.3); every result after the record was claimed under
+the lock has already deleted it. The admin page shows each result in words of its own, the same on both platforms in
+English.
+
+### 10.9 Exact rules the fixtures pin
+
+`docs/shared/fixtures/oauth/` (fixtures README) holds the cases both platforms' cores and both Pro packages replay.
+
+- **Random values.** `state`, the PKCE verifier and the tab secret are 32 random bytes each, base64url without
+  padding (43 characters). `challenge` is base64url, without padding, of the SHA-256 of the verifier's ASCII bytes
+  (RFC 7636 §4.2). `pkce.json` starts with RFC 7636 Appendix B's pair.
+- **Form encoding.** The authorisation URL's query and every token request body use the
+  `application/x-www-form-urlencoded` serialiser of the WHATWG URL standard (`URLSearchParams`): UTF-8, the
+  characters `A-Z a-z 0-9 * - . _` as they are, a space as `+`, every other byte as `%XX` with upper-case hex. PHP's
+  `urlencode` differs only for `*` (it writes `%2A`), so WordPress restores `*`. The authorisation URL appends its
+  parameters to the base with `?`, or with `&` when the base already has a query, in the order of section 10.3
+  step 2: `generic` `response_type, client_id, redirect_uri, state, code_challenge, code_challenge_method`, then
+  `scope` when there is one; `google` the same six, then `scope, access_type, prompt, include_granted_scopes`;
+  `shopify` `client_id, scope, redirect_uri, state, code_challenge, code_challenge_method`.
+- **Client authentication** at the token endpoint (RFC 6749 §2.3.1):
+  - `basic`: `Authorization: Basic <base64 of form-encoded clientId, ":", form-encoded clientSecret>`, and neither
+    `client_id` nor `client_secret` in the body;
+  - `post`: `client_id` and `client_secret` in the body, and no `Authorization` header;
+  - `none`: `client_id` in the body only.
+
+  Every token request is a `POST` with `Content-Type: application/x-www-form-urlencoded` and
+  `Accept: application/json`, `redirect: "manual"` (WordPress: redirects off), within the 30 s token-request cap.
+  `generic` adds `scope` and `audience` to a client-credentials body when the credential has them; `shopify` sends
+  no `scope` there.
+- **The Shopify callback `hmac`.** From the raw query string of the callback's URL (after `?`, before any `#`): split
+  it on `&`, dropping empty pieces; drop every piece whose name (the text before its first `=`, still
+  percent-encoded) is `hmac` or `signature`; sort the rest by name in byte order, keeping the received order of pieces
+  with the same name; join them with `&`. The `hmac` is the lower-case hex HMAC-SHA256 of those bytes with the
+  credential's client secret. The query must hold exactly one `hmac` piece, its value 64 lower-case hex digits,
+  compared in constant time; an upper-case value doesn't verify. The raw query is used, not a parsed map, because a
+  map loses repeated keys (`ids[]=1&ids[]=2`) and re-encodes values. `shopify-callback-hmac.json` starts with
+  Shopify's own published example.
+- **Times** in the fixtures are UTC instants in ISO 8601 with milliseconds (`2026-12-01T12:00:00.000Z`). `expiresAt` is
+  the clock when the answer arrived plus `expires_in` seconds, and `refreshExpiresAt` plus `refresh_token_expires_in`;
+  each platform stores its own form of the same instant.

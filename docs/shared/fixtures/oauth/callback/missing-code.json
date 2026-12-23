@@ -1,0 +1,16 @@
+{
+	"now": "2026-12-01T12:00:00.000Z",
+	"state": "BlqNmLdMOSg6ziISdL2sXv95Cj_ZaeX78ElfOZURE0c",
+	"record": {
+		"credential": "example-api",
+		"profile": "generic",
+		"redirectUri": "https://cms.example.com/_emdash/api/plugins/fluximporter/oauth/callback",
+		"userId": "fixture-admin",
+		"createdAt": "2026-12-01T11:58:00.000Z"
+	},
+	"rawQuery": "state=BlqNmLdMOSg6ziISdL2sXv95Cj_ZaeX78ElfOZURE0c",
+	"expected": {
+		"oauth": "error",
+		"record": "deleted"
+	}
+}

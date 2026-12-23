@@ -1,0 +1,53 @@
+[
+	{
+		"name": "generic-no-scope",
+		"profile": "generic",
+		"credential": {
+			"authorizeUrl": "https://auth.example.com/oauth/authorize",
+			"clientId": "flux-fixture-client"
+		},
+		"state": "rn6yn8xfriJ0C5zM6XDLQ0xCkpo7k75OwQ0K8MopVT0",
+		"challenge": "UnNKCxXYXHjMjdytFag34TyU0ItIuri0KLqI9SeI6i0",
+		"redirectUri": "https://cms.example.com/_emdash/api/plugins/fluximporter/oauth/callback",
+		"scope": null,
+		"url": "https://auth.example.com/oauth/authorize?response_type=code&client_id=flux-fixture-client&redirect_uri=https%3A%2F%2Fcms.example.com%2F_emdash%2Fapi%2Fplugins%2Ffluximporter%2Foauth%2Fcallback&state=rn6yn8xfriJ0C5zM6XDLQ0xCkpo7k75OwQ0K8MopVT0&code_challenge=UnNKCxXYXHjMjdytFag34TyU0ItIuri0KLqI9SeI6i0&code_challenge_method=S256"
+	},
+	{
+		"name": "generic-scope",
+		"profile": "generic",
+		"credential": {
+			"authorizeUrl": "https://auth.example.com/oauth/authorize",
+			"clientId": "flux-fixture-client"
+		},
+		"state": "w6cZAlkE3-55mqvZoh4WlUZyZO2wDf9xSkg-9or2nu8",
+		"challenge": "UnNKCxXYXHjMjdytFag34TyU0ItIuri0KLqI9SeI6i0",
+		"redirectUri": "https://cms.example.com/_emdash/api/plugins/fluximporter/oauth/callback",
+		"scope": "catalog.read offline_access",
+		"url": "https://auth.example.com/oauth/authorize?response_type=code&client_id=flux-fixture-client&redirect_uri=https%3A%2F%2Fcms.example.com%2F_emdash%2Fapi%2Fplugins%2Ffluximporter%2Foauth%2Fcallback&state=w6cZAlkE3-55mqvZoh4WlUZyZO2wDf9xSkg-9or2nu8&code_challenge=UnNKCxXYXHjMjdytFag34TyU0ItIuri0KLqI9SeI6i0&code_challenge_method=S256&scope=catalog.read+offline_access"
+	},
+	{
+		"name": "google",
+		"profile": "google",
+		"credential": {
+			"clientId": "test-google-client-id-not-real"
+		},
+		"state": "3-dTiHQxXkVie1klyYEtE301xegZU953--8ds6579kc",
+		"challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+		"redirectUri": "https://wp.example.com/wp-admin/admin-post.php?action=flux_importer_oauth",
+		"scope": "https://www.googleapis.com/auth/spreadsheets.readonly",
+		"url": "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=test-google-client-id-not-real&redirect_uri=https%3A%2F%2Fwp.example.com%2Fwp-admin%2Fadmin-post.php%3Faction%3Dflux_importer_oauth&state=3-dTiHQxXkVie1klyYEtE301xegZU953--8ds6579kc&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fspreadsheets.readonly&access_type=offline&prompt=consent&include_granted_scopes=true"
+	},
+	{
+		"name": "shopify",
+		"profile": "shopify",
+		"credential": {
+			"shop": "flux-fixture.myshopify.com",
+			"clientId": "test-shopify-client-id-not-real"
+		},
+		"state": "1dqh1ZrvCFB4UNZE5L_oXuWnPvNT6lOOZOMh1EeySes",
+		"challenge": "6oZqdX5MOLq_qBJ8vppAnT4fk6AP8UiP9zX8-Rev_9A",
+		"redirectUri": "https://cms.example.com/_emdash/api/plugins/fluximporter/oauth/callback",
+		"scope": "read_products,read_content",
+		"url": "https://flux-fixture.myshopify.com/admin/oauth/authorize?client_id=test-shopify-client-id-not-real&scope=read_products%2Cread_content&redirect_uri=https%3A%2F%2Fcms.example.com%2F_emdash%2Fapi%2Fplugins%2Ffluximporter%2Foauth%2Fcallback&state=1dqh1ZrvCFB4UNZE5L_oXuWnPvNT6lOOZOMh1EeySes&code_challenge=6oZqdX5MOLq_qBJ8vppAnT4fk6AP8UiP9zX8-Rev_9A&code_challenge_method=S256"
+	}
+]

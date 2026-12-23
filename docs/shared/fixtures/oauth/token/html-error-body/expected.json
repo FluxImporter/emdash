@@ -1,0 +1,11 @@
+{
+	"error": "AUTH_FAILED",
+	"messageIncludes": "auth.example.com didn't answer with an OAuth token (HTTP 403)",
+	"requests": 1,
+	"messageExcludes": [
+		"Request blocked",
+		"firewall",
+		"7f3a",
+		"<"
+	]
+}

@@ -34,10 +34,19 @@ const script = fileURLToPath(new URL("../../scripts/shared-fixtures.mjs", import
 const fixtures = new URL("../../../../docs/shared/fixtures/", import.meta.url);
 const presets = new URL("../../../../docs/shared/presets/", import.meta.url);
 const connectors = fileURLToPath(new URL("connectors/", fixtures));
+const oauth = fileURLToPath(new URL("oauth/", fixtures));
 
 /** `--check` with another connectors folder: its exit code and what it wrote to stderr. */
 function checkConnectors(dir: string): Promise<{ code: number; stderr: string }> {
 	return promisify(execFile)(process.execPath, [script, "--check", "--connectors", dir]).then(
+		() => ({ code: 0, stderr: "" }),
+		(e: { code: number; stderr: string }) => e,
+	);
+}
+
+/** `--check` with another oauth folder: its exit code and what it wrote to stderr. */
+function checkOAuth(dir: string): Promise<{ code: number; stderr: string }> {
+	return promisify(execFile)(process.execPath, [script, "--check", "--oauth", dir]).then(
 		() => ({ code: 0, stderr: "" }),
 		(e: { code: number; stderr: string }) => e,
 	);
@@ -101,6 +110,32 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 			const run = await checkConnectors(dir);
 			expect(run.code).toBe(1);
 			expect(run.stderr).toContain("graphql/no-paging/exchange.json: not valid JSON");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when an oauth token case has no expected.json", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "oauth-"));
+		try {
+			cpSync(oauth, dir, { recursive: true });
+			rmSync(join(dir, "token", "refresh-rotation", "expected.json"));
+			const run = await checkOAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain('the case "refresh-rotation" has no expected.json');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the file when an oauth file doesn't parse", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "oauth-"));
+		try {
+			cpSync(oauth, dir, { recursive: true });
+			writeFileSync(join(dir, "callback", "ok.json"), '{ "now": ');
+			const run = await checkOAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain("callback/ok.json: not valid JSON");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -609,4 +644,334 @@ describe("connectors/ (Wave 3: S3, GraphQL, Notion)", () => {
 			);
 		},
 	);
+});
+
+/** The token cases connectors.md section 10 and the fixtures README list. */
+const OAUTH_TOKEN_CASES = [
+	"client-credentials-basic",
+	"client-credentials-post",
+	"basic-auth-encoding",
+	"code-exchange",
+	"code-exchange-public-client",
+	"refresh",
+	"refresh-rotation",
+	"refresh-keeps-old-when-absent",
+	"invalid-grant-exchange",
+	"invalid-grant-refresh",
+	"invalid-client",
+	"invalid-scope",
+	"scope-narrowed",
+	"no-expires-in",
+	"non-bearer-refused",
+	"html-error-body",
+	"redirect-refused",
+	"client-credentials-5xx-retried-once",
+	"refresh-5xx-not-retried",
+	"refresh-timeout-after-send-not-retried",
+	"shopify-client-credentials",
+	"shopify-no-token-type",
+	"shopify-code-expiring",
+	"shopify-refresh-rotation",
+	"google-code-offline",
+	"google-revoke",
+];
+
+const OAUTH_CALLBACK_CASES = [
+	"ok",
+	"provider-error-with-text",
+	"iss-google-ok",
+	"iss-mismatch",
+	"iss-absent-ok",
+	"shopify-shop-mismatch",
+	"shopify-bad-hmac",
+	"missing-code",
+];
+
+/** connectors.md section 10.8. */
+const COMPLETION_RESULTS = [
+	"connected",
+	"expired",
+	"denied",
+	"mixup",
+	"bad_signature",
+	"shop_mismatch",
+	"other_user",
+	"invalid_grant",
+	"error",
+	"pro_required",
+];
+
+type OAuthCredential = {
+	kind: "oauth2-client" | "oauth2-code";
+	profile: "generic" | "google" | "shopify";
+	authorizeUrl?: string;
+	tokenUrl?: string;
+	shop?: string;
+	clientId: string;
+	scope?: string;
+	audience?: string;
+	clientAuth: "basic" | "post" | "none";
+};
+
+type OAuthExchange = {
+	name: string;
+	grant: "client_credentials" | "authorization_code" | "refresh_token" | "revoke";
+	credential: OAuthCredential;
+	secrets: { clientSecret?: string };
+	input?: { code: string; redirectUri: string; verifier: string };
+	stored?: { accessToken: string; refreshToken?: string };
+	now: string;
+	requests: {
+		host: string;
+		path: string;
+		form: [string, string][];
+		headers: Record<string, string>;
+		response: { status: number; delayMs?: number };
+	}[];
+};
+
+/** The WHATWG form serialiser (connectors.md section 10.9). */
+const formEncode = (value: string) => new URLSearchParams([["x", value]]).toString().slice(2);
+
+/** connectors.md section 10.9: the Shopify callback's HMAC message from the raw query. */
+function shopifyHmacMessage(rawQuery: string): string {
+	return rawQuery
+		.split("&")
+		.filter((piece) => piece !== "")
+		.map((piece, index) => ({ piece, index, name: piece.split("=", 1)[0] ?? "" }))
+		.filter((p) => p.name !== "hmac" && p.name !== "signature")
+		.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.index - b.index))
+		.map((p) => p.piece)
+		.join("&");
+}
+
+function shopifyHmacValid(secret: string, rawQuery: string): boolean {
+	const given = rawQuery.split("&").filter((piece) => piece.split("=", 1)[0] === "hmac");
+	if (given.length !== 1) return false;
+	const value = (given[0] ?? "").slice("hmac=".length);
+	if (!/^[0-9a-f]{64}$/.test(value)) return false;
+	return createHmac("sha256", secret).update(shopifyHmacMessage(rawQuery)).digest("hex") === value;
+}
+
+const readOAuth = (path: string) => JSON.parse(readFileSync(join(oauth, path), "utf8"));
+
+describe("oauth/ (Wave 5: OAuth credentials)", () => {
+	it("holds the listed token and callback cases, each token case with both files", () => {
+		expect(readdirSync(join(oauth, "token")).sort()).toEqual([...OAUTH_TOKEN_CASES].sort());
+		for (const name of OAUTH_TOKEN_CASES) {
+			expect(readdirSync(join(oauth, "token", name)).sort(), name).toEqual([
+				"exchange.json",
+				"expected.json",
+			]);
+		}
+		expect(readdirSync(join(oauth, "callback")).sort()).toEqual(
+			OAUTH_CALLBACK_CASES.map((c) => `${c}.json`).sort(),
+		);
+	});
+
+	it("pkce.json starts with RFC 7636 Appendix B, and every challenge follows from its verifier", () => {
+		const cases: { name: string; verifier: string; challenge: string; source: string }[] =
+			readOAuth("pkce.json");
+		expect(cases[0]).toMatchObject({
+			verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+			challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+		});
+		for (const c of cases) {
+			expect(c.verifier, c.name).toMatch(/^[A-Za-z0-9_-]{43,128}$/);
+			expect(c.challenge, c.name).toBe(
+				createHash("sha256").update(c.verifier, "ascii").digest("base64url"),
+			);
+			expect(c.source, c.name).not.toBe("");
+		}
+	});
+
+	it("authorize-urls.json: each URL is its parts, in section 10.3's order and section 10.9's encoding", () => {
+		const cases: {
+			name: string;
+			profile: string;
+			credential: { authorizeUrl?: string; clientId: string; shop?: string };
+			state: string;
+			challenge: string;
+			redirectUri: string;
+			scope: string | null;
+			url: string;
+		}[] = readOAuth("authorize-urls.json");
+		expect(cases.map((c) => c.name)).toEqual([
+			"generic-no-scope",
+			"generic-scope",
+			"google",
+			"shopify",
+		]);
+		for (const c of cases) {
+			const pkce: [string, string][] = [
+				["code_challenge", c.challenge],
+				["code_challenge_method", "S256"],
+			];
+			const common: [string, string][] = [
+				["response_type", "code"],
+				["client_id", c.credential.clientId],
+				["redirect_uri", c.redirectUri],
+				["state", c.state],
+				...pkce,
+			];
+			const [base, pairs]: [string, [string, string][]] =
+				c.profile === "generic"
+					? [
+							c.credential.authorizeUrl ?? "",
+							c.scope === null ? common : [...common, ["scope", c.scope]],
+						]
+					: c.profile === "google"
+						? [
+								"https://accounts.google.com/o/oauth2/v2/auth",
+								[
+									...common,
+									["scope", c.scope ?? ""],
+									["access_type", "offline"],
+									["prompt", "consent"],
+									["include_granted_scopes", "true"],
+								],
+							]
+						: [
+								`https://${c.credential.shop}/admin/oauth/authorize`,
+								[
+									["client_id", c.credential.clientId],
+									["scope", c.scope ?? ""],
+									["redirect_uri", c.redirectUri],
+									["state", c.state],
+									...pkce,
+								],
+							];
+			expect(c.url, c.name).toBe(`${base}?${new URLSearchParams(pairs).toString()}`);
+			expect(c.url, c.name).not.toContain("grant_options");
+		}
+	});
+
+	it("shopify-callback-hmac.json starts with Shopify's example, and each vector verifies as it says", () => {
+		const cases: {
+			name: string;
+			secret: string;
+			rawQuery: string;
+			valid: boolean;
+			source: string;
+		}[] = readOAuth("shopify-callback-hmac.json");
+		expect(cases[0]).toMatchObject({
+			secret: "hush",
+			rawQuery: expect.stringContaining(
+				"hmac=4712bf92ffc2917d15a2f5a273e39f0116667419aa4b6ac0b3baaf26fa3c4d20",
+			),
+			valid: true,
+		});
+		expect(cases.map((c) => c.name)).toEqual(
+			expect.arrayContaining([
+				"reordered",
+				"tampered-shop",
+				"hmac-upper-case",
+				"signature-dropped",
+				"repeated-key",
+			]),
+		);
+		for (const c of cases) expect(shopifyHmacValid(c.secret, c.rawQuery), c.name).toBe(c.valid);
+	});
+
+	it("callback cases answer only completion results, or complete with the state and code", () => {
+		for (const name of OAUTH_CALLBACK_CASES) {
+			const c = readOAuth(`callback/${name}.json`);
+			const { expected } = c;
+			if (expected.oauth === "complete") {
+				expect(expected.state, name).toBe(c.state);
+				expect(expected.record, name).toBe("kept");
+				expect(new URLSearchParams(c.rawQuery).get("code"), name).toBe(expected.code);
+			} else {
+				expect(COMPLETION_RESULTS, name).toContain(expected.oauth);
+				expect(expected.record, name).toBe("deleted");
+			}
+			expect(new URLSearchParams(c.rawQuery).get("state"), name).toBe(c.state);
+			if (c.record.profile === "shopify") {
+				const valid = shopifyHmacValid(c.secrets.clientSecret, c.rawQuery);
+				expect(valid, name).toBe(expected.oauth !== "bad_signature");
+			}
+		}
+		const denied = readOAuth("callback/provider-error-with-text.json");
+		expect(denied.expected.oauth).toBe("denied");
+		expect(denied.expected.absent).toContain("The user said no");
+	});
+
+	it.each(OAUTH_TOKEN_CASES)(
+		"token/%s: its requests follow section 10.9, and it has one outcome",
+		(name) => {
+			const exchange: OAuthExchange = readOAuth(`token/${name}/exchange.json`);
+			const expected = readOAuth(`token/${name}/expected.json`);
+			const outcomes = ["tokens", "error", "result"].filter((k) => k in expected);
+			expect(outcomes, name).toHaveLength(1);
+			if ("result" in expected) {
+				expect(COMPLETION_RESULTS).toContain(expected.result);
+				expect(exchange.grant).toBe("authorization_code");
+			}
+			if ("error" in expected) {
+				expect(expected.requests).toBe(exchange.requests.length);
+				expect(typeof expected.messageIncludes).toBe("string");
+			}
+			const { credential, secrets } = exchange;
+			for (const r of exchange.requests) {
+				if (exchange.grant === "revoke") {
+					expect(r.host).toBe("oauth2.googleapis.com");
+					expect(r.path).toBe("/revoke");
+					expect(r.form).toEqual([["token", exchange.stored?.refreshToken]]);
+					continue;
+				}
+				expect(r.headers["content-type"]).toBe("application/x-www-form-urlencoded");
+				expect(r.headers.accept).toBe("application/json");
+				const form = new Map(r.form);
+				expect(form.get("grant_type")).toBe(exchange.grant);
+				if (credential.clientAuth === "basic") {
+					const pair = `${formEncode(credential.clientId)}:${formEncode(secrets.clientSecret ?? "")}`;
+					expect(r.headers.authorization).toBe(`Basic ${Buffer.from(pair).toString("base64")}`);
+					expect(form.has("client_id")).toBe(false);
+					expect(form.has("client_secret")).toBe(false);
+				} else {
+					expect(r.headers.authorization).toBeUndefined();
+					expect(form.get("client_id")).toBe(credential.clientId);
+					expect(form.get("client_secret")).toBe(
+						credential.clientAuth === "post" ? secrets.clientSecret : undefined,
+					);
+				}
+				if (exchange.grant === "authorization_code") {
+					expect(form.get("code")).toBe(exchange.input?.code);
+					expect(form.get("redirect_uri")).toBe(exchange.input?.redirectUri);
+					expect(form.get("code_verifier")).toBe(exchange.input?.verifier);
+					expect(form.get("expiring")).toBe(credential.profile === "shopify" ? "1" : undefined);
+				}
+				if (exchange.grant === "refresh_token") {
+					expect(form.get("refresh_token")).toBe(exchange.stored?.refreshToken);
+				}
+				if (credential.profile === "shopify") {
+					expect(r.host).toBe(credential.shop);
+					expect(r.path).toBe("/admin/oauth/access_token");
+					expect(form.has("scope")).toBe(false);
+				} else if (credential.profile === "google") {
+					expect(`${r.host}${r.path}`).toBe("oauth2.googleapis.com/token");
+				} else {
+					expect(`https://${r.host}${r.path}`).toBe(credential.tokenUrl);
+				}
+			}
+			// A refresh or code exchange is sent once, whatever the answer (section 10.5).
+			if (exchange.grant !== "client_credentials") expect(exchange.requests).toHaveLength(1);
+		},
+	);
+
+	it("uses fake secrets only: no value matches a real provider's token pattern", () => {
+		const all = readdirSync(oauth, { recursive: true, encoding: "utf8" })
+			.filter((p) => p.endsWith(".json"))
+			.map((p) => readFileSync(join(oauth, p), "utf8"))
+			.join("\n");
+		for (const pattern of [
+			/shp(at|ss|ca|pa)_/,
+			/ya29\./,
+			/GOCSPX-/,
+			/"1\/\//,
+			/gh[pousr]_[A-Za-z0-9]/,
+		]) {
+			expect(all).not.toMatch(pattern);
+		}
+	});
 });

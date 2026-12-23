@@ -1,0 +1,53 @@
+{
+	"name": "shopify-store",
+	"grant": "client_credentials",
+	"credential": {
+		"kind": "oauth2-client",
+		"profile": "shopify",
+		"shop": "flux-fixture.myshopify.com",
+		"clientId": "test-shopify-client-id-not-real",
+		"clientAuth": "post"
+	},
+	"secrets": {
+		"clientSecret": "test-shopify-client-secret-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux-fixture.myshopify.com",
+			"path": "/admin/oauth/access_token",
+			"query": [],
+			"form": [
+				[
+					"grant_type",
+					"client_credentials"
+				],
+				[
+					"client_id",
+					"test-shopify-client-id-not-real"
+				],
+				[
+					"client_secret",
+					"test-shopify-client-secret-not-real"
+				]
+			],
+			"headers": {
+				"content-type": "application/x-www-form-urlencoded",
+				"accept": "application/json"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"cache-control": "no-store"
+				},
+				"body": {
+					"access_token": "test-shopify-access-token-1-not-real",
+					"scope": "read_products,read_content",
+					"expires_in": 86399
+				}
+			}
+		}
+	]
+}

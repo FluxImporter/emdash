@@ -1,0 +1,9 @@
+{
+	"tokens": {
+		"accessToken": "test-shopify-access-token-2-not-real",
+		"refreshToken": "test-shopify-refresh-token-2-not-real",
+		"expiresAt": "2026-12-01T13:00:00.000Z",
+		"refreshExpiresAt": "2027-03-01T12:00:00.000Z",
+		"scope": "read_products,read_content"
+	}
+}

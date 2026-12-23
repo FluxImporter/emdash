@@ -1,0 +1,5 @@
+{
+	"error": "CONNECT_FAILED",
+	"messageIncludes": "redirect",
+	"requests": 1
+}

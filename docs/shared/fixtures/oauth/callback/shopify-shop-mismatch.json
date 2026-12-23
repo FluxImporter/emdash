@@ -1,0 +1,24 @@
+{
+	"now": "2026-12-01T12:00:00.000Z",
+	"state": "xQeaRs7Z0ip98aPA6AQu4Tim76lNSpBXUwL5_IW73AU",
+	"record": {
+		"credential": "shopify-store",
+		"profile": "shopify",
+		"shop": "flux-fixture.myshopify.com",
+		"redirectUri": "https://cms.example.com/_emdash/api/plugins/fluximporter/oauth/callback",
+		"userId": "fixture-admin",
+		"createdAt": "2026-12-01T11:58:00.000Z"
+	},
+	"secrets": {
+		"clientSecret": "test-shopify-client-secret-not-real"
+	},
+	"rawQuery": "hmac=4f8cb5703d074deb6dac52582c584225e39621c667455d076ab284907e256ec5&code=test-shopify-code-not-real&host=YWRtaW4uc2hvcGlmeS5jb20vc3RvcmUvZmx1eC1maXh0dXJl&shop=other-store.myshopify.com&state=xQeaRs7Z0ip98aPA6AQu4Tim76lNSpBXUwL5_IW73AU&timestamp=1796126400",
+	"expected": {
+		"oauth": "shop_mismatch",
+		"record": "deleted",
+		"absent": [
+			"test-shopify-code-not-real",
+			"other-store"
+		]
+	}
+}

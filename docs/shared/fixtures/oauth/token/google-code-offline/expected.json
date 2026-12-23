@@ -1,0 +1,8 @@
+{
+	"tokens": {
+		"accessToken": "test-google-access-token-1-not-real",
+		"refreshToken": "test-google-refresh-token-1-not-real",
+		"expiresAt": "2026-12-01T12:59:59.000Z",
+		"scope": "https://www.googleapis.com/auth/spreadsheets.readonly"
+	}
+}

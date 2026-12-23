@@ -1,0 +1,8 @@
+{
+	"tokens": {
+		"accessToken": "test-access-token-2-not-real",
+		"refreshToken": "test-refresh-token-2-not-real",
+		"expiresAt": "2026-12-01T13:00:00.000Z",
+		"scope": "catalog.read offline_access"
+	}
+}

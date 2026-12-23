@@ -1,0 +1,23 @@
+{
+	"now": "2026-12-01T12:00:00.000Z",
+	"state": "xTtbaywh7Tpio8qD5CEYkbTWcYg_GRf7LqTUcdWpXnU",
+	"record": {
+		"credential": "example-api",
+		"profile": "generic",
+		"redirectUri": "https://cms.example.com/_emdash/api/plugins/fluximporter/oauth/callback",
+		"userId": "fixture-admin",
+		"createdAt": "2026-12-01T11:58:00.000Z"
+	},
+	"rawQuery": "error=access_denied&error_description=The+user+said+no+%3Cscript%3Ealert(1)%3C%2Fscript%3E&error_uri=https%3A%2F%2Fevil.example%2Fhelp&state=xTtbaywh7Tpio8qD5CEYkbTWcYg_GRf7LqTUcdWpXnU",
+	"expected": {
+		"oauth": "denied",
+		"record": "deleted",
+		"absent": [
+			"access_denied",
+			"The user said no",
+			"The+user+said+no",
+			"script",
+			"evil.example"
+		]
+	}
+}

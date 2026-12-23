@@ -1,0 +1,53 @@
+{
+	"name": "example-api",
+	"grant": "refresh_token",
+	"credential": {
+		"kind": "oauth2-code",
+		"profile": "generic",
+		"authorizeUrl": "https://auth.example.com/oauth/authorize",
+		"tokenUrl": "https://auth.example.com/oauth/token",
+		"clientId": "flux-fixture-client",
+		"scope": "catalog.read offline_access",
+		"clientAuth": "basic"
+	},
+	"secrets": {
+		"clientSecret": "test-client-secret-not-real"
+	},
+	"stored": {
+		"accessToken": "test-access-token-old-not-real",
+		"refreshToken": "test-refresh-token-1-not-real",
+		"expiresAt": "2026-12-01T11:59:30.000Z",
+		"scope": "catalog.read offline_access"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "auth.example.com",
+			"path": "/oauth/token",
+			"query": [],
+			"form": [
+				[
+					"grant_type",
+					"refresh_token"
+				],
+				[
+					"refresh_token",
+					"test-refresh-token-1-not-real"
+				]
+			],
+			"headers": {
+				"content-type": "application/x-www-form-urlencoded",
+				"accept": "application/json",
+				"authorization": "Basic Zmx1eC1maXh0dXJlLWNsaWVudDp0ZXN0LWNsaWVudC1zZWNyZXQtbm90LXJlYWw="
+			},
+			"response": {
+				"status": 502,
+				"headers": {
+					"content-type": "text/html"
+				},
+				"body": "<html><body>Bad gateway</body></html>"
+			}
+		}
+	]
+}

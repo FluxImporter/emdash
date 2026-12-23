@@ -1,0 +1,72 @@
+[
+	{
+		"name": "shopify-docs-example",
+		"source": "Shopify's former OAuth guide, 'Verification' (help.shopify.com/api/guides/authentication/oauth#verification): its example query and secret, digest reproduced exactly",
+		"secret": "hush",
+		"rawQuery": "code=0907a61c0c8d55e99db179b68161bc00&hmac=4712bf92ffc2917d15a2f5a273e39f0116667419aa4b6ac0b3baaf26fa3c4d20&shop=some-shop.myshopify.com&timestamp=1337178173",
+		"valid": true
+	},
+	{
+		"name": "callback",
+		"source": "Flux: a callback as Shopify sends it (code, hmac, host, shop, state, timestamp)",
+		"secret": "test-shopify-client-secret-not-real",
+		"rawQuery": "hmac=eb01b2b4120c4fb6d46c6cdf047c444a7531e8bc82257f2930d43fe142c91fce&code=test-shopify-code-not-real&host=YWRtaW4uc2hvcGlmeS5jb20vc3RvcmUvZmx1eC1maXh0dXJl&shop=flux-fixture.myshopify.com&state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&timestamp=1796126400",
+		"valid": true
+	},
+	{
+		"name": "reordered",
+		"source": "Flux: the same pieces in another order",
+		"secret": "test-shopify-client-secret-not-real",
+		"rawQuery": "state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&code=test-shopify-code-not-real&hmac=eb01b2b4120c4fb6d46c6cdf047c444a7531e8bc82257f2930d43fe142c91fce&timestamp=1796126400&shop=flux-fixture.myshopify.com&host=YWRtaW4uc2hvcGlmeS5jb20vc3RvcmUvZmx1eC1maXh0dXJl",
+		"valid": true
+	},
+	{
+		"name": "tampered-shop",
+		"source": "Flux: shop changed after signing",
+		"secret": "test-shopify-client-secret-not-real",
+		"rawQuery": "hmac=eb01b2b4120c4fb6d46c6cdf047c444a7531e8bc82257f2930d43fe142c91fce&code=test-shopify-code-not-real&host=YWRtaW4uc2hvcGlmeS5jb20vc3RvcmUvZmx1eC1maXh0dXJl&shop=other-store.myshopify.com&state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&timestamp=1796126400",
+		"valid": false
+	},
+	{
+		"name": "hmac-upper-case",
+		"source": "Flux: the right digest in upper case, which doesn't verify",
+		"secret": "test-shopify-client-secret-not-real",
+		"rawQuery": "hmac=EB01B2B4120C4FB6D46C6CDF047C444A7531E8BC82257F2930D43FE142C91FCE&code=test-shopify-code-not-real&host=YWRtaW4uc2hvcGlmeS5jb20vc3RvcmUvZmx1eC1maXh0dXJl&shop=flux-fixture.myshopify.com&state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&timestamp=1796126400",
+		"valid": false
+	},
+	{
+		"name": "signature-dropped",
+		"source": "Flux: a 'signature' piece, dropped like 'hmac' before signing",
+		"secret": "test-shopify-client-secret-not-real",
+		"rawQuery": "hmac=eb01b2b4120c4fb6d46c6cdf047c444a7531e8bc82257f2930d43fe142c91fce&code=test-shopify-code-not-real&host=YWRtaW4uc2hvcGlmeS5jb20vc3RvcmUvZmx1eC1maXh0dXJl&shop=flux-fixture.myshopify.com&signature=0123456789abcdef&state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&timestamp=1796126400",
+		"valid": true
+	},
+	{
+		"name": "repeated-key",
+		"source": "Flux: a repeated key, kept in the order received; a parsed map would lose one",
+		"secret": "test-shopify-client-secret-not-real",
+		"rawQuery": "hmac=d8794ecafe093efb4a7753a039db5295f0219f3b8f6eb39570e127f9f4b0b719&code=test-shopify-code-not-real&ids[]=1&ids[]=2&shop=flux-fixture.myshopify.com&state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&timestamp=1796126400",
+		"valid": true
+	},
+	{
+		"name": "repeated-key-swapped",
+		"source": "Flux: the repeated key's values swapped under the same digest",
+		"secret": "test-shopify-client-secret-not-real",
+		"rawQuery": "hmac=d8794ecafe093efb4a7753a039db5295f0219f3b8f6eb39570e127f9f4b0b719&code=test-shopify-code-not-real&ids[]=2&ids[]=1&shop=flux-fixture.myshopify.com&state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&timestamp=1796126400",
+		"valid": false
+	},
+	{
+		"name": "no-hmac",
+		"source": "Flux: no hmac piece",
+		"secret": "test-shopify-client-secret-not-real",
+		"rawQuery": "code=test-shopify-code-not-real&host=YWRtaW4uc2hvcGlmeS5jb20vc3RvcmUvZmx1eC1maXh0dXJl&shop=flux-fixture.myshopify.com&state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&timestamp=1796126400",
+		"valid": false
+	},
+	{
+		"name": "two-hmacs",
+		"source": "Flux: the right digest given twice",
+		"secret": "test-shopify-client-secret-not-real",
+		"rawQuery": "hmac=eb01b2b4120c4fb6d46c6cdf047c444a7531e8bc82257f2930d43fe142c91fce&code=test-shopify-code-not-real&host=YWRtaW4uc2hvcGlmeS5jb20vc3RvcmUvZmx1eC1maXh0dXJl&shop=flux-fixture.myshopify.com&state=7eW9E5XVPvtMt-TCCYQVVq9kiB5ljU7DKMlq79aiZUo&timestamp=1796126400&hmac=eb01b2b4120c4fb6d46c6cdf047c444a7531e8bc82257f2930d43fe142c91fce",
+		"valid": false
+	}
+]

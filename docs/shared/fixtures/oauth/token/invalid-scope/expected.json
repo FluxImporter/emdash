@@ -1,0 +1,5 @@
+{
+	"error": "AUTH_FAILED",
+	"messageIncludes": "catalog.write isn't allowed for this client",
+	"requests": 1
+}
