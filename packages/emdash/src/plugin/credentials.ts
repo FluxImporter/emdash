@@ -467,21 +467,51 @@ async function storedEntry(
 }
 
 /**
+ * What revoking a connected sign-in's grant gave (connectors.md §10.5): `unavailable` when nothing
+ * could revoke it (no protocol, the licence refused, or a profile with no revocation).
+ */
+export type RevokeResult = "revoked" | "failed" | "unavailable";
+
+/** Revokes a connected sign-in's grant, best-effort: it never throws. */
+export type RevokeGrant = (credential: OAuthCredential) => Promise<RevokeResult>;
+
+/** A connected `oauth2-code` entry: one whose grant a delete or a new identity drops. */
+function connectedSignIn(c: StoredCredential | undefined): c is OAuthCredential {
+	return c?.kind === "oauth2-code" && c.tokens !== undefined;
+}
+
+/**
  * Adds or replaces a credential. Returns what a listing shows of it, never a secret or a token.
  * An OAuth entry is checked with `rules` (by default production's: https, public hosts only).
+ * Replacing a connected sign-in with an entry that drops its tokens (a changed identity, another
+ * kind) first revokes the grant with `revoke`, best-effort, and the answer says how it went
+ * (`revoke`); without `revoke` it is `unavailable` (connectors.md §10.5).
  */
 export async function setCredential(
 	settings: CredentialSettings,
 	name: string,
 	credential: CredentialInput,
 	rules: OAuthUrlRules = { dev: false, allowPrivateNetwork: false },
-): Promise<CredentialInfo> {
+	revoke?: RevokeGrant,
+): Promise<CredentialInfo & { revoke?: RevokeResult }> {
+	const previous = (await read(settings)).credentials.get(name);
+	let revoked: RevokeResult | undefined;
+	if (connectedSignIn(previous)) {
+		// Checked first, so a refused save revokes nothing.
+		const next = await storedEntry(credential, previous, rules);
+		if (next.kind !== "oauth2-code" || next.tokens === undefined) {
+			revoked = revoke ? await revoke(previous) : "unavailable";
+		}
+	}
 	let stored: StoredCredential | undefined;
 	await update(settings, async (credentials) => {
 		stored = await storedEntry(credential, credentials.get(name), rules);
 		credentials.set(name, stored);
 	});
-	return info(name, stored as StoredCredential);
+	return {
+		...info(name, stored as StoredCredential),
+		...(revoked === undefined ? {} : { revoke: revoked }),
+	};
 }
 
 function info(name: string, credential: StoredCredential): CredentialInfo {
@@ -571,16 +601,31 @@ export async function setOAuthTokens(
 	}
 }
 
+/**
+ * Deletes a credential. A connected sign-in's grant is revoked first with `revoke`, best-effort:
+ * a failed revoke never blocks the delete, and the answer says how it went (`revoke`, for a
+ * connected sign-in only; `unavailable` without `revoke`; connectors.md §10.5).
+ */
 export async function deleteCredential(
 	settings: CredentialSettings,
 	name: string,
-): Promise<{ deleted: true }> {
+	revoke?: RevokeGrant,
+): Promise<{ deleted: true; revoke?: RevokeResult }> {
+	const previous = (await read(settings)).credentials.get(name);
+	if (previous === undefined) {
+		throw new ServiceError("NOT_FOUND", `Credential "${name}" not found`, 404);
+	}
+	const revoked = connectedSignIn(previous)
+		? revoke
+			? await revoke(previous)
+			: "unavailable"
+		: undefined;
 	let found = false;
 	await update(settings, (credentials) => {
 		found = credentials.delete(name);
 	});
 	if (!found) throw new ServiceError("NOT_FOUND", `Credential "${name}" not found`, 404);
-	return { deleted: true };
+	return { deleted: true, ...(revoked === undefined ? {} : { revoke: revoked }) };
 }
 
 export async function listCredentials(settings: CredentialSettings): Promise<CredentialInfo[]> {

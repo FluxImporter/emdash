@@ -2,10 +2,17 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RouteContext } from "emdash";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getCredential, oauthIdentity, sha256Hex } from "../../src/plugin/credentials.js";
+import {
+	deleteCredential,
+	getCredential,
+	oauthIdentity,
+	setCredential,
+	sha256Hex,
+} from "../../src/plugin/credentials.js";
 import {
 	completeSignIn,
 	disconnectCredential,
+	grantRevoker,
 	oauthRoutes,
 	type SignInDeps,
 	startSignIn,
@@ -615,5 +622,96 @@ describe("PKCE (docs/shared/fixtures/oauth/pkce.json, connectors.md §10.9)", ()
 		const tokens = new Set(Array.from({ length: 50 }, () => randomToken()));
 		expect(tokens.size).toBe(50);
 		for (const token of tokens) expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+	});
+});
+
+describe("revoking a sign-in on delete or a new identity (connectors.md §10.5)", () => {
+	it("revokes a connected Google sign-in before deleting it", async () => {
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
+		expect(await deleteCredential(settings, "sheets", grantRevoker(deps()))).toEqual({
+			deleted: true,
+			revoke: "revoked",
+		});
+		expect(protocol.revoke).toHaveBeenCalledWith(
+			expect.objectContaining({ token: "fixture-refresh" }),
+		);
+		expect(await getCredential(settings, "sheets")).toBeNull();
+	});
+
+	it("still deletes when the revoke fails, and says so", async () => {
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
+		protocol.revoke?.mockRejectedValueOnce(new Error("revoke endpoint down"));
+		expect(await deleteCredential(settings, "sheets", grantRevoker(deps()))).toEqual({
+			deleted: true,
+			revoke: "failed",
+		});
+		expect(await getCredential(settings, "sheets")).toBeNull();
+	});
+
+	it("deletes without a protocol, answering unavailable", async () => {
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
+		expect(
+			await deleteCredential(settings, "sheets", grantRevoker(deps({ protocol: undefined }))),
+		).toEqual({ deleted: true, revoke: "unavailable" });
+		expect(protocol.revoke).not.toHaveBeenCalled();
+		expect(await getCredential(settings, "sheets")).toBeNull();
+	});
+
+	it("deletes when the licence gate refuses, revoking nothing", async () => {
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
+		protocol.require.mockRejectedValueOnce(
+			Object.assign(new Error("The licence has lapsed"), { code: "LICENCE_LAPSED" }),
+		);
+		expect(await deleteCredential(settings, "sheets", grantRevoker(deps()))).toEqual({
+			deleted: true,
+			revoke: "unavailable",
+		});
+		expect(protocol.revoke).not.toHaveBeenCalled();
+	});
+
+	it("says nothing of a revoke for a credential that isn't a connected sign-in", async () => {
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL);
+		expect(await deleteCredential(settings, "sheets", grantRevoker(deps()))).toEqual({
+			deleted: true,
+		});
+		expect(protocol.revoke).not.toHaveBeenCalled();
+	});
+
+	it("revokes when a save changes the identity, and not when it keeps it", async () => {
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
+		const kept = await setCredential(
+			settings,
+			"sheets",
+			{ ...GOOGLE_CREDENTIAL, clientSecret: "test-other-secret-not-real" },
+			undefined,
+			grantRevoker(deps()),
+		);
+		expect(kept).toMatchObject({ connected: true });
+		expect(kept).not.toHaveProperty("revoke");
+		expect(protocol.revoke).not.toHaveBeenCalled();
+		const changed = await setCredential(
+			settings,
+			"sheets",
+			{ ...GOOGLE_CREDENTIAL, clientId: "test-other-client-not-real" },
+			undefined,
+			grantRevoker(deps()),
+		);
+		expect(changed).toMatchObject({ connected: false, revoke: "revoked" });
+		expect(protocol.revoke).toHaveBeenCalledOnce();
+	});
+
+	it("revokes nothing when the save is refused", async () => {
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
+		await expect(
+			setCredential(
+				settings,
+				"sheets",
+				{ ...GOOGLE_CREDENTIAL, clientId: "" },
+				undefined,
+				grantRevoker(deps()),
+			),
+		).rejects.toMatchObject({ code: "BAD_CONFIG" });
+		expect(protocol.revoke).not.toHaveBeenCalled();
+		expect(await getCredential(settings, "sheets")).toMatchObject({ tokens: expect.any(Object) });
 	});
 });

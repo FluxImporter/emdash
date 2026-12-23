@@ -3,7 +3,7 @@ import { apiFetch, parseApiResponse } from "emdash/plugin-utils";
 import type { Fence } from "../emdash/fence.js";
 import type { Remap } from "../engine/remap.js";
 import type { Job, JobStatus, RecordRow, RecordStatus } from "../engine/types.js";
-import type { CredentialInfo, OAuthCredentialInput } from "../plugin/credentials.js";
+import type { CredentialInfo, OAuthCredentialInput, RevokeResult } from "../plugin/credentials.js";
 import type { EntryInfo } from "../plugin/entry-info.js";
 import type { OAuthResult } from "../plugin/oauth/state.js";
 import type { ApplyPresetReply } from "../plugin/presets.js";
@@ -335,7 +335,7 @@ export const api = {
 			| { name: string; header: string; value: string }
 			| { name: string; kind: "secret"; value: string }
 			| ({ name: string } & OAuthCredentialInput),
-	) => callRoute<CredentialInfo>("credentials/set", i),
+	) => callRoute<CredentialInfo & { revoke?: RevokeResult }>("credentials/set", i),
 	/** Starts a sign-in (connectors.md §10.3): the address to send the whole window to. */
 	oauthStart: (i: { credential: string }) =>
 		callRoute<{ authorizeUrl: string; state: string; tabSecret: string }>("oauth/start", i),
@@ -344,7 +344,9 @@ export const api = {
 		callRoute<{ result: OAuthResult; code?: string; message?: string }>("oauth/complete", i),
 	oauthDisconnect: (i: { credential: string }) =>
 		callRoute<{ disconnected: true }>("oauth/disconnect", i),
-	deleteCredential: (i: { name: string }) => callRoute<{ deleted: true }>("credentials/delete", i),
+	/** A connected sign-in's grant is revoked first, best-effort (`revoke`, connectors.md §10.5). */
+	deleteCredential: (i: { name: string }) =>
+		callRoute<{ deleted: true; revoke?: RevokeResult }>("credentials/delete", i),
 	listSchedules: (i: { cursor?: string }, signal?: AbortSignal) =>
 		callRoute<Page<ScheduleView>>("schedules/list", i, signal),
 	createSchedule: (i: CreateScheduleInput) =>

@@ -8,7 +8,10 @@ import {
 	type CredentialSettings,
 	getCredential,
 	type OAuthCodeFields,
+	type OAuthCredential,
 	oauthIdentity,
+	type RevokeGrant,
+	type RevokeResult,
 	setOAuthTokens,
 	sha256Hex,
 } from "../credentials.js";
@@ -336,24 +339,7 @@ export async function disconnectCredential(
 	let keepLock = false;
 	try {
 		const c = await oauthCredentialOf(deps.settings, input.credential);
-		const token = c.tokens?.refreshToken ?? c.tokens?.accessToken;
-		if (
-			c.kind === "oauth2-code" &&
-			c.profile === "google" &&
-			token !== undefined &&
-			typeof protocol.revoke === "function"
-		) {
-			const capped = cappedFetch(deps.fetch);
-			await protocol
-				.revoke({
-					credential: protocolFields(c) as OAuthCodeFields,
-					...(c.clientSecret === undefined ? {} : { clientSecret: c.clientSecret }),
-					token,
-					fetch: capped.fetch,
-				})
-				.catch(() => {})
-				.finally(() => capped.done());
-		}
+		await revokeWith(protocol, deps.fetch, c);
 		try {
 			await setOAuthTokens(deps.settings, input.credential, null, await oauthIdentity(c), {
 				deadline: writeDeadline(lock),
@@ -369,6 +355,57 @@ export async function disconnectCredential(
 	} finally {
 		if (!keepLock) await releaseLock(deps.kv, lock);
 	}
+}
+
+/**
+ * Revokes a sign-in's grant (connectors.md §10.5): `google` only in Wave 5, the refresh token when
+ * one is stored, else the access token. Best-effort: whatever the provider answers, it never throws.
+ */
+async function revokeWith(
+	protocol: OAuthProtocol,
+	fetch: ExtensionFetch,
+	c: OAuthCredential,
+): Promise<RevokeResult> {
+	const token = c.tokens?.refreshToken ?? c.tokens?.accessToken;
+	if (
+		c.kind !== "oauth2-code" ||
+		c.profile !== "google" ||
+		token === undefined ||
+		typeof protocol.revoke !== "function"
+	) {
+		return "unavailable";
+	}
+	const capped = cappedFetch(fetch);
+	try {
+		await protocol.revoke({
+			credential: protocolFields(c) as OAuthCodeFields,
+			...(c.clientSecret === undefined ? {} : { clientSecret: c.clientSecret }),
+			token,
+			fetch: capped.fetch,
+		});
+		return "revoked";
+	} catch {
+		return "failed";
+	} finally {
+		capped.done();
+	}
+}
+
+/**
+ * The revoke a delete or a re-identifying save runs first (connectors.md §10.5): `unavailable`
+ * without the protocol or when the licence gate refuses; never throws.
+ */
+export function grantRevoker(deps: SignInDeps): RevokeGrant {
+	return async (c) => {
+		const protocol = deps.protocol;
+		if (!protocol) return "unavailable";
+		try {
+			await askGate(protocol, deps.context());
+		} catch {
+			return "unavailable";
+		}
+		return revokeWith(protocol, deps.fetch, c);
+	};
 }
 
 /** A service refusal as EmDash's route error; anything else as it is. */

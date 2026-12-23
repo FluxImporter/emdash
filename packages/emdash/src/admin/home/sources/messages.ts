@@ -253,6 +253,16 @@ export const M = {
 		message:
 			"Sources that use it: {names}. Their fetches will fail until the credential is set again, and schedules that read them will pause.",
 	},
+	credNoRevoke: {
+		id: "fluximporter.home-sources.cred-no-revoke",
+		message:
+			"Flux Importer can't revoke this sign-in without Pro. Remove its access in your {provider} account.",
+	},
+	credNotRevoked: {
+		id: "fluximporter.home-sources.cred-not-revoked",
+		message: "The sign-in of {name} wasn't revoked. Remove its access in your {provider} account.",
+	},
+	providerAccount: { id: "fluximporter.home-sources.provider-account", message: "provider" },
 	credUnused: {
 		id: "fluximporter.home-sources.cred-unused",
 		message: "No source uses it.",

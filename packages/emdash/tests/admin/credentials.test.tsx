@@ -282,6 +282,43 @@ describe("OAuth credentials", () => {
 		expect(within(dialog).queryByText(/This admin is open at/)).toBeNull();
 	});
 
+	it("says, before deleting a connected sign-in without Pro, that it can't be revoked", async () => {
+		const { user } = setup({
+			"sources/kinds": () => ({ kinds: [] }),
+			"credentials/list": () => [{ ...SIGN_IN, connected: true }],
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Delete the credential sheets-login" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		expect(
+			await within(dialog).findByText(
+				"Flux Importer can't revoke this sign-in without Pro. Remove its access in your Google account.",
+			),
+		).toBeVisible();
+	});
+
+	it("gives no such warning with Pro, and says so when the revoke failed", async () => {
+		const { user, calls } = setup({
+			"credentials/list": () => [{ ...SIGN_IN, connected: true }],
+			"credentials/delete": () => ({ deleted: true, revoke: "failed" }),
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Delete the credential sheets-login" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		expect(within(dialog).queryByText(/can't revoke this sign-in without Pro/)).toBeNull();
+		await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+		await waitFor(() =>
+			expect(bodies(calls, "credentials/delete")).toEqual([{ name: "sheets-login" }]),
+		);
+		expect(
+			await screen.findByText(
+				"The sign-in of sheets-login wasn't revoked. Remove its access in your Google account.",
+			),
+		).toBeVisible();
+	});
+
 	it("shows a failed callback's result and strips the query", async () => {
 		window.history.replaceState(null, "", `${SOURCES_PATH}&oauth=denied&state=fixture-state`);
 		setup({});

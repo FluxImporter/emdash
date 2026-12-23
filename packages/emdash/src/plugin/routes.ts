@@ -53,7 +53,7 @@ import { clearDryRuns } from "./dry-runs.js";
 import { ENTRY_INFO_MAX_IDS, entriesInfo } from "./entry-info.js";
 import { resolveJobTemplate } from "./job-templates.js";
 import { NOTIFY_MAX_RECIPIENTS, recipientsProblem } from "./notify.js";
-import { oauthRoutes, type SignInDeps } from "./oauth/routes.js";
+import { grantRevoker, oauthRoutes, type SignInDeps } from "./oauth/routes.js";
 import { oauthRedirectUri } from "./oauth/state.js";
 import { schedulesOverview, sourcesOverview } from "./overviews.js";
 import {
@@ -1231,28 +1231,38 @@ export const routes: Record<string, PluginRoute> = {
 		(ctx) =>
 			withServices(ctx, () => {
 				const input = ctx.input;
+				// A save that drops a connected sign-in's tokens revokes its grant first (§10.5).
+				const revoke = grantRevoker(signInDeps(ctx));
+				const rules = { dev: import.meta.env.DEV, allowPrivateNetwork: allowPrivateNetwork() };
 				if ("header" in input) {
-					return setCredential(ctx.settings, input.name, {
-						kind: "header",
-						header: input.header,
-						value: input.value,
-					});
+					return setCredential(
+						ctx.settings,
+						input.name,
+						{ kind: "header", header: input.header, value: input.value },
+						rules,
+						revoke,
+					);
 				}
 				if (input.kind === "secret") {
-					return setCredential(ctx.settings, input.name, { kind: "secret", value: input.value });
+					return setCredential(
+						ctx.settings,
+						input.name,
+						{ kind: "secret", value: input.value },
+						rules,
+						revoke,
+					);
 				}
 				// Connectors.md §10.2: the fields are checked by `setCredential`; the URLs against the
 				// site's own network rules.
 				const { name, ...credential } = input;
-				return setCredential(ctx.settings, name, credential as OAuthCredentialInput, {
-					dev: import.meta.env.DEV,
-					allowPrivateNetwork: allowPrivateNetwork(),
-				});
+				return setCredential(ctx.settings, name, credential as OAuthCredentialInput, rules, revoke);
 			}),
 	),
 
 	"credentials/delete": route(z.object({ name: credentialName }), (ctx) =>
-		withServices(ctx, () => deleteCredential(ctx.settings, ctx.input.name)),
+		withServices(ctx, () =>
+			deleteCredential(ctx.settings, ctx.input.name, grantRevoker(signInDeps(ctx))),
+		),
 	),
 
 	"credentials/list": route(z.object({}), (ctx) =>

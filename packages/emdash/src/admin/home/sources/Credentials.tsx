@@ -97,6 +97,12 @@ export function Credentials(props: {
 	const [busy, setBusy] = useState(false);
 	const [rowError, setRowError] = useState<unknown>(null);
 	const [working, setWorking] = useState<string | null>(null);
+	// A sign-in deleted or re-identified without its grant revoked (connectors.md §10.5).
+	const [notice, setNotice] = useState<string | null>(null);
+	const providerName = (c: CredentialInfo | undefined) =>
+		c?.profile === "google" || c?.profile === "shopify"
+			? t(PROFILE_LABELS[c.profile])
+			: t(M.providerAccount);
 
 	const usedBy = (credential: string) =>
 		props.sources.filter((s) => credentialsOf(s).includes(credential)).map((s) => s.name);
@@ -106,9 +112,14 @@ export function Credentials(props: {
 		setBusy(true);
 		setDeleteError(null);
 		try {
-			await api.deleteCredential({ name: deleting });
+			const answer = await api.deleteCredential({ name: deleting });
 			void queryClient.invalidateQueries({ queryKey: queryKeys.credentials });
 			announce(t(M.credDeleted, { name: deleting }));
+			const row = props.rows.find((c) => c.name === deleting);
+			if (answer.revoke === "failed" || answer.revoke === "unavailable") {
+				setRowError(null);
+				setNotice(t(M.credNotRevoked, { name: deleting, provider: providerName(row) }));
+			}
 			setDeleting(null);
 		} catch (err) {
 			setDeleteError(err);
@@ -162,6 +173,7 @@ export function Credentials(props: {
 	};
 
 	const users = deleting === null ? [] : usedBy(deleting);
+	const deletingRow = deleting === null ? undefined : props.rows.find((c) => c.name === deleting);
 	return (
 		<section className="flex flex-col gap-3">
 			<div className="flex flex-wrap items-center justify-between gap-3">
@@ -177,6 +189,17 @@ export function Credentials(props: {
 					{t(M.credAdd)}
 				</Button>
 			</div>
+			{notice === null ? null : (
+				<Banner
+					variant="alert"
+					description={notice}
+					action={
+						<Button variant="secondary" size="sm" onClick={() => setNotice(null)}>
+							{t(M.close)}
+						</Button>
+					}
+				/>
+			)}
 			{rowError === null ? null : (
 				<Banner
 					variant="alert"
@@ -292,6 +315,12 @@ export function Credentials(props: {
 					<p className="text-sm">
 						{users.length === 0 ? t(M.credUnused) : t(M.credUsedBy, { names: users.join(", ") })}
 					</p>
+					{deletingRow?.kind === "oauth2-code" &&
+					deletingRow.connected &&
+					availability.isSuccess &&
+					availability.data === null ? (
+						<p className="text-sm">{t(M.credNoRevoke, { provider: providerName(deletingRow) })}</p>
+					) : null}
 				</ConfirmDialog>
 			)}
 		</section>
@@ -504,9 +533,19 @@ function CredentialForm(props: {
 		setError(null);
 		let saved = false;
 		try {
-			await api.setCredential(input() as Parameters<typeof api.setCredential>[0]);
+			const answer = await api.setCredential(input() as Parameters<typeof api.setCredential>[0]);
 			void queryClient.invalidateQueries({ queryKey: queryKeys.credentials });
 			announce(t(M.credSaved, { name }));
+			// A save that dropped a connected sign-in whose grant couldn't be revoked (§10.5).
+			if (answer.revoke === "failed" || answer.revoke === "unavailable") {
+				const p = props.initial.profile;
+				announce(
+					t(M.credNotRevoked, {
+						name,
+						provider: p === "generic" ? t(M.providerAccount) : t(PROFILE_LABELS[p]),
+					}),
+				);
+			}
 			saved = true;
 		} catch (err) {
 			setError(err);
