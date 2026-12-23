@@ -314,6 +314,33 @@ describe("createPlugin", () => {
 		}
 	});
 
+	it("takes templates/suggest hints shaped like a provider form's suggest, and refuses anything else", () => {
+		const input = plugin.routes["templates/suggest"]!.input!;
+		const ok = { collection: "products", locale: "en", text: "a\n1" };
+		for (const hints of [
+			{},
+			{ key: "_id" },
+			{ referenceMatch: "id" },
+			{ referenceMatch: "slug" },
+			{ key: "_id", referenceMatch: "key" },
+		]) {
+			expect(input.safeParse({ ...ok, hints }).success, JSON.stringify(hints)).toBe(true);
+		}
+		for (const hints of [
+			null,
+			"_id",
+			[],
+			{ key: "" },
+			{ key: 5 },
+			{ key: "x".repeat(1025) },
+			{ referenceMatch: "name" },
+			{ referenceMatch: null },
+			{ key: "_id", html: ["_content"] },
+		]) {
+			expect(input.safeParse({ ...ok, hints }).success, JSON.stringify(hints)).toBe(false);
+		}
+	});
+
 	it("validates route input with Zod", () => {
 		const create = plugin.routes["jobs/create"]!.input!;
 		expect(create.safeParse({ uploadId: UPLOAD_ID, template: {}, dryRun: true }).success).toBe(

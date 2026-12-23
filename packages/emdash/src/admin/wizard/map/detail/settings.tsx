@@ -13,6 +13,7 @@ import {
 	TRUE_TOKENS,
 } from "../../../limits.js";
 import type { SampleColumn, SchemaField, TaxonomyInfo } from "../../../types.js";
+import { keyOfSource, sourceOfKey } from "../../sample.js";
 import type { RowMapping, ValueSource } from "../../state.js";
 import { KeyPicker } from "./KeyPicker.js";
 import { M } from "./messages.js";
@@ -159,11 +160,13 @@ export function SourceInput(p: {
 	const t = useT();
 	const optional = p.optional === true;
 	const shown = JSON.stringify(p.value);
+	// A quoted JSON path is a source key read with `expr`: shown as the key it reads.
+	const from = keyOfSource(p.value, p.columns);
+	const expr = p.value !== null && "expr" in p.value && from === null ? p.value.expr : undefined;
 	// The user's choice holds only while the value is the one it was made for.
 	const [chosen, setChosen] = useState<{ mode: Mode; for: string } | null>(null);
-	const mode = chosen?.for === shown ? chosen.mode : modeOf(p.value, optional);
-	const from = p.value !== null && "from" in p.value ? p.value.from : null;
-	const expr = p.value !== null && "expr" in p.value ? p.value.expr : undefined;
+	const mode =
+		chosen?.for === shown ? chosen.mode : modeOf(from === null ? p.value : { from }, optional);
 	return (
 		<div className="space-y-3">
 			<Radio
@@ -184,7 +187,7 @@ export function SourceInput(p: {
 					columns={p.columns}
 					value={from}
 					label={p.keyLabel}
-					onPick={(key) => p.onChange({ from: key })}
+					onPick={(key) => p.onChange(sourceOfKey(key, p.columns))}
 				/>
 			) : null}
 			{mode === "expr" ? (

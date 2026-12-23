@@ -115,6 +115,17 @@ describe("proposeField", () => {
 		expect(proposeField(column("_row"), []).slug).toBe("row");
 	});
 
+	it("labels a quoted JSON key without its backticks, keeping the key", () => {
+		const quoted = { key: "`No. of units`", values: [3], expr: true as const };
+		expect(proposeField(quoted, [])).toMatchObject({
+			key: "`No. of units`",
+			slug: "no_of_units",
+			label: "No. of units",
+		});
+		// A CSV header is a name as typed, backticks and all.
+		expect(proposeField(column("`Unit.price`"), []).label).toBe("`Unit.price`");
+	});
+
 	it("names a key with no letters or digits field", () => {
 		expect(proposeField(column("#"), []).slug).toBe("field");
 	});

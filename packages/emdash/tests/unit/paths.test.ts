@@ -1,3 +1,4 @@
+import jsonata from "jsonata";
 import { describe, expect, it } from "vitest";
 import {
 	collectPaths,
@@ -5,6 +6,7 @@ import {
 	PATHS_MAX_DEPTH,
 	pathProblem,
 	recordsPathProblem,
+	resolveOfferedPath,
 	resolvePath,
 } from "../../src/sources/paths.js";
 
@@ -72,16 +74,104 @@ describe("resolvePath", () => {
 	});
 });
 
+describe("resolveOfferedPath", () => {
+	const record = {
+		"No. of units": 3,
+		meta: { "a.b": { c: "deep" }, list: [{ "x.y": 1 }] },
+		plain: { key: "v" },
+	};
+
+	it("reads a JSON or JSON Lines path that quotes a key with a dot", () => {
+		expect(resolveOfferedPath(record, "`No. of units`", "jsonl")).toBe(3);
+		expect(resolveOfferedPath(record, "meta.`a.b`", "json")).toEqual({ c: "deep" });
+		expect(resolveOfferedPath(record, "meta.`a.b`.c", "json")).toBe("deep");
+		expect(resolveOfferedPath(record, "meta.list.`x.y`", "json")).toEqual([{ "x.y": 1 }]);
+		expect(resolveOfferedPath(record, "meta.`b.a`", "json")).toBeUndefined();
+	});
+
+	it("reads any other path as resolvePath does", () => {
+		expect(resolveOfferedPath(record, "plain.key", "json")).toBe("v");
+		expect(resolveOfferedPath({ "`a.b`": 1 }, "`a.b`", "csv")).toBe(1);
+		expect(resolveOfferedPath({ "`a.b`": 1 }, "`a.b`", "xlsx")).toBe(1);
+		expect(resolveOfferedPath({ title: "Desk" }, "title", "xml")).toBe("Desk");
+	});
+
+	it("offers only quoted paths that JSONata reads as the same value (review I1)", async () => {
+		const record = {
+			"product-info": { "No. of units": 3 },
+			"Sale price": { "a.b": 8 },
+			2024: { "a.b": 5 },
+			$meta: { "a.b": 7 },
+			"a.b": { "my-key": 1 },
+			true: { "x.y": 6 },
+			meta: { "a.b": 9 },
+			"No. of units": 2,
+		};
+		const paths = collectPaths([record], "json");
+		expect(paths).toHaveLength(8);
+		for (const path of paths) {
+			const read = resolveOfferedPath(record, path, "jsonl");
+			expect(read, path).not.toBeUndefined();
+			expect(await jsonata(path).evaluate(record), path).toEqual(read);
+		}
+	});
+
+	it("reads nothing for a malformed quoted path", () => {
+		for (const path of ["`No. of units", "``", "a.`b`c", "`a.b`.", "a`b"]) {
+			expect(resolveOfferedPath({ a: { b: 1 }, "No. of units": 1 }, path, "json"), path).toBe(
+				undefined,
+			);
+		}
+	});
+});
+
 describe("collectPaths", () => {
-	it("lists JSON leaf paths in first-seen order, skipping keys with dots", () => {
+	it("lists JSON leaf paths in first-seen order, a key with a dot in backticks", () => {
 		expect(collectPaths([json, { sku: "B2", extra: true }, 42], "json")).toEqual([
 			"sku",
 			"price.amount",
 			"price.tax",
 			"tags",
+			"`a.b`",
 			"nested.list",
 			"extra",
 		]);
+	});
+
+	it("lists a dotted key as an expression path, quoting each key that isn't a plain name, and skips a key with a backtick", () => {
+		const record = {
+			"No. of units": 3,
+			meta: { "a.b": "x", "c`d": 1, deep: { "e.f": { g: true } } },
+			"it`s": { inner: 1 },
+			"v1.2`x": 2,
+		};
+		expect(collectPaths([record], "json")).toEqual([
+			"`No. of units`",
+			"meta.`a.b`",
+			"meta.deep.`e.f`.g",
+		]);
+		// Once a path quotes a key, every key that isn't a plain JSONata name is quoted too.
+		const mixed = {
+			"product-info": { "No. of units": 3, name: "Lamp" },
+			"Sale price": { "a.b": 8 },
+			2024: { "a.b": 5 },
+			$meta: { "a.b": 7 },
+			"a.b": { "my-key": 1, plain: 2 },
+			and: { "x.y": 4 },
+		};
+		expect(collectPaths([mixed], "json")).toEqual([
+			"`2024`.`a.b`",
+			"`product-info`.`No. of units`",
+			// No dot anywhere: a `from` path, as before.
+			"product-info.name",
+			"`Sale price`.`a.b`",
+			"`$meta`.`a.b`",
+			"`a.b`.`my-key`",
+			"`a.b`.plain",
+			"`and`.`x.y`",
+		]);
+		// XML names its elements with `/`: a dot in a name needs no quoting.
+		expect(collectPaths([{ "a.b": "x" }], "xml")).toEqual(["a.b"]);
 	});
 
 	it("lists XML attributes, text elements and their attributes", () => {

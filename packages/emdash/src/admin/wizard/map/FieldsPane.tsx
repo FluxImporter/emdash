@@ -2,8 +2,9 @@ import { Badge, Button } from "@cloudflare/kumo";
 import { useDroppable } from "@dnd-kit/core";
 import { type ReactNode, useId } from "react";
 import { type Msg, useT, type Values } from "../../i18n.js";
-import type { SchemaField, TaxonomyInfo } from "../../types.js";
+import type { SchemaField, SourceBlock, TaxonomyInfo } from "../../types.js";
 import { WarningIcon, XIcon } from "../../ui/icons.js";
+import { keyOfReading } from "../sample.js";
 import {
 	type Blocker,
 	mappable,
@@ -80,6 +81,7 @@ function unmappableReason(t: T, field: SchemaField | undefined): string | null {
  * The Map step's fields pane (StepMap.dc.html): one drop target per row, each also a button that
  * selects it for the detail panel. `pending` replaces the rows while the fields load or fail.
  * `looks` says what each sample key's values look like, for the sentence that says what to check.
+ * `format` tells a quoted JSON key read with `expr` from a hand-written expression.
  */
 export function FieldsPane(p: {
 	heading: string;
@@ -88,6 +90,7 @@ export function FieldsPane(p: {
 	meta: WizardState["meta"];
 	blockers: readonly Blocker[];
 	looks: ReadonlyMap<string, LooksLike | null>;
+	format: SourceBlock["format"];
 	selected: Selection | null;
 	onSelect(id: Selection): void;
 	onClear(id: DetailRow["id"]): void;
@@ -116,6 +119,7 @@ export function FieldsPane(p: {
 							meta={p.meta[row.id]}
 							blockers={p.blockers.filter((b) => b.row === row.id)}
 							looks={p.looks}
+							format={p.format}
 							selected={p.selected === row.id}
 							onSelect={() => p.onSelect(row.id)}
 							onClear={() => p.onClear(row.id)}
@@ -213,6 +217,7 @@ function FieldRow(p: {
 	meta: RowMeta | undefined;
 	blockers: readonly Blocker[];
 	looks: ReadonlyMap<string, LooksLike | null>;
+	format: SourceBlock["format"];
 	selected: boolean;
 	onSelect(): void;
 	onClear(): void;
@@ -223,7 +228,7 @@ function FieldRow(p: {
 	const { setNodeRef, isOver } = useDroppable({ id: row.id, disabled: reason !== null });
 	const type = typeOf(t, row);
 	const badge = meta === undefined ? null : badgeText(t, meta);
-	const from = typeof mapping?.from === "string" ? mapping.from : null;
+	const from = keyOfReading(mapping, p.format);
 	const chip = mapping === undefined ? null : (from ?? t(M.expressionChip));
 	return (
 		<li

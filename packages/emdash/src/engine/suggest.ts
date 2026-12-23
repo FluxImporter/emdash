@@ -4,7 +4,8 @@
  * one answer. It is the suggestion route's answer without a provider, and what a provider refines.
  */
 import { parseSourceUrl } from "../sources/net.js";
-import { PATHS_MAX_COUNT } from "../sources/paths.js";
+import { isQuotedPath, PATHS_MAX_COUNT, quotedPathKeys } from "../sources/paths.js";
+import type { ProviderSuggest } from "../sources/provider.js";
 import type { SourceFormat } from "../sources/reader.js";
 import { dateConverter } from "./dates.js";
 import { mediaUrlConverter } from "./media.js";
@@ -23,6 +24,7 @@ const KEY_UNIQUE = "Its sample values are all present and distinct";
 const KEY_FIRST = "The first column or path; none looks like a record identifier";
 const SLUG_RATIONALE = "A usual name for a URL slug";
 const PUBLISHED_RATIONALE = "A usual name for the date an entry was first published";
+const KEY_HINTED = "The source names it as its record identifier";
 
 /** An eligible collection field, as the suggester and the provider payload see it. */
 export interface SuggestField {
@@ -50,8 +52,38 @@ export interface SuggestWarning {
 	fields?: string[];
 }
 
-/** A field mapping as the suggester writes it: a type, a key, and the options its values need. */
-export type SuggestedMapping = { type: MappingType; from: string } & Record<string, unknown>;
+/** Where a mapping reads a sample key: `from`, or `expr` for a quoted JSON path. */
+export type KeyReading = { from: string } | { expr: string };
+
+/**
+ * A field mapping as the suggester writes it: a type, a key (`from`, or `expr` for a quoted JSON
+ * path), and the options its values need.
+ */
+export type SuggestedMapping = KeyReading & { type: MappingType } & Record<string, unknown>;
+
+/**
+ * How a mapping reads the sample key `key` (the Source formats page): a JSON or JSON Lines path
+ * that quotes a key with a dot (`` `No. of units` ``) with `expr`, any other key with `from`. A CSV
+ * or XLSX header is a column name as typed, backticks and all.
+ */
+export function readingOf(key: string, format: SourceFormat): KeyReading {
+	return isQuotedPath(key, format) ? { expr: key } : { from: key };
+}
+
+/**
+ * The sample key a mapping reads: its `from`, or an `expr` that is a quoted JSON path, as
+ * `readingOf` writes it. Undefined for none, and for any other expression.
+ */
+export function keyOf(
+	mapping: { from?: string | undefined; expr?: string | undefined } | undefined,
+	format: SourceFormat,
+): string | undefined {
+	if (mapping?.from !== undefined) return mapping.from;
+	const expr = mapping?.expr;
+	return expr !== undefined && isQuotedPath(expr, format) && quotedPathKeys(expr) !== null
+		? expr
+		: undefined;
+}
 
 /** Spec Ruling 29: the mapping type of each eligible field type. */
 const DEFAULT_MAPPING = new Map<string, MappingType>([
@@ -112,8 +144,9 @@ function words(text: string): string[] {
 		.map(stem);
 }
 
-/** The name a key is matched by: a path's last segment; CSV and XLSX keys whole. */
+/** The name a key is matched by: a path's last segment (unquoted); CSV and XLSX keys whole. */
 function lastSegment(path: string, format: SourceFormat): string {
+	if (isQuotedPath(path, format)) return quotedPathKeys(path)?.at(-1) ?? path;
 	if (format === "json" || format === "jsonl") return path.slice(path.lastIndexOf(".") + 1);
 	if (format !== "xml") return path;
 	const parts = path.split("/");
@@ -447,10 +480,22 @@ function partsOf(value: unknown): (string | null)[] {
 		.filter((p) => p !== "");
 }
 
-function check(type: MappingType, from: string, values: readonly unknown[], field: SuggestField) {
+/** A reference value: an identifier, or a list of them (linked records). */
+function isReferenceValue(value: unknown): boolean {
+	const id = (v: unknown) => typeof v === "string" || typeof v === "number";
+	return id(value) || (Array.isArray(value) && value.every(id));
+}
+
+function check(
+	type: MappingType,
+	key: string,
+	values: readonly unknown[],
+	field: SuggestField,
+	format: SourceFormat,
+) {
 	const checked = values.length;
 	const done = (failures: number, extra: Record<string, unknown> = {}): MappingCheck => ({
-		mapping: { type, from, ...extra },
+		mapping: { type, ...readingOf(key, format), ...extra },
 		failures,
 		checked,
 	});
@@ -491,6 +536,8 @@ function check(type: MappingType, from: string, values: readonly unknown[], fiel
 			return done(
 				values.filter((v) => (typeof v === "string" ? !isUrl(v) : !mediaUrlConverter(v).ok)).length,
 			);
+		case "reference":
+			return done(values.filter((v) => !isReferenceValue(v)).length);
 		case "portableText": {
 			const html = values.some((v) => typeof v === "string" && HTML_RE.test(v));
 			return done(0, { format: html ? "html" : "text" });
@@ -507,7 +554,9 @@ function check(type: MappingType, from: string, values: readonly unknown[], fiel
 export function createMapper(sample: Sample): Mapper {
 	const memo = new Map<string, MappingCheck>();
 	return (field, key) => {
-		const type = mappingTypeOf(field.type);
+		// A reference field is mapped by name only, with a provider's `referenceMatch` hint
+		// (`suggestByName`); the provider is never asked about one (`mappingTypeOf`).
+		const type = field.type === "reference" ? "reference" : mappingTypeOf(field.type);
 		if (type === null) return null;
 		const id =
 			type === "select" || type === "multiSelect"
@@ -515,7 +564,7 @@ export function createMapper(sample: Sample): Mapper {
 				: `${type}\u0000${key}`;
 		let out = memo.get(id);
 		if (out === undefined) {
-			out = check(type, key, nonEmptyValues(sample, key), field);
+			out = check(type, key, nonEmptyValues(sample, key), field, sample.format);
 			memo.set(id, out);
 		}
 		return out;
@@ -526,8 +575,14 @@ export function createMapper(sample: Sample): Mapper {
 
 export type SchemaFieldWithLabel = SchemaField & { label?: string | undefined };
 
-/** The fields the suggester maps, in schema order, and warnings naming the rest. */
-export function eligibleFields(fields: readonly SchemaFieldWithLabel[]): {
+/**
+ * The fields the suggester maps, in schema order, and warnings naming the rest. Reference fields
+ * only with a provider's `referenceMatch` hint (connectors.md §2.8), and only when bound to a relation.
+ */
+export function eligibleFields(
+	fields: readonly SchemaFieldWithLabel[],
+	hints: ProviderSuggest = {},
+): {
 	eligible: SuggestField[];
 	warnings: SuggestWarning[];
 } {
@@ -536,11 +591,16 @@ export function eligibleFields(fields: readonly SchemaFieldWithLabel[]): {
 	const other: string[] = [];
 	for (const f of fields) {
 		if (f.slug === SOURCE_ID_FIELD) continue;
-		if (f.type === "reference") {
+		// A reference without a relation is one the site check refuses to map (`referenceProblems`).
+		const unbound = f.storageless !== true || f.targetCollection === undefined;
+		if (
+			f.type === "reference" &&
+			(hints.referenceMatch === undefined || f.unsupported === true || unbound)
+		) {
 			references.push(f.slug);
 			continue;
 		}
-		if (f.unsupported === true || mappingTypeOf(f.type) === null) {
+		if (f.unsupported === true || (f.type !== "reference" && mappingTypeOf(f.type) === null)) {
 			other.push(f.slug);
 			continue;
 		}
@@ -611,11 +671,17 @@ export interface SuggestOptions {
 	 * `publishedAt` when it has one.
 	 */
 	base?: { hasSlug: boolean; hasPublishedAt?: boolean };
+	/**
+	 * The source's provider form's `suggest` (connectors.md §2.8): `key` is the key column when the
+	 * sample has it, and `referenceMatch` is written into each reference mapping, which are only
+	 * suggested with it.
+	 */
+	hints?: ProviderSuggest;
 }
 
 /** The suggested `publishedAt` (template-format.md section 11): a key, and how it is read. */
 export type PublishedPick = KeyPick & {
-	mapping: { from: string; format?: string; tz?: string };
+	mapping: KeyReading & { format?: string; tz?: string };
 };
 
 export interface NameSuggestion {
@@ -664,7 +730,7 @@ function publishedMapping(sample: Sample, key: SampleKey): PublishedPick["mappin
 	const spaced = typeof first === "string" && SPACED_DATE.test(first.trim());
 	const gmt = key.tokens.tokens.at(-1) === "gmt";
 	return {
-		from: key.name,
+		...readingOf(key.name, sample.format),
 		...(spaced ? { format: "yyyy-MM-dd HH:mm:ss" } : {}),
 		...(gmt ? { tz: "UTC" } : {}),
 	};
@@ -699,9 +765,15 @@ function keyColumn(
 	sample: Sample,
 	keys: readonly SampleKey[],
 	warnings: SuggestWarning[],
+	hinted: string | undefined,
 ): KeyPick {
 	const first = keys[0];
 	if (first === undefined) throw new Error("suggestByName needs at least one key");
+	// The provider knows its identifier: taken as it is when the sample has it.
+	// Matched as offered: a hint naming a dotted key must quote it as `collectPaths` does.
+	if (hinted !== undefined && sample.keys.includes(hinted)) {
+		return { from: hinted, hundredths: 100, rationale: KEY_HINTED };
+	}
 	const names = keys.map((k) => joined(k.tokens.tokens));
 	for (const name of KEY_NAMES) {
 		const index = names.indexOf(name);
@@ -752,7 +824,8 @@ export function suggestByName(
 	const notMatched = sample.keys.length - matched.length;
 	if (notMatched > 0) warnings.push({ code: "keys_not_matched", count: notMatched });
 
-	const key = options.base === undefined ? keyColumn(sample, keys, warnings) : null;
+	const hints = options.hints ?? {};
+	const key = options.base === undefined ? keyColumn(sample, keys, warnings, hints.key) : null;
 
 	let slug: KeyPick | null = null;
 	if (options.base?.hasSlug !== true) {
@@ -787,6 +860,8 @@ export function suggestByName(
 	const offered = keys.filter((k) => !excluded.has(k.name) && k.name !== slug?.from);
 	const candidates: Candidate[] = [];
 	fields.forEach((field, fieldPosition) => {
+		const reference = field.type === "reference";
+		if (reference && hints.referenceMatch === undefined) return;
 		const names = prepareField(field);
 		for (const { name: k, position: keyPosition, prepared } of offered) {
 			const named = bestScore(prepared, names);
@@ -806,7 +881,9 @@ export function suggestByName(
 				hundredths,
 				rationale,
 				// A copy: the memoised check is shared by every field mapped from the same key.
-				mapping: { ...checked.mapping },
+				mapping: reference
+					? { ...checked.mapping, match: hints.referenceMatch }
+					: { ...checked.mapping },
 				...(checked.ambiguous === undefined ? {} : { ambiguous: checked.ambiguous }),
 				required: field.required,
 				fieldPosition,

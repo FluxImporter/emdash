@@ -139,14 +139,17 @@ const withSuffix = (base: string, suffix: string) =>
 
 /**
  * A new field for a source key. Its slug avoids `taken`, EmDash's reserved slugs and
- * `flux_source_id` with `_2`, `_3`…; its label is the key, trimmed and cut to 200 characters.
+ * `flux_source_id` with `_2`, `_3`…; its label is the key (a quoted JSON key without its
+ * backticks), trimmed and cut to 200 characters.
  */
 export function proposeField(column: SampleColumn, taken: readonly string[]): ProposedField {
 	const unavailable = new Set([...taken, ...RESERVED_FIELD_SLUGS, SOURCE_ID_FIELD]);
 	const base = slugBase(column.key);
 	let slug = withSuffix(base, "");
 	for (let n = 2; unavailable.has(slug); n++) slug = withSuffix(base, `_${n}`);
-	const label = cut(column.key.replace(/\s+/g, " ").trim(), LABEL_MAX).trimEnd();
+	// A quoted JSON key is labelled as written in the source, without its backticks.
+	const name = column.expr === true ? column.key.replaceAll("`", "") : column.key;
+	const label = cut(name.replace(/\s+/g, " ").trim(), LABEL_MAX).trimEnd();
 	return {
 		key: column.key,
 		slug,

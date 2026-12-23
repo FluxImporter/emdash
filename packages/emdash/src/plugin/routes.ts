@@ -584,6 +584,17 @@ export const SCHEDULES_OVERVIEW_INPUT = z
 	.object({ cursor: cursor.describe("From the previous list_schedules call") })
 	.strict();
 
+/**
+ * `templates/suggest`'s `hints`: a provider form's `suggest` (connectors.md §2.8, `ProviderSuggest`),
+ * which the wizard sends for a saved source. Strict: any other key or value is refused.
+ */
+const suggestHints = z
+	.object({
+		key: z.string().min(1).max(1024).optional(),
+		referenceMatch: z.enum(["id", "slug", "key"]).optional(),
+	})
+	.strict();
+
 /** `templates/suggest`'s input (M6d spec "Input"). REST only: no tool shares it (spec Ruling 2). */
 export const SUGGEST_INPUT = z
 	.object({
@@ -597,6 +608,7 @@ export const SUGGEST_INPUT = z
 		templateRevision: templateRevision.optional(),
 		template: z.unknown().optional(),
 		ai: z.boolean().optional(),
+		hints: suggestHints.optional(),
 	})
 	.strict()
 	.refine((i) => [i.text, i.uploadId, i.sourceId].filter((v) => v !== undefined).length === 1, {

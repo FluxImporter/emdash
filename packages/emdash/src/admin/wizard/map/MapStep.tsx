@@ -20,6 +20,7 @@ import { useNarrow } from "../../ui/use-narrow.js";
 import { useWizard } from "../context.js";
 import { COUNT as SHELL_COUNT, SUMMARY } from "../messages.js";
 import { StepHeader } from "../StepHeader.js";
+import { keyOfSource, sourceOfKey } from "../sample.js";
 import {
 	type Blocker,
 	mapBlockers,
@@ -54,18 +55,22 @@ const NO_FIELDS: SchemaField[] = [];
 /**
  * A row's mapping once `key` is dropped on it or picked for it: as the detail panel's pick does,
  * the key replaces the source and keeps the row's settings; a field row starts with the first
- * mapping type that writes its field type.
+ * mapping type that writes its field type. A quoted JSON path is read with `expr`.
  */
-function withKey(row: DetailRow, mapping: RowMapping | undefined, key: string): RowMapping {
-	if (row.kind === "key" || row.kind === "slug" || row.kind === "translationOf") {
-		return { from: key };
-	}
+function withKey(
+	row: DetailRow,
+	mapping: RowMapping | undefined,
+	key: string,
+	columns: readonly SampleColumn[],
+): RowMapping {
+	const source = sourceOfKey(key, columns);
+	if (row.kind === "key" || row.kind === "slug" || row.kind === "translationOf") return source;
 	if (mapping !== undefined) {
 		const { from: _from, expr: _expr, ...settings } = mapping;
-		return { ...settings, from: key } as RowMapping;
+		return { ...settings, ...source } as RowMapping;
 	}
 	const type = row.field === undefined ? undefined : compatibleTypes(row.field.type)[0];
-	return (type === undefined ? { from: key } : { type, from: key }) as RowMapping;
+	return (type === undefined ? source : { type, ...source }) as RowMapping;
 }
 
 /**
@@ -76,8 +81,9 @@ function keyUsage(state: WizardState, rows: readonly DetailRow[]): Map<string, s
 	const usage = new Map<string, string[]>();
 	const add = (key: string, label: string) => usage.set(key, [...(usage.get(key) ?? []), label]);
 	for (const [id, m] of Object.entries(state.rows)) {
-		if (typeof m?.from !== "string") continue;
-		add(m.from, rows.find((r) => r.id === id)?.label ?? id);
+		const key = keyOfSource(m, state.columns ?? NO_COLUMNS);
+		if (key === null) continue;
+		add(key, rows.find((r) => r.id === id)?.label ?? id);
 	}
 	for (const f of state.newFields) add(f.key, f.label === "" ? f.slug : f.label);
 	return usage;
@@ -193,7 +199,10 @@ export function MapStep() {
 			return;
 		}
 		const row = rows.find((r) => r.id === over.id);
-		if (row !== undefined) setRow(row.id, withKey(row, latest.current.rows[row.id], key));
+		if (row !== undefined) {
+			const s = latest.current;
+			setRow(row.id, withKey(row, s.rows[row.id], key, s.columns ?? NO_COLUMNS));
+		}
 	};
 
 	const announcements: Announcements = {
@@ -223,7 +232,8 @@ export function MapStep() {
 		for (const f of s.newFields) {
 			const type = compatibleTypes(f.type)[0];
 			if (!done.has(f.slug) || type === undefined) continue;
-			actions.push({ type: "rowSet", row: `field:${f.slug}`, mapping: { type, from: f.key } });
+			const source = sourceOfKey(f.key, s.columns ?? NO_COLUMNS);
+			actions.push({ type: "rowSet", row: `field:${f.slug}`, mapping: { type, ...source } });
 		}
 		actions.push({ type: "fieldsApplied", slugs });
 		const next = actions.reduce(reducer, s);
@@ -359,6 +369,7 @@ export function MapStep() {
 							meta={state.meta}
 							blockers={blockers}
 							looks={looks}
+							format={state.sourceBlock.format}
 							selected={selected}
 							onSelect={setSelected}
 							onClear={(id) => setRow(id, null)}

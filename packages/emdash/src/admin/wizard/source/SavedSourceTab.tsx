@@ -1,5 +1,6 @@
 import { Button, Empty, Loader } from "@cloudflare/kumo";
 import type { SourceRow } from "../../../plugin/sources.js";
+import type { ProviderSuggest } from "../../../sources/provider.js";
 import type { SourceKindInfo } from "../../api.js";
 import { api } from "../../api.js";
 import { describeError } from "../../errors.js";
@@ -62,6 +63,10 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 								const known = isUrlKind(row.kind)
 									? undefined
 									: (kinds.data ?? (await kinds.refetch()).data);
+								// And hints for the suggester (connectors.md §2.8), kept with the source: only
+								// the ones this core reads, as `suggest`'s input refuses any other.
+								const hints = known?.find((k) => k.kind === row.kind)?.form?.suggest;
+								const suggest = hints === undefined ? undefined : knownHints(hints);
 								await pick(
 									{
 										kind: "saved",
@@ -69,6 +74,7 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 										label: row.name,
 										bytes,
 										...(isUrlKind(row.kind) ? { sourceId: row.id } : {}),
+										...(suggest === undefined ? {} : { suggest }),
 									},
 									proposedFormat(row, templates.data, contentType, known),
 								);
@@ -81,4 +87,12 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 			))}
 		</ul>
 	);
+}
+
+/** The provider hints `suggest` reads (connectors.md §2.8); a newer provider's others are dropped. */
+function knownHints(hints: ProviderSuggest): ProviderSuggest {
+	return {
+		...(hints.key === undefined ? {} : { key: hints.key }),
+		...(hints.referenceMatch === undefined ? {} : { referenceMatch: hints.referenceMatch }),
+	};
 }

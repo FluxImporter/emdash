@@ -18,13 +18,16 @@ import { shapeProblems, templateShapeProblems } from "../../engine/shape.js";
 import {
 	type FieldPick,
 	type KeyPick,
+	keyOf,
 	type NameSuggestion,
 	NO_MATCH,
+	readingOf,
 	type SuggestedMapping,
 	type SuggestField,
 	type SuggestWarning,
 } from "../../engine/suggest.js";
 import type { MappingType, Template } from "../../engine/template.js";
+import type { SourceFormat } from "../../sources/reader.js";
 import { MODEL_RATIONALE, type ReplyItem, type ValidatedReply } from "./reply.js";
 
 export const TEMPLATE_RATIONALE = "From the base template";
@@ -121,8 +124,11 @@ const NONE: Answer = {
 
 /** Merges the base template, the provider's reply and name matching (spec step 6.5). */
 export function mergeSuggestions({ fields, base, names, reply }: MergeInput): Merged {
+	// A base mapping reads a key by `from`, or by `expr` for a quoted JSON path (`keyOf`).
+	const read = (m: { from?: string | undefined; expr?: string | undefined } | undefined) =>
+		base === null ? undefined : keyOf(m, base.source.format);
 	let key: Suggestion;
-	if (base !== null) key = template(base.key.from);
+	if (base !== null) key = template(read(base.key));
 	else if (reply !== null && reply.key !== null) key = provider(reply.key);
 	else if (names.key !== null) key = fallback(names.key);
 	else key = { ...NONE.suggestion };
@@ -137,12 +143,13 @@ export function mergeSuggestions({ fields, base, names, reply }: MergeInput): Me
 		if (pick?.settled === true && pick.from !== null) reserved.add(pick.from);
 	}
 	for (const mapping of Object.values(baseFields)) {
-		if (mapping.from !== undefined) reserved.add(mapping.from);
+		const from = read(mapping);
+		if (from !== undefined) reserved.add(from);
 	}
 
 	// The slug, decided before any item claims a key.
 	let slug: Suggestion | undefined;
-	if (base?.slug !== undefined) slug = template(base.slug.from);
+	if (base?.slug !== undefined) slug = template(read(base.slug));
 	else if (
 		reply !== null &&
 		reply.slug !== null &&
@@ -156,7 +163,7 @@ export function mergeSuggestions({ fields, base, names, reply }: MergeInput): Me
 	if (slug !== undefined && slug.from !== null) reserved.add(slug.from);
 
 	let publishedAt: Suggestion | undefined;
-	if (base?.publishedAt !== undefined) publishedAt = template(base.publishedAt.from);
+	if (base?.publishedAt !== undefined) publishedAt = template(read(base.publishedAt));
 	else if (names.publishedAt !== null) publishedAt = fallback(names.publishedAt);
 
 	let ignored = 0;
@@ -201,7 +208,7 @@ export function mergeSuggestions({ fields, base, names, reply }: MergeInput): Me
 		const described = { field: f.slug, fieldType: f.type, required: f.required };
 		const kept = Object.hasOwn(baseFields, f.slug) ? baseFields[f.slug] : undefined;
 		if (kept !== undefined) {
-			out.push({ ...described, ...template(kept.from), mapping: kept.type });
+			out.push({ ...described, ...template(read(kept)), mapping: kept.type });
 			continue;
 		}
 		const { suggestion, mapping } = answers.get(f.slug) ?? NONE;
@@ -237,6 +244,8 @@ export function buildDraft(
 	const fields = Object.fromEntries(merged.mappings);
 	const slugFrom = merged.slug?.from ?? null;
 	const { base } = input;
+	// A quoted JSON path is read with `expr` (`readingOf`).
+	const format = (base?.source.format ?? draft.source.format) as SourceFormat;
 	// Name matching's published date, with how it reads (`publishedMapping`).
 	const published =
 		merged.publishedAt?.origin === "fallback" && input.names.publishedAt !== null
@@ -245,7 +254,9 @@ export function buildDraft(
 	if (base !== null) {
 		return {
 			...base,
-			...(base.slug === undefined && slugFrom !== null ? { slug: { from: slugFrom } } : {}),
+			...(base.slug === undefined && slugFrom !== null
+				? { slug: readingOf(slugFrom, format) }
+				: {}),
 			...(base.publishedAt === undefined ? published : {}),
 			fields: { ...base.fields, ...fields },
 		};
@@ -256,8 +267,8 @@ export function buildDraft(
 		source: draft.source,
 		collection: draft.collection,
 		locale: draft.locale,
-		key: { from: merged.key.from },
-		...(slugFrom === null ? {} : { slug: { from: slugFrom } }),
+		key: readingOf(merged.key.from, format),
+		...(slugFrom === null ? {} : { slug: readingOf(slugFrom, format) }),
 		...published,
 		fields,
 	};

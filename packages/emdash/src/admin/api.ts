@@ -18,7 +18,7 @@ import type { ClearDryRunsReply } from "../plugin/summaries.js";
 import type { TemplateFile } from "../plugin/template-files.js";
 import type { SavedResult, SavedTemplate, TemplateSummary } from "../plugin/templates.js";
 import type { CsvSample } from "../sources/csv.js";
-import type { PickerAnswer, ProviderForm } from "../sources/provider.js";
+import type { PickerAnswer, ProviderForm, ProviderSuggest } from "../sources/provider.js";
 import type { SourceFormat, ValueSample } from "../sources/reader.js";
 import { ApiError, readError } from "./api-error.js";
 import type {
@@ -310,14 +310,22 @@ export const api = {
 	fence: () => callRoute<{ fence: Fence }>("schedules/fence", {}),
 	/**
 	 * Never sends `ai`: the route then uses the configured provider, if any, and warns of nothing
-	 * when the setting is "none" (spec "Suggestions"). The body is built field by field.
+	 * when the setting is "none" (spec "Suggestions"). The body is built field by field. `hints`: a
+	 * saved source's provider form's `suggest` (connectors.md §2.8).
 	 */
-	suggest: (i: { collection: string; locale: string; uploadId: string; source?: SourceBlock }) =>
+	suggest: (i: {
+		collection: string;
+		locale: string;
+		uploadId: string;
+		source?: SourceBlock;
+		hints?: ProviderSuggest | undefined;
+	}) =>
 		callRoute<SuggestReply>("templates/suggest", {
 			collection: i.collection,
 			locale: i.locale,
 			uploadId: i.uploadId,
 			...(i.source === undefined ? {} : { source: i.source }),
+			...(i.hints === undefined ? {} : { hints: i.hints }),
 		}),
 	applySchema: (i: { collection: string; fields: ApplyField[]; dryRun: boolean }) =>
 		callRoute<ApplyResult>("schema/apply", i),
