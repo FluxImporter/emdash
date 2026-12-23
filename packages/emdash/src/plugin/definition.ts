@@ -70,7 +70,8 @@ export const STORAGE = {
 		],
 	},
 	// M5c: the missing phase pages an owner's links in the template's collection and locale.
-	links: { indexes: ["entryId", ["owner", "collection", "locale"]] },
+	// Task 41: the child step and the cascade page the children a map wrote under a parent entry.
+	links: { indexes: ["entryId", ["owner", "collection", "locale"], "parent"] },
 	sources: { indexes: ["name", "createdAt"] },
 	media: { indexes: ["jobId", "mediaId"] },
 	journal: { indexes: ["jobId", ["jobId", "seq"]] },

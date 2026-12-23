@@ -55,6 +55,13 @@ export interface Counters {
 	 * would. Absent until the first one (read as 0).
 	 */
 	removed?: number;
+	/**
+	 * Task 41 (template-format.md §13.3): children created, updated and removed (or that a dry run
+	 * would), counted apart from records. Absent until the first one (read as 0).
+	 */
+	childrenCreated?: number;
+	childrenUpdated?: number;
+	childrenRemoved?: number;
 }
 
 /** What the missing phase does to an owned entry the feed no longer holds (M5c). */
@@ -76,6 +83,44 @@ export interface RollbackUndo {
 /** The default `rules.missing.maxPercent` (spec M5c, Ruling 7). */
 export const MISSING_MAX_PERCENT_DEFAULT = 25;
 
+/** The most children one parent record lists, all its maps together (§13.1). */
+export const MAX_CHILDREN = 1000;
+
+/** What job creation stores about one child map's collection (Task 41). */
+export interface ChildSnapshot {
+	/** The child collection's mapped fields, the parent field included (`Job.targetFields`'s form). */
+	targetFields: Record<string, TargetField>;
+	/** The collection already had `flux_source_id` at job creation (`Job.sourceIdField`). */
+	sourceIdField: boolean;
+}
+
+/** The child step of §13.4 (Task 41): each map's removal of children that left their parent. */
+export interface ChildMissingState {
+	/** The pass (`Job.childPass`) whose parents the step judges. */
+	pass: number;
+	/** The map being worked on, by its index among the template's maps that remove children. */
+	map: number;
+	stage: "count" | "act" | "done";
+	/** The first seq of the step's rows. */
+	fromSeq: number;
+	/** Rows the step wrote, all maps together. */
+	rows: number;
+	/** The seq of the next parent row the stage reads. */
+	nextSeq: number;
+	/** Count stage: the map's candidate children of the parents read. */
+	linked: number;
+	/** Count stage: the candidates no child of the map had the key of in this pass. */
+	found: number;
+	/** Act stage: the map's children removed (or planned). */
+	removed: number;
+	/** The maps whose threshold refused, in template order. */
+	refused?: string[];
+	/** Count stage: the child links cursor within the parent at `nextSeq`; absent at its start. */
+	linkCursor?: string;
+	/** The step follows a retry pass: when it is done, the job ends as a finished retry does. */
+	retry?: true;
+}
+
 /** The missing phase's state on its job (spec M5c "Template and job"). */
 export interface MissingState {
 	stage: "count" | "act" | "done";
@@ -92,6 +137,11 @@ export interface MissingState {
 	/** Act stage: entries trashed or unpublished (or planned); recounted at each act batch. */
 	removed: number;
 	verdict?: "act" | "refused" | "skipped";
+	/**
+	 * Act stage (Task 41): a parent removed (or planned) whose children's cascade is not finished:
+	 * its row's seq, its key and entry, and how many cascaded rows it has (`cascadeSeq`'s index).
+	 */
+	cascade?: { seq: number; sourceKey: string; entryId: string; next: number };
 }
 
 /** A term a dry run plans to create, kept on the job so later batches see it. */
@@ -192,6 +242,22 @@ export interface Job {
 	unkeyed?: number;
 	/** M5c: the missing phase; absent until the job's first pass completes. */
 	missing?: MissingState;
+	/**
+	 * Task 41: each child map's collection snapshot, by map name; absent when the template has no
+	 * `children`. A rollback job copies it.
+	 */
+	children?: Record<string, ChildSnapshot>;
+	/**
+	 * Task 41 (§13.3 "Resuming"): a batch ended in the middle of the parent at `seq`; the next one
+	 * resumes at its child `next` (counted across its maps). `cursor` stays on the parent.
+	 */
+	childCursor?: { seq: number; next: number };
+	/** Task 41: the pass that parent rows' `children.pass` names: 0 for the first, n for retry n. */
+	childPass?: number;
+	/** Task 41 (§13.4 "An empty map"): the maps some parent read in this job listed a child of. */
+	childListed?: string[];
+	/** Task 41: the child step of §13.4; absent until it starts. */
+	childMissing?: ChildMissingState;
 	/**
 	 * The records the source holds, when known at job creation: the XLSX conversion's row count,
 	 * or, for a real job, what a finished dry run of the same staged file and source block read.
@@ -361,6 +427,18 @@ export interface RecordRow {
 	 * saved before it was kept.
 	 */
 	facet?: RecordFacet;
+	/**
+	 * Task 41: a child's row names its parent's row (`parentSeq`, absent for a row of the child
+	 * step, whose parent is in the feed but not on a row of this pass), its map and its parent's key.
+	 */
+	parentSeq?: number;
+	childMap?: string;
+	parentKey?: string;
+	/**
+	 * Task 41: a parent row read its children in pass `pass` (`Job.childPass`): each map it read
+	 * is `read`, or `keyless` when one of its children had no readable key.
+	 */
+	children?: { pass: number; maps: Record<string, "read" | "keyless"> };
 	/** Rollback rows: the last revert step done (M5a); absent before the first. */
 	step?: number;
 	/**
@@ -408,6 +486,13 @@ export interface LinkRow {
 	ownerSource?: string;
 	/** M5c: the missing phase moved the entry to Trash or unpublished it. */
 	missing?: LinkMissing;
+	/**
+	 * Task 41 (§13.4): the entry is a child the map wrote under this parent
+	 * (`parentRef`: `<collection>:<locale>:<map>:<parent entry ID>`), and the parent's key. Any
+	 * other write of the entry replaces or clears both.
+	 */
+	parent?: string;
+	parentKey?: string;
 }
 
 /** The pre-image of an entry a job updated (M5a): what the entry held before its first write. */
@@ -426,6 +511,9 @@ export interface JournalBefore {
 		owner?: string;
 		ownerSource?: string;
 		missing?: LinkMissing;
+		/** Task 41: a child's parent link, restored with the rest of the link. */
+		parent?: string;
+		parentKey?: string;
 	} | null;
 	/**
 	 * The entry's `_rev` when the pre-image was read. When it is not `link.writtenRev`, someone
@@ -489,6 +577,9 @@ export interface JournalEntry {
 	before?: JournalBefore;
 	/** ISO time of the write-ahead put. */
 	at: string;
+	/** Task 41: a child's row names its map, and its parent's key and link ID. */
+	childMap?: string;
+	parent?: { key: string; linkId: string };
 	/**
 	 * What the job wrote. `taxonomies` (final review I3, update only): the term translation groups
 	 * the job wrote, by taxonomy (the after state of each taxonomy in `before.links.taxonomies`).
@@ -583,6 +674,37 @@ export type RowFields = Omit<RecordRow, "jobId" | "seq" | "start" | "end" | "upd
 
 /** The engine's clock as an ISO timestamp, for `updatedAt` and `at` fields. */
 export const iso = (deps: Pick<EngineDeps, "now">): string => new Date(deps.now()).toISOString();
+
+/**
+ * A child row's seq (Task 41): after its parent's and before the next record's, `index` counting
+ * the parent's children across its maps (below `MAX_CHILDREN`, so the fraction is exact).
+ */
+export function childSeq(parentSeq: number, index: number): number {
+	return parentSeq + (index + 1) / 1024;
+}
+
+/**
+ * The span below a parent's missing row that its cascaded children's rows take (Task 41,
+ * §13.4 "With its parent"): above any record's children (`childSeq` stays below
+ * `MAX_CHILDREN / 1024`), so a cascade under the phase's first row never meets the last
+ * record's children.
+ */
+export const CASCADE_SPAN = 1 / 64;
+/** Cascaded children one parent can take: the span's exact fractions. */
+export const CASCADE_SLOTS = 2 ** 20;
+
+/**
+ * A cascaded child's seq: below its parent's (`parentSeq`, the parent decided first), so a
+ * rollback, newest first, restores the parent before its children.
+ */
+export function cascadeSeq(parentSeq: number, index: number): number {
+	return parentSeq - CASCADE_SPAN + (index + 1) * (CASCADE_SPAN / CASCADE_SLOTS);
+}
+
+/** Whether a row's seq belongs to a missing phase (or child step) that began at `fromSeq`. */
+export function fromMissing(seq: number, fromSeq: number): boolean {
+	return seq > fromSeq - CASCADE_SPAN;
+}
 
 export function recordKey(jobId: string, seq: number): string {
 	return `${jobId}:${String(seq).padStart(10, "0")}`;

@@ -444,6 +444,72 @@ export const targetSchema = z
 		}
 	});
 
+/** A template's (or a child map's) field mappings, keyed by field slug. */
+const fieldsSchema = z.record(z.string(), fieldMapping).superRefine((fields, ctx) => {
+	const names = Object.keys(fields);
+	if (names.length === 0) ctx.addIssue({ code: "custom", message: "Map at least one field" });
+	for (const name of names) {
+		if (!SLUG_RE.test(name)) {
+			ctx.addIssue({ code: "custom", message: `Invalid field name "${name}"`, path: [name] });
+		}
+		if (name === SOURCE_ID_FIELD) {
+			ctx.addIssue({
+				code: "custom",
+				message: `"${SOURCE_ID_FIELD}" is reserved`,
+				path: [name],
+			});
+		}
+	}
+});
+
+/** The most child maps a template has (§13). */
+export const MAX_CHILD_MAPS = 2;
+/** A child map's name: the rule of an EmDash field slug (§13). */
+export const CHILD_MAP_NAME_RE = SLUG_RE;
+
+/**
+ * One child map (template-format.md §13): where the parent record holds its children, how each is
+ * keyed and mapped, where it is written and the field that links it to its parent. `target` is
+ * WordPress's, checked and ignored, as at the top level.
+ */
+const childMapSchema = z
+	.object({
+		...valueSource,
+		collection: z.string().regex(SLUG_RE),
+		locale: z.string().min(1).optional(),
+		target: targetSchema
+			.refine((target) => target.entity === "post", {
+				message: "A child's target must be a post target: users and terms can't be children",
+			})
+			.optional(),
+		key: valueMapping,
+		slug: valueMapping.optional(),
+		fields: fieldsSchema,
+		parent: z
+			.string()
+			.regex(SLUG_RE, { message: "parent must name a field of the child collection" }),
+		missing: z.enum(["leave", "unpublish", "trash"]).optional(),
+		maxPercent: z.number().int().min(0).max(100).optional(),
+	})
+	.strict()
+	.refine(hasOneSource, ONE_SOURCE)
+	.refine((m) => m.maxPercent === undefined || m.missing === "unpublish" || m.missing === "trash", {
+		message: "maxPercent needs missing unpublish or trash",
+		path: ["maxPercent"],
+	});
+
+const childrenSchema = z.record(z.string(), childMapSchema).superRefine((maps, ctx) => {
+	const names = Object.keys(maps);
+	if (names.length > MAX_CHILD_MAPS) {
+		ctx.addIssue({ code: "custom", message: `Map at most ${MAX_CHILD_MAPS} child maps` });
+	}
+	for (const name of names) {
+		if (!CHILD_MAP_NAME_RE.test(name)) {
+			ctx.addIssue({ code: "custom", message: `Invalid child map name "${name}"`, path: [name] });
+		}
+	}
+});
+
 export const templateSchema = z
 	.object({
 		version: z.literal(1),
@@ -463,22 +529,7 @@ export const templateSchema = z
 			.strict()
 			.refine(hasOneSource, ONE_SOURCE)
 			.optional(),
-		fields: z.record(z.string(), fieldMapping).superRefine((fields, ctx) => {
-			const names = Object.keys(fields);
-			if (names.length === 0) ctx.addIssue({ code: "custom", message: "Map at least one field" });
-			for (const name of names) {
-				if (!SLUG_RE.test(name)) {
-					ctx.addIssue({ code: "custom", message: `Invalid field name "${name}"`, path: [name] });
-				}
-				if (name === SOURCE_ID_FIELD) {
-					ctx.addIssue({
-						code: "custom",
-						message: `"${SOURCE_ID_FIELD}" is reserved`,
-						path: [name],
-					});
-				}
-			}
-		}),
+		fields: fieldsSchema,
 		/** Terms to assign, by taxonomy name; each replaces the entry's terms of that taxonomy. */
 		taxonomies: z
 			.record(z.string(), taxonomyMapping)
@@ -509,6 +560,8 @@ export const templateSchema = z
 		publishedAt: publishedAtMapping.optional(),
 		/** Write mode, update scope and edit protection (M5b). */
 		rules: rulesSchema.optional(),
+		/** Child records written as entries of their own (template-format.md §13, Task 41). */
+		children: childrenSchema.optional(),
 	})
 	.strict();
 
@@ -518,6 +571,47 @@ export type FieldMapping = Template["fields"][string];
 export type MappingType = FieldMapping["type"];
 export type TaxonomyMapping = NonNullable<Template["taxonomies"]>[string];
 export type BylinesMapping = NonNullable<Template["bylines"]>;
+export type ChildMap = NonNullable<Template["children"]>[string];
+
+/** The child maps of a template, in its order, with their names. */
+export function childMapsOf(t: Template): [string, ChildMap][] {
+	return Object.entries(t.children ?? {});
+}
+
+/** A child map's locale: its own, else the template's (§13). */
+export function childLocaleOf(t: Template, map: ChildMap): string {
+	return map.locale ?? t.locale;
+}
+
+/**
+ * The template a child map's children are written with (Task 41): the map's collection, locale,
+ * key, slug and fields, the parent link as one more mapping (a `reference` of the map's `parent`
+ * field, which the engine fills with the parent entry), and the template's `rules.mode` and
+ * `rules.protectEdited`. No filter, owner, missing entries, taxonomies or dates (§13).
+ */
+export function childTemplateOf(t: Template, map: ChildMap): Template {
+	const mode = t.rules?.mode;
+	const protectEdited = t.rules?.protectEdited;
+	const rules = {
+		...(mode === undefined ? {} : { mode }),
+		...(protectEdited === undefined ? {} : { protectEdited }),
+	};
+	// The parent's filter selects parent records only (§13.1); the child keeps the path syntax.
+	const { filter: _filter, ...source } = t.source;
+	return {
+		version: 1,
+		source,
+		collection: map.collection,
+		locale: childLocaleOf(t, map),
+		key: map.key,
+		...(map.slug === undefined ? {} : { slug: map.slug }),
+		fields: {
+			...map.fields,
+			[map.parent]: { type: "reference", from: map.parent, match: "id" },
+		},
+		...(Object.keys(rules).length > 0 ? { rules } : {}),
+	};
+}
 
 export type {
 	JsonValue,
@@ -720,6 +814,25 @@ export interface CompiledTemplate {
 	readonly media: ReadonlyMap<string, MediaReader>;
 	/** Each `portableText` field's options, by field name, with their defaults. */
 	readonly portableText: ReadonlyMap<string, PortableTextOptions>;
+	/**
+	 * Task 41, a child map's compiled template: the parent field, which `applyTemplate` leaves
+	 * for the engine to fill with the parent entry. Absent on a template's own.
+	 */
+	readonly parentField?: string;
+	/** Task 41: each child map, in the template's order; empty without `children`. */
+	readonly children: readonly CompiledChildMap[];
+}
+
+/** A child map with its expressions parsed (Task 41). */
+export interface CompiledChildMap {
+	readonly name: string;
+	readonly map: ChildMap;
+	/** The map's own `expr`, read from the parent record; null when it reads `from`. */
+	readonly expr: CompiledExpression | null;
+	/** The template the map's children are written with (`childTemplateOf`). */
+	readonly template: Template;
+	/** That template compiled, for each child item. */
+	readonly compiled: CompiledTemplate;
 }
 
 /** What a job knows about its target fields; absent on jobs created before M4a. */
@@ -731,7 +844,12 @@ export interface CompileContext {
 	taxonomies?: Readonly<Record<string, TaxonomySnapshot>> | undefined;
 	/** `Job.sharedRequired` (M4e); none when absent. */
 	sharedRequired?: readonly string[] | undefined;
+	/** Task 41: each child map's target fields, by map name (`Job.children`). */
+	children?: Readonly<Record<string, { targetFields: Record<string, TargetField> }>> | undefined;
 }
+
+/** The problem of `$parent` outside a child map (§13.1). */
+export const PARENT_OUTSIDE_CHILD = "$parent is only available in a child map";
 
 /**
  * Parses every expression of the template (filter, key, slug, fields) once. Problems name the
@@ -741,13 +859,32 @@ export function compileTemplate(
 	t: Template,
 	context: CompileContext = {},
 ): { ok: true; compiled: CompiledTemplate } | { ok: false; problems: string[] } {
+	return compileWith(t, context, null);
+}
+
+/**
+ * `compileTemplate` for a template, or (`child` set) for a child map's write template, whose
+ * expressions may read `$parent` and whose problems are reported under `children.<name>.`.
+ */
+function compileWith(
+	t: Template,
+	context: CompileContext,
+	child: { name: string; parentField: string } | null,
+): { ok: true; compiled: CompiledTemplate } | { ok: false; problems: string[] } {
 	const problems: string[] = [];
+	const prefix = child === null ? "" : `children.${child.name}.`;
 	const compile = (label: string, text: string | undefined): CompiledExpression | null => {
 		if (text === undefined) return null;
 		const result = compileExpression(text);
-		if (result.ok) return result.expression;
-		problems.push(`${label}: ${result.problem}`);
-		return null;
+		if (!result.ok) {
+			problems.push(`${prefix}${label}: ${result.problem}`);
+			return null;
+		}
+		if (child === null && result.expression.readsParent) {
+			problems.push(`${label}: ${PARENT_OUTSIDE_CHILD}`);
+			return null;
+		}
+		return result.expression;
 	};
 	const filter = compile("source.filter", t.source.filter);
 	const key = compile("key.expr", t.key.expr);
@@ -761,6 +898,11 @@ export function compileTemplate(
 	const media = new Map<string, MediaReader>();
 	const portableText = new Map<string, PortableTextOptions>();
 	for (const [name, mapping] of Object.entries(t.fields)) {
+		// The parent link is the engine's, read from no path and no expression.
+		if (name === child?.parentField) {
+			converters.set(name, fieldConverter(mapping, targets?.[name] ?? null, "UTC"));
+			continue;
+		}
 		const expr = compile(`fields.${name}.expr`, mapping.expr);
 		if (expr !== null) fields.set(name, expr);
 		converters.set(
@@ -803,11 +945,38 @@ export function compileTemplate(
 					expr: compile("bylines.expr", t.bylines.expr),
 					convert: bylinesConverter(t.bylines),
 				};
+	const children: CompiledChildMap[] = [];
+	for (const [name, map] of child === null ? childMapsOf(t) : []) {
+		const expr = compileExpression(map.expr ?? "");
+		if (map.expr !== undefined && !expr.ok) problems.push(`children.${name}.expr: ${expr.problem}`);
+		const template = childTemplateOf(t, map);
+		const snapshot = context.children?.[name];
+		const compiled = compileWith(
+			template,
+			{
+				targets: snapshot?.targetFields,
+				siteTimezone: context.siteTimezone,
+			},
+			{ name, parentField: map.parent },
+		);
+		if (!compiled.ok) problems.push(...compiled.problems);
+		else if (map.expr === undefined || expr.ok) {
+			children.push({
+				name,
+				map,
+				expr: map.expr !== undefined && expr.ok ? expr.expression : null,
+				template,
+				compiled: compiled.compiled,
+			});
+		}
+	}
 	if (problems.length > 0) return { ok: false, problems };
 	return {
 		ok: true,
 		compiled: {
 			template: t,
+			children,
+			...(child === null ? {} : { parentField: child.parentField }),
 			filter,
 			key,
 			slug,
@@ -897,13 +1066,18 @@ export async function filterRecord(
  * The record's key as `applyTemplate` reads it, trimmed; null when it can't be read (the
  * expression fails, the value is not a scalar, or it is empty). Task 34's `onlyKey` compares it.
  */
-export async function recordKeyOf(c: CompiledTemplate, value: unknown): Promise<string | null> {
+export async function recordKeyOf(
+	c: CompiledTemplate,
+	value: unknown,
+	/** Task 41: a child item's parent record, bound as `$parent`. */
+	parent?: { parent: unknown },
+): Promise<string | null> {
 	const t = c.template;
 	let raw: unknown;
 	if (c.key === null) {
 		raw = resolvePath(value, t.key.from ?? "", t.source.format);
 	} else {
-		const result = await c.key.evaluate(value);
+		const result = await c.key.evaluate(value, parent);
 		if (!result.ok) return null;
 		raw = result.value;
 	}
@@ -934,6 +1108,11 @@ export type ValueWarning = { field: string; code: PortableTextCode; message: str
 export async function applyTemplate(
 	c: CompiledTemplate,
 	value: unknown,
+	/**
+	 * Task 41, a child item: its parent record, bound as `$parent`, and the parent link's request
+	 * (the parent entry's ID, or its key for a dry run's planned parent) for `c.parentField`.
+	 */
+	child?: { parent: unknown; link: string },
 ): Promise<
 	| { ok: true; value: MappedRecord; warnings?: ValueWarning[]; noTimezone?: true }
 	| {
@@ -955,7 +1134,10 @@ export async function applyTemplate(
 		if (expr === null || expr === undefined) {
 			return resolvePath(value, from ?? "", t.source.format);
 		}
-		const result = await expr.evaluate(value);
+		const result = await expr.evaluate(
+			value,
+			child === undefined ? undefined : { parent: child.parent },
+		);
 		if (result.ok) return result.value;
 		errors.push({
 			field,
@@ -1057,6 +1239,13 @@ export async function applyTemplate(
 	const sources: PortableTextSource[] = [];
 	for (const [field, mapping] of Object.entries(t.fields)) {
 		if (linked && c.shared.has(field)) continue;
+		if (field === c.parentField) {
+			if (child !== undefined) {
+				links.references ??= {};
+				links.references[field] = [child.link];
+			}
+			continue;
+		}
 		const raw = await read(field, mapping.from, c.fields.get(field));
 		if (raw === FAILED) continue;
 		const result = (c.converters.get(field) as FieldConverter)(raw);
@@ -1320,6 +1509,8 @@ export function templatePaths(t: Template): string[] {
 		),
 		...Object.values(t.taxonomies ?? {}).map((m) => m.from),
 		t.bylines?.from,
+		// Task 41: where each child map's array is; the child items' own paths are not the record's.
+		...childMapsOf(t).map(([, m]) => m.from),
 	];
 	return [...new Set(froms.filter((path): path is string => path !== undefined))];
 }
@@ -1790,6 +1981,8 @@ export function translationWarnings(
  */
 export function usesLinks(t: Template): boolean {
 	return (
+		// Task 41: every child links to its parent.
+		t.children !== undefined ||
 		t.translationOf !== undefined ||
 		t.taxonomies !== undefined ||
 		t.bylines !== undefined ||
@@ -1802,7 +1995,11 @@ export function usesLinks(t: Template): boolean {
  * that import their images.
  */
 export function usesMedia(t: Template): boolean {
-	return Object.values(t.fields).some(
+	const fields = [
+		...Object.values(t.fields),
+		...childMapsOf(t).flatMap(([, m]) => Object.values(m.fields)),
+	];
+	return fields.some(
 		(m) =>
 			m.type === "image" ||
 			m.type === "file" ||
@@ -1815,6 +2012,47 @@ export function usesSiteTimezone(t: Template): boolean {
 	return (
 		t.publishAt?.tz === SITE_TIMEZONE ||
 		t.publishedAt?.tz === SITE_TIMEZONE ||
-		Object.values(t.fields).some((m) => m.type === "date" && m.tz === SITE_TIMEZONE)
+		[
+			...Object.values(t.fields),
+			...childMapsOf(t).flatMap(([, m]) => Object.values(m.fields)),
+		].some((m) => m.type === "date" && m.tz === SITE_TIMEZONE)
 	);
+}
+
+/** The source formats `children` is valid for (§13.1): CSV and XLSX records are flat. */
+const CHILD_FORMATS: ReadonlySet<string> = new Set(["json", "jsonl", "xml"]);
+
+/**
+ * The template problems of `children` that the schema can't see (§13.6, Task 41): a flat source
+ * format, a map writing to the template's collection and locale or to another map's, and a
+ * `parent` field also mapped in `fields`. Locales compare without case.
+ */
+export function childrenProblems(t: Template): string[] {
+	const maps = childMapsOf(t);
+	if (maps.length === 0) return [];
+	const problems: string[] = [];
+	if (!CHILD_FORMATS.has(t.source.format)) {
+		problems.push(
+			"children: children needs a json, jsonl or xml source; CSV and XLSX records are flat",
+		);
+	}
+	const where = (collection: string, locale: string) => `${collection}:${locale.toLowerCase()}`;
+	const own = where(t.collection, t.locale);
+	const seen = new Map<string, string>();
+	for (const [name, map] of maps) {
+		const at = where(map.collection, childLocaleOf(t, map));
+		if (at === own) {
+			problems.push(
+				`children.${name}.collection: a child map can't write to the template's collection and locale`,
+			);
+		} else if (seen.has(at)) {
+			problems.push(
+				`children.${name}.collection: a child map can't write to the same collection and locale as child map "${seen.get(at)}"`,
+			);
+		} else seen.set(at, name);
+		if (Object.hasOwn(map.fields, map.parent)) {
+			problems.push(`children.${name}.parent: the parent field is also mapped in fields`);
+		}
+	}
+	return problems;
 }

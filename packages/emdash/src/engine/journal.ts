@@ -38,6 +38,8 @@ export type JournalTarget = {
 	resuming?: boolean;
 	/** The link row read before this write; a resumed write it names at the entry's `_rev` is known. */
 	link?: LinkRow | null;
+	/** Task 41: a child's map and its parent's key and link, which its journal row names. */
+	child?: { map: string; parentKey: string; parentLinkId: string };
 };
 
 function base(t: JournalTarget): Omit<JournalEntry, "kind" | "entryId"> {
@@ -48,6 +50,12 @@ function base(t: JournalTarget): Omit<JournalEntry, "kind" | "entryId"> {
 		collection,
 		locale,
 		sourceKey: t.sourceKey,
+		...(t.child === undefined
+			? {}
+			: {
+					childMap: t.child.map,
+					parent: { key: t.child.parentKey, linkId: t.child.parentLinkId },
+				}),
 		at: iso(t.deps),
 	};
 }
@@ -150,6 +158,8 @@ export function linkBefore(link: LinkRow): NonNullable<JournalBefore["link"]> {
 		...(link.owner === undefined ? {} : { owner: link.owner }),
 		...(link.ownerSource === undefined ? {} : { ownerSource: link.ownerSource }),
 		...(link.missing === undefined ? {} : { missing: link.missing }),
+		...(link.parent === undefined ? {} : { parent: link.parent }),
+		...(link.parentKey === undefined ? {} : { parentKey: link.parentKey }),
 	};
 }
 

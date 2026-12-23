@@ -474,9 +474,17 @@ export type Evaluation =
 			message: string;
 	  };
 
+/** Variables bound for an evaluation: a child map's `$parent` (template-format.md §13.1). */
+export type ExpressionBindings = { parent: unknown };
+
 export interface CompiledExpression {
-	/** Evaluates against one record. Never throws: failures come back as `ok: false`. */
-	evaluate(input: unknown): Promise<Evaluation>;
+	/**
+	 * Evaluates against one record, with `bindings` as variables. Never throws: failures come back
+	 * as `ok: false`.
+	 */
+	evaluate(input: unknown, bindings?: ExpressionBindings): Promise<Evaluation>;
+	/** The expression reads the variable `$parent` (Task 41: only a child map binds it). */
+	readonly readsParent?: boolean;
 }
 
 export type CompileResult =
@@ -529,7 +537,9 @@ function names(found: Iterable<string>): string {
  * When the expression is allowed, it returns the nodes that call a built-in on the context value
  * (`readsContext`), which evaluation charges for that value.
  */
-function checkTemplate(ast: unknown): { problem: string } | { readsContext: Set<object> } {
+function checkTemplate(
+	ast: unknown,
+): { problem: string } | { readsContext: Set<object>; readsParent: boolean } {
 	const nodes: Record<string, unknown>[] = [];
 	const seen = new Set<object>();
 	const stack: unknown[] = [ast];
@@ -572,6 +582,7 @@ function checkTemplate(ast: unknown): { problem: string } | { readsContext: Set<
 	let wildcard = false;
 	let groupBy = false;
 	let binding = false;
+	let readsParent = false;
 	const nondeterministic = new Set<string>();
 	const unavailable = new Set<string>();
 	const uncalled = new Set<string>();
@@ -585,6 +596,7 @@ function checkTemplate(ast: unknown): { problem: string } | { readsContext: Set<
 		if (typeof node.focus === "string" || typeof node.index === "string") binding = true;
 		if (node.type !== "variable" || typeof node.value !== "string") continue;
 		const name = node.value;
+		if (name === "parent") readsParent = true;
 		if (NONDETERMINISTIC_FUNCTIONS.has(name)) nondeterministic.add(name);
 		else if (ALLOWED_FUNCTIONS.has(name)) {
 			if (!called.has(node)) uncalled.add(name);
@@ -618,7 +630,7 @@ function checkTemplate(ast: unknown): { problem: string } | { readsContext: Set<
 			problem: `${names(uncalled)} can only be called directly in templates: built-in functions cannot be passed as values, bound to variables or partially applied`,
 		};
 	}
-	return { readsContext };
+	return { readsContext, readsParent };
 }
 
 /**
@@ -652,7 +664,7 @@ export function compileExpression(
 	}
 	const checked = checkTemplate(expr.ast());
 	if ("problem" in checked) return { ok: false, problem: checked.problem };
-	const { readsContext } = checked;
+	const { readsContext, readsParent } = checked;
 
 	// One count per evaluation: every frame of an evaluation shares its `base` environment.
 	type Frame = { base: object };
@@ -872,12 +884,20 @@ export function compileExpression(
 	return {
 		ok: true,
 		expression: {
-			async evaluate(input) {
+			readsParent,
+			async evaluate(input, bindings) {
 				if (arrayDepth(input) > ARRAY_MAX_DEPTH) {
 					return { ok: false, limit: true, message: ARRAY_DEPTH_PROBLEM };
 				}
+				if (bindings !== undefined && arrayDepth(bindings.parent) > ARRAY_MAX_DEPTH) {
+					return { ok: false, limit: true, message: ARRAY_DEPTH_PROBLEM };
+				}
 				try {
-					return { ok: true, value: await expr.evaluate(input) };
+					const value =
+						bindings === undefined
+							? await expr.evaluate(input)
+							: await expr.evaluate(input, { parent: bindings.parent });
+					return { ok: true, value };
 				} catch (e) {
 					const limit =
 						e instanceof StepLimitError || (isJsonataFailure(e) && LIMIT_CODES.has(e.code));

@@ -35,6 +35,7 @@ import {
 	capWarnings,
 	type EngineDeps,
 	emptyCounters,
+	fromMissing,
 	iso,
 	type Job,
 	type JournalBefore,
@@ -105,6 +106,16 @@ const REQUIRED_MESSAGE =
 
 const ROLLBACK_ACTIONS: ReadonlySet<string> = new Set(["delete", "trash", "revert", "restore"]);
 
+/**
+ * Task 41: the field snapshot of a journal row's collection: its child map's (`Job.children`),
+ * or the job's.
+ */
+function targetsOf(job: Job, journal: JournalEntry): Job["targetFields"] {
+	return journal.childMap === undefined
+		? job.targetFields
+		: (job.children?.[journal.childMap]?.targetFields ?? {});
+}
+
 /** The counter a rollback row counts toward: reverted, or planned to be, as `reverted`. */
 function counterOf(row: RowFields): keyof Counters | null {
 	switch (row.status) {
@@ -138,7 +149,8 @@ export function undoKind(
 		case "restore":
 			return "recovered";
 		case "revert":
-			return missingFrom !== undefined && seq >= missingFrom ? "recovered" : "restored";
+			// Task 41: a parent's cascaded children sit just below the phase's first row.
+			return missingFrom !== undefined && fromMissing(seq, missingFrom) ? "recovered" : "restored";
 		default:
 			return null;
 	}
@@ -220,8 +232,7 @@ export async function rollbackRetryPass(
 			return { done: true };
 		}
 		for (const { data: row } of page.items) {
-			const key = journalKey(originalOf(job), linkKey(collection, locale, row.sourceKey ?? ""));
-			const entry = await deps.journal.get(key);
+			const entry = await journalOf(deps, job, row, collection, locale);
 			if (processed > 0 && entry && !affordable(cache, entry)) return { done: false };
 			// A journal row is only deleted with its job, which retention keeps meanwhile.
 			if (entry) await revertRow(deps, job, entry, { retry: true, cache });
@@ -230,6 +241,29 @@ export async function rollbackRetryPass(
 			if (processed >= limit || outOfTime(deps, job, started)) return { done: false };
 		}
 	}
+}
+
+/**
+ * The journal row a rollback row reverted: by its link key, or (Task 41) for a child's row, whose
+ * key is in its map's collection, by its seq, which a rollback row shares with its journal row.
+ */
+async function journalOf(
+	deps: EngineDeps,
+	job: Job,
+	row: RecordRow,
+	collection: string,
+	locale: string,
+): Promise<JournalEntry | null> {
+	if (row.childMap === undefined) {
+		return deps.journal.get(
+			journalKey(originalOf(job), linkKey(collection, locale, row.sourceKey ?? "")),
+		);
+	}
+	const page = await deps.journal.query({
+		where: { jobId: originalOf(job), seq: row.seq },
+		limit: 1,
+	});
+	return page.items[0]?.data ?? null;
 }
 
 /**
@@ -297,6 +331,10 @@ async function revertRow(
 			start: 0,
 			end: 0,
 			...fields,
+			// Task 41 (§13.5): a child's row names its map and its parent.
+			...(journal.childMap === undefined
+				? {}
+				: { childMap: journal.childMap, parentKey: journal.parent?.key ?? "" }),
 			...(fields.errors ? { errors: capErrors(fields.errors) } : {}),
 			...(fields.warnings ? { warnings: capWarnings(fields.warnings) } : {}),
 			updatedAt: iso(deps),
@@ -317,11 +355,38 @@ async function revertRow(
 			errors: [{ code: e.code, message: e.message }],
 		};
 	}
+	const orphaned = await parentRemoved(deps, job, journal, row);
+	if (orphaned !== null) ctx.warnings.push(orphaned);
 	if (ctx.warnings.length > 0)
 		row = { ...row, warnings: [...(row.warnings ?? []), ...ctx.warnings] };
 	await save(row);
 	if (existing && opts.retry) countRow(job, existing, journal.seq, -1);
 	countRow(job, row, journal.seq);
+}
+
+/**
+ * Task 41 (§13.5): a child the rollback leaves as it is, whose parent the job created, keeps its
+ * link to that parent, which the rollback removes after it (newest first) unless the parent
+ * changed since: the row says so, as the parent's fate is not known yet.
+ */
+async function parentRemoved(
+	deps: EngineDeps,
+	job: Job,
+	journal: JournalEntry,
+	row: RowFields,
+): Promise<RecordError | null> {
+	if (journal.parent === undefined || row.status === "reverted" || row.status === "writing") {
+		return null;
+	}
+	if (row.status === "planned" && row.action !== undefined && ROLLBACK_ACTIONS.has(row.action)) {
+		return null;
+	}
+	const parent = await deps.journal.get(journalKey(originalOf(job), journal.parent.linkId));
+	if (parent?.kind !== "create") return null;
+	return {
+		code: "rollback_parent_removed",
+		message: `Kept its link to its parent ${journal.parent.key}, which this rollback removes unless the parent changed since`,
+	};
 }
 
 type RowCtx = {
@@ -598,7 +663,7 @@ async function restoredLinks(
 		});
 	}
 	for (const [field, ids] of Object.entries(links.references ?? {})) {
-		const target = job.targetFields?.[field]?.targetCollection ?? journal.collection;
+		const target = targetsOf(job, journal)?.[field]?.targetCollection ?? journal.collection;
 		const kept: string[] = [];
 		// An ID the entry still holds exists; only the others are looked up.
 		const held = new Set((entry.references?.[field] ?? []).map((r) => r.id));
@@ -835,7 +900,8 @@ async function restoreChanged(
 		...(resumedAt < 5 ? Object.entries(before.draft ?? {}) : []),
 	]
 		.filter(
-			([field, value]) => (value ?? null) === null && job.targetFields?.[field]?.required === true,
+			([field, value]) =>
+				(value ?? null) === null && targetsOf(job, journal)?.[field]?.required === true,
 		)
 		.map(([field]) => field);
 	if (emptied.length > 0) {
@@ -927,7 +993,7 @@ async function restoreChanged(
 			hasLive || before.slug !== undefined || before.links !== undefined
 				? run(1, {
 						step: "update",
-						...(hasLive ? { data: restoredData(before.live, job.targetFields) } : {}),
+						...(hasLive ? { data: restoredData(before.live, targetsOf(job, journal)) } : {}),
 						...(before.slug === undefined ? {} : { slug: before.slug }),
 						...links,
 					})
@@ -946,7 +1012,7 @@ async function restoreChanged(
 		async () => (before.draft === undefined && state.hasDraft ? run(4, { step: "discard" }) : null),
 		async () =>
 			before.draft !== undefined && Object.keys(before.draft).length > 0
-				? run(5, { step: "update", data: restoredData(before.draft, job.targetFields) })
+				? run(5, { step: "update", data: restoredData(before.draft, targetsOf(job, journal)) })
 				: null,
 		async () => {
 			const at = before.scheduledAt;
@@ -1058,6 +1124,9 @@ async function handBack(
 			? { ownerSource: before.link.ownerSource }
 			: {}),
 		...(before.link.missing === undefined ? {} : { missing: before.link.missing }),
+		// Task 41: a child's parent link, as it was.
+		...(before.link.parent === undefined ? {} : { parent: before.link.parent }),
+		...(before.link.parentKey === undefined ? {} : { parentKey: before.link.parentKey }),
 	});
 }
 

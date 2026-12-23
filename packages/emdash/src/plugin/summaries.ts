@@ -46,6 +46,9 @@ const UPLOAD_KEY_RE = new RegExp(
 /** `not_agent`: the job was not made by the agent tools, which therefore cannot advance it. */
 export type Next = "next_batch" | "wait" | "done" | "stopped" | "not_agent";
 
+/** The counters of a job's children (Task 41). */
+type ChildCounter = "childrenCreated" | "childrenUpdated" | "childrenRemoved";
+
 export interface JobSummary {
 	id: string;
 	kind: "import" | "rollback";
@@ -65,7 +68,8 @@ export interface JobSummary {
 	/** `job.missingLimit`; null without `rules.missing`. False or null on agent jobs. */
 	missing: { maxPercent: number } | false | null;
 	processed: number;
-	counters: Required<Job["counters"]>;
+	/** Task 41: the children counters only for a job whose template has `children`. */
+	counters: Required<Omit<Job["counters"], ChildCounter>> & Pick<Job["counters"], ChildCounter>;
 	missingPhase?: {
 		stage: "count" | "act" | "done";
 		verdict?: "act" | "refused" | "skipped";
@@ -217,7 +221,18 @@ export function summarize(stored: Job, now: number): JobSummary {
 		publish: job.publish,
 		missing: job.missingLimit ?? null,
 		processed: processedOf(job),
-		counters: { ...counters, reverted: counters.reverted ?? 0, removed: counters.removed ?? 0 },
+		counters: {
+			...counters,
+			reverted: counters.reverted ?? 0,
+			removed: counters.removed ?? 0,
+			...(job.children === undefined
+				? {}
+				: {
+						childrenCreated: counters.childrenCreated ?? 0,
+						childrenUpdated: counters.childrenUpdated ?? 0,
+						childrenRemoved: counters.childrenRemoved ?? 0,
+					}),
+		},
 		...(missing === undefined
 			? {}
 			: {

@@ -135,13 +135,19 @@ export async function createRollback(
 		batchSize,
 		budgetMs,
 		...(original.targetFields === undefined ? {} : { targetFields: original.targetFields }),
+		// Task 41: each child map's field snapshot, for its children's journal rows.
+		...(original.children === undefined ? {} : { children: original.children }),
 		warnings,
 		// Journal rows are read newest first, below `cursor.seq`.
 		cursor: { offset: 0, seq: Number.MAX_SAFE_INTEGER },
 		counters: { ...emptyCounters(), reverted: 0 },
 		// M7b (plan Ruling 7): the split of `reverted`, and where the original's missing phase began.
 		undo: { deleted: 0, restored: 0, recovered: 0 },
-		...(original.missing === undefined ? {} : { missingFrom: original.missing.fromSeq }),
+		...(original.missing !== undefined
+			? { missingFrom: original.missing.fromSeq }
+			: original.childMissing !== undefined
+				? { missingFrom: original.childMissing.fromSeq }
+				: {}),
 		lease: null,
 		phase: "import",
 		retryFromSeq: Number.MAX_SAFE_INTEGER,
