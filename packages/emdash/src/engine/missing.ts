@@ -20,11 +20,15 @@ import { ContentWriteError, type EntrySnapshot, JOB_LEVEL_WRITE_ERRORS } from ".
 import { COST_CALL, COST_READ, LookupCache } from "./resolve.js";
 import { decodeRev } from "./revs.js";
 import { holdsScheduled, sweptSince } from "./rules.js";
-import { type ChildMap, childTemplateOf } from "./template.js";
+import { type ChildMap, childLocaleOf, childTemplateOf } from "./template.js";
 import {
 	bump,
+	CASCADE_SLOTS,
+	CASCADE_SPAN,
 	type ChildMissingState,
+	cascadeSeq,
 	type EngineDeps,
+	fromMissing,
 	iso,
 	type Job,
 	type JournalEntry,
@@ -369,11 +373,12 @@ async function actStage(
 	cache: LookupCache,
 ): Promise<Outcome> {
 	const action = actionOf(job);
-	let decided = await repair(deps, job, m, cache, true);
-	let seq = m.fromSeq + m.rows;
+	const work: Work = { units: await repair(deps, job, m, cache, true) };
+	// Task 41: a parent removed in an earlier batch whose children are not all decided yet.
+	if (!(await cascade(deps, job, m, action, cache, limit, work))) return { done: false };
 	let pages = 0;
 	for (;;) {
-		const size = Math.min(LINK_PAGE, limit - decided);
+		const size = Math.min(LINK_PAGE, limit - work.units);
 		// `repair` may have settled the batch's whole limit: no page then, so no entry past it.
 		if (size <= 0) return { done: false };
 		if (pages > 0 && !fits(cache, pages, size, ACT_RESERVE)) return { done: false };
@@ -392,19 +397,19 @@ async function actStage(
 			if (s?.imported) continue;
 			// A row this phase already decided; `repair` settled a `writing` one.
 			if (s?.own) continue;
-			const ctx: ActCtx = { deps, job, m, link, action, cache };
-			// Task 41 (§13.4 "With its parent"): the parent's children first, so a rollback, newest
-			// first, restores the parent before them. A batch may stop among them: the page is read
-			// again, and the children decided already are passed over.
-			const cascaded = await cascade(ctx, limit - decided);
-			m.rows += cascaded.rows;
-			decided += cascaded.rows;
-			seq = m.fromSeq + m.rows;
-			if (!cascaded.done) return { done: false };
-			await decideNew(ctx, seq);
-			seq++;
+			// Task 41: cascaded children may have taken the batch's room; the page is read again.
+			if (work.units >= limit || (work.units > 0 && cache.budget - cache.spent < ACT_RESERVE)) {
+				return { done: false };
+			}
+			const seq = m.fromSeq + m.rows;
+			const row = await decideNew({ deps, job, m, link, action, cache }, seq);
 			m.rows++;
-			decided++;
+			work.units++;
+			// Task 41 (§13.4 "With its parent"): the children go only once the parent went.
+			if (row.status === "removed" || row.status === "planned") {
+				m.cascade = { seq, sourceKey: link.sourceKey, entryId: link.entryId, next: 0 };
+				if (!(await cascade(deps, job, m, action, cache, limit, work))) return { done: false };
+			}
 		}
 		if (!page.hasMore || page.cursor === undefined) {
 			delete m.cursor;
@@ -432,27 +437,53 @@ function actionOf(job: Job): MissingAction {
 async function repair(
 	deps: EngineDeps,
 	job: Job,
-	m: Pick<MissingState, "fromSeq" | "rows" | "found" | "removed">,
+	m: MissingState | ChildMissingState,
 	cache: LookupCache,
 	restart: boolean,
 ): Promise<number> {
 	let settled = 0;
+	// Rows at whole seqs below `counted` are counted. Task 41: a parent's cascaded children sit
+	// just below its row, so the rows a lost release left start at the pending cascade's next
+	// child, or just below the next parent's seq.
+	const counted = m.fromSeq + m.rows;
+	const phase = "owned" in m ? m : null;
+	const pending = phase?.cascade;
+	const from =
+		pending === undefined ? counted - CASCADE_SPAN : cascadeSeq(pending.seq, pending.next);
+	let children = pending === undefined ? null : { seq: pending.seq, next: pending.next };
 	let cursor: string | undefined;
 	do {
 		cache.spend(COST_CALL);
 		const page = await deps.records.query({
-			where: { jobId: job.id, seq: { gte: m.fromSeq + m.rows } },
+			where: { jobId: job.id, seq: { gte: from } },
 			orderBy: { seq: "asc" },
 			limit: LINK_PAGE,
 			...(cursor === undefined ? {} : { cursor }),
 		});
 		for (const { data: row } of page.items) {
+			if (Number.isInteger(row.seq) && row.seq < counted) continue;
+			let status = row.status;
 			if (row.status === "writing") {
+				const fields = await settleWriting(deps, job, m, row, cache, restart);
 				// Without `restart`, a row left `writing` stays past `rows`, for a resume to settle.
-				if (!(await settleWriting(deps, job, m, row, cache, restart)) && !restart) return settled;
+				if (fields === null && !restart) return settled;
+				if (fields !== null) status = fields.status;
 				settled++;
 			} else tally(job, tallyOf(job, m, row), row);
-			m.rows = Math.max(m.rows, row.seq + 1 - m.fromSeq);
+			if (phase !== null && row.childMap !== undefined) {
+				// A cascaded child: its parent's row follows it, at the next whole seq.
+				const parentSeq = Math.ceil(row.seq);
+				const index =
+					Math.round((row.seq - parentSeq + CASCADE_SPAN) * (CASCADE_SLOTS / CASCADE_SPAN)) - 1;
+				if (children?.seq !== parentSeq) children = { seq: parentSeq, next: 0 };
+				children.next = Math.max(children.next, index + 1);
+			} else if (phase !== null && row.sourceKey !== null && row.entryId !== null) {
+				if (status === "removed" || status === "planned") {
+					const next = children?.seq === row.seq ? children.next : 0;
+					phase.cascade = { seq: row.seq, sourceKey: row.sourceKey, entryId: row.entryId, next };
+				}
+			}
+			m.rows = Math.max(m.rows, Math.ceil(row.seq + 1 - m.fromSeq));
 		}
 		cursor = page.hasMore ? page.cursor : undefined;
 	} while (cursor !== undefined);
@@ -471,7 +502,7 @@ async function repair(
  *   Ruling 14); without, the row is left for a resume;
  * - any other link, or none: the call may have landed on an entry the job can no longer prove,
  *   so `missing_unverified`, no link put, and the journal row stays for a rollback.
- * Returns whether the row was settled.
+ * Returns the row it settled as, null when it was not settled.
  */
 async function settleWriting(
 	deps: EngineDeps,
@@ -480,13 +511,13 @@ async function settleWriting(
 	row: RecordRow,
 	cache: LookupCache,
 	restart: boolean,
-): Promise<boolean> {
+): Promise<RowFields | null> {
 	// Task 41: a child's row is settled in its map's view, with the action it was decided with.
 	const child = childOfRow(parentJob, row);
 	const job = child?.view ?? parentJob;
 	const m = tallyOf(parentJob, parentM, row);
 	const { collection, locale } = job.template;
-	if (row.sourceKey === null) return false;
+	if (row.sourceKey === null) return null;
 	const key = linkKey(collection, locale, row.sourceKey);
 	const action = child?.action ?? actionOf(job);
 	cache.spend(COST_CALL);
@@ -504,7 +535,7 @@ async function settleWriting(
 		};
 		await saver({ deps, job }, row.seq)(fields);
 		tally(job, m, fields);
-		return true;
+		return fields;
 	}
 	const ctx: ActCtx = {
 		deps,
@@ -538,13 +569,12 @@ async function settleWriting(
 	if (fields !== null) {
 		await save(fields);
 		tally(ctx.job, ctx.m, fields);
-		return true;
+		return fields;
 	}
-	if (!restart) return false;
+	if (!restart) return null;
 	cache.spend(COST_CALL);
 	await deps.journal.delete(journalKey(job.id, key));
-	await decideNew(ctx, row.seq);
-	return true;
+	return decideNew(ctx, row.seq);
 }
 
 /**
@@ -736,9 +766,9 @@ async function verdictOf(ctx: ActCtx, entry: EntrySnapshot | null): Promise<Miss
  * Decides a candidate the phase has no row for yet (or a stopped one starts over), and saves its
  * row at `seq`. A left-alone row of a real run deletes the journal row under its key (plan
  * Ruling 14): a batch that stopped between the journal put and the `writing` row left one, and
- * sent no call.
+ * sent no call. Returns the row.
  */
-async function decideNew(ctx: ActCtx, seq: number): Promise<void> {
+async function decideNew(ctx: ActCtx, seq: number): Promise<RowFields> {
 	const { deps, job, m, link, action, cache } = ctx;
 	const { collection, locale } = job.template;
 	const save = saver(ctx, seq);
@@ -753,6 +783,8 @@ async function decideNew(ctx: ActCtx, seq: number): Promise<void> {
 		} else if (m.removed >= m.found) left = unchanged(ctx, entry.id, "missing_over_count");
 		if (left !== null) {
 			if (!job.dryRun) await dropJournal(ctx);
+			// Task 41: a gone child is no longer its parent's, so later steps stop counting it.
+			if (!job.dryRun && entry === null) await unlinkChild(ctx);
 			row = left;
 		} else if (entry === null) {
 			throw new Error("unreachable: an act verdict without an entry");
@@ -779,6 +811,16 @@ async function decideNew(ctx: ActCtx, seq: number): Promise<void> {
 	}
 	await save(row);
 	tally(ctx.job, ctx.m, row);
+	return row;
+}
+
+/** Task 41: drops a gone child's link from its parent (`parent`, `parentKey`); the rest stays. */
+async function unlinkChild(ctx: ActCtx): Promise<void> {
+	if (ctx.child === undefined || ctx.link.parent === undefined) return;
+	const { parent: _parent, parentKey: _parentKey, ...link } = ctx.link;
+	const { collection, locale } = ctx.job.template;
+	ctx.cache.spend(COST_CALL);
+	await ctx.deps.links.put(linkKey(collection, locale, link.sourceKey), link);
 }
 
 /**
@@ -959,19 +1001,20 @@ function childLinks(
 	cache: LookupCache,
 	ref: string,
 	cursor: string | undefined,
+	limit = LINK_PAGE,
 ): ReturnType<EngineDeps["links"]["query"]> {
 	cache.spend(COST_CALL);
 	return deps.links.query({
 		where: { parent: ref },
-		limit: LINK_PAGE,
+		limit,
 		...(cursor === undefined ? {} : { cursor }),
 	});
 }
 
 /**
  * Task 41: for each of a map's child keys, whether a child of the map had it in this job (a row
- * a parent's processing wrote, in any pass), and whether a row of the step or the cascade from
- * `fromSeq` on decided it already.
+ * a parent's processing wrote, in any pass), and whether a row of the step or the cascade that
+ * began at `fromSeq` decided it already (`fromMissing`: the first parent's cascade sits below it).
  */
 async function childSeen(
 	deps: EngineDeps,
@@ -996,7 +1039,7 @@ async function childSeen(
 			for (const { data } of page.items) {
 				if (data.sourceKey === null || data.childMap !== map) continue;
 				if (data.parentSeq !== undefined) imported.add(data.sourceKey);
-				else if (data.seq >= fromSeq) decided.add(data.sourceKey);
+				else if (fromMissing(data.seq, fromSeq)) decided.add(data.sourceKey);
 			}
 			cursor = page.hasMore ? page.cursor : undefined;
 		} while (cursor !== undefined);
@@ -1004,47 +1047,35 @@ async function childSeen(
 	return { imported, decided };
 }
 
-/**
- * Whether the act stage would remove the parent `ctx.link` names, as `decideNew` decides it: the
- * entry is there, no verdict leaves it alone, the count allows it and it isn't locked. Only then
- * do its children go with it (§13.4).
- */
-async function wouldAct(ctx: ActCtx): Promise<boolean> {
-	const { deps, job, m, link, cache } = ctx;
-	const { collection, locale } = job.template;
-	if (m.removed >= m.found) return false;
-	try {
-		cache.spend(COST_MISSING_READ);
-		const entry = await deps.content.get(collection, locale, link.entryId);
-		if (entry === null || (await verdictOf(ctx, entry)) !== null) return false;
-		cache.spend(COST_CALL);
-		return !(await deps.content.isLocked(collection, locale, entry.id));
-	} catch (e) {
-		if (!(e instanceof ContentWriteError) || JOB_LEVEL_WRITE_ERRORS.has(e.code)) throw e;
-		return false;
-	}
-}
+/** What a batch of the act stage or the child step has decided (or, counting, read) so far. */
+type Work = { units: number };
 
 /**
- * Task 41 (§13.4 "With its parent"): before the act stage removes a parent, each map's children
- * linked to it get the milder of the parent's action and the map's `missing`, one row each,
- * under the parent's threshold (they count toward neither it nor the map's). At most `room`
- * rows: `done` false when more are left, for the next batch, which passes over the children
- * decided already. Rows go at the phase's next seqs; the caller adds `rows` to them.
+ * Task 41 (§13.4 "With its parent"): once the act stage removed (or, in a dry run, planned) the
+ * parent `m.cascade` names, each map's children linked to it get the milder of the parent's
+ * action and the map's `missing`, one row each under the parent's threshold (they count toward
+ * neither it nor the map's). Their rows sit just below the parent's (`cascadeSeq`), so a
+ * rollback, newest first, restores the parent before them. A batch may stop among them, at its
+ * limit or without room in its budget for one more: `m.cascade` keeps the parent for the next
+ * batch, which passes over the children decided already. Returns whether the cascade finished.
  */
-async function cascade(ctx: ActCtx, room: number): Promise<{ rows: number; done: boolean }> {
-	const { deps, job, link, action, cache } = ctx;
-	const m = job.missing;
+async function cascade(
+	deps: EngineDeps,
+	job: Job,
+	m: MissingState,
+	action: MissingAction,
+	cache: LookupCache,
+	limit: number,
+	work: Work,
+): Promise<boolean> {
+	const pending = m.cascade;
+	if (pending === undefined) return true;
 	const maps = Object.entries(job.template.children ?? {}).flatMap(([name, map]) => {
 		const childAction = milder(action, map.missing);
 		return childAction === null ? [] : [{ name, map, childAction }];
 	});
-	if (maps.length === 0 || m === undefined || !(await wouldAct(ctx))) {
-		return { rows: 0, done: true };
-	}
-	let rows = 0;
 	for (const { name, map, childAction } of maps) {
-		const ref = parentRef(job.template, name, map, link.entryId);
+		const ref = parentRef(job.template, name, map, pending.entryId);
 		let cursor: string | undefined;
 		do {
 			const page = await childLinks(deps, cache, ref, cursor);
@@ -1059,17 +1090,29 @@ async function cascade(ctx: ActCtx, room: number): Promise<{ rows: number; done:
 			);
 			for (const child of candidates) {
 				if (decided.has(child.sourceKey)) continue;
-				if (rows >= room || (rows > 0 && cache.budget - cache.spent < ACT_RESERVE)) {
-					return { rows, done: false };
+				if (work.units >= limit || cache.budget - cache.spent < ACT_RESERVE) return false;
+				if (pending.next + 1 >= CASCADE_SLOTS) {
+					throw new Error(`Entry ${pending.entryId} has more children than one cascade can take`);
 				}
-				const c = childCtx(ctx, job, name, map, link, child, childAction, CHILD_TALLY());
-				await decideNew(c, m.fromSeq + m.rows + rows);
-				rows++;
+				const c = childCtx(
+					{ deps, cache },
+					job,
+					name,
+					map,
+					pending,
+					child,
+					childAction,
+					CHILD_TALLY(),
+				);
+				await decideNew(c, cascadeSeq(pending.seq, pending.next));
+				pending.next++;
+				work.units++;
 			}
 			cursor = page.hasMore ? page.cursor : undefined;
 		} while (cursor !== undefined);
 	}
-	return { rows, done: true };
+	delete m.cascade;
+	return true;
 }
 
 /** The `maxPercent` of a child map without one (§13.4). */
@@ -1088,6 +1131,7 @@ export function enterChildStep(job: Job): Outcome {
 	if (prev?.pass === pass) return { done: prev.stage === "done" };
 	const missingEnd = job.missing === undefined ? 0 : job.missing.fromSeq + job.missing.rows;
 	const prevEnd = prev === undefined ? 0 : prev.fromSeq + prev.rows;
+	const retry = job.phase === "retry";
 	job.phase = "missing";
 	job.childMissing = {
 		pass,
@@ -1099,11 +1143,17 @@ export function enterChildStep(job: Job): Outcome {
 		linked: 0,
 		found: 0,
 		removed: 0,
+		...(retry ? { retry: true as const } : {}),
 	};
 	return { done: false };
 }
 
-/** A batch of the child step: each removing map's count stage, then its act stage. */
+/**
+ * A batch of the child step: each removing map's count stage, then its act stage. The stages
+ * share the batch's limit (entries read or decided, `Work`), and the batch moves to another stage
+ * only with room for one more decided entry, as the act stage does, so one batch stays within
+ * the Workers caps whatever stages it spans.
+ */
 export async function childStepPass(
 	deps: EngineDeps,
 	job: Job,
@@ -1114,6 +1164,7 @@ export async function childStepPass(
 	const step = job.childMissing;
 	if (step === undefined) return { done: true };
 	const maps = removingMaps(job.template);
+	const work: Work = { units: 0 };
 	for (;;) {
 		if (step.stage === "done") return { done: true };
 		const entry = maps[step.map];
@@ -1129,10 +1180,19 @@ export async function childStepPass(
 		}
 		const out =
 			step.stage === "count"
-				? await childCount(deps, job, step, name, map, limit, cache)
-				: await childAct(deps, job, step, name, map, limit, cache);
+				? await childCount(deps, job, step, name, map, limit, cache, work)
+				: await childAct(deps, job, step, name, map, limit, cache, work);
 		if (!out.done || outOfTime(deps, job, started)) return { done: false };
+		const more = !stepDone(step) && maps[step.map] !== undefined;
+		if (more && (work.units >= limit || cache.budget - cache.spent < ACT_RESERVE)) {
+			return { done: false };
+		}
 	}
+}
+
+/** Whether the step is done; a function, so a stage the calls above moved is read afresh. */
+function stepDone(step: ChildMissingState): boolean {
+	return step.stage === "done";
 }
 
 function addWarning(job: Job, warning: string): void {
@@ -1143,6 +1203,7 @@ function nextMap(step: ChildMissingState): void {
 	step.map++;
 	step.stage = "count";
 	step.nextSeq = 0;
+	delete step.linkCursor;
 	step.linked = 0;
 	step.found = 0;
 	step.removed = 0;
@@ -1163,7 +1224,8 @@ function stepParent(
 /**
  * Pages the job's first-pass rows from `step.nextSeq` and hands each parent the step judges to
  * `each`; a parent with a keyless child gets the job warning instead (§13.4 "Which parents").
- * `each` returns false to stop the batch at that parent, which the next batch reads again.
+ * `each` returns false to stop the batch at that parent, which the next batch reads again; so
+ * does a spent budget, before the next parent.
  */
 async function eachParent(
 	deps: EngineDeps,
@@ -1183,7 +1245,8 @@ async function eachParent(
 		for (const { data: row } of page.items) {
 			const parent = stepParent(row, step, name);
 			if (parent?.children?.maps[name] === "keyless") addWarning(job, KEYLESS_CHILD_WARNING);
-			else if (parent !== null && !(await each(parent))) return { done: false };
+			else if (parent !== null && (cache.exhausted || !(await each(parent))))
+				return { done: false };
 			step.nextSeq = Math.floor(row.seq) + 1;
 		}
 		if (!page.hasMore) return { done: true };
@@ -1192,7 +1255,13 @@ async function eachParent(
 	return { done: false };
 }
 
-/** The count stage of a map (§13.4 "The threshold"), at most `limit` parents a batch. */
+/**
+ * The count stage of a map (§13.4 "The threshold"), as the missing phase counts: the candidate
+ * children of the parents read (`linked`), and the unseen ones whose entry exists (`found`), one
+ * `content.get` each. At most `limit` parents a batch, and reads within the batch's shared limit:
+ * a parent's child links are paged, and a stopped batch keeps the page it stopped at
+ * (`linkCursor`), so a parent emptied of 1,000 children is counted across batches.
+ */
 async function childCount(
 	deps: EngineDeps,
 	job: Job,
@@ -1201,27 +1270,40 @@ async function childCount(
 	map: ChildMap,
 	limit: number,
 	cache: LookupCache,
+	work: Work,
 ): Promise<Outcome> {
+	const collection = map.collection;
+	const locale = childLocaleOf(job.template, map);
 	let parents = 0;
 	const out = await eachParent(deps, job, step, name, cache, async (row) => {
 		if (parents >= limit) return false;
 		parents++;
-		let linked = 0;
-		let found = 0;
-		let cursor: string | undefined;
 		const ref = parentRef(job.template, name, map, row.entryId);
+		let cursor = step.linkCursor;
 		do {
-			const page = await childLinks(deps, cache, ref, cursor);
+			const size = Math.min(LINK_PAGE, limit - work.units);
+			if (size <= 0) return false;
+			const page = await childLinks(deps, cache, ref, cursor, size);
 			const candidates = page.items.map((i) => i.data).filter((l) => isCandidate(l, job));
 			const keys = candidates.map((l) => l.sourceKey);
 			const { imported } = await childSeen(deps, job, step.fromSeq, name, keys, cache);
-			linked += candidates.length;
-			found += candidates.filter((l) => !imported.has(l.sourceKey)).length;
+			let found = 0;
+			for (const link of candidates) {
+				if (imported.has(link.sourceKey)) continue;
+				cache.spend(COST_MISSING_READ);
+				work.units++;
+				if ((await deps.content.get(collection, locale, link.entryId)) !== null) found++;
+			}
+			// A page's tallies reach the step with its cursor, so a stopped batch counts it once.
+			step.linked += candidates.length;
+			step.found += found;
 			cursor = page.hasMore ? page.cursor : undefined;
+			if (cursor === undefined) delete step.linkCursor;
+			else {
+				step.linkCursor = cursor;
+				if (cache.exhausted) return false;
+			}
 		} while (cursor !== undefined);
-		// A parent's tallies reach the step with the next seq, so a stopped batch counts it once.
-		step.linked += linked;
-		step.found += found;
 		return true;
 	});
 	if (!out.done) return out;
@@ -1229,12 +1311,14 @@ async function childCount(
 	if (step.found === 0) nextMap(step);
 	else if (step.found * 100 > maxPercent * step.linked) {
 		const p = Math.ceil((step.found * 100) / step.linked);
-		addWarning(
-			job,
-			`${step.found} of the ${step.linked} ${name} of the records read are not in the feed (${p}%), more than the limit of ${maxPercent}%`,
-		);
+		const what = `${step.found} of the ${step.linked} ${name} of the records read are not in the feed (${p}%), more than the limit of ${maxPercent}%`;
+		addWarning(job, job.dryRun ? `${what}, so a real run would leave them alone` : what);
 		step.refused = [...(step.refused ?? []), name];
-		nextMap(step);
+		// A dry run still plans the rows, as the missing phase's does (Ruling 16).
+		if (job.dryRun) {
+			step.stage = "act";
+			step.nextSeq = 0;
+		} else nextMap(step);
 	} else {
 		step.stage = "act";
 		step.nextSeq = 0;
@@ -1245,7 +1329,8 @@ async function childCount(
 /**
  * The act stage of a map (§13.4): each candidate child of a parent read that no child of the map
  * had the key of is decided as the missing phase decides an entry, with the map's action, one
- * row each after the step's earlier rows, at most `limit` a batch.
+ * row each after the step's earlier rows, within the batch's shared limit, and only with room in
+ * the budget for one more (`ACT_RESERVE`).
  */
 async function childAct(
 	deps: EngineDeps,
@@ -1255,9 +1340,10 @@ async function childAct(
 	map: ChildMap,
 	limit: number,
 	cache: LookupCache,
+	work: Work,
 ): Promise<Outcome> {
 	const action: MissingAction = map.missing === "unpublish" ? "unpublish" : "trash";
-	let decided = await repair(deps, job, step, cache, true);
+	work.units += await repair(deps, job, step, cache, true);
 	const out = await eachParent(deps, job, step, name, cache, async (row) => {
 		const ref = parentRef(job.template, name, map, row.entryId);
 		let cursor: string | undefined;
@@ -1268,11 +1354,11 @@ async function childAct(
 			const seen = await childSeen(deps, job, step.fromSeq, name, keys, cache);
 			for (const link of candidates) {
 				if (seen.imported.has(link.sourceKey) || seen.decided.has(link.sourceKey)) continue;
-				if (decided >= limit) return false;
+				if (work.units >= limit || cache.budget - cache.spent < ACT_RESERVE) return false;
 				const ctx = childCtx({ deps, cache }, job, name, map, row, link, action, step);
 				await decideNew(ctx, step.fromSeq + step.rows);
 				step.rows++;
-				decided++;
+				work.units++;
 			}
 			cursor = page.hasMore ? page.cursor : undefined;
 		} while (cursor !== undefined);

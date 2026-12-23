@@ -35,6 +35,7 @@ import {
 	capWarnings,
 	type EngineDeps,
 	emptyCounters,
+	fromMissing,
 	iso,
 	type Job,
 	type JournalBefore,
@@ -148,7 +149,8 @@ export function undoKind(
 		case "restore":
 			return "recovered";
 		case "revert":
-			return missingFrom !== undefined && seq >= missingFrom ? "recovered" : "restored";
+			// Task 41: a parent's cascaded children sit just below the phase's first row.
+			return missingFrom !== undefined && fromMissing(seq, missingFrom) ? "recovered" : "restored";
 		default:
 			return null;
 	}
@@ -363,8 +365,9 @@ async function revertRow(
 }
 
 /**
- * Task 41 (§13.5): a child the rollback leaves as it is, whose parent the job created and the
- * rollback removes, keeps its link to the removed parent: its row says so.
+ * Task 41 (§13.5): a child the rollback leaves as it is, whose parent the job created, keeps its
+ * link to that parent, which the rollback removes after it (newest first) unless the parent
+ * changed since: the row says so, as the parent's fate is not known yet.
  */
 async function parentRemoved(
 	deps: EngineDeps,
@@ -382,7 +385,7 @@ async function parentRemoved(
 	if (parent?.kind !== "create") return null;
 	return {
 		code: "rollback_parent_removed",
-		message: `Kept its link to its parent ${journal.parent.key}, which this rollback removes`,
+		message: `Kept its link to its parent ${journal.parent.key}, which this rollback removes unless the parent changed since`,
 	};
 }
 

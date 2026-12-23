@@ -201,7 +201,9 @@ async function release(deps: EngineDeps, job: Job, holder: string, outcome: Outc
 		let status = stored.status;
 		if (status === "running")
 			status = outcome.error ? "failed" : outcome.done ? "completed" : "running";
-		const finishedRetry = outcome.done && job.phase === "retry";
+		// Task 41: a child step that follows a retry finishes that retry.
+		const finishedRetry =
+			outcome.done && (job.phase === "retry" || job.childMissing?.retry === true);
 		const next: Job = {
 			...stored,
 			status,
@@ -257,7 +259,10 @@ export async function processRecord(
 		// Only reached after a crash: the batch that wrote this row never saved its cursor and counters.
 		const counter = counterFor(existing);
 		if (counter) bump(job.counters, counter);
-		if (unkeyedRow(existing)) job.unkeyed = (job.unkeyed ?? 0) + 1;
+		// Task 41: a keyless child never stops the missing phase (§13.3).
+		if (unkeyedRow(existing) && existing.childMap === undefined) {
+			job.unkeyed = (job.unkeyed ?? 0) + 1;
+		}
 		if (warnedRow(existing)) job.warned = (job.warned ?? 0) + 1;
 		return existing;
 	}

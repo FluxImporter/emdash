@@ -7,7 +7,8 @@ two disagree, §13 wins.
 
 A child is written by the same code as a record. For each map, `engine/children.ts` builds a **child view** of the job:
 the job object with `template` replaced by the map's write template (the map's `collection`, `locale`, `key`, `slug`
-and `fields`, the template's `rules.mode` and `rules.protectEdited`, no owner, no `missing`, no `updateFields`) and
+and `fields`, the template's `rules.mode` and `rules.protectEdited`, its `source` without `filter`, which selects
+parent records only (§13.1), no owner, no `missing`, no `updateFields`) and
 `targetFields` replaced by the child collection's snapshot, which job creation stores in `Job.children[map]`. The
 parent link is one more mapping of the write template: a `reference` mapping (`match: "id"`) under the map's `parent`
 field, whose single value is the parent entry's ID. It resolves like any reference (one `findEntry` by ID, cached for
@@ -56,24 +57,34 @@ stored parent with the new one.
 
 `missing.ts` gains two steps, both run only for real imports and dry runs that aren't agent or rollback jobs:
 
-- **Cascade**, inside the missing phase's act stage. When a parent will be trashed or unpublished (its entry is
-  there, no verdict leaves it alone, the count allows it and it isn't locked: read once more before the parent is
-  decided), its children through each map whose `missing` isn't `leave` are decided first, each with the milder of the
-  two actions, then the parent. A parent whose own call then fails (a plugin refuses it, or it changed in between) has
-  had its children removed already; a rollback restores them. The children's rows come before their parent's, so a rollback, which undoes newest first, restores the
-  parent before its children. A batch may stop part way through a parent's children; the next one skips the
-  children it already decided and finishes the parent.
+- **Cascade**, inside the missing phase's act stage. The parent is decided first, at its whole seq `S`. Only once its
+  row is `removed` (or `planned` in a dry run) do its children through each map whose `missing` isn't `leave` follow,
+  each with the milder of the two actions, under the parent's threshold. A parent left alone (a plugin refuses its
+  trash, it changed or is locked) keeps its children untouched, with no rows. The children's rows take seqs just below
+  the parent's, `S - 1/64 + (i + 1) / 2^26` (`cascadeSeq`), above any record's children (`childSeq` stays below
+  1000/1024), so a rollback, which undoes newest first, restores the parent before its children. A batch may stop
+  part way through them, at its limit or without `ACT_RESERVE` left in its budget: `missing.cascade` keeps the parent
+  (its seq, key, entry and the next index), and the next batch finishes them before it reads another page. Crash
+  repair rebuilds that cursor from the rows a lost release left. Since the parent goes first, a parent that changes
+  between two batches of its cascade has already been removed, and its remaining children still follow it.
 - **The child step** (`Job.childMissing`), after the missing phase, or after the first pass when there is none, and
-  after a retry (which starts a new pass: `Job.childPass` + 1). The job stays in phase `missing` while it runs. For
-  each map with `trash` or `unpublish`, a count stage pages the parent rows read in this pass that read the map, then
-  each parent's child links (the `parent` index), and counts the candidates and the unseen ones. Unlike the missing
-  phase it doesn't read each unseen entry: the threshold is about what left the feed, and the act stage's verdicts
-  still leave a gone or edited entry alone. Past `maxPercent` it changes nothing, warns, records the map in
-  `childMissing.refused`, and a schedule pauses. Otherwise an act stage decides each unseen child as the missing phase
-  decides an entry, with the same leave-alone codes, never more than the count found. A map no parent listed
-  (`Job.childListed`) is skipped with its warning; a parent with a keyless child is skipped with its warning. The
-  rows of the step and of the cascade name the map and the parent key but no `parentSeq`, which is how "seen" tells
-  them from the rows a parent's processing wrote.
+  after a retry (which starts a new pass: `Job.childPass` + 1). The job stays in phase `missing` while it runs; a step
+  that follows a retry (`childMissing.retry`) ends the job as a finished retry does (phase `import`, a dry run's planned
+  terms dropped). For each map with `trash` or `unpublish`, a count stage pages the parent rows read in this pass that
+  read the map, then each parent's child links (the `parent` index), and counts the candidates and, as the missing
+  phase does, the unseen ones whose entry still exists, one read each. A parent's links are paged, and a stopped batch
+  keeps its place in them (`childMissing.linkCursor`), so a parent emptied of 1,000 children is counted across
+  batches. Past `maxPercent` it changes nothing, warns, records the map in `childMissing.refused`, and a schedule
+  pauses; a dry run still plans the rows, as the missing phase's does. Otherwise an act stage decides each unseen child
+  as the missing phase decides an entry, with the same leave-alone codes, never more than the count found. A child
+  whose entry is gone (`missing_gone`) loses its link's `parent`, so later runs neither count nor decide it. A map no
+  parent of the job listed (`Job.childListed`, kept across retries) is skipped with its warning; a parent with a
+  keyless child is skipped with its warning. The rows of the step and of the cascade name the map and the parent key
+  but no `parentSeq`, which is how "seen" tells them from the rows a parent's processing wrote.
+- **Bounded work.** One batch of the child step shares one count of entries read or decided across its stages and
+  maps, within the batch's limit (`missingAct` on Workers, 10). It moves to another stage, and decides each child,
+  only with `ACT_RESERVE` left in the lookup budget, and stops paging parents once the budget is spent, so a batch
+  stays under D1's 900-query target whatever stages it spans.
 
 "Seen" means a first-pass child row of the same map has the key, so a child that moved to another parent isn't
 removed. The missing phase's own seen query now ignores child rows, whose keys live in other collections.
@@ -83,7 +94,8 @@ removed. The missing phase's own seen query now ignores child rows, whose keys l
 Each child has its journal row (`childMap`, `parent`), at its row's seq, so a rollback deletes created children before
 their parent. The rollback job keeps the children snapshot, so restored values and references use the child
 collection's fields. A child left alone (changed since) whose parent the job created gets the warning
-`rollback_parent_removed` on its row.
+`rollback_parent_removed` on its row. The rollback reaches the child before the parent, so the warning says the parent
+is removed unless it changed since.
 
 ## Not in this task
 

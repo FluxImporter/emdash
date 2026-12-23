@@ -709,7 +709,11 @@ export async function jobLogCsv(
 ): Promise<string> {
 	const job = await getJob(deps, id);
 	// M5c: the missing phase's rows read no record, so their record cell is left empty.
-	const missingFrom = job.kind === "rollback" ? undefined : job.missing?.fromSeq;
+	// Task 41: a child step without a missing phase starts after the job's records.
+	const missingFrom =
+		job.kind === "rollback"
+			? undefined
+			: (job.missing?.fromSeq ?? (job.childMissing === undefined ? undefined : job.cursor.seq));
 	try {
 		return await buildLogCsv(deps, id, {
 			...(status ? { status } : {}),

@@ -623,8 +623,9 @@ export async function transitionJob(
 						: {}),
 				};
 			case "retry": {
-				// Task 41: a retry is a new pass of the child step, over the parents it reads.
-				const { childListed: _listed, childCursor: _cursor, ...rest } = job;
+				// Task 41: a retry is a new pass of the child step, over the parents it reads; a map
+				// some record of the job listed children for stays listed (§13.4 "Empty maps").
+				const { childCursor: _cursor, ...rest } = job;
 				// A rollback retries its rows newest first, like its first pass.
 				return {
 					...rest,

@@ -450,10 +450,14 @@ tests' fakes (`tests/fixtures/children-cases.ts`); nothing in it names an entry 
 - `runs`: `{ name, template, steps, result }`. Each case starts on an empty site and takes its `steps` in order: `run`
   imports those parent records as a new real job (`options` as job options; `batches` stops after that many batches,
   which leaves the job `running`), `retry` retries the last job, `lock` marks the entry of that collection and key as
-  being edited, and `refuse` makes the site refuse every child written with that many `seats` (`null` stops it).
+  being edited, `refuse` makes the site refuse every child written with that many `seats` (`null` stops it), and
+  `block` makes a `content:beforeDelete` plugin refuse to trash the entry of that collection and key.
   `result` is the last job's: `status`, `rows` in order (`key`, `status`, `action`, `map` and `parent` for a child's
   row, `changes`, `errors`, `warnings`), `counters`, job `warnings`, `childCursor` while a parent's children are part
   written, `refused` (the maps whose threshold refused), and `site`: each entry's status by collection and key.
+  The missing phase decides a parent first and cascades its children only once it is removed (or planned in a dry
+  run). Their rows sort just below the parent's: on EmDash a cascaded child's seq is `S - 1/64 + (i + 1) / 2^26`,
+  for the parent's seq `S` and the child's index `i`.
 - `rollbacks`: `{ name, template, steps, result }`, the steps' runs and then a rollback of the last; `result` holds the
   rollback's rows, in the order of the rows they undo (a rollback undoes them newest first, so children before a
   parent the job created), and the site after it.

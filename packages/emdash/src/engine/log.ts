@@ -1,4 +1,4 @@
-import type { EngineDeps, RecordRow, RecordStatus } from "./types.js";
+import { type EngineDeps, fromMissing, type RecordRow, type RecordStatus } from "./types.js";
 
 /**
  * The log's columns. `record` is the source record's number (seq + 1): on a rollback job's rows
@@ -26,13 +26,16 @@ export function csvCell(value: unknown): string {
 	return s;
 }
 
-/** `missingFrom`: the job's `missing.fromSeq`; rows from it on are the missing phase's. */
+/**
+ * `missingFrom`: the job's `missing.fromSeq`; rows from it on are the missing phase's (or Task
+ * 41's child step's), which read no record. A child's row (Task 41) gives its parent's record.
+ */
 export function recordsToCsvLines(rows: RecordRow[], missingFrom?: number): string {
 	return rows
 		.map((r) => {
 			const first = r.errors?.[0];
 			return [
-				missingFrom !== undefined && r.seq >= missingFrom ? null : r.seq + 1,
+				recordCell(r, missingFrom),
 				r.status,
 				r.sourceKey,
 				r.entryId,
@@ -49,6 +52,12 @@ export function recordsToCsvLines(rows: RecordRow[], missingFrom?: number): stri
 		})
 		.map((line) => `${line}\r\n`)
 		.join("");
+}
+
+function recordCell(r: RecordRow, missingFrom: number | undefined): number | null {
+	if (r.parentSeq !== undefined) return r.parentSeq + 1;
+	if (missingFrom !== undefined && fromMissing(r.seq, missingFrom)) return null;
+	return Math.floor(r.seq) + 1;
 }
 
 export class LogTooLargeError extends Error {

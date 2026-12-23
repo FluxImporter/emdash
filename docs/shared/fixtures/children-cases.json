@@ -5437,6 +5437,524 @@
 			}
 		},
 		{
+			"name": "the parent's filter selects parent records only, not child items",
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "json",
+					"records": "courses",
+					"filter": "status = 'open'"
+				},
+				"collection": "courses",
+				"locale": "en",
+				"key": {
+					"from": "id"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"from": "title"
+					},
+					"summary": {
+						"type": "text",
+						"from": "summary"
+					}
+				},
+				"children": {
+					"sessions": {
+						"from": "sessions",
+						"collection": "sessions",
+						"key": {
+							"expr": "$parent.id & '-' & id"
+						},
+						"fields": {
+							"title": {
+								"type": "text",
+								"expr": "$parent.title & ', ' & starts"
+							},
+							"starts_at": {
+								"type": "date",
+								"from": "starts"
+							},
+							"seats": {
+								"type": "number",
+								"from": "seats"
+							}
+						},
+						"parent": "course",
+						"missing": "trash",
+						"maxPercent": 100
+					}
+				}
+			},
+			"steps": [
+				{
+					"run": [
+						{
+							"id": "C-101",
+							"title": "Course C-101",
+							"summary": "About C-101",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								},
+								{
+									"id": "2",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							],
+							"status": "open"
+						},
+						{
+							"id": "C-102",
+							"title": "Course C-102",
+							"summary": "About C-102",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							],
+							"status": "full"
+						}
+					]
+				},
+				{
+					"run": [
+						{
+							"id": "C-101",
+							"title": "Course C-101",
+							"summary": "About C-101",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								},
+								{
+									"id": "2",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							],
+							"status": "open"
+						},
+						{
+							"id": "C-102",
+							"title": "Course C-102",
+							"summary": "About C-102",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							],
+							"status": "full"
+						}
+					]
+				}
+			],
+			"result": {
+				"status": "completed",
+				"rows": [
+					{
+						"key": "C-101",
+						"status": "unchanged"
+					},
+					{
+						"key": "C-101-1",
+						"status": "unchanged",
+						"map": "sessions",
+						"parent": "C-101"
+					},
+					{
+						"key": "C-101-2",
+						"status": "unchanged",
+						"map": "sessions",
+						"parent": "C-101"
+					},
+					{
+						"key": null,
+						"status": "filtered"
+					}
+				],
+				"counters": {
+					"created": 0,
+					"updated": 0,
+					"unchanged": 1,
+					"locked": 0,
+					"conflict": 0,
+					"failed": 0,
+					"filtered": 1,
+					"childrenCreated": 0,
+					"childrenUpdated": 0,
+					"childrenRemoved": 0
+				},
+				"warnings": [],
+				"site": {
+					"courses": {
+						"C-101": "published"
+					},
+					"sessions": {
+						"C-101-1": "published",
+						"C-101-2": "published"
+					}
+				}
+			}
+		},
+		{
+			"name": "the cascade: a plugin blocks the parent's trash, so its children are left",
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "json",
+					"records": "courses"
+				},
+				"collection": "courses",
+				"locale": "en",
+				"key": {
+					"from": "id"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"from": "title"
+					},
+					"summary": {
+						"type": "text",
+						"from": "summary"
+					}
+				},
+				"children": {
+					"sessions": {
+						"from": "sessions",
+						"collection": "sessions",
+						"key": {
+							"expr": "$parent.id & '-' & id"
+						},
+						"fields": {
+							"title": {
+								"type": "text",
+								"expr": "$parent.title & ', ' & starts"
+							},
+							"starts_at": {
+								"type": "date",
+								"from": "starts"
+							},
+							"seats": {
+								"type": "number",
+								"from": "seats"
+							}
+						},
+						"parent": "course",
+						"missing": "trash"
+					}
+				},
+				"rules": {
+					"owner": "courses",
+					"missing": {
+						"action": "trash",
+						"maxPercent": 100
+					}
+				}
+			},
+			"steps": [
+				{
+					"run": [
+						{
+							"id": "C-101",
+							"title": "Course C-101",
+							"summary": "About C-101",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								},
+								{
+									"id": "2",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							]
+						},
+						{
+							"id": "C-102",
+							"title": "Course C-102",
+							"summary": "About C-102",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							]
+						}
+					]
+				},
+				{
+					"block": {
+						"collection": "courses",
+						"key": "C-101"
+					}
+				},
+				{
+					"run": [
+						{
+							"id": "C-102",
+							"title": "Course C-102",
+							"summary": "About C-102",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							]
+						}
+					]
+				}
+			],
+			"result": {
+				"status": "completed",
+				"rows": [
+					{
+						"key": "C-102",
+						"status": "unchanged"
+					},
+					{
+						"key": "C-102-1",
+						"status": "unchanged",
+						"map": "sessions",
+						"parent": "C-102"
+					},
+					{
+						"key": "C-101",
+						"status": "failed",
+						"action": "trash",
+						"errors": [
+							{
+								"code": "missing_blocked",
+								"message": "Not changed: a plugin refused: The course has enrolments"
+							}
+						]
+					}
+				],
+				"counters": {
+					"created": 0,
+					"updated": 0,
+					"unchanged": 1,
+					"locked": 0,
+					"conflict": 0,
+					"failed": 1,
+					"filtered": 0,
+					"childrenCreated": 0,
+					"childrenUpdated": 0,
+					"childrenRemoved": 0
+				},
+				"warnings": [],
+				"site": {
+					"courses": {
+						"C-101": "published",
+						"C-102": "published"
+					},
+					"sessions": {
+						"C-101-1": "published",
+						"C-101-2": "published",
+						"C-102-1": "published"
+					}
+				}
+			}
+		},
+		{
+			"name": "the cascade: a batch stops between the parent and its children, the next finishes them",
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "json",
+					"records": "courses"
+				},
+				"collection": "courses",
+				"locale": "en",
+				"key": {
+					"from": "id"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"from": "title"
+					},
+					"summary": {
+						"type": "text",
+						"from": "summary"
+					}
+				},
+				"children": {
+					"sessions": {
+						"from": "sessions",
+						"collection": "sessions",
+						"key": {
+							"expr": "$parent.id & '-' & id"
+						},
+						"fields": {
+							"title": {
+								"type": "text",
+								"expr": "$parent.title & ', ' & starts"
+							},
+							"starts_at": {
+								"type": "date",
+								"from": "starts"
+							},
+							"seats": {
+								"type": "number",
+								"from": "seats"
+							}
+						},
+						"parent": "course",
+						"missing": "trash"
+					}
+				},
+				"rules": {
+					"owner": "courses",
+					"missing": {
+						"action": "trash",
+						"maxPercent": 100
+					}
+				}
+			},
+			"steps": [
+				{
+					"run": [
+						{
+							"id": "C-101",
+							"title": "Course C-101",
+							"summary": "About C-101",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								},
+								{
+									"id": "2",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								},
+								{
+									"id": "3",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							]
+						},
+						{
+							"id": "C-102",
+							"title": "Course C-102",
+							"summary": "About C-102",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							]
+						}
+					]
+				},
+				{
+					"run": [
+						{
+							"id": "C-102",
+							"title": "Course C-102",
+							"summary": "About C-102",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							]
+						}
+					],
+					"options": {
+						"batchSize": 2
+					}
+				}
+			],
+			"result": {
+				"status": "completed",
+				"rows": [
+					{
+						"key": "C-102",
+						"status": "unchanged"
+					},
+					{
+						"key": "C-102-1",
+						"status": "unchanged",
+						"map": "sessions",
+						"parent": "C-102"
+					},
+					{
+						"key": "C-101-1",
+						"status": "removed",
+						"action": "trash",
+						"map": "sessions",
+						"parent": "C-101"
+					},
+					{
+						"key": "C-101-2",
+						"status": "removed",
+						"action": "trash",
+						"map": "sessions",
+						"parent": "C-101"
+					},
+					{
+						"key": "C-101-3",
+						"status": "removed",
+						"action": "trash",
+						"map": "sessions",
+						"parent": "C-101"
+					},
+					{
+						"key": "C-101",
+						"status": "removed",
+						"action": "trash"
+					}
+				],
+				"counters": {
+					"created": 0,
+					"updated": 0,
+					"unchanged": 1,
+					"locked": 0,
+					"conflict": 0,
+					"failed": 0,
+					"filtered": 0,
+					"childrenCreated": 0,
+					"childrenUpdated": 0,
+					"childrenRemoved": 3,
+					"removed": 1
+				},
+				"warnings": [],
+				"site": {
+					"courses": {
+						"C-101": "trashed",
+						"C-102": "published"
+					},
+					"sessions": {
+						"C-101-1": "trashed",
+						"C-101-2": "trashed",
+						"C-101-3": "trashed",
+						"C-102-1": "published"
+					}
+				}
+			}
+		},
+		{
 			"name": "a resume in the middle of a parent's children (after the first batch)",
 			"template": {
 				"version": 1,

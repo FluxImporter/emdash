@@ -587,7 +587,7 @@ export function childLocaleOf(t: Template, map: ChildMap): string {
  * The template a child map's children are written with (Task 41): the map's collection, locale,
  * key, slug and fields, the parent link as one more mapping (a `reference` of the map's `parent`
  * field, which the engine fills with the parent entry), and the template's `rules.mode` and
- * `rules.protectEdited`. No owner, missing entries, taxonomies or dates (§13).
+ * `rules.protectEdited`. No filter, owner, missing entries, taxonomies or dates (§13).
  */
 export function childTemplateOf(t: Template, map: ChildMap): Template {
 	const mode = t.rules?.mode;
@@ -596,9 +596,11 @@ export function childTemplateOf(t: Template, map: ChildMap): Template {
 		...(mode === undefined ? {} : { mode }),
 		...(protectEdited === undefined ? {} : { protectEdited }),
 	};
+	// The parent's filter selects parent records only (§13.1); the child keeps the path syntax.
+	const { filter: _filter, ...source } = t.source;
 	return {
 		version: 1,
-		source: t.source,
+		source,
 		collection: map.collection,
 		locale: childLocaleOf(t, map),
 		key: map.key,

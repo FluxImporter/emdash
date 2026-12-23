@@ -115,6 +115,10 @@ export interface ChildMissingState {
 	removed: number;
 	/** The maps whose threshold refused, in template order. */
 	refused?: string[];
+	/** Count stage: the child links cursor within the parent at `nextSeq`; absent at its start. */
+	linkCursor?: string;
+	/** The step follows a retry pass: when it is done, the job ends as a finished retry does. */
+	retry?: true;
 }
 
 /** The missing phase's state on its job (spec M5c "Template and job"). */
@@ -133,6 +137,11 @@ export interface MissingState {
 	/** Act stage: entries trashed or unpublished (or planned); recounted at each act batch. */
 	removed: number;
 	verdict?: "act" | "refused" | "skipped";
+	/**
+	 * Act stage (Task 41): a parent removed (or planned) whose children's cascade is not finished:
+	 * its row's seq, its key and entry, and how many cascaded rows it has (`cascadeSeq`'s index).
+	 */
+	cascade?: { seq: number; sourceKey: string; entryId: string; next: number };
 }
 
 /** A term a dry run plans to create, kept on the job so later batches see it. */
@@ -672,6 +681,29 @@ export const iso = (deps: Pick<EngineDeps, "now">): string => new Date(deps.now(
  */
 export function childSeq(parentSeq: number, index: number): number {
 	return parentSeq + (index + 1) / 1024;
+}
+
+/**
+ * The span below a parent's missing row that its cascaded children's rows take (Task 41,
+ * §13.4 "With its parent"): above any record's children (`childSeq` stays below
+ * `MAX_CHILDREN / 1024`), so a cascade under the phase's first row never meets the last
+ * record's children.
+ */
+export const CASCADE_SPAN = 1 / 64;
+/** Cascaded children one parent can take: the span's exact fractions. */
+export const CASCADE_SLOTS = 2 ** 20;
+
+/**
+ * A cascaded child's seq: below its parent's (`parentSeq`, the parent decided first), so a
+ * rollback, newest first, restores the parent before its children.
+ */
+export function cascadeSeq(parentSeq: number, index: number): number {
+	return parentSeq - CASCADE_SPAN + (index + 1) * (CASCADE_SPAN / CASCADE_SLOTS);
+}
+
+/** Whether a row's seq belongs to a missing phase (or child step) that began at `fromSeq`. */
+export function fromMissing(seq: number, fromSeq: number): boolean {
+	return seq > fromSeq - CASCADE_SPAN;
 }
 
 export function recordKey(jobId: string, seq: number): string {

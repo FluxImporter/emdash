@@ -5,7 +5,7 @@ import { ContentWriteError } from "../../src/engine/ports.js";
 import { createRollback } from "../../src/engine/rollback.js";
 import { templateShapeProblems } from "../../src/engine/shape.js";
 import type { SchemaField } from "../../src/engine/template.js";
-import type { Job, LinkRow, RecordRow } from "../../src/engine/types.js";
+import { cascadeSeq, type Job, type LinkRow, type RecordRow } from "../../src/engine/types.js";
 import { startJob } from "../../src/plugin/service.js";
 import { makeDeps } from "./fakes.js";
 
@@ -229,6 +229,36 @@ describe("child records", () => {
 		});
 	});
 
+	it("applies the parent's filter to parent records only, not to child items", async () => {
+		const { deps } = makeDeps();
+		const t = template({
+			sessions: { missing: "trash", maxPercent: 100 },
+			extra: { source: { format: "json", records: "courses", filter: "status = 'open'" } },
+		});
+		const open = { ...C101, status: "open" } as Course;
+		const closed = {
+			id: "C-102",
+			title: "CPR",
+			status: "full",
+			sessions: [session("1")],
+		} as Course;
+		const first = await run(deps, [open, closed], { template: t });
+		expect(first.counters).toMatchObject({ created: 1, filtered: 1, childrenCreated: 2 });
+		const job = await run(deps, [open, closed], { template: t });
+		expect(job.counters.childrenRemoved ?? 0).toBe(0);
+		expect(entries(deps, "sessions").map((s) => s.data.flux_source_id)).toEqual([
+			"C-101-1",
+			"C-101-2",
+		]);
+		const rows = await rowsOf(deps, job.id);
+		expect(rows.map((r) => [r.sourceKey, r.status])).toEqual([
+			["C-101", "unchanged"],
+			["C-101-1", "unchanged"],
+			["C-101-2", "unchanged"],
+			[null, "filtered"],
+		]);
+	});
+
 	it("a child that leaves the feed is left alone by default", async () => {
 		const { deps } = makeDeps();
 		await run(deps, [C101]);
@@ -366,6 +396,25 @@ describe("child records", () => {
 		expect(rows.map((r) => r.status)).toEqual(["created", "created", "created"]);
 	});
 
+	it("ends a retry that ran the child step as a finished retry, without planned terms", async () => {
+		const { deps } = makeDeps();
+		let fail = true;
+		deps.content.failWrite = (data) =>
+			fail && data.seats === 99 ? new ContentWriteError("emdash_validation", "boom") : null;
+		const t = template({ sessions: { missing: "trash", maxPercent: 100 } });
+		const job = await run(deps, [{ ...C101, sessions: [session("1"), session("2", 99)] }], {
+			template: t,
+		});
+		expect(job.phase).toBe("missing");
+		fail = false;
+		await transitionJob(deps, job.id, "retry");
+		const retried = await runToEnd(deps, job.id);
+		expect(retried.status).toBe("completed");
+		expect(retried.childMissing).toMatchObject({ pass: 1, stage: "done", retry: true });
+		expect(retried.phase).toBe("import");
+		expect(retried.counters).toMatchObject({ childrenCreated: 2, failed: 0 });
+	});
+
 	it("fails a child whose key repeats, within a parent and across parents", async () => {
 		const { deps } = makeDeps();
 		const t = template({ sessions: { key: { from: "id" } } });
@@ -456,6 +505,24 @@ describe("child records", () => {
 		);
 	});
 
+	it("still plans a refused map's rows in a dry run, as the missing phase does", async () => {
+		const { deps } = makeDeps();
+		const t = template({ sessions: { missing: "trash" } });
+		const four = [session("1"), session("2"), session("3"), session("4")];
+		await run(deps, [{ ...C101, sessions: four }], { template: t });
+		const job = await run(deps, [{ ...C101, sessions: four.slice(0, 1) }], {
+			template: t,
+			dryRun: true,
+		});
+		expect(job.childMissing?.refused).toEqual(["sessions"]);
+		expect(job.warnings).toContain(
+			"3 of the 4 sessions of the records read are not in the feed (75%), more than the limit of 25%, so a real run would leave them alone",
+		);
+		const planned = (await rowsOf(deps, job.id)).filter((r) => r.action === "trash");
+		expect(planned.map((r) => r.sourceKey)).toEqual(["C-101-2", "C-101-3", "C-101-4"]);
+		expect(entries(deps, "sessions")).toHaveLength(4);
+	});
+
 	it("cascades the milder action when the missing phase removes a parent", async () => {
 		const { deps } = makeDeps();
 		const t = template({
@@ -478,6 +545,191 @@ describe("child records", () => {
 		expect(job.counters).toMatchObject({ removed: 1, childrenRemoved: 2 });
 		expect(entryByKey(deps, "sessions", "C-101-1")?.status).toBe("draft");
 	});
+
+	it("leaves a parent's children alone when a plugin blocks the parent's trash", async () => {
+		const { deps } = makeDeps();
+		const t = template({
+			sessions: { missing: "trash" },
+			extra: { rules: { owner: "courses", missing: { action: "trash", maxPercent: 100 } } },
+		});
+		const c102: Course = { id: "C-102", title: "CPR", sessions: [session("1")] };
+		await run(deps, [C101, c102], { template: t });
+		const parentId = entryByKey(deps, "courses", "C-101")?.id;
+		deps.content.blockDelete = (id) => (id === parentId ? "The course has enrolments" : null);
+		const job = await run(deps, [c102], { template: t });
+		const from = job.missing?.fromSeq ?? 0;
+		const rows = (await rowsOf(deps, job.id)).filter((r) => r.seq > from - 0.5);
+		expect(rows.map((r) => [r.sourceKey, r.status, r.childMap])).toEqual([
+			["C-101", "failed", undefined],
+		]);
+		expect(codes(rows[0])).toEqual(["missing_blocked"]);
+		expect(entries(deps, "sessions").map((s) => s.data.flux_source_id)).toEqual([
+			"C-101-1",
+			"C-101-2",
+			"C-102-1",
+		]);
+		expect(job.counters.childrenRemoved ?? 0).toBe(0);
+	});
+
+	it("finishes a removed parent's cascade in the next batch, below the parent's row", async () => {
+		const { deps } = makeDeps();
+		const t = template({
+			sessions: { missing: "trash" },
+			extra: { rules: { owner: "courses", missing: { action: "trash", maxPercent: 100 } } },
+		});
+		const three = [session("1"), session("2"), session("3")];
+		const c102: Course = { id: "C-102", title: "CPR", sessions: [session("1")] };
+		await run(deps, [{ ...C101, sessions: three }, c102], { template: t });
+		const job = await start(deps, [c102], { template: t });
+		let stored = job;
+		// Two a batch: the act batch removes the parent and one child, then stops.
+		while (stored.missing?.stage !== "act") stored = await runBatch(deps, job.id, "h", 2);
+		stored = await runBatch(deps, job.id, "h", 2);
+		const from = stored.missing?.fromSeq ?? 0;
+		expect(stored.missing?.cascade).toMatchObject({ seq: from, sourceKey: "C-101", next: 1 });
+		expect(entries(deps, "sessions")).toHaveLength(3);
+		const done = await runToEnd(deps, job.id);
+		expect(done.missing?.cascade).toBeUndefined();
+		expect(done.counters).toMatchObject({ removed: 1, childrenRemoved: 3 });
+		const rows = (await rowsOf(deps, job.id)).filter((r) => r.seq > from - 0.5);
+		expect(rows.map((r) => [r.seq, r.sourceKey, r.status])).toEqual([
+			[cascadeSeq(from, 0), "C-101-1", "removed"],
+			[cascadeSeq(from, 1), "C-101-2", "removed"],
+			[cascadeSeq(from, 2), "C-101-3", "removed"],
+			[from, "C-101", "removed"],
+		]);
+		expect(entries(deps, "sessions").map((s) => s.data.flux_source_id)).toEqual(["C-102-1"]);
+		// A rollback, newest first, restores the parent, then its children.
+		const restored: string[] = [];
+		const step = deps.content.revertStep.bind(deps.content);
+		deps.content.revertStep = async (input) => {
+			if (input.step === "restore") restored.push(input.collection);
+			return step(input);
+		};
+		const { rollback } = await createRollback(deps, { id: job.id });
+		expect((await runToEnd(deps, rollback.id)).status).toBe("completed");
+		expect(restored).toEqual(["courses", "sessions", "sessions", "sessions"]);
+		expect(entries(deps, "sessions")).toHaveLength(4);
+	});
+
+	it("counts only departed children whose entry still exists, and unlinks a gone one", async () => {
+		const { deps } = makeDeps();
+		const t = template({ sessions: { missing: "trash" } });
+		const four = [session("1"), session("2"), session("3"), session("4")];
+		await run(deps, [{ ...C101, sessions: four }], { template: t });
+		// An editor deletes session 4 by hand, and the feed drops it.
+		const gone = entryByKey(deps, "sessions", "C-101-4");
+		if (gone) gone.trashed = true;
+		let job = await run(deps, [{ ...C101, sessions: four.slice(0, 3) }], { template: t });
+		expect(job.childMissing?.refused).toBeUndefined();
+		expect(job.counters.childrenRemoved ?? 0).toBe(0);
+		// Session 3 leaves too: 1 of 4 is 25%, at the limit; the gone one is not counted.
+		job = await run(deps, [{ ...C101, sessions: four.slice(0, 2) }], { template: t });
+		expect(job.childMissing?.refused).toBeUndefined();
+		expect(job.counters.childrenRemoved).toBe(1);
+		const rows = (await rowsOf(deps, job.id)).filter((r) => r.parentSeq === undefined);
+		expect(rows.map((r) => [r.sourceKey, r.status, codes(r)])).toEqual([
+			["C-101", "unchanged", []],
+			["C-101-3", "removed", []],
+			["C-101-4", "unchanged", ["missing_gone"]],
+		]);
+		// The gone session is no longer the course's: a later run neither counts nor decides it.
+		expect((await deps.links.get("sessions:en:C-101-4"))?.parent).toBeUndefined();
+		job = await run(deps, [{ ...C101, sessions: four.slice(0, 2) }], { template: t });
+		expect((await rowsOf(deps, job.id)).map((r) => r.sourceKey)).toEqual([
+			"C-101",
+			"C-101-1",
+			"C-101-2",
+		]);
+	});
+
+	it("keeps a child step batch within its limit and budget across stages and maps", async () => {
+		const measure = (deps: Deps) => {
+			let queries = 0;
+			let trashes = 0;
+			const wrap = (obj: object, name: string, cost: number) => {
+				const target = obj as Record<string, unknown>;
+				const f = target[name];
+				if (typeof f !== "function") return;
+				const bound = f.bind(obj) as (...a: unknown[]) => Promise<unknown>;
+				target[name] = (...a: unknown[]) => {
+					queries += cost;
+					if (name === "trash") trashes++;
+					return bound(...a);
+				};
+			};
+			for (const store of [deps.links, deps.records, deps.journal]) {
+				for (const name of ["get", "put", "query", "delete", "compareAndSet"]) wrap(store, name, 1);
+			}
+			// D1's figures (missing.ts, service.ts): a read about 14, a trash or unpublish up to 33.
+			for (const name of ["get", "getIncludingTrashed"]) wrap(deps.content, name, 14);
+			for (const name of ["trash", "revertStep"]) wrap(deps.content, name, 33);
+			for (const name of ["isLocked", "translations"]) wrap(deps.content, name, 1);
+			return () => {
+				const n = { queries, trashes };
+				queries = 0;
+				trashes = 0;
+				return n;
+			};
+		};
+		// The job's own lease, row and counter bookkeeping a batch (missing.ts).
+		const BOOKKEEPING = 60;
+		const stepBatches = async (deps: Deps, id: string) => {
+			const take = measure(deps);
+			const most: number[] = [];
+			const decided: number[] = [];
+			let job: Job | null = await deps.jobs.get(id);
+			for (let i = 0; i < 2000 && (job?.status === "running" || job?.status === "created"); i++) {
+				const step = job.phase === "missing" && job.childMissing !== undefined;
+				take();
+				job = await runBatch(deps, id, "h", 10, 600);
+				const spent = take();
+				if (step) {
+					most.push(spent.queries + BOOKKEEPING);
+					decided.push(spent.trashes);
+				}
+			}
+			return { job, most: Math.max(...most), decided: Math.max(...decided) };
+		};
+		// Workers' child step caps: 10 entries read or decided, a lookup budget of 600, and D1's
+		// 900-query target. Two maps, 6 and 8 children gone, under one parent.
+		{
+			const { deps } = makeDeps();
+			const t = template({ sessions: { missing: "trash", maxPercent: 100 }, tutors: true });
+			t.children.tutors = { ...t.children.tutors, missing: "trash", maxPercent: 100 } as never;
+			const sessions = Array.from({ length: 8 }, (_, i) => session(String(i + 1)));
+			const tutors = Array.from({ length: 10 }, (_, i) => ({ id: `t${i}`, name: `T${i}` }));
+			await run(deps, [{ ...C101, sessions, tutors }], { template: t });
+			const job = await start(
+				deps,
+				[{ ...C101, sessions: sessions.slice(0, 2), tutors: tutors.slice(0, 2) }],
+				{
+					template: t,
+				},
+			);
+			const out = await stepBatches(deps, job.id);
+			expect(out.job?.counters.childrenRemoved).toBe(14);
+			expect(out.decided).toBeLessThanOrEqual(10);
+			expect(out.most).toBeLessThan(900);
+		}
+		// 300 courses with a session each; the last ten lose theirs.
+		{
+			const { deps } = makeDeps();
+			const t = template({ sessions: { missing: "trash" } });
+			const courses = Array.from({ length: 300 }, (_, i) => ({
+				id: `C-${i}`,
+				title: `Course ${i}`,
+				sessions: [session("1")],
+			}));
+			await run(deps, courses, { template: t, batchSize: 500 });
+			const later = courses.map((c, i) => (i < 290 ? c : { ...c, sessions: [] }));
+			const job = await start(deps, later, { template: t, batchSize: 500 });
+			const out = await stepBatches(deps, job.id);
+			expect(out.job?.counters.childrenRemoved).toBe(10);
+			expect(out.decided).toBeLessThanOrEqual(10);
+			expect(out.most).toBeLessThan(900);
+		}
+	}, 60_000);
 
 	it("leaves the children of a parent with a keyless child, with a warning", async () => {
 		const { deps } = makeDeps();

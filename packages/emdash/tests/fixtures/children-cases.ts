@@ -321,6 +321,8 @@ type Step =
 	| { retry: true }
 	| { lock: { collection: string; key: string } }
 	| { refuse: { seats: number } | null }
+	/** A `content:beforeDelete` plugin refuses to trash the entry of that collection and key. */
+	| { block: { collection: string; key: string } }
 	| { rollback: true };
 
 type RunCase = { name: string; template: Json; steps: Step[] };
@@ -425,6 +427,10 @@ async function runCase(c: RunCase) {
 			if (link !== null) deps.content.locked.add(link.entryId);
 		} else if ("refuse" in step) {
 			refused = step.refuse?.seats ?? null;
+		} else if ("block" in step) {
+			const link = await deps.links.get(`${step.block.collection}:en:${step.block.key}`);
+			const blocked = link?.entryId;
+			deps.content.blockDelete = (id) => (id === blocked ? "The course has enrolments" : null);
 		}
 	}
 	if (job === null) throw new Error("no run");
@@ -606,6 +612,44 @@ function runCases(): RunCase[] {
 				steps: [{ run: [C101, C102] }, { run: [C102] }],
 			})),
 		),
+		{
+			name: "the parent's filter selects parent records only, not child items",
+			template: {
+				...template({ sessions: { missing: "trash", maxPercent: 100 } }),
+				source: { format: "json", records: "courses", filter: "status = 'open'" },
+			},
+			steps: [
+				{
+					run: [
+						{ ...C101, status: "open" },
+						{ ...C102, status: "full" },
+					],
+				},
+				{
+					run: [
+						{ ...C101, status: "open" },
+						{ ...C102, status: "full" },
+					],
+				},
+			],
+		},
+		{
+			name: "the cascade: a plugin blocks the parent's trash, so its children are left",
+			template: template({ sessions: { missing: "trash" }, rules: owned("trash") }),
+			steps: [
+				{ run: [C101, C102] },
+				{ block: { collection: "courses", key: "C-101" } },
+				{ run: [C102] },
+			],
+		},
+		{
+			name: "the cascade: a batch stops between the parent and its children, the next finishes them",
+			template: template({ sessions: { missing: "trash" }, rules: owned("trash") }),
+			steps: [
+				{ run: [course("C-101", { sessions: sessions(3) }), C102] },
+				{ run: [C102], options: { batchSize: 2 } },
+			],
+		},
 		{
 			name: "a resume in the middle of a parent's children (after the first batch)",
 			template: template(),
