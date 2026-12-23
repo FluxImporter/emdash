@@ -90,7 +90,7 @@ export const CHILD_COUNTS = {
 	created: {
 		map: {
 			id: "fluximporter.ui.count-map-created",
-			one: "{count} {map} created",
+			one: "{count} created in {map}",
 			other: "{count} {map} created",
 		},
 		any: {
@@ -102,7 +102,7 @@ export const CHILD_COUNTS = {
 	updated: {
 		map: {
 			id: "fluximporter.ui.count-map-updated",
-			one: "{count} {map} updated",
+			one: "{count} updated in {map}",
 			other: "{count} {map} updated",
 		},
 		any: {
@@ -111,10 +111,35 @@ export const CHILD_COUNTS = {
 			other: "{count} children updated",
 		},
 	},
+	/** For `ChildCounts.removedAs`, as `removedCounts` words the records' removals. */
+	unpublished: {
+		map: {
+			id: "fluximporter.ui.count-map-unpublished",
+			one: "{count} unpublished in {map}",
+			other: "{count} {map} unpublished",
+		},
+		any: {
+			id: "fluximporter.ui.count-children-unpublished",
+			one: "{count} child unpublished",
+			other: "{count} children unpublished",
+		},
+	},
+	deleted: {
+		map: {
+			id: "fluximporter.ui.count-map-deleted",
+			one: "{count} deleted in {map}",
+			other: "{count} {map} deleted",
+		},
+		any: {
+			id: "fluximporter.ui.count-children-deleted",
+			one: "{count} child deleted",
+			other: "{count} children deleted",
+		},
+	},
 	removed: {
 		map: {
 			id: "fluximporter.ui.count-map-removed",
-			one: "{count} {map} removed",
+			one: "{count} removed in {map}",
 			other: "{count} {map} removed",
 		},
 		any: {

@@ -12,6 +12,7 @@ import { type Msg, useT, useTn, type Values } from "../../i18n.js";
 import { M as SHARED } from "../../messages.js";
 import { queryKeys } from "../../queries.js";
 import { RETRY_DELAYS_MS, useJobDriver } from "../../run-driver.js";
+import { childCountsOfJob } from "../../ui/child-counts.js";
 import { PauseIcon, PlayIcon } from "../../ui/icons.js";
 import { removedCounts } from "../../ui/messages.js";
 import { RecordCounts } from "../../ui/RecordCounts.js";
@@ -44,19 +45,6 @@ const RUN_KEY = "run";
 const processed = (c: Counters) =>
 	c.created + c.updated + c.unchanged + c.locked + c.conflict + c.failed + c.filtered;
 
-/**
- * The child records' counts of a job whose template has child maps (Task 42), as
- * `childCountsOf` (plugin `summaries.ts`) gives the Jobs rows and the run log.
- */
-const childCounts = (job: Job) =>
-	job.template.children === undefined
-		? undefined
-		: {
-				maps: Object.keys(job.template.children),
-				created: job.counters.childrenCreated ?? 0,
-				updated: job.counters.childrenUpdated ?? 0,
-				removed: job.counters.childrenRemoved ?? 0,
-			};
 const isActive = (job: Job) => job.status === "created" || job.status === "running";
 /** A job that has stopped for good: what's left is a new import, or the Imports home (Task 16). */
 const ended = (job: Job) =>
@@ -441,7 +429,7 @@ export function RunStep() {
 							filtered: c.filtered,
 							...removedCounts(c.removed, job.template.rules?.missing?.action),
 						}}
-						childCounts={childCounts(job)}
+						childCounts={childCountsOfJob(job)}
 					/>
 				</section>
 

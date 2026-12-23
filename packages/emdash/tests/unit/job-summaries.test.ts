@@ -3,7 +3,7 @@ import { rollbackRefusal } from "../../src/engine/rollback.js";
 import type { Job } from "../../src/engine/types.js";
 import { createPlugin, STORAGE } from "../../src/plugin/definition.js";
 import { JOB_PAGE, listJobSummaries } from "../../src/plugin/service.js";
-import { listItem } from "../../src/plugin/summaries.js";
+import { childCountsOf, listItem } from "../../src/plugin/summaries.js";
 import { MemoryKv, makeDeps } from "./fakes.js";
 import { jobRow } from "./schedule-fakes.js";
 
@@ -334,6 +334,35 @@ describe("listItem (M7b)", () => {
 		expect(listItem(job("N", 1), undefined, NOW)).not.toHaveProperty("children");
 		const rollback = { ...withChildren, kind: "rollback" as const };
 		expect(listItem(rollback, undefined, NOW)).not.toHaveProperty("children");
+	});
+
+	it("names the children's removal by its action when every removal takes it (review Minor 10)", () => {
+		const map = (missing?: string) => ({
+			from: "sessions",
+			collection: "sessions",
+			key: { from: "id" },
+			fields: {},
+			parent: "course",
+			...(missing === undefined ? {} : { missing }),
+		});
+		const removedAs = (children: object, missing?: string) =>
+			childCountsOf(
+				job("C", 1, {
+					template: {
+						...job("T", 1).template,
+						children,
+						rules: missing === undefined ? {} : { missing: { action: missing } },
+					} as Job["template"],
+				}),
+			)?.removedAs;
+		expect(removedAs({ a: map("trash") })).toBe("trash");
+		expect(removedAs({ a: map("unpublish"), b: map() })).toBe("unpublish");
+		// A trashed parent gives its children their map's action; an unpublished one, the milder.
+		expect(removedAs({ a: map("trash") }, "trash")).toBe("trash");
+		expect(removedAs({ a: map("trash") }, "unpublish")).toBeUndefined();
+		expect(removedAs({ a: map("unpublish") }, "unpublish")).toBe("unpublish");
+		expect(removedAs({ a: map("trash"), b: map("unpublish") })).toBeUndefined();
+		expect(removedAs({ a: map() })).toBeUndefined();
 	});
 
 	it("marks rollbackable exactly as rollbackRefusal: a completed journalled import only", () => {

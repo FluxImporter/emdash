@@ -300,12 +300,12 @@ describe("JobsTab", () => {
 				row({
 					id: "J1",
 					counters: counters({ created: 2, updated: 0 }),
-					children: { maps: ["sessions"], created: 4, updated: 0, removed: 1 },
+					children: { maps: ["sessions"], created: 4, updated: 0, removed: 1, removedAs: "trash" },
 				}),
 				row({
 					id: "J2",
 					counters: counters({ created: 0, updated: 1 }),
-					children: { maps: ["sessions", "venues"], created: 0, updated: 1, removed: 0 },
+					children: { maps: ["sessions", "venues"], created: 0, updated: 1, removed: 2 },
 				}),
 				// Children and nothing else: not "No changes".
 				row({
@@ -320,9 +320,11 @@ describe("JobsTab", () => {
 		const records = (n: number) => within(bodyRows(table)[n]!).getAllByRole("cell")[3]!;
 		const summary = records(0);
 		expect(summary).toHaveTextContent("4 sessions created");
-		expect(summary).toHaveTextContent(/^2 created4 sessions created1 sessions removed$/);
+		// Every removal moved a session to the Trash: "deleted", as the records' counts say it; a
+		// single child names its map after the action, so "sessions" never reads as one.
+		expect(summary).toHaveTextContent(/^2 created4 sessions created1 deleted in sessions$/);
 		// Two maps: the counts are their totals.
-		expect(records(1)).toHaveTextContent(/^1 updated1 child updated$/);
+		expect(records(1)).toHaveTextContent(/^1 updated1 child updated2 children removed$/);
 		expect(records(2)).toHaveTextContent(/^3 children created$/);
 	});
 

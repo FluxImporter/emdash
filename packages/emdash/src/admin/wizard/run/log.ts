@@ -2,6 +2,7 @@ import type { Counters, Job } from "../../../engine/types.js";
 import { redact } from "../../api-error.js";
 import { describeJobError } from "../../errors.js";
 import type { Msg, PluralMsg, Values } from "../../i18n.js";
+import { type ChildKind, childCountMsg, childCountsOfJob } from "../../ui/child-counts.js";
 import { COUNTS, type CountKey } from "../../ui/messages.js";
 import { COUNT, LOG } from "./messages.js";
 
@@ -12,7 +13,9 @@ import { COUNT, LOG } from "./messages.js";
  */
 
 /** A piece of a log line: a message, or a count's message. */
-export type LogText = { msg: Msg; values?: Values } | { plural: PluralMsg; count: number };
+export type LogText =
+	| { msg: Msg; values?: Values }
+	| { plural: PluralMsg; count: number; values?: Values };
 
 export interface LogEvent {
 	tone: "default" | "subtle" | "danger" | "warning";
@@ -38,6 +41,12 @@ const READ: readonly (keyof Counters & CountKey)[] = [
 	"removed",
 	"unchanged",
 	"filtered",
+];
+/** The children counters a batch can raise, by the kind of child count each is. */
+const CHILD_GAINS: readonly [ChildKind, keyof Counters][] = [
+	["created", "childrenCreated"],
+	["updated", "childrenUpdated"],
+	["removed", "childrenRemoved"],
 ];
 /** Counts that are a problem, on a line of their own. */
 const PROBLEMS: readonly (keyof Counters & CountKey)[] = ["failed", "conflict", "locked"];
@@ -81,15 +90,27 @@ export function logEvents(prev: Job | null, next: Job): LogEvent[] {
 		(sum, k) => sum + gain(prev.counters, next.counters, k),
 		0,
 	);
-	if (total > 0) {
+	// Task 42: the children written, by their map, after the records; they aren't records read.
+	const kids = childCountsOfJob(next);
+	const children =
+		kids === undefined
+			? []
+			: CHILD_GAINS.filter(([, k]) => gain(prev.counters, next.counters, k) > 0).map(
+					([kind, k]) => ({
+						...childCountMsg(kids, kind),
+						count: gain(prev.counters, next.counters, k),
+					}),
+				);
+	if (total > 0 || children.length > 0) {
 		events.push({
 			tone: "default",
 			parts: [
-				{ plural: COUNT.logRecords, count: total },
+				...(total > 0 ? [{ plural: COUNT.logRecords, count: total }] : []),
 				...read.map((k) => ({
 					plural: COUNTS[k === "removed" ? removedKey(next) : k],
 					count: gain(prev.counters, next.counters, k),
 				})),
+				...children,
 			],
 		});
 	}

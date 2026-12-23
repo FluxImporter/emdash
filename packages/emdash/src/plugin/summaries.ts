@@ -323,6 +323,28 @@ export interface ChildCounts {
 	created: number;
 	updated: number;
 	removed: number;
+	/** The action every removal takes, when one does (`childRemovedAs`); else "removed" says it. */
+	removedAs?: "trash" | "unpublish";
+}
+
+type Removal = "trash" | "unpublish";
+
+/**
+ * The one action every child removal of `template` takes (§13.4), so the counts can say
+ * "deleted" or "unpublished" as the records' do: undefined when the maps remove with different
+ * actions, or none removes. A map's step uses its `missing`; a parent's removal cascades the milder
+ * of the parent's action and the map's, so an unpublished parent unpublishes a `trash` map's
+ * children.
+ */
+export function childRemovedAs(template: Job["template"]): Removal | undefined {
+	const actions = new Set<Removal>();
+	for (const map of Object.values(template.children ?? {})) {
+		if (map.missing === "trash" || map.missing === "unpublish") actions.add(map.missing);
+	}
+	if (actions.size !== 1) return undefined;
+	const [action] = [...actions] as [Removal];
+	const parent = template.rules?.missing?.action;
+	return parent === "unpublish" && action === "trash" ? undefined : action;
 }
 
 /**
@@ -338,8 +360,12 @@ export function childCountsOf(job: Job): ChildCounts | undefined {
 		created: c.childrenCreated ?? 0,
 		updated: c.childrenUpdated ?? 0,
 		removed: c.childrenRemoved ?? 0,
+		...optional("removedAs", childRemovedAs(job.template)),
 	};
 }
+
+const optional = <K extends string, V>(key: K, value: V | undefined) =>
+	(value === undefined ? {} : { [key]: value }) as Partial<Record<K, V>>;
 
 /** What `jobs/clear-dry-runs` answers (M7b Task 5). */
 export interface ClearDryRunsReply {

@@ -142,6 +142,7 @@ const runOf = (r: RunEntry): RunEntry => ({
 					created: r.children.created,
 					updated: r.children.updated,
 					removed: r.children.removed,
+					...(r.children.removedAs === undefined ? {} : { removedAs: r.children.removedAs }),
 				},
 			}),
 	...(r.rolledBack === undefined

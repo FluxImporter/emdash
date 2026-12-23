@@ -1,7 +1,8 @@
 import { useLingui } from "@lingui/react";
 import type { ChildCounts } from "../../plugin/summaries.js";
 import { useT, useTn } from "../i18n.js";
-import { CHILD_COUNTS, COUNTS, type CountKey, M } from "./messages.js";
+import { childCountMsg } from "./child-counts.js";
+import { COUNTS, type CountKey, M } from "./messages.js";
 
 /** The order counts are read in, wherever they appear. */
 const ORDER: readonly CountKey[] = [
@@ -49,13 +50,8 @@ export function RecordCounts(props: {
 		kids === undefined
 			? []
 			: CHILD_ORDER.filter((k) => kids[k] > 0).map((k) => {
-					const one = kids.maps.length === 1;
-					const msg = one ? CHILD_COUNTS[k].map : CHILD_COUNTS[k].any;
-					return {
-						key: `child-${k}`,
-						n: kids[k],
-						text: tn(msg, kids[k], one ? { map: kids.maps[0] ?? "" } : {}),
-					};
+					const { plural, values } = childCountMsg(kids, k);
+					return { key: `child-${k}`, n: kids[k], text: tn(plural, kids[k], values) };
 				});
 	// Unchanged parents beside changed children are left out, as beside changed parents.
 	const shown = loud.length > 0 || childTexts.length > 0 ? loud : nonZero;

@@ -582,7 +582,7 @@ describe("the Run step", () => {
 		expect(await screen.findByText("Import complete.")).toBeVisible();
 		const counts = screen.getByRole("region", { name: "Records so far" });
 		expect(counts).toHaveTextContent("4 sessions created");
-		expect(counts).toHaveTextContent("1 sessions updated");
+		expect(counts).toHaveTextContent("1 updated in sessions");
 	});
 
 	it("shows a reopened dry run's counts, and no Retry", async () => {

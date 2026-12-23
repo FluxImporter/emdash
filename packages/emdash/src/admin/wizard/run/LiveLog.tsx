@@ -28,7 +28,8 @@ export function LiveLog(props: { entries: readonly LogEntry[] }) {
 	const tn = useTn();
 	const { i18n } = useLingui();
 	const titleId = useId();
-	const text = (p: LogText) => ("plural" in p ? tn(p.plural, p.count) : t(p.msg, p.values));
+	const text = (p: LogText) =>
+		"plural" in p ? tn(p.plural, p.count, p.values) : t(p.msg, p.values);
 	return (
 		<section aria-labelledby={titleId} className="flex flex-col gap-2">
 			<h3 id={titleId} className="text-sm font-semibold text-kumo-default">
