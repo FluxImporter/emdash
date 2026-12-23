@@ -2231,6 +2231,13 @@ Settled:
   `google` profile asks for `spreadsheets.readonly`, which Google classes as sensitive, and never the restricted
   `drive.metadata.readonly`. So the OAuth path has no spreadsheet picker and no Drive `modifiedTime` skip
   (sections 2.6 and 10.6). (Design appendix §15, question 3.)
+- **D28 The callback's `iss` follows RFC 9207 §2.4 (coordinator, 2026-12-23).** When the provider says it supports
+  `iss` (its profile's flag, or `authorization_response_iss_parameter_supported: true` in metadata the core already
+  holds), a callback without `iss` is refused with `mixup`; when it doesn't say so, an absent `iss` is accepted; a
+  present `iss` that isn't the profile's issuer is always refused. Google says it supports `iss`, so a `google`
+  callback without it is refused. The design appendix (§4.3) said to accept an absent `iss`. The cost: if Google ever
+  omits `iss`, every Google sign-in fails with `mixup`; the remedy is to flip the `google` profile's flag in a Pro
+  release (section 10.3).
 
 ## 10. OAuth 2.0 credentials
 
@@ -2351,8 +2358,13 @@ The flow follows RFC 6749 §4.1, RFC 7636 and RFC 9700: exact redirect URLs, PKC
        so neither side can complete, and redirects with `oauth=expired`.
      - A provider `error` redirects with `oauth=denied`. Only the completion results of section 10.8 ever reach the
        `Location`, never provider text.
-     - `iss`, when present (RFC 9207), must be `https://accounts.google.com` for `google`; otherwise it redirects with
-       `oauth=mixup`. The `generic` profile ignores `iss` in Wave 5 (design appendix §18).
+     - `iss` (RFC 9207 §2.4, D28): a present `iss` that isn't the profile's issuer redirects with `oauth=mixup`. When
+       the provider says it supports `iss`, an absent `iss` redirects with `oauth=mixup` too; when it doesn't say so,
+       an absent `iss` is accepted. A provider says so by its profile's flag, or by
+       `authorization_response_iss_parameter_supported: true` in metadata the core already holds. `google` has the
+       flag, with the issuer `https://accounts.google.com` (Google's discovery document says it supports `iss`).
+       `shopify` doesn't say so. `generic` holds no metadata and no issuer in Wave 5, so an absent `iss` is accepted
+       and a present one isn't compared (`issuer` and metadata are later, design appendix §18).
      - For `shopify`, `shop` must equal the record's, and the extension checks `hmac` against the **raw** query string
        of `request.url`, with the client secret the core resolves (section 10.9).
      - Every failure above deletes the record before redirecting.
@@ -2376,8 +2388,8 @@ The flow follows RFC 6749 §4.1, RFC 7636 and RFC 9700: exact redirect URLs, PKC
    - **WordPress**: the same pattern. The callback alone never exchanges.
      - Each state record is its own option, `flux_importer_oauth_state_<sha256(state)>`, read by direct SQL.
      - The callback, `admin-post.php?action=flux_importer_oauth` (`admin_post_` only, so a signed-in user), checks the
-       record's `userId` against `get_current_user_id()` and `manage_options`, `iss`, and `shop` and `hmac` for
-       Shopify. It stores `code` and `codeAt` with a direct SQL `UPDATE … WHERE` the stored value still has no code.
+       record's `userId` against `get_current_user_id()` and `manage_options`, `iss` (as on EmDash), and `shop` and
+       `hmac` for Shopify. It stores `code` and `codeAt` with a direct SQL `UPDATE … WHERE` the stored value still has no code.
        A second callback, an update that affects no row, and every failed check delete the record. On success it
        redirects to the Sources tab with `oauth=complete&state=<state>`.
      - The Sources tab completes only a state it finds in its own `sessionStorage`, posting `{ state, tabSecret }` to
@@ -2535,7 +2547,7 @@ asks `oauth/complete`.
 | `connected` | completion | The code was exchanged and the tokens written. |
 | `expired` | callback, completion | No state record, or an expired one (600 s, or 120 s from `codeAt` at completion); a second callback for the same state, or a lost compare-and-set; a tab secret that doesn't match. |
 | `denied` | callback | The provider answered with an `error` (the user refused, or the provider did). |
-| `mixup` | callback | `iss` is present and isn't the profile's issuer (`google`: `https://accounts.google.com`). |
+| `mixup` | callback | `iss` is present and isn't the profile's issuer (`google`: `https://accounts.google.com`), or is absent from a provider that says it supports `iss` (`google`) (section 10.3, D28). |
 | `bad_signature` | callback | `shopify`: the `hmac` doesn't verify (section 10.9). |
 | `shop_mismatch` | callback | `shopify`: `shop` isn't the record's. |
 | `other_user` | completion, WordPress callback | The signed-in user isn't the one who started the flow, or (WordPress) lacks `manage_options`. |

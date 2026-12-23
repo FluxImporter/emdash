@@ -508,9 +508,10 @@ no provider's token pattern. Hosts are `auth.example.com` (a generic provider), 
   the provider's error text.
 
 The cases: `ok`, `provider-error-with-text` (`denied`, and the provider's `error`, description and URI appear
-nowhere), `iss-google-ok`, `iss-mismatch` (`mixup`), `iss-absent-ok` (a `google` callback without `iss` completes),
-`shopify-shop-mismatch` (a valid `hmac` over another `shop`: `shop_mismatch`), `shopify-bad-hmac` (`bad_signature`),
-`missing-code` (neither `code` nor `error`: `error`).
+nowhere), `iss-google-ok`, `iss-mismatch` (`mixup`), `iss-absent-supported-refused` (a `google` callback without
+`iss`: `mixup`, as RFC 9207 §2.4 asks of a provider that says it supports `iss`), `iss-absent-unsupported-ok` (a
+`generic` callback without `iss` completes), `shopify-shop-mismatch` (a valid `hmac` over another `shop`:
+`shop_mismatch`), `shopify-bad-hmac` (`bad_signature`), `missing-code` (neither `code` nor `error`: `error`).
 
 **Token cases** (`connectors.md` §10.3 to §10.7). `exchange.json` follows the connector fixtures' layout
 (`connectors/README.md`: `requests` with `method`, `host`, `path`, `query`, `form`, `headers`, `wait`, and `response`
