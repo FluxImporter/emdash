@@ -1346,6 +1346,7 @@ describe("the Source step", () => {
 			uploadId: FETCHED_ID,
 			label: "Nightly stock",
 			bytes: 10,
+			providerKind: "sftp",
 		});
 	});
 
@@ -1358,8 +1359,13 @@ describe("the Source step", () => {
 			createdAt: "2026-11-23T12:00:00.000Z",
 			updatedAt: "2026-11-23T12:00:00.000Z",
 		};
-		// Wave 3: `html` goes with the others.
-		const suggest = { key: "_id", referenceMatch: "key", html: ["_content"] };
+		// Wave 3: `html` goes with the others; Wave 6: `translationOf` too.
+		const suggest = {
+			key: "_id",
+			referenceMatch: "key",
+			html: ["_content"],
+			translationOf: "_id",
+		};
 		routes({
 			"sources/list": () => ({ items: [airtable], hasMore: false }),
 			"sources/kinds": () => ({
@@ -1391,6 +1397,7 @@ describe("the Source step", () => {
 			uploadId: FETCHED_ID,
 			label: "Products base",
 			bytes: 10,
+			providerKind: "airtable",
 			suggest,
 		});
 	});

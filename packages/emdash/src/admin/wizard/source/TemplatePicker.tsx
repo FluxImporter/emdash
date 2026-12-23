@@ -10,6 +10,7 @@ import { useAllTemplates } from "../../queries.js";
 import type { SourceBlock } from "../../types.js";
 import { useWizard } from "../context.js";
 import { sampleColumns } from "../sample.js";
+import { presetSourceKind } from "../state.js";
 import { M } from "./messages.js";
 import type { Described, TabProps } from "./SourceStep.js";
 
@@ -129,10 +130,13 @@ export function TemplatePicker(
 	);
 }
 
-/** The extension's presets; none (`404 NO_PRESETS`) without one, or when the list fails. */
-async function listPresets() {
+/**
+ * The extension's presets offered for a source of `sourceKind` (Wave 6 §3.1); none
+ * (`404 NO_PRESETS`) without the extension.
+ */
+async function listPresets(sourceKind: string) {
 	try {
-		return (await api.presets()).presets;
+		return (await api.presets(sourceKind)).presets;
 	} catch (e) {
 		if (e instanceof ApiError && e.code === "NO_PRESETS") return [];
 		throw e;
@@ -158,18 +162,21 @@ function describePreset(e: unknown): Described {
 
 /**
  * "Start from a preset" (Wave 1 §2.5), shown once the data is sampled and only when the extension
- * lists presets: `presets/apply` without a collection names the variant that reads the data, whose
- * source block replaces the step's (`presetChosen`); Map then loads the preset's mapping.
+ * lists presets for the source's kind (Wave 6 §3.1): `presets/apply` without a collection names
+ * the variant that reads the data, whose source block replaces the step's (`presetChosen`); Map
+ * then loads the preset's mapping.
  */
 function PresetPicker(
 	props: { enabled: boolean; onChosen(block: SourceBlock): void } & Pick<TabProps, "busy" | "run">,
 ) {
 	const t = useT();
 	const { state, dispatch } = useWizard();
+	// Each source kind lists its own presets: a Ghost preset only for a Ghost source.
+	const sourceKind = state.source === null ? null : presetSourceKind(state.source);
 	const presets = useQuery({
-		queryKey: ["fluximporter", "presets"],
-		queryFn: listPresets,
-		enabled: props.enabled,
+		queryKey: ["fluximporter", "presets", sourceKind],
+		queryFn: () => (sourceKind === null ? [] : listPresets(sourceKind)),
+		enabled: props.enabled && sourceKind !== null,
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,
 	});

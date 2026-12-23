@@ -4,6 +4,7 @@
  * variant of and applies to a collection. Pure: no I/O, no clock.
  */
 import { resolvePath } from "../sources/paths.js";
+import { SOURCE_KIND } from "../sources/provider.js";
 import type { TemplateSource } from "../sources/reader.js";
 import { shapeProblems, templateShapeProblems } from "./shape.js";
 import {
@@ -32,6 +33,11 @@ export interface PresetFile {
 	variants: PresetVariant[];
 	roles: Record<string, PresetRole>;
 	taxonomies?: Record<string, PresetRole>;
+	/**
+	 * The source kinds the preset is offered for (Wave 6 §3.1): `"url"`, `"upload"` or a provider
+	 * kind, 1 to 16 of them. Absent, it is offered for every source.
+	 */
+	sources?: string[];
 }
 export interface PresetVariant {
 	id: string;
@@ -97,6 +103,31 @@ function roleProblems(roles: unknown, at: string, target: RegExp): string[] {
 	return problems;
 }
 
+/** The most source kinds a preset's `sources` lists (Wave 6 §3.1). */
+const SOURCES_MAX = 16;
+
+/** The problems of a preset's `sources`: 1 to 16 items, each `url`, `upload` or a source kind. */
+function sourcesProblems(sources: unknown): string[] {
+	if (!Array.isArray(sources) || sources.length < 1 || sources.length > SOURCES_MAX) {
+		return [`sources: must list 1 to ${SOURCES_MAX} source kinds`];
+	}
+	// "url" and "upload" match the source kind rule too; the message names them for the reader.
+	return sources.flatMap((kind: unknown, i) =>
+		typeof kind === "string" && SOURCE_KIND.test(kind)
+			? []
+			: [`sources[${i}]: ${JSON.stringify(kind)} is not url, upload or a source kind`],
+	);
+}
+
+/**
+ * Whether the wizard offers a preset for a source of `sourceKind` (`"url"`, `"upload"` or a
+ * provider's kind): always without `sources`, else when they list it (Wave 6 §3.1). Only a
+ * convenience: `presets/apply` doesn't check it.
+ */
+export function offeredFor(preset: PresetFile, sourceKind: string): boolean {
+	return preset.sources === undefined || preset.sources.includes(sourceKind);
+}
+
 /**
  * Every problem of a preset file (§2.2), `[]` when it is valid: the file rules, then each
  * variant's template, which must be a valid template once a collection is added, its
@@ -107,7 +138,17 @@ export function presetProblems(raw: unknown): string[] {
 	const preset = raw;
 	const problems = unknownKeys(
 		preset,
-		["format", "formatVersion", "id", "label", "description", "variants", "roles", "taxonomies"],
+		[
+			"format",
+			"formatVersion",
+			"id",
+			"label",
+			"description",
+			"sources",
+			"variants",
+			"roles",
+			"taxonomies",
+		],
 		"preset",
 	);
 	if (preset.format !== "fluximporter.preset") {
@@ -119,6 +160,7 @@ export function presetProblems(raw: unknown): string[] {
 	}
 	if (!isText(preset.label, 100)) problems.push("label: 1 to 100 characters");
 	if (!isText(preset.description, 300)) problems.push("description: 1 to 300 characters");
+	if (preset.sources !== undefined) problems.push(...sourcesProblems(preset.sources));
 	problems.push(...roleProblems(preset.roles, "roles", WORDPRESS_FIELD));
 	if (preset.taxonomies !== undefined) {
 		problems.push(...roleProblems(preset.taxonomies, "taxonomies", WORDPRESS_TAXONOMY));

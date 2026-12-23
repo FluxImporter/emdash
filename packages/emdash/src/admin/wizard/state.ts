@@ -42,6 +42,8 @@ export interface SourceChoice {
 	bytes?: number;
 	/** A URL source's ID (Task 32): only a URL source pages, and it can be fetched again. */
 	sourceId?: string;
+	/** A saved source's provider kind (`sftp`, `ghost`); absent for a URL source. */
+	providerKind?: string;
 	/** A saved source's provider form's `suggest` (connectors.md §2.8), sent with each ask. */
 	suggest?: ProviderSuggest;
 	/**
@@ -50,6 +52,15 @@ export interface SourceChoice {
 	 */
 	paged?: PagedBlock;
 }
+/**
+ * The source kind `presets/list` filters by (Wave 6 §3.1): the provider's kind for a provider
+ * source, `upload` for a file the user uploaded or pasted, `url` for a URL source.
+ */
+export function presetSourceKind(source: SourceChoice): string {
+	if (source.providerKind !== undefined) return source.providerKind;
+	return source.kind === "upload" || source.kind === "paste" ? "upload" : "url";
+}
+
 /** What a paged fetch's merged file depends on, from the source block. */
 export type PagedBlock = Pick<SourceBlock, "format" | "records" | "paging">;
 export interface ProposedField {
@@ -320,6 +331,25 @@ function metaOf(
 	};
 }
 
+/** How the `translationOf` proposal reads in Map's details, as the suggester's rationales do. */
+const TRANSLATION_OF_RATIONALE =
+	"The source names it as the key a translation's source is read from";
+
+/**
+ * The `translationOf` row the source's `suggest.translationOf` proposes (Wave 6 §3.2): only with a
+ * translation locale, and only when the sample has that key; null otherwise. Never `suggest.key`
+ * in its place: a Sanity translation's own `_id` isn't in the default locale.
+ */
+function translationOfProposal(state: WizardState): { mapping: RowMapping; meta: RowMeta } | null {
+	const hint = state.source?.suggest?.translationOf;
+	if (hint === undefined || state.target?.translationLocale == null) return null;
+	if (!(state.columns ?? []).some((c) => c.key === hint)) return null;
+	return {
+		mapping: readingOfKey(hint, state.sourceBlock.format),
+		meta: { origin: "name", confidence: 1, rationale: TRANSLATION_OF_RATIONALE, check: false },
+	};
+}
+
 /** The rows and meta a suggestion fills (spec "Suggestions"): user rows only when asked. */
 function applySuggestion(state: WizardState, reply: SuggestReply, overwrite: boolean) {
 	const rows = { ...state.rows };
@@ -365,6 +395,8 @@ function applySuggestion(state: WizardState, reply: SuggestReply, overwrite: boo
 		}
 		fill(`field:${f.field}`, mapping, metaOf(f, flagged.has(f.field)));
 	}
+	const proposed = translationOfProposal(state);
+	if (proposed !== null) fill("translationOf", proposed.mapping, proposed.meta);
 	return { rows, meta };
 }
 
@@ -508,6 +540,12 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 		case "presetApplied": {
 			if (state.preset === null) return state;
 			const { rows, meta, children } = fromTemplate(action.template);
+			// A preset leaves `translationOf` out (§2.2): the source's hint proposes it.
+			const proposed = translationOfProposal(state);
+			if (proposed !== null) {
+				rows.translationOf = proposed.mapping;
+				meta.translationOf = proposed.meta;
+			}
 			return {
 				...state,
 				rows,

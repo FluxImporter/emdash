@@ -73,7 +73,9 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 										uploadId,
 										label: row.name,
 										bytes,
-										...(isUrlKind(row.kind) ? { sourceId: row.id } : {}),
+										...(isUrlKind(row.kind)
+											? { sourceId: row.id }
+											: { providerKind: row.kind as string }),
 										...(suggest === undefined ? {} : { suggest }),
 									},
 									proposedFormat(row, templates.data, contentType, known),
@@ -95,5 +97,6 @@ function knownHints(hints: ProviderSuggest): ProviderSuggest {
 		...(hints.key === undefined ? {} : { key: hints.key }),
 		...(hints.referenceMatch === undefined ? {} : { referenceMatch: hints.referenceMatch }),
 		...(hints.html === undefined || hints.html.length === 0 ? {} : { html: hints.html }),
+		...(hints.translationOf === undefined ? {} : { translationOf: hints.translationOf }),
 	};
 }

@@ -4,6 +4,7 @@ import { compileExpression } from "../../src/engine/expressions.js";
 import {
 	applyPreset,
 	chooseVariant,
+	offeredFor,
 	type PresetFile,
 	type PresetVariant,
 	presetProblems,
@@ -104,6 +105,43 @@ describe("presetProblems: names and rules", () => {
 				"variants[0].template.rules.missing: a preset never sets it",
 			]),
 		);
+	});
+});
+
+describe("presetProblems: sources (Wave 6 §3.1)", () => {
+	it("accepts sources and refuses an empty list, 17 items or a bad kind", () => {
+		expect(presetProblems({ ...RSS, sources: ["contentful"] })).toEqual([]);
+		expect(presetProblems({ ...RSS, sources: ["url", "upload", "sftp", "s3-r2"] })).toEqual([]);
+		expect(presetProblems({ ...RSS, sources: Array(16).fill("url") })).toEqual([]);
+		expect(presetProblems({ ...RSS, sources: [] })).toEqual([
+			"sources: must list 1 to 16 source kinds",
+		]);
+		expect(presetProblems({ ...RSS, sources: Array(17).fill("url") })).toEqual([
+			"sources: must list 1 to 16 source kinds",
+		]);
+		expect(presetProblems({ ...RSS, sources: "url" })).toEqual([
+			"sources: must list 1 to 16 source kinds",
+		]);
+		expect(presetProblems({ ...RSS, sources: ["Bad Kind"] })).toEqual([
+			'sources[0]: "Bad Kind" is not url, upload or a source kind',
+		]);
+		expect(presetProblems({ ...RSS, sources: ["url", 5, "a".repeat(65)] })).toEqual([
+			"sources[1]: 5 is not url, upload or a source kind",
+			`sources[2]: "${"a".repeat(65)}" is not url, upload or a source kind`,
+		]);
+	});
+
+	it("a preset without sources is offered for every source; one with sources only for those kinds", () => {
+		for (const kind of ["url", "upload", "sftp", "s3", "graphql", "contentful"]) {
+			expect(offeredFor(RSS, kind)).toBe(true);
+		}
+		const ghost = { ...RSS, id: "ghost", sources: ["ghost"] };
+		expect(offeredFor(ghost, "ghost")).toBe(true);
+		expect(offeredFor(ghost, "url")).toBe(false);
+		expect(offeredFor(ghost, "upload")).toBe(false);
+		const both = { ...RSS, sources: ["url", "upload"] };
+		expect(offeredFor(both, "upload")).toBe(true);
+		expect(offeredFor(both, "sftp")).toBe(false);
 	});
 });
 

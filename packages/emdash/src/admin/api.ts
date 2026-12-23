@@ -312,7 +312,8 @@ export const api = {
 	/**
 	 * Never sends `ai`: the route then uses the configured provider, if any, and warns of nothing
 	 * when the setting is "none" (spec "Suggestions"). The body is built field by field. `hints`: a
-	 * saved source's provider form's `suggest` (connectors.md §2.8).
+	 * saved source's provider form's `suggest` (connectors.md §2.8), without `translationOf`, which
+	 * the wizard proposes itself (Wave 6 §3.2) and the route doesn't take.
 	 */
 	suggest: (i: {
 		collection: string;
@@ -320,19 +321,24 @@ export const api = {
 		uploadId: string;
 		source?: SourceBlock;
 		hints?: ProviderSuggest | undefined;
-	}) =>
-		callRoute<SuggestReply>("templates/suggest", {
+	}) => {
+		const { translationOf: _proposedByTheWizard, ...hints } = i.hints ?? {};
+		return callRoute<SuggestReply>("templates/suggest", {
 			collection: i.collection,
 			locale: i.locale,
 			uploadId: i.uploadId,
 			...(i.source === undefined ? {} : { source: i.source }),
-			...(i.hints === undefined ? {} : { hints: i.hints }),
-		}),
-	/** The extension's presets (Wave 1 §2.5); `404 NO_PRESETS` without one. */
-	presets: () =>
+			...(i.hints === undefined ? {} : { hints }),
+		});
+	},
+	/**
+	 * The extension's presets (Wave 1 §2.5); `404 NO_PRESETS` without one. With `sourceKind`, those
+	 * offered for it (Wave 6 §3.1).
+	 */
+	presets: (sourceKind?: string) =>
 		callRoute<{ presets: { id: string; label: string; description: string }[] }>(
 			"presets/list",
-			{},
+			sourceKind === undefined ? {} : { sourceKind },
 		),
 	/** The variant and source block; with a collection and locale also the template. */
 	applyPreset: (i: { presetId: string; uploadId: string; collection?: string; locale?: string }) =>

@@ -626,7 +626,8 @@ export const SCHEDULES_OVERVIEW_INPUT = z
 /**
  * `templates/suggest`'s `hints`: a provider form's `suggest` (connectors.md §2.8, `ProviderSuggest`),
  * which the wizard sends for a saved source. Strict: any other key or value is refused. `html`
- * (Wave 3) names the keys whose values are HTML, as the sample names them.
+ * (Wave 3) names the keys whose values are HTML, as the sample names them. `translationOf` (Wave 6)
+ * isn't taken: the wizard proposes it itself and leaves it out.
  */
 const suggestHints = z
 	.object({
@@ -635,6 +636,9 @@ const suggestHints = z
 		html: z.array(z.string().min(1).max(1024)).max(1000).optional(),
 	})
 	.strict();
+
+/** `presets/list`'s input: the wizard's source kind, `url`, `upload` or a provider's (Wave 6 §3.1). */
+export const PRESET_LIST_INPUT = z.object({ sourceKind: sourceKind.optional() }).strict();
 
 /** `presets/apply`'s input: a collection comes with its locale (Wave 1 §2.5). */
 export const PRESET_APPLY_INPUT = z
@@ -1570,9 +1574,9 @@ export const routes: Record<string, PluginRoute> = {
 	},
 
 	// Wave 1 §2.5: presets, dormant until an extension supplies them (404 NO_PRESETS).
-	"presets/list": route(z.object({}).strict(), async (ctx) => {
+	"presets/list": route(PRESET_LIST_INPUT, async (ctx) => {
 		try {
-			return listPresets(boundPresetsOf(ctx));
+			return listPresets(boundPresetsOf(ctx), ctx.input.sourceKind);
 		} catch (e) {
 			throw toRouteError(e);
 		}
