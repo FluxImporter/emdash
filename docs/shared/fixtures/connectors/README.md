@@ -312,12 +312,16 @@ then `200`), `token-invalid`, `dataset-missing`, `query-error` (a `languageField
 `BAD_CONFIG` with Sanity's description), `picker-types` (sorted; `sanity.*`, `system.*` and `translation.metadata`
 left out).
 
-Strapi (`connectors.md` §2.16 and §4), 27 cases on `https://cms.example.com`, collection `articles`: `v5-basic`,
+Strapi (`connectors.md` §2.16 and §4), 31 cases on `https://cms.example.com`, collection `articles`: `v5-basic`,
 `v4-refused` (the check answers in Strapi 4's `attributes` shape: `BAD_CONFIG`), `paging` (101 entries: pages of 100
 and 1), `max-limit-lower` (the server answers pages of 2: three entries over `pageCount` 2), `blocks-field`,
 `markdown-field` (a string, kept as it is), `media-relative-url` (`/uploads/…` made absolute; KB × 1,000; a PDF
 without dimensions), `media-absolute-url` (an S3 URL kept, and the ID from it), `media-signed-url` (a private bucket's signed URL: `url`
 kept with its query for the download, the ID from the URL without it, the same as `media-absolute-url`'s),
+`media-protocol-relative` (`//cdn.example.com/…`, in a media field and in a Blocks image, takes the base URL's `https`, D34),
+`media-field-wins-blocks` (one `hash` in a media field and in a Blocks image under another path: the
+image takes the field's `url` and ID), `missing-values` (omitted or wrongly typed media fields and metadata are
+`null`), `empty-page` (an empty page ends the read before `pageCount`),
 `media-has-document-id` (media objects carry `documentId` and stay files), `same-file-cover-and-blocks` (one ID),
 `relations` (a single relation, a list, `null` and `[]`), `components-and-dynamic-zone` (a component with its `id`
 and a media field, a repeatable component, dynamic-zone items with `__component`), `locale` (`localizations` left

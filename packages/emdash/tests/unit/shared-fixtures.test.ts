@@ -1143,6 +1143,10 @@ const WAVE_6_CASES: Record<string, string[]> = {
 		"media-relative-url",
 		"media-absolute-url",
 		"media-signed-url",
+		"media-protocol-relative",
+		"media-field-wins-blocks",
+		"missing-values",
+		"empty-page",
 		"media-has-document-id",
 		"same-file-cover-and-blocks",
 		"relations",
@@ -1414,7 +1418,7 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 		}
 	});
 
-	it("strapi attachment IDs hash the media's absolute URL without its query, a relative one joined to the whole base URL", () => {
+	it("strapi attachment IDs hash the media's absolute URL without its query, a relative one joined to the whole base URL and a protocol-relative one taking its scheme", () => {
 		for (const name of WAVE_6_CASES.strapi ?? []) {
 			const exchange = readExchange("strapi", name);
 			const base = (exchange.config.url ?? "").replace(/\/$/, "");
@@ -1423,7 +1427,11 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 				walk(r.response.body, (v) => {
 					if (v !== null && typeof v === "object" && "hash" in v && "mime" in v && "url" in v) {
 						const url = String((v as { url: unknown }).url);
-						const absolute = url.startsWith("/") ? base + url : url;
+						const absolute = /^\/\/(?![/\\])/.test(url)
+							? base.slice(0, base.indexOf(":") + 1) + url
+							: url.startsWith("/")
+								? base + url
+								: url;
 						known.add(`strapi:${sha256(`${absolute.replace(/[?#].*$/, "")}\n`)}`);
 					}
 				});
