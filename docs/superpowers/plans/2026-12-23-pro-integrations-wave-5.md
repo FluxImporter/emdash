@@ -62,7 +62,7 @@ The Pro packages add pure protocol code behind the licence gate:
   - Nothing holds a whole inbox, export or feed in memory.
   - Inbox reads and drains are paged (100 rows).
   - The push route makes no subrequest; the OAuth callback makes none, and completion makes one.
-  - A push delivery reads and writes single keys only: no storage list or query.
+  - A push delivery reads and writes single keys only: no storage list or query. Its source is found by the KV key `push:to:<pushId>`.
   - Tasks 10 and 23 measure CPU and memory on `pnpm test:cf`.
 - **No hosted service.** Flux runs nothing for customers: no OAuth broker, push relay or token store. Everything runs on the customer's own site.
 - **Free stays free.** "No free feature is taken away." "Free imports behave the same with or without Pro."
@@ -99,7 +99,7 @@ The Pro packages add pure protocol code behind the licence gate:
   | Fetch total | 120 s; `shopify`, `woocommerce` and `wordpress` declare 240 s (W3 §3.3); the cap is 270 s |
   | Push route body | 8 MiB (EmDash's maximum); receiver caps: Shopify 1 MiB, WooCommerce 8 MiB |
   | Inbox | 10,000 rows per source, hints only, no payloads; read and drained 100 rows at a time |
-  | Push rate | 600 new hints a minute per source (past it: `202` and `overflow`; a hint already pending never sets `overflow`). Bodies up to 64 KiB are always verified; past 120 failed verifications a minute per source, larger bodies get `401` without an HMAC |
+  | Push rate | 600 new hints a minute per source (past it: `202` and `overflow`; a hint already pending never sets `overflow`). Bodies up to 1 MiB are always verified; past 120 failed verifications a minute per source, larger bodies get `401` without an HMAC. The rate counter is incremented only when a hint is stored |
   | Push replays | a ring of the last 64 delivery IDs per source; Shopify deliveries triggered more than 5 hours ago are ignored (`200`) |
   | WooCommerce secret rotation | the previous secret is accepted for 24 hours |
   | OAuth state | 600 s; the code waits at most 120 s for completion; at most 20 open records per site |
@@ -144,7 +144,7 @@ The Pro packages add pure protocol code behind the licence gate:
    - Task 3: the OAuth server's reuse detection.
 2. **The sign-in.** None of these may write tokens:
    - a replayed, expired or edited-mid-flow `state`, or a second callback for the same `state`;
-   - completion by another user, or from a page that didn't start the flow;
+   - completion by another user, or from a tab that didn't start the flow (on both platforms, a code brought by a link must fail even in the admin's own browser);
    - a Shopify `hmac` or `shop` that doesn't match;
    - a Google `iss` from another issuer.
 
@@ -153,7 +153,8 @@ The Pro packages add pure protocol code behind the licence gate:
    Tests:
    - Task 2: the callback and completion cases, the `Origin` cases, the state cap, "provider error text never reaches the Location";
    - Task 3: the `shopify-callback-hmac` vectors;
-   - Tasks 5 and 6: the WordPress twins, and the end-to-end flow against the OAuth server.
+   - Task 5: the WordPress twins, including "a state approved by another account and delivered to the admin's browser connects nothing";
+   - Task 6: the end-to-end flow against the OAuth server.
 3. **A forged or flooding webhook, and a webhook killed by our own answers.**
    - These must each answer `401` before the inbox is touched: an unknown push ID, a bad signature, a large unverified body past the limit.
    - These must each answer `2xx`: every verified delivery, including one during a flood of bad signatures, one over the rate, one over a receiver's cap, one the receiver can't read, and one during a lapsed licence.
@@ -172,7 +173,7 @@ The Pro packages add pure protocol code behind the licence gate:
    - A fetch must not hold the inbox in memory.
    - A drain must delete only what a committed fetch read.
 
-   Tests: Task 21 ("a delivery makes no list and no query", "a drain never deletes a hint delivered after the read", "count is recomputed after a drain", "a refused result drains nothing", "a hint delivered during a run re-marks the schedule"), Task 23 (a full inbox measured on `test:cf`).
+   Tests: Task 21 ("a delivery makes no list and no query", "a drain never deletes a hint delivered after the read", "a row landing after beginRead isn't drained", "a crashed delivery's retry isn't swallowed", "count is recomputed after a drain", "a refused result drains nothing", "a hint delivered during a run re-marks the schedule"), Task 23 (a full inbox measured on `test:cf`).
 
 ---
 
@@ -187,10 +188,11 @@ The Pro packages add pure protocol code behind the licence gate:
 | F5 | EmDash public routes, `bytes` bodies, declared headers, `maxBytes` up to 8 MiB, raw `Location` rules, `403` for a foreign `Origin`; private routes need `X-EmDash-Request` even on `GET`. | EmDash docs, 2026-12-23 (§14 F1) |
 | F6 | `triggerSchedule` refuses within 60 s (`TOO_MANY_TRIGGERS`) and while busy (`SCHEDULE_BUSY`), and defers neither (`plugin/schedules.ts`). | Read in the code |
 | F7 | Pro's gate refuses with `ProviderError(code, message, 403)` and may call `GET /v1/status` when its cache is stale. Its cache lives in KV (`STATE_KEY`) and is read asynchronously; a lapsed licence is cached as an ok answer (`emdash-pro/src/licence/gate.ts`). | Read in the code |
-| F11 | `OptionLock` has `acquire` and `release` only, with a TTL set in its constructor; `acquire` doesn't block (`Schedules/OptionLock.php`). | Read in the code |
 | F8 | Shopify's grants and token lifetimes, no `token_type` in its answers, rotation and the 2026-12-01 rule; legacy custom apps closed from 2026-01-01; webhook retries and removal; `includeFields`. | Shopify docs and changelog, 2026-12-23 (§14 F3, F4) |
 | F9 | The Shopify API version to pin. | To confirm in Task 14 (§14 F12) |
 | F10 | Google and Shopify accept a registered redirect URL with a query string. | To confirm in Task 1 (§14 F13) |
+| F11 | `OptionLock` has `acquire` and `release` only, with a TTL set in its constructor; `acquire` doesn't block (`Schedules/OptionLock.php`). | Read in the code |
+| F12 | EmDash storage collections have `count(where?)`, `deleteMany` and `compareAndSet`. | EmDash storage docs, 2026-12-23 |
 
 ## Decisions this plan makes
 
@@ -200,7 +202,7 @@ The Pro packages add pure protocol code behind the licence gate:
 | Where push lives | EmDash: the core owns the route, `pushId`, the generated secret, the inbox (`pushHints` storage plus a meta record), rate counters, draining and marking due. Pro supplies `PushReceiver`s (pure), `licenceCached`, and source hooks for Shopify subscriptions. WordPress: Pro owns the route, the tables and the receivers; the free plugin gives `markDueSoon` and the source and run actions. |
 | Where the connectors live | `packages/connectors/src/api/wordpress/`, `shopify/`, `woocommerce.ts`, `push/` (receivers and hints only) and `mirror.ts`, exported from `@fluximporter/connectors/api`. `apiConnectors` gains `wordpress`, `shopify` and `woocommerce`. |
 | Route names | EmDash core: `oauth/start`, `oauth/complete` and `oauth/disconnect` (private); `oauth/callback` and `push` (public). EmDash Pro picker: `pro/wordpress/post-types` (the OAuth path for Sheets has no spreadsheet picker, §4.6). WordPress: `flux-importer/v1/oauth/start` and `…/oauth/disconnect` (free, REST); `admin-post.php?action=flux_importer_oauth` (free); `flux-importer-pro/v1/wordpress/post-types` and `flux-importer-pro/v1/push/<pushId>` (Pro). |
-| Constants | `OAUTH_STATE_TTL_MS = 600_000`, `OAUTH_CODE_TTL_MS = 120_000`, `OAUTH_MAX_STATES = 20`, `OAUTH_TOKEN_SKEW_MS = 60_000`, `OAUTH_LOCK_MS = 90_000`, `OAUTH_WRITE_MARGIN_MS = 10_000`, `OAUTH_WAIT_MS = 90_000`, `PUSH_MAX_BYTES = 8_388_608`, `PUSH_ALWAYS_VERIFY_BYTES = 65_536`, `PUSH_RATE_PER_MINUTE = 600`, `PUSH_UNVERIFIED_PER_MINUTE = 120`, `PUSH_RECENT_IDS = 64`, `SHOPIFY_PUSH_MAX_AGE_MS = 18_000_000`, `PUSH_PREVIOUS_SECRET_MS = 86_400_000`, `INBOX_MAX_ROWS = 10_000`, `INBOX_PAGE = 100`, `INBOX_MAX_AGE_MS = 604_800_000`, `MIRROR_FULL_EVERY_MS = 86_400_000`, `HINT_ONLY_MAX = 250`, `SHOPIFY_API_VERSION` (Task 14). |
+| Constants | `OAUTH_STATE_TTL_MS = 600_000`, `OAUTH_CODE_TTL_MS = 120_000`, `OAUTH_MAX_STATES = 20`, `OAUTH_TOKEN_SKEW_MS = 60_000`, `OAUTH_LOCK_MS = 90_000`, `OAUTH_WRITE_MARGIN_MS = 10_000`, `OAUTH_WAIT_MS = 90_000`, `PUSH_MAX_BYTES = 8_388_608`, `PUSH_ALWAYS_VERIFY_BYTES = 1_048_576`, `PUSH_INFLIGHT_MAX_AGE_MS = 60_000`, `PUSH_ROW_WRITE_LIMIT_MS = 30_000`, `PUSH_RATE_PER_MINUTE = 600`, `PUSH_UNVERIFIED_PER_MINUTE = 120`, `PUSH_RECENT_IDS = 64`, `SHOPIFY_PUSH_MAX_AGE_MS = 18_000_000`, `PUSH_PREVIOUS_SECRET_MS = 86_400_000`, `INBOX_MAX_ROWS = 10_000`, `INBOX_PAGE = 100`, `INBOX_MAX_AGE_MS = 604_800_000`, `MIRROR_FULL_EVERY_MS = 86_400_000`, `HINT_ONLY_MAX = 250`, `SHOPIFY_API_VERSION` (Task 14). |
 | Presets | Shared files `docs/shared/presets/wordpress.json`, `shopify.json` and `woocommerce.json`, written in the contract tasks (7, 14), with no children (§16 D11). Each Pro package ships byte-for-byte copies (`packages/emdash-pro/src/presets/`, WordPress Pro `presets/`) with the existing copy test. |
 | Versions | Set in Task 26, per train, to the next minor of each package at that time (Wave 3 is EmDash Pro 1.2.0 and WordPress Pro 1.2.0). `@fluximporter/emdash-pro` depends on `~<that core minor>`. |
 | Test servers | The OAuth server is `packages/connectors/test/servers/oauth/server.mjs`. WordPress and MariaDB join `packages/connectors/test/servers/api/compose.yaml`. The WordPress repos use wp-env with a test-only WooCommerce zip under `tests/plugins/` (checksum in `tests/plugins/SHA256SUMS`). |
@@ -321,8 +323,8 @@ git commit -m "Add OAuth credentials to the shared contract"
 - Modify (admin):
   - `packages/emdash/src/admin/home/sources/Credentials.tsx` and `messages.ts`: the two kinds when a protocol is registered (fields per profile, with `shop` for Shopify); Connect, Reconnect and Disconnect; the redirect URL with a copy button;
   - `packages/emdash/src/admin/home/sources/ProviderFields.tsx`: the `credential` field (a select filtered by `kinds` and `profile`, with "Add a credential");
-  - Connect keeps the state from `oauth/start` in `sessionStorage` (`fluximporter.oauth.<state>`) before navigating;
-  - the imports page: on `?oauth=complete&state=…`, only when that state is in `sessionStorage`, post `oauth/complete`, remove the entry, show the result, and `history.replaceState` the query away. Any other state is ignored.
+  - Connect keeps `{ state, tabSecret }` from `oauth/start` in `sessionStorage` (`fluximporter.oauth.<state>`) before navigating;
+  - the imports page: on `?oauth=complete&state=…`, only when that state is in `sessionStorage`, post `oauth/complete` with `{ state, tabSecret }`, remove the entry, show the result, and `history.replaceState` the query away. Any other state is ignored.
 - Test:
   - `packages/emdash/tests/unit/credentials.test.ts`, `tests/unit/oauth-tokens.test.ts` (new), `tests/unit/oauth-routes.test.ts` (new), `tests/unit/push-route.test.ts` (new), `tests/unit/fetcher.test.ts`, `tests/unit/sources.test.ts`, `tests/unit/retention.test.ts`;
   - `tests/admin/credentials.test.tsx`, `tests/admin/provider-fields.test.tsx`;
@@ -369,7 +371,7 @@ export function createTokenSource(deps: TokenDeps, name: string): TokenSource;  
 export const OAUTH_TOKEN_SKEW_MS = 60_000, OAUTH_LOCK_MS = 90_000, OAUTH_WRITE_MARGIN_MS = 10_000, OAUTH_WAIT_MS = 90_000;
 // get() calls protocol.require(context) first, every time
 export const OAUTH_STATE_TTL_MS = 600_000, OAUTH_CODE_TTL_MS = 120_000, OAUTH_MAX_STATES = 20;
-export interface OAuthStateRecord { credential: string; identity: string; verifier: string; redirectUri: string; userId: string; createdAt: number; profile: OAuthProfile; shop?: string; code?: string; codeAt?: number }
+export interface OAuthStateRecord { credential: string; identity: string; verifier: string; tabSecretHash: string; redirectUri: string; userId: string; createdAt: number; profile: OAuthProfile; shop?: string; code?: string; codeAt?: number }
 export function oauthRedirectUri(siteUrl: string, dev: boolean): string;   // BAD_CONFIG unless https (or http localhost/127.0.0.1 in dev)
 export type OAuthResult = "connected" | "expired" | "denied" | "mixup" | "bad_signature" | "shop_mismatch" | "other_user" | "invalid_grant" | "error" | "pro_required";
 
@@ -381,14 +383,17 @@ export const PUSH_MAX_BYTES = 8_388_608;
 ```
 
 - **Routes** (`plugin/oauth/routes.ts`, `push-route.ts`):
-  - `oauth/start`: private, `POST { credential }`. It asks `protocol.require` and `oauthRedirectUri`, makes the state and verifier, stores the record, and answers `{ authorizeUrl, state }`.
+  - `oauth/start`: private, `POST { credential }`. It asks `protocol.require` and `oauthRedirectUri`, makes the state, the verifier and the tab secret, stores the record (with the tab secret's SHA-256), and answers `{ authorizeUrl, state, tabSecret }`.
   - `oauth/callback`: `public: true`, `methods: ["GET"]`, `request: { body: "none" }`, `response: "raw"`. It is single-use (§4.3):
     - it checks the record, `error`, `iss`, `shop` and `hmac` (from the raw `request.url`);
     - a record that already holds a code, and every failed check, deletes the record;
     - on success it stores `code` and `codeAt` by `compareAndSet` on the version it read, and answers `303` to `/_emdash/admin/plugins/fluximporter/imports?tab=sources&oauth=complete&state=<state>`; a lost compare-and-set deletes the record;
     - on failure it answers `303` to `…&oauth=<result>`, where the result is from the enum only;
     - it makes no outbound request.
-  - `oauth/complete`: private, `POST { state }`. It checks `routeCtx.user.id === record.userId`, compare-and-deletes the record, requires `codeAt` within 120 s, exchanges, writes the tokens while holding the credential's lock, and answers `{ result }`.
+  - `oauth/complete`: private, `POST { state, tabSecret }`. In order:
+    - it checks `routeCtx.user.id === record.userId` (else `other_user`) and the tab secret against `tabSecretHash` in constant time (else `expired`, deleting the record);
+    - it waits for the credential's lock as a refresh waiter does (every 500 ms, up to 90 s); if the lock doesn't come free, it answers `error` and leaves the record to expire;
+    - holding the lock, it compare-and-deletes the record, requires `codeAt` within 120 s, exchanges, writes the tokens, releases the lock, and answers `{ result }`.
   - `oauth/disconnect`: private, `POST { credential }`. For `google` it first calls `revoke`, whatever the answer. Then it deletes the tokens and answers `{ disconnected: true }`.
   - `push`: `public: true`, `methods: ["POST"]`, `request: { body: "bytes", maxBytes: PUSH_MAX_BYTES, headers: PUSH_HEADERS }`, `response: "raw"`. It answers `401 {"error":"unauthorized"}` to everything until Task 21, which keeps that body for an unknown target and a bad signature.
   - State records live in the core's KV under `oauth:state:<hex sha256(state)>`. At most 20 exist; starting a 21st deletes the oldest.
@@ -495,7 +500,7 @@ it("a second callback for the same state deletes the record and stores nothing",
   const res = await callback(`?code=theirs&state=${state}`);
   expect(res.headers.get("location")).toMatch(/oauth=expired$/);
   expect(await readState(state)).toBeNull();
-  expect(await complete({ state }, admin)).toEqual({ result: "expired" });
+  expect(await complete({ state, tabSecret }, admin)).toEqual({ result: "expired" });
 });
 it("a failed callback deletes the record", async () => {
   await callback(`?error=access_denied&state=${state}`);
@@ -540,27 +545,43 @@ it("the redirect never takes a URL from the request", async () => {
 });
 it("complete by another user answers other_user and writes nothing", async () => {
   await callback(`?code=c&state=${state}`);
-  expect(await complete({ state }, { user: { id: "u2" } })).toEqual({ result: "other_user" });
+  expect(await complete({ state, tabSecret }, { user: { id: "u2" } })).toEqual({ result: "other_user" });
   expect(protocol.exchange).not.toHaveBeenCalled();
 });
 it("complete writes the tokens while holding the credential's lock", async () => {
   await callback(`?code=c&state=${state}`);
-  await complete({ state }, admin);
-  expect(kv.compareAndSetCalls("oauth:lock:api").length).toBeGreaterThanOrEqual(2);   // taken, then released
+  let heldDuringWrite = false;
+  spyOnSetOAuthTokens(async () => { heldDuringWrite = (await kv.get("oauth:lock:api")) !== null; });
+  await complete({ state, tabSecret }, admin);
+  expect(heldDuringWrite).toBe(true);
+  expect(await kv.get("oauth:lock:api")).toBeNull();
+});
+it("complete waits for a refresh's lock, then writes", async () => {
+  await callback(`?code=c&state=${state}`);
+  await kv.set("oauth:lock:api", { holder: "refresh", at: clock.now() });
+  const done = complete({ state, tabSecret }, admin);
+  clock.advance(5_000); await kv.delete("oauth:lock:api");
+  expect(await done).toEqual({ result: "connected" });
+});
+it("complete with another tab's secret answers expired, deletes the record and exchanges nothing", async () => {
+  await callback(`?code=c&state=${state}`);
+  expect(await complete({ state, tabSecret: "not-this-tab" }, admin)).toEqual({ result: "expired" });
+  expect(await readState(state)).toBeNull();
+  expect(protocol.exchange).not.toHaveBeenCalled();
 });
 it("a second complete with the same state answers expired and writes nothing", async () => {
-  await complete({ state }, admin);
-  expect(await complete({ state }, admin)).toEqual({ result: "expired" });
+  await complete({ state, tabSecret }, admin);
+  expect(await complete({ state, tabSecret }, admin)).toEqual({ result: "expired" });
   expect(protocol.exchange).toHaveBeenCalledTimes(1);
 });
 it("a code older than 120 s answers expired", async () => {
   await callback(`?code=c&state=${state}`); clock.advance(120_001);
-  expect(await complete({ state }, admin)).toEqual({ result: "expired" });
+  expect(await complete({ state, tabSecret }, admin)).toEqual({ result: "expired" });
 });
 it("a credential edited during sign-in keeps no tokens", async () => {
   await callback(`?code=c&state=${state}`);
   await saveCredential(settings, "api", { ...code, clientId: "edited" });
-  expect(await complete({ state }, admin)).toEqual({ result: "error" });
+  expect(await complete({ state, tabSecret }, admin)).toEqual({ result: "error" });
   expect((await getCredential(settings, "api")).tokens).toBeUndefined();
 });
 it("callback and complete without a protocol answer pro_required", async () => {
@@ -590,11 +611,11 @@ it("the push route is declared with its final options and answers 401", async ()
   expect((await post("push?to=x", new Uint8Array())).status).toBe(401);
 });
 // admin
-it("Connect posts oauth/start, keeps the state in sessionStorage, and navigates to the answer", async () => {
-  expect(sessionStorage.getItem("fluximporter.oauth.s")).not.toBeNull();
+it("Connect posts oauth/start, keeps the state and tab secret in sessionStorage, and navigates to the answer", async () => {
+  expect(JSON.parse(sessionStorage.getItem("fluximporter.oauth.s")!)).toEqual({ state: "s", tabSecret: "t" });
 });
 it("on ?oauth=complete it posts complete for a state it started, shows Connected, and strips the query", async () => {
-  expect(api.post).toHaveBeenCalledWith("oauth/complete", { state: "s" });
+  expect(api.post).toHaveBeenCalledWith("oauth/complete", { state: "s", tabSecret: "t" });
   expect(sessionStorage.getItem("fluximporter.oauth.s")).toBeNull();
   expect(history.replaceState).toHaveBeenCalledWith(null, "", "/_emdash/admin/plugins/fluximporter/imports?tab=sources");
 });
@@ -776,18 +797,20 @@ it("a 25 s refresh in slow mode still makes one refresh request for two concurre
   - `src/Security/OAuthTokenSource.php`;
   - `src/Security/OAuthStates.php`: one option per state record (`flux_importer_oauth_state_<sha256(state)>`), read by direct SQL; single use from a direct SQL `DELETE`'s affected-row count, as `OptionLock` does; the cap of 20;
   - `src/Security/OAuthStart.php` (REST `POST flux-importer/v1/oauth/start` and `…/oauth/disconnect`, nonce and `manage_options`);
-  - `src/Security/OAuthCallback.php` (`admin_post_flux_importer_oauth`);
+  - `src/Security/OAuthCallback.php` (`admin_post_flux_importer_oauth`): checks, then stores the code single-use (a direct SQL `UPDATE … WHERE` no code is stored yet) and redirects to the Sources tab with `oauth=complete&state=`; it never exchanges;
+  - `src/Security/OAuthComplete.php` (REST `POST flux-importer/v1/oauth/complete`, nonce and `manage_options`): checks the user and the tab secret, takes the credential's lock (every 500 ms, up to 30 s), takes single use from the `DELETE`'s row count, exchanges and writes;
   - `src/Sources/Provider/TokenSource.php` (interface).
 - Modify:
   - `src/Security/CredentialStore.php`: the two kinds (fields only; tokens live in `OAuthTokenStore`); deleting or editing a credential's identity deletes its tokens under the lock;
   - `src/Sources/Url/UrlProvider.php`: Bearer from the token source, one `invalidate()` after `401`, `PRO_REQUIRED` without a protocol;
   - `src/Sources/Provider/ProviderForm.php`: `type: "credential"` with `kinds` and `profile`;
   - `src/Sources/Provider/FetchStepInput.php` (`tokens()`), `src/Sources/Provider/FetchRunner.php` (a waiter yields with `retryAt`);
-  - `assets/admin/js/imports/home/sources/Credentials.jsx` and `api.js`: the kinds when a protocol is registered (fields per profile, `shop` for Shopify), Connect, Reconnect, Disconnect, the redirect URL, the result notice on return;
+  - `assets/admin/js/imports/home/sources/Credentials.jsx` and `api.js`: the kinds when a protocol is registered (fields per profile, `shop` for Shopify), Connect (keeping `{ state, tabSecret }` in `sessionStorage`), Reconnect, Disconnect, the redirect URL;
+  - the Sources tab: on `oauth=complete&state=…`, only for a state in its own `sessionStorage`, post `oauth/complete`, remove the entry, show the result, and strip the query;
   - `assets/admin/js/imports/home/sources/ProviderFields.jsx`: the `credential` field.
 - Test:
   - `tests/Unit/Security/CredentialStoreTest.php`, `tests/Unit/Security/OAuthTokenStoreTest.php`, `tests/Unit/Security/OAuthTokenSourceTest.php`, `tests/Unit/Sources/Url/UrlProviderTest.php`, `tests/Unit/Sources/Provider/ProviderFormTest.php`, `tests/Unit/Sources/Provider/FetchRunnerTest.php`;
-  - `tests/WordPress/Security/OAuthCallbackTest.php`, `tests/WordPress/Security/OAuthTokenStoreTest.php` (a real database and an object cache);
+  - `tests/WordPress/Security/OAuthCallbackTest.php`, `tests/WordPress/Security/OAuthCompleteTest.php`, `tests/WordPress/Security/OAuthTokenStoreTest.php` (a real database and an object cache);
   - `assets/admin/js/imports/home/sources/__tests__/Credentials.test.jsx`, `__tests__/ProviderFields.test.jsx`.
 
 **Interfaces:**
@@ -836,23 +859,26 @@ interface TokenSource { public function get(): string; public function invalidat
   - `test_waiter_yields_with_retry_at_instead_of_sleeping`: the step result has `retryAt === now + 2`, and no `sleep` call was recorded.
   - `test_invalid_grant_sets_needs_reconnect`: the error is `AUTH_FAILED` with "Reconnect api", and the stored credential has `needsReconnect === true`.
   - `test_get_asks_the_gate_first`: with a lapsed gate the error code is `LICENCE_LAPSED`, and the refresh count is 0.
-  - `test_callback_other_user_redirects_other_user_and_writes_nothing`: the redirect ends `oauth=other_user`, and `read('api')` is `null`.
-  - `test_callback_replayed_state_redirects_expired`: the second request's redirect ends `oauth=expired`, and the exchange count is 1.
-  - `test_double_clicked_callback_exchanges_once`: two requests race on one state; the exchange count is 1 (the `DELETE` affected 1 row for one of them only).
-  - `test_callback_iss_mismatch_redirects_mixup`: the redirect ends `oauth=mixup`, and the exchange count is 0.
-  - `test_callback_shop_mismatch_redirects_shop_mismatch`: the redirect ends `oauth=shop_mismatch`, and the exchange count is 0.
+  - `test_callback_stores_code_and_never_exchanges`: the redirect ends `oauth=complete&state=<state>`, the record holds the code, and the exchange count is 0.
+  - `test_code_from_link_in_admin_browser_connects_nothing`: the state is approved by another provider account, and its redirect is delivered to the admin's signed-in browser. The callback stores that code; the Sources tab opened by the link has no `sessionStorage` entry and posts nothing; the admin's own callback then finds a code and deletes the record. Afterwards the exchange count is 0, and `read('api')` is `null`.
+  - `test_complete_with_another_tabs_secret_answers_expired`: the answer is `{ result: 'expired' }`, the record option is gone, and the exchange count is 0.
+  - `test_complete_other_user_answers_other_user_and_writes_nothing`: the answer is `{ result: 'other_user' }`, and `read('api')` is `null`.
+  - `test_second_callback_deletes_record`: after two callbacks for one state, the record option is gone and `complete` answers `expired`.
+  - `test_double_clicked_complete_exchanges_once`: two `complete` requests race on one state; the exchange count is 1 (the `DELETE` affected 1 row for one of them only).
+  - `test_callback_iss_mismatch_redirects_mixup`: the redirect ends `oauth=mixup`, the record option is gone, and the exchange count is 0.
+  - `test_callback_shop_mismatch_redirects_shop_mismatch`: the redirect ends `oauth=shop_mismatch`, the record option is gone, and the exchange count is 0.
   - `test_callback_location_never_contains_provider_text`: with `error_description=<script>`, the `Location` doesn't contain `script` or `access_denied`.
-  - `test_callback_writes_under_the_credential_lock`: while another holder has the lock, the callback waits, and its tokens are written after the holder releases it.
+  - `test_complete_writes_under_the_credential_lock`: while another holder has the lock, `complete` waits, and its tokens are written after the holder releases it; with the lock held for 31 s it answers `{ result: 'error' }` and the record stays.
   - `test_state_records_capped_at_20`: after 21 starts, the count of `flux_importer_oauth_state_%` options is 20.
-  - `test_edited_credential_keeps_no_tokens`: the redirect ends `oauth=error`, and `read('api')` is `null`.
+  - `test_edited_credential_keeps_no_tokens`: `complete` answers `{ result: 'error' }`, and `read('api')` is `null`.
   - `test_url_source_sends_bearer_each_page_and_invalidates_once_after_401`: the recorded `Authorization` headers are `['Bearer t1', 'Bearer t2', 'Bearer t2']`.
   - `test_credential_field_refuses_wrong_kind_or_profile`: saving the source answers `BAD_CONFIG`.
-  - Jest: "Connect posts start and navigates"; "the result notice shows on return"; "the credential field lists only matching credentials".
+  - Jest: "Connect posts start, keeps the state and tab secret in sessionStorage, and navigates"; "the Sources tab completes a state it started and strips the query"; "the Sources tab ignores a state it didn't start" (`apiFetch` not called); "the credential field lists only matching credentials".
 - [ ] **Step 2:** Run `composer test && npm test`. Expected: FAIL.
 - [ ] **Step 3:** Implement as §4.3-4.5 and §12.2.
   - Token options: `flux_importer_oauth_<sha256(name)>`, autoload off, written by direct SQL then `wp_cache_delete`.
   - Lock option: `flux_importer_oauth_lock_<sha256(name)>`, through `new OptionLock($wpdb, null, 90)`, with no renewal. The token write's deadline is 10 s before the lock expires.
-  - The callback writes the tokens under the credential's lock, as refresh does.
+  - `complete` writes the tokens under the credential's lock, as refresh does. The callback never exchanges.
   - The callback reads `$_SERVER['QUERY_STRING']` raw for Shopify's check.
 - [ ] **Step 4:** Run the WordPress DoD. Expected: PASS. The existing credential and URL-source tests pass unchanged.
 - [ ] **Step 5:** Commit on `oauth-credential-kinds`; PR "Store OAuth credentials and tokens, and add the sign-in handler".
@@ -1354,14 +1380,14 @@ it("reports how far variations got when 240 s run out", async () => {
 it("sends the key in the query only with keyInQuery", async () => { /* … */ });
 // docker (wp-env with the pinned WooCommerce)
 it("reads a variable product with its variations", async () => { /* … */ });
-it("records whether a variation edit moves the parent's date_modified, and the product.updated body for a variation save", async () => {
-  /* writes both observations to the test log, for §14 F6 and F8 */
+it("records whether a variation edit moves the parent's date_modified", async () => {
+  /* writes the observation to the test log, for §14 F8 */
 });
 ```
 
 - [ ] **Step 2:** Run the tests. Expected: FAIL.
 - [ ] **Step 3:** Implement as §7.
-- [ ] **Step 4:** Run the tests, the Docker test with Task 14's wp-env up (from the WordPress Pro repo), and the DoD. Record F8's observation, and whether a variation save's `product.updated` carries `parent_id`, in the PR. Expected: PASS.
+- [ ] **Step 4:** Run the tests, the Docker test with Task 14's wp-env up (from the WordPress Pro repo), and the DoD. Record F8's observation in the PR. (Task 20 records the `parent_id` delivery.) Expected: PASS.
 - [ ] **Step 5:** Commit on `woocommerce-connector`; PR "Add the WooCommerce connector".
 
 ---
@@ -1474,9 +1500,9 @@ it("a template with a children map imports variants as children linked to their 
     - Shopify: the documented example, a tampered body, the header name in another case.
     - WooCommerce: valid, tampered, the ping with no signature (valid as a ping only), the previous secret within 24 hours of a rotation (valid), and after them (invalid).
   - **Receive cases:**
-    - `unknown-push-id-401`, `bad-signature-401`, `unverified-flood-small-valid-202`, `unverified-over-limit-large-body-401-no-hmac`;
+    - `unknown-push-id-401`, `bad-signature-401`, `unverified-flood-1mib-valid-202`, `unverified-over-limit-over-1mib-401-no-hmac`;
     - `replayed-delivery-200-no-mark`, `shopify-stale-triggered-at-200`, `over-rate-existing-hint-no-overflow`;
-    - `woo-previous-secret-within-24h-202`, `woo-previous-secret-after-24h-401`;
+    - `woo-previous-secret-within-24h-202`, `woo-previous-secret-after-24h-401`, `woo-previous-secret-revoked-401`;
     - `shopify-update-202`, `shopify-delete-without-gid-202`, `woo-ping-200`, `woo-update-202`, `woo-variation-update-202`;
     - `verified-over-rate-202-overflow`, `shopify-over-1mib-202-overflow`, `unreadable-body-202-overflow`;
     - `licence-lapsed-202-held-not-marked`, `licence-cache-missing-202-held`, `inbox-full-202-overflow`, `paused-schedule-not-marked`, `busy-run-deferred`.
@@ -1491,12 +1517,15 @@ it("a template with a children map imports variants as children linked to their 
     - `record-new`, `record-pending-key-adds-nothing`, `record-after-read-appends`, `record-concurrent-same-id-coalesced-on-read`, `record-at-10000-sets-overflow`;
     - `drain-up-to-mark`, `drain-keeps-row-delivered-after-read`, `count-recomputed-after-drain`, `count-recomputed-after-crash-gap`;
     - `sweep-unread-sets-overflow`, `refused-fetch-drains-nothing`, `overflow-cleared-after-full`;
-    - `no-hints-lists-and-reuses`, `one-hint-hint-only`.
+    - `no-hints-lists-and-reuses`, `one-hint-hint-only`;
+    - `row-landing-after-begin-read-not-drained`, `crash-before-row-retry-not-swallowed`, `stale-inflight-dropped-after-60s`, `late-row-write-sets-overflow`;
+    - `sweep-unread-means-above-committed-inbox-mark`, `rate-counter-counts-stored-hints-only`.
 
 - [ ] **Step 1:** Write the contract text from §9 and §10.4. Re-read Shopify's webhook, `includeFields` and troubleshooting pages and WooCommerce's webhook page, and note any difference in the PR.
-- [ ] **Step 2:** Write the fixtures. Compute HMACs once with a throwaway script outside the repo.
-- [ ] **Step 3:** Run `--check`. Expected: exit 0.
-- [ ] **Step 4:** Commit on `wave-5-push-contract`; PR "Add push for Shopify and WooCommerce to the shared contract".
+- [ ] **Step 2:** In Task 14's wp-env, save a variation of a variable product with a webhook pointing at a local capture server, and record whether WooCommerce's `product.updated` delivery carries the variation's `id` and `parent_id` (§14 F6). Write `woo-variation-updated-maps-to-parent` from that captured body, and record the observation in the PR. If no delivery fires for a variation save, write the case as "no hint" and say so in §9.1.
+- [ ] **Step 3:** Write the other fixtures. Compute HMACs once with a throwaway script outside the repo.
+- [ ] **Step 4:** Run `--check`. Expected: exit 0.
+- [ ] **Step 5:** Commit on `wave-5-push-contract`; PR "Add push for Shopify and WooCommerce to the shared contract".
 
 ---
 
@@ -1506,15 +1535,15 @@ it("a template with a children map imports variants as children linked to their 
 - Modify:
   - `packages/emdash/src/plugin/push-route.ts`: the handler (§9.3);
   - `packages/emdash/src/sources/provider.ts`: `PushReceiver`, `PushSecretRef`, `FluxImporterExtensions.pushReceivers`, `.licenceCached`, `.onSourceSaved`, `.onSourceDeleted`; `ProviderFetchInput.push`;
-  - `packages/emdash/src/plugin/definition.ts`: the `pushHints` storage collection, append-only rows keyed `<sourceId>:<seq>` (indexes `sourceId`, `["sourceId", "seq"]`); `sources` gains a `pushId` index;
+  - `packages/emdash/src/plugin/definition.ts`: the `pushHints` storage collection, append-only rows keyed `<sourceId>:<seq>` (indexes `sourceId`, `["sourceId", "seq"]`). The `pushId` lookup is the KV key `push:to:<pushId>`, written and cleared with `pushId`, so it needs no storage index;
   - `packages/emdash/src/plugin/sources.ts`:
     - on save, generates or clears `pushId` and the WooCommerce secret when the receiver's toggle field changes;
     - calls `onSourceSaved` and `onSourceDeleted`, whose errors become a source warning;
     - passes `push` into fetch;
     - drains at the start of the next fetch, up to the committed `inboxMark`;
   - `packages/emdash/src/plugin/schedules.ts`: `markDueSoon` (defers instead of refusing, F6); the end-of-run re-mark;
-  - `packages/emdash/src/plugin/retention.ts`: deletes hint rows older than 7 days (setting `overflow` when any were unread, then recomputing `count`), stale pending markers, stale rate counters, and previous secrets past 24 hours;
-  - `packages/emdash/src/admin/home/sources/`: the push section (the URL with a copy button, the WooCommerce secret shown once with Rotate and the note to paste it into WooCommerce, **Last delivery**).
+  - `packages/emdash/src/plugin/retention.ts`: deletes hint rows older than 7 days (setting `overflow` when any were unread, then recomputing `count`), stale pending markers, stale rate counters, and previous secrets (`<name>-previous` credentials) past 24 hours after `pushRotatedAt`;
+  - `packages/emdash/src/admin/home/sources/`: the push section (the URL with a copy button, the WooCommerce secret shown once with Rotate and the note to paste it into WooCommerce, **Revoke the old secret now**, **Last delivery**).
 - Create: `packages/emdash/src/plugin/push-inbox.ts`.
 - Test:
   - `packages/emdash/tests/unit/push-route.test.ts`, `tests/unit/push-inbox.test.ts`, `tests/unit/schedules.test.ts`, `tests/unit/sources.test.ts`;
@@ -1526,7 +1555,8 @@ it("a template with a children map imports variants as children linked to their 
 - Produces:
 
 ```ts
-export const PUSH_RATE_PER_MINUTE = 600, PUSH_UNVERIFIED_PER_MINUTE = 120, PUSH_ALWAYS_VERIFY_BYTES = 65_536;
+export const PUSH_RATE_PER_MINUTE = 600, PUSH_UNVERIFIED_PER_MINUTE = 120, PUSH_ALWAYS_VERIFY_BYTES = 1_048_576;
+export const PUSH_INFLIGHT_MAX_AGE_MS = 60_000, PUSH_ROW_WRITE_LIMIT_MS = 30_000;
 export const PUSH_RECENT_IDS = 64, SHOPIFY_PUSH_MAX_AGE_MS = 18_000_000, PUSH_PREVIOUS_SECRET_MS = 86_400_000;
 export const INBOX_MAX_ROWS = 10_000, INBOX_PAGE = 100, INBOX_MAX_AGE_MS = 604_800_000;
 export type PushSecretRef = { credentialField: string; part: "clientSecret" } | { secretField: string } | { generated: true };   // generated: the current secret, and the previous one for 24 h
@@ -1544,11 +1574,15 @@ export interface PushReceiver {
 //   licenceCached?(context: ProviderContext): Promise<"active" | "inactive">   // reads the cached state from KV; never the network; lapsed or missing → "inactive"
 //   onSourceSaved?(input: { source: { id: string; kind: string; config: Readonly<Record<string, unknown>> }; previous: Readonly<Record<string, unknown>> | null; pushUrl: string | null; tokens: Readonly<Record<string, TokenSource>>; context: ProviderContext }): Promise<void>
 //   onSourceDeleted?(input: { source: { id: string; kind: string; config: Readonly<Record<string, unknown>> }; tokens: Readonly<Record<string, TokenSource>>; context: ProviderContext }): Promise<void>
-// ProviderFetchInput gains push?: { url: string; count: number; overflow: boolean; seq: number; pages(): AsyncIterable<readonly string[]> }   // up to seq, 100 IDs a page
-export interface PushMeta { count: number; seq: number; readMark: number; overflow: boolean; overflowSeq: number; lastDeliveryAt: number | null; recent: readonly string[] }
-export function recordHints(deps: InboxDeps, sourceId: string, ids: readonly string[], opts: { overRate: boolean }): Promise<"stored" | "pending" | "overflow">;
-// per ID: read the pending marker; pending (marker.seq > readMark) → nothing; else meta compare-and-set (seq+1, count+1, or overflow), then append the row and set the marker
-export function beginRead(deps: InboxDeps, sourceId: string): Promise<{ readMark: number; count: number; overflow: boolean }>;   // compare-and-set readMark = seq
+// ProviderFetchInput gains push?: { url: string; count: number; overflow: boolean; seq: number; pages(): AsyncIterable<readonly string[]> }   // seq is the readMark from beginRead; pages go up to it, 100 IDs a page
+export interface PushMeta { count: number; seq: number; readMark: number; inflight: readonly { seq: number; at: number }[]; overflow: boolean; overflowSeq: number; lastDeliveryAt: number | null; recent: readonly string[] }
+export function recordHints(deps: InboxDeps, sourceId: string, ids: readonly string[], opts: { overRate: boolean; deliveryId: string | null }): Promise<"stored" | "pending" | "overflow">;
+// per ID (§9.4): read the pending marker; pending (marker.seq > readMark) → nothing but `recent`;
+// else reserve by compare-and-set (seq+1, count+1, inflight += {seq, at}), or overflow;
+// write the row and the marker (skipped, with overflow, if more than 30 s passed since reserving);
+// settle by compare-and-set (inflight -= seq), then add deliveryId to recent; the caller increments push:rate only for "stored"
+export function beginRead(deps: InboxDeps, sourceId: string): Promise<{ readMark: number; count: number; overflow: boolean }>;
+// compare-and-set: drop inflight entries older than 60 s; readMark = inflight.length ? min(inflight.seq) - 1 : seq
 export function drainInbox(deps: InboxDeps, sourceId: string, mark: number, clearOverflow: boolean): Promise<void>;           // paged deletes of seq ≤ mark, then count recomputed by an indexed count
 export function markDueSoon(deps: RunDeps, sourceId: string): Promise<number>;   // active schedules marked or deferred
 ```
@@ -1571,10 +1605,15 @@ it("a valid small delivery during a flood of bad signatures still answers 202", 
   expect((await post(valid)).status).toBe(202);
   expect(inbox.meta().overflow).toBe(false);
 });
-it("past 120 failed verifications a minute, a body over 64 KiB answers 401 without computing an HMAC", async () => {
+it("past 120 failed verifications a minute, a valid 1 MiB body is still verified, and a body over 1 MiB answers 401 without an HMAC", async () => {
   for (let i = 0; i < 120; i++) await post(badSig);
-  await post(largeBadSig);
-  expect(receiver.verify).toHaveBeenCalledTimes(120);
+  expect((await post(validOfBytes(1_048_576))).status).toBe(202);
+  await post(badSigOfBytes(1_048_577));
+  expect(receiver.verify).toHaveBeenCalledTimes(121);
+});
+it("the rate counter counts stored hints only", async () => {
+  await post(valid); await post(validFor(1, { deliveryId: "again" }));   // second is pending
+  expect(await kv.get(`push:rate:${id}:${minute}`)).toBe(1);
 });
 it("the 601st new hint in a minute answers 202 and sets overflow", async () => {
   for (let i = 0; i < 600; i++) await post(validFor(i));
@@ -1604,6 +1643,15 @@ it("the previous WooCommerce secret verifies for 24 hours after Rotate, then not
   clock.advance(86_400_001);
   expect((await post(signedWithOld)).status).toBe(401);
 });
+it("Revoke the old secret now stops the previous secret at once", async () => {
+  await rotate(sourceId); await revokePrevious(sourceId);
+  expect((await post(signedWithOld)).status).toBe(401);
+  expect(await credentials.has(`${secretName}-previous`)).toBe(false);
+});
+it("a delivery finds its source by one KV key read", async () => {
+  await post(valid);
+  expect(kv.calls("get").map((c) => c.key)).toContain(`push:to:${pushId}`);
+});
 it("a lapsed licence holds the hint, marks nothing, and answers 202", async () => {
   ext.licenceCached.mockResolvedValue("inactive");
   expect((await post(valid)).status).toBe(202);
@@ -1626,13 +1674,38 @@ it("a drain never deletes a hint delivered after the read", async () => {
   await drainInbox(deps, id, readMark, false);
   expect(inbox.rows().map((r) => r.recordId)).toEqual([recordIdOf(1)]);
 });
+it("a row landing after beginRead isn't drained", async () => {
+  const delivery = post(validFor(1), { pauseAfterReserve: true });   // reserved, row not yet written
+  const { readMark } = await beginRead(deps, id);
+  expect(readMark).toBe(inbox.meta().seq - 1);                         // held below the in-flight seq
+  await resume(delivery);
+  await drainInbox(deps, id, readMark, false);
+  expect(inbox.rows().map((r) => r.recordId)).toEqual([recordIdOf(1)]);
+});
+it("a crashed delivery's retry isn't swallowed by the replay ring", async () => {
+  await post(validFor(1, { deliveryId: "d1" }), { crashAfterReserve: true });
+  expect(inbox.meta().recent).not.toContain("d1");
+  const retry = await post(validFor(1, { deliveryId: "d1" }));
+  expect(retry.status).toBe(202);
+  expect(inbox.rows()).toHaveLength(1);
+});
+it("beginRead drops in-flight entries older than 60 s as crashes", async () => {
+  inbox.setMeta({ seq: 9, inflight: [{ seq: 7, at: clock.now() - 60_001 }] });
+  expect((await beginRead(deps, id)).readMark).toBe(9);
+});
+it("a row write more than 30 s after its reservation is skipped and sets overflow", async () => {
+  await post(validFor(1), { delayBeforeRowMs: 30_001 });
+  expect(inbox.rows()).toEqual([]);
+  expect(inbox.meta().overflow).toBe(true);
+});
 it("count is recomputed from storage after a drain, so a crash gap doesn't drift", async () => {
   inbox.setMeta({ count: 9_999 });                               // drifted
   await drainInbox(deps, id, 0, false);
   expect(inbox.meta().count).toBe(inbox.rows().length);
 });
-it("the sweep sets overflow when it deletes unread rows, and recomputes count", async () => {
-  await post(valid); clock.advance(604_800_001); await sweep();
+it("the sweep sets overflow when it deletes rows above the committed inboxMark, and recomputes count", async () => {
+  await post(valid); await fetchFailedAfterBeginRead();             // readMark advanced, nothing committed
+  clock.advance(604_800_001); await sweep();
   expect(inbox.meta()).toMatchObject({ overflow: true, count: 0 });
 });
 it("a delivery within 60 s of the last, or during a run, is deferred, not refused", async () => {
@@ -1664,7 +1737,9 @@ it("a site without Pro answers 401 for any push ID", async () => { /* … */ });
   - Check the storage query, count and cursor docs (F14) before writing the `pushHints` queries and the count recompute.
   - The secrets the core resolves go only to `verify`.
   - Rate counters are KV `push:rate:<sourceId>:<minute>` (new hints) and `push:unverified:<sourceId>:<minute>` (failed verifications), by `compareAndSet`.
-  - Pending markers are KV `push:pending:<sourceId>:<sha256(recordId)>`; the replay ring lives in the meta record.
+  - Pending markers are KV `push:pending:<sourceId>:<sha256(recordId)>`; the replay ring and `inflight` live in the meta record. A delivery's ID enters `recent` only in the settling compare-and-set.
+  - `push:to:<pushId>` is written and cleared in the same save that sets or clears `pushId`.
+  - The previous WooCommerce secret is the credential `<name>-previous`, with `pushRotatedAt` on the source row.
 - [ ] **Step 4:** Run the plugin DoD and `pnpm test:integration -- push`. Expected: PASS.
 - [ ] **Step 5:** Commit on `push-route`; PR "Take webhook pushes for sources an extension handles".
 
@@ -1839,7 +1914,7 @@ it("a full inbox of 10,000 hints is read in pages within memory on Workers", asy
   - `src/Push/PushSettings.php`: the push section of the source dialog;
   - `src/Push/SourceHooks.php`: on `flux_importer_source_saved` and `…_deleted`, it manages `pushId`, the generated secret (with the previous one for 24 hours after Rotate) and Shopify subscriptions. It stores them in the meta table, never through the free source store, so it doesn't fire `flux_importer_source_saved` again. On `flux_importer_run_finished`, it re-marks when the inbox has rows past the committed mark.
   - `src/Connectors/Shopify/ShopifySubscriptions.php`;
-  - `assets/admin/…/push-section.js`: the push URL with a copy button, the secret shown once, Rotate, the **Push changes** toggle, **Last delivery**, and `webhookSecret` for legacy tokens.
+  - `assets/admin/…/push-section.js`: the push URL with a copy button, the secret shown once, Rotate, **Revoke the old secret now**, the **Push changes** toggle, **Last delivery**, and `webhookSecret` for legacy tokens.
 - Modify:
   - `src/Connectors/Shopify/ShopifyProvider.php` and `src/Connectors/WooCommerce/WooProvider.php`: hints, hint-only, the drain at fetch start, the daily subscription check;
   - `src/Plugin.php`: the route, the tables, the hooks, the version gate on `markDueSoon`;
@@ -1863,8 +1938,10 @@ it("a full inbox of 10,000 hints is read in pages within memory on Workers", asy
   - every signature, hint, receive and inbox case, each asserting the case's status, rows and meta;
   - `test_content_length_over_8_mib_is_refused_before_reading_body`: the answer is 413, and the receiver mock recorded 0 calls. `Content-Length` is checked first, since PHP has already read the body.
   - `test_every_verified_delivery_answers_2xx`: over each verified receive case, every status is in 200-299.
-  - `test_valid_small_delivery_during_flood_answers_202`: after 500 bad signatures, a valid 2 KiB delivery gets 202 and one row.
-  - `test_unverified_limit_skips_hmac_on_large_bodies_only`: past 120 failures, a 100 KiB body gets 401 with the verify count unchanged, and a 2 KiB valid body gets 202.
+  - `test_valid_delivery_up_to_1_mib_during_flood_answers_202`: after 500 bad signatures, a valid 1 MiB delivery gets 202 and one row.
+  - `test_unverified_limit_skips_hmac_over_1_mib_only`: past 120 failures, a 2 MiB body gets 401 with the verify count unchanged, and a valid 1 MiB body gets 202.
+  - `test_rate_counter_counts_stored_hints_only`: after one stored and one pending delivery, the minute's counter is 1.
+  - `test_revoke_old_secret_now`: after Rotate and Revoke, a body signed with the old secret gets 401, and `previous_secret` is `NULL`.
   - `test_replayed_delivery_id_answers_200_and_marks_nothing`: the status is 200, and `Scheduler::markDueSoon` was called 0 times.
   - `test_stale_shopify_triggered_at_answers_200`: the status is 200, and the rows count is 0.
   - `test_pending_hint_over_rate_never_sets_overflow`: `overflow` stays 0.
@@ -1874,7 +1951,7 @@ it("a full inbox of 10,000 hints is read in pages within memory on Workers", asy
   - `test_delivery_does_not_scan_the_inbox`: the query log holds no `SELECT` on the rows table without `key_hash`, and no `COUNT(*)`.
   - `test_drain_never_deletes_row_delivered_after_read`: after `beginRead`, a new delivery for the same ID, and a drain up to the mark, one row remains, with `seq > mark`.
   - `test_count_recomputed_after_drain`: with a drifted `count = 9999`, after a drain `count` equals `SELECT COUNT(*)`.
-  - `test_sweep_of_unread_rows_sets_overflow`: `overflow` is 1, and `count` is 0.
+  - `test_sweep_of_unread_rows_sets_overflow`: rows above the committed `inboxMark` (with `read_mark` advanced by a failed fetch) are swept; `overflow` is 1, and `count` is 0.
   - `test_run_finished_re_marks_when_inbox_has_new_rows`: `markDueSoon` was called once with the source ID.
   - `test_push_settings_saved_without_refiring_source_saved`: `did_action('flux_importer_source_saved')` is unchanged after Rotate.
   - `test_uninstall_drops_tables`: `SHOW TABLES LIKE '%flux_importer_push%'` is empty.

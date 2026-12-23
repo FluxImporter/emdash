@@ -32,7 +32,7 @@ with a recommendation. Nothing is changed silently.
 | OAuth credential kinds | Two credential kinds join the shared contract: `oauth2-client` (RFC 6749 §4.4) and `oauth2-code` (RFC 6749 §4.1 with PKCE S256, RFC 7636, and refresh, §6). Each has a `profile`: `generic`, `google` or `shopify`, which fixes URLs and quirks. The free cores know both kinds, keep them in templates and exports, and refuse to use them with `PRO_REQUIRED`. Only Flux Importer Pro implements the protocol. | 4 |
 | Who does what | The free core owns everything stateful: credential storage, the token source, the refresh lock, the order of refresh steps, the OAuth state records and the routes. The Pro extension supplies protocol functions only: the authorisation URL, the callback check, `exchange`, `refresh` and `clientCredentials`. Providers keep their scoped `ProviderContext`. | 4.5, 10.1 |
 | Where OAuth works | The free URL source (a Bearer header, Task 40's scope), the GraphQL connector (`auth: "oauth"`), Google Sheets (`auth: "oauth"`) and Shopify. Airtable and Notion keep their tokens. A new `credential` form field lets a source pick an existing credential by kind and profile. | 4.1, 10.2 |
-| Redirect, state, PKCE | One redirect URL per site. On EmDash it is a public callback route, which only records the code and hands over to a private completion step that checks the signed-in user. On WordPress it is an `admin-post.php` handler with cookie authentication and the same check. The state is 256-bit and one-time, and PKCE S256 is always sent. | 4.3 |
+| Redirect, state, PKCE | One redirect URL per site. On EmDash it is a public callback route; on WordPress an `admin-post.php` handler with cookie authentication. On both, the callback only records the code, single-use, and a private completion step exchanges it, after checking the signed-in user and a tab secret that only the browser tab which started the flow holds. The state is 256-bit and one-time, and PKCE S256 is always sent. | 4.3 |
 | Token storage | Tokens are encrypted at rest and never leave the server. On EmDash they live inside the credential entry of the encrypted `credentials` setting, written by compare-and-set. On WordPress each credential has its own option, sealed with `SecretBox`, written only under that credential's `OptionLock` and read with direct SQL past the object cache. | 4.4 |
 | Refresh | Refresh is single-flight, because Shopify rotates refresh tokens. The lock lasts 90 s, longer than a token request (30 s) and its write, so it needs no renewal. A `refresh_token` request is never retried once sent. The new tokens are written until the write lands or the lock runs low; only a changed credential drops them. | 4.5 |
 | Shopify | A dedicated connector, `shopify`, on the GraphQL Admin API at a pinned version. It reads products (variants as child records), collections, blog articles and pages, with no customers or orders. There are three auth paths: a legacy custom app's token, the client-credentials grant, and the authorisation-code grant with expiring offline tokens. | 6 |
@@ -41,7 +41,7 @@ with a recommendation. Nothing is changed silently.
 | WordPress sync | One connector, `wordpress`, with two modes. `rest` reads any post type from a live site, with an application password as a real auth field, terms by taxonomy name and incremental runs. `wxr` reads an uploaded WordPress export file. Together they go past the free sync guide; they don't repeat it. | 5 |
 | Incremental runs | One pattern, **list and reuse**, for WordPress, Shopify and WooCommerce. Each fetch lists every ID with its modified time, fetches only what changed, and reuses the rest from the previous output. A full refresh runs every 24 hours. The output is always the whole feed. | 8 |
 | Webhook push | A delivery is a **change hint**: "re-read this ID". It never carries data into the import. Hints are stored without payloads in a bounded, append-only, paged inbox. The next fetch re-reads the hinted IDs and merges them into the previous output. The output is always a whole feed. A replayed delivery can't force extra work beyond one re-read a minute. | 9 |
-| Never kill a subscription | Every verified delivery is answered `2xx`, whatever happens next: a lapsed licence holds hints, a burst of new hints past the rate or a body past a receiver's cap sets `overflow` (a full refresh next time). Only unverified requests get `401`, and a flood of them can't stop a genuine delivery being verified. The route never calls the network, and reads only the cached licence state. | 9.3 |
+| Never kill a subscription | Every verified delivery is answered `2xx`, whatever happens next: a lapsed licence holds hints, a burst of new hints past the rate or a body past a receiver's cap sets `overflow` (a full refresh next time). Only unverified requests get `401`, and a flood of them can't stop a genuine delivery of up to 1 MiB being verified. The route never calls the network, and reads only the cached licence state. | 9.3 |
 | Public routes | The free core owns both public routes, the OAuth callback and push. Both ship in the 5A core release, push dormant until 5D, so each EmDash site is asked for consent once. Extensions still get no public route of their own. | 10, 16 (D1) |
 | Free-core additions | Dormant extension points on both platforms: the credential kinds and their refusal, the `credential` form field, token sources for providers and the URL source, a `file` form field (for WXR), the OAuth routes, the push route, the inbox and source hooks. Free imports behave the same with or without Pro. | 10 |
 | Release trains | 5A OAuth; 5B WordPress sync; 5C Shopify and WooCommerce; 5D push. 5A and 5B are independent. 5C needs 5A, 5B and Wave 4's child records. 5D needs 5C. | 1.1 |
@@ -217,14 +217,20 @@ The flow follows RFC 6749 §4.1, RFC 7636 and RFC 9700: exact redirect URLs, PKC
    nonce and `manage_options`. The input is `{ credential: "<name>" }`, and the licence gate is asked first.
    - The core makes a `state` (32 random bytes, base64url) and a PKCE `verifier` (32 random bytes, base64url), and
      `challenge = base64url(SHA-256(verifier))`.
-   - It stores the **state record** `{ credential, identity, verifier, redirectUri, userId, createdAt, profile, shop? }`
+   - It also makes a **tab secret** (32 random bytes, base64url), which binds the flow to the browser tab that started
+     it.
+   - It stores the **state record** `{ credential, identity, verifier, tabSecretHash, redirectUri, userId, createdAt,
+     profile, shop? }`
      for 600 s under `oauth:state:<hex SHA-256 of state>`. On EmDash that is the core's KV; on WordPress, an option
      with direct-SQL reads, like the tokens.
    - A site holds at most 20 open records; the oldest is dropped past that. The retention sweep deletes expired ones,
      because EmDash's KV has no TTL.
-   - The extension's `authorizeUrl` builds the address (step 2), and the start route answers `{ authorizeUrl, state }`.
-   - On EmDash the admin page keeps `state` in `sessionStorage` (`fluximporter.oauth.<state>`), then navigates the
-     whole window to `authorizeUrl`.
+   - The extension's `authorizeUrl` builds the address (step 2), and the start route answers `{ authorizeUrl, state,
+     tabSecret }`.
+   - On both platforms the admin page keeps `{ state, tabSecret }` in `sessionStorage` (`fluximporter.oauth.<state>`),
+     then navigates the whole window to `authorizeUrl`. `sessionStorage` belongs to one tab, so a link opened in
+     another tab, even in the admin's own browser, has neither. A cookie or a session nonce wouldn't do: the admin's
+     browser carries both into any tab a link opens.
 2. **The authorisation URL** (`authorize-urls.json` pins each byte for byte):
    - `generic`: `authorizeUrl` + `response_type=code&client_id&redirect_uri&state&code_challenge&code_challenge_method=S256`
      (+ `scope`).
@@ -252,21 +258,30 @@ The flow follows RFC 6749 §4.1, RFC 7636 and RFC 9700: exact redirect URLs, PKC
        `/_emdash/admin/plugins/fluximporter/imports?tab=sources&oauth=complete&state=<state>`. Completion must follow
        within 120 s.
      - The admin page completes only a state it finds in its own `sessionStorage`, so a link someone else sends
-       completes nothing. It posts `{ state }` to the private `oauth/complete`, removes the `sessionStorage` entry, and
-       strips the query with `history.replaceState`.
+       completes nothing. It posts `{ state, tabSecret }` to the private `oauth/complete`, removes the `sessionStorage`
+       entry, and strips the query with `history.replaceState`.
    - **EmDash `oauth/complete`** (private, CSRF header, `import:execute`), a JSON `POST` that answers `{ result }`:
      - it checks that `routeCtx.user.id` is the record's `userId`, else answers `{ result: "other_user" }`;
-     - it deletes the record with compare-and-delete, so a second use fails;
-     - it calls the extension's `exchange`, then writes the tokens while holding the credential's lock (section 4.5),
-       so a refresh of the old tokens can't overwrite them.
-   - **WordPress**: `admin-post.php?action=flux_importer_oauth` (`admin_post_` only, so a signed-in user).
-     - Each state record is its own option, `flux_importer_oauth_state_<sha256(state)>`. Single use comes from a direct
-       SQL `DELETE` of that option: only the request whose `DELETE` affects one row goes on, as `OptionLock` does.
-     - It checks the record's `userId` against `get_current_user_id()` and `manage_options`, checks `shop` and `hmac`
-       for Shopify, exchanges, and writes under the credential's lock. Then it redirects to the Sources tab with the
-       result.
-     - WordPress exchanges in the same request that receives the code, from the admin's own signed-in browser, so it
-       needs no `sessionStorage` step.
+     - it checks that SHA-256 of `tabSecret` equals `tabSecretHash` (constant time), else answers
+       `{ result: "expired" }` and deletes the record;
+     - it waits for the credential's lock as a refresh waiter does (re-reading every 500 ms, up to 90 s). If the lock
+       doesn't come free, it answers `{ result: "error" }` and leaves the record to expire. Holding the lock, it
+       deletes the record with compare-and-delete, so a second use fails;
+     - it calls the extension's `exchange`, writes the tokens, and releases the lock, so a refresh of the old tokens
+       can't overwrite them.
+   - **WordPress**: the same pattern. The callback alone never exchanges.
+     - Each state record is its own option, `flux_importer_oauth_state_<sha256(state)>`, read by direct SQL.
+     - The callback, `admin-post.php?action=flux_importer_oauth` (`admin_post_` only, so a signed-in user), checks the
+       record's `userId` against `get_current_user_id()` and `manage_options`, `iss`, and `shop` and `hmac` for
+       Shopify. It stores `code` and `codeAt` with a direct SQL `UPDATE … WHERE` the stored value still has no code.
+       A second callback, an update that affects no row, and every failed check delete the record. On success it
+       redirects to the Sources tab with `oauth=complete&state=<state>`.
+     - The Sources tab completes only a state it finds in its own `sessionStorage`, posting `{ state, tabSecret }` to
+       REST `POST flux-importer/v1/oauth/complete` with the REST nonce and `manage_options`.
+     - `oauth/complete` checks the user and the tab secret as EmDash does. It takes the credential's `OptionLock`,
+       trying every 500 ms for up to 30 s, else answers `error`. Single use comes from a direct SQL `DELETE` of the
+       record option: only the request whose `DELETE` affects one row goes on, as `OptionLock` does. Then it exchanges
+       and writes under the lock.
 4. **Exchange.** `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier` and the client
    authentication. Shopify also gets `expiring=1` (section 6.2).
 5. **The token answer** (RFC 6749 §5.1). `access_token` is required.
@@ -702,10 +717,14 @@ Every hint means "re-read this ID". A deletion needs no flag: an ID the API no l
 The source dialog shows **Push changes** for kinds with a receiver. Turning it on makes the core (WordPress Pro, on
 WordPress) generate:
 
-- a `pushId` (16 random bytes, base64url), stored on the source row with a storage index for the lookup;
+- a `pushId` (16 random bytes, base64url), stored on the source row. On EmDash the core also writes the KV key
+  `push:to:<pushId>` → `sourceId`, and clears it with the `pushId`, so a delivery finds its source with one key read;
 - for WooCommerce, the webhook secret (32 random bytes, hex), stored as a `secret` credential named by the source,
-  shown with the URL and copy buttons, and rotatable. **Rotate** keeps the previous secret, accepted for 24 hours, and
-  the dialog says to paste the new one into WooCommerce.
+  shown with the URL and copy buttons, and rotatable.
+  - **Rotate** keeps the previous secret, accepted for 24 hours, and the dialog says to paste the new one into
+    WooCommerce. On EmDash the previous secret is a second `secret` credential, `<name>-previous`, and the rotation
+    time is `pushRotatedAt` on the source row. The retention sweep deletes the previous credential after 24 hours.
+  - **Revoke the old secret now** sits next to Rotate, for a leaked secret: it deletes the previous secret at once.
 
 On WordPress, Pro keeps the `pushId`, the secret and the previous secret in its own table keyed by source ID
 (section 10.4), never through the free plugin's source store, so saving them doesn't fire
@@ -722,11 +741,14 @@ seconds.
 
 1. **Size and method.** `POST` only. The route accepts up to 8 MiB (EmDash's maximum). `Content-Length` is checked
    first on WordPress, where PHP has already read the body.
-2. **Lookup.** `to=<pushId>` names the source through the storage index. An unknown `pushId`, a source with push off, or
+2. **Lookup.** `to=<pushId>` names the source through one key read (`push:to:<pushId>` on EmDash; the meta table's
+   `push_id` column, indexed, on WordPress). An unknown `pushId`, a source with push off, or
    a kind with no receiver answers `401 {"error":"unauthorized"}`, the same body as a bad signature.
-3. **Unverified limit.** A body of 64 KiB or less is always verified, so a flood can never stop a genuine delivery
-   (Shopify's bodies with `includeFields`, and WooCommerce's product bodies, are almost always under it). Past 120
-   failed verifications a minute per source, a body over 64 KiB answers `401` without computing an HMAC.
+3. **Unverified limit.** A body of 1 MiB or less is always verified (an HMAC over 1 MiB costs a few milliseconds,
+   and the body is already read), so a flood can't stop a genuine delivery of that size. Shopify's bodies with
+   `includeFields`, and almost all WooCommerce product bodies, are far under it. Past 120 failed verifications a
+   minute per source, a body over 1 MiB answers `401` without computing an HMAC. A genuine WooCommerce body that
+   large, sent during a flood, can therefore be refused; the daily full refresh catches up, and the docs say so.
 4. **Verify.** The core resolves the receiver's secrets (the source's credential `clientSecret`, `webhookSecret`, or
    the generated secret and, for 24 hours after a rotation, the previous one). It passes only those secrets, the raw
    body and the declared headers to the receiver's `verify`, which compares in constant time. On failure it answers
@@ -742,7 +764,9 @@ seconds.
 7. **Record the hint** in the inbox (section 9.4).
    - A hint whose record ID is already pending (unread by any fetch) adds nothing and never sets `overflow`, even past
      the rate. So a replayed body, whatever its headers, costs at most one re-read of that ID a minute.
-   - A new hint past 600 a minute per source sets `overflow` instead of being stored, and answers `202`.
+   - A new hint past 600 a minute per source sets `overflow` instead of being stored, and answers `202`. The counter
+     `push:rate:<sourceId>:<minute>` is read before storing and incremented only when a hint is stored, so it counts
+     new hints only.
 8. **Licence.** The core asks the extension for the **cached** licence state only (`await licenceCached(context)`),
    never the network. A cached "ok but lapsed" answer, and no cached answer at all, count as inactive. While inactive,
    the hint stays in the inbox, the schedule isn't marked, and the answer is `202`. The next run after renewal reads
@@ -768,16 +792,23 @@ Rows are **append-only**, so a drain can never delete a hint that arrived after 
 - **Pending markers.** Core KV `push:pending:<sourceId>:<hex SHA-256 of the record ID>` holds the `seq` of that ID's
   latest row. A marker whose `seq` is at or below the meta record's `readMark` is stale and counts as absent.
 - **The meta record per source** (core KV `push:meta:<sourceId>`, updated by compare-and-set):
-  `{ count, seq, readMark, overflow, overflowSeq, lastDeliveryAt, recent }`, where `recent` is the ring of step 6.
-  A delivery does its checks with three key reads and no list or query:
+  `{ count, seq, readMark, inflight, overflow, overflowSeq, lastDeliveryAt, recent }`. `recent` is the ring of
+  step 6, and `inflight` lists the `seq` values reserved but not yet written, each with its time. A delivery does its
+  checks with single-key reads and writes, and no list or query:
   1. read the meta record and the record ID's marker;
   2. if the marker's `seq` is above `readMark`, the hint is pending: compare-and-set only `recent` and
      `lastDeliveryAt`, and store nothing;
   3. otherwise, if `count` is 10,000 or the rate is exceeded, set `overflow` (and `overflowSeq`) instead of storing;
-  4. otherwise compare-and-set `seq + 1` and `count + 1`, then write the row and the marker.
+  4. otherwise **reserve**: compare-and-set `seq + 1`, `count + 1`, and add `{ seq, at }` to `inflight`;
+  5. write the row and the marker. If more than 30 s have passed since the reservation, skip them and set `overflow`
+     in the next step instead, so a late row can't land under a read;
+  6. **settle**: compare-and-set to remove the `seq` from `inflight`, and only then add the delivery ID to `recent`.
+     A delivery that crashes before settling leaves its ID out of `recent`, so the sender's retry is processed.
 
-  A fetch sets `readMark` to the current `seq` by compare-and-set on the same meta record, so a delivery and a fetch
-  start are serialised. A delivery after the fetch started sees its marker as stale and appends a new row.
+  A fetch starts with `beginRead`, which sets `readMark` by compare-and-set on the same meta record, so a delivery and
+  a fetch start are serialised. It drops `inflight` entries older than 60 s as crashes, then sets `readMark` to
+  `min(inflight) - 1` if any remain, else to `seq`. A row still being written therefore stays above the mark, and the
+  next fetch reads it. A delivery after the fetch started sees its marker as stale and appends a new row.
 - **WordPress Pro.**
   - `{prefix}flux_importer_push` has an auto-increment `seq` as the primary key, with indexes on `(source_id, seq)` and
     `(source_id, key_hash, seq)`.
@@ -785,9 +816,12 @@ Rows are **append-only**, so a drain can never delete a hint that arrived after 
     `overflow_seq`, `last_delivery_at`, `recent`, and the push settings (`push_id`, the sealed secret and previous
     secret, `rotated_at`).
   - A delivery and a fetch start each take a row lock on the source's meta row (`SELECT … FOR UPDATE` in a
-    transaction), so the pending check, the insert and the `read_mark` update are serialised.
-- **Reading, in pages.** The fetch gets `push: { count, overflow, seq, pages() }`, where `pages()` yields record IDs 100
-  rows at a time in `seq` order (EmDash storage cursors; SQL `LIMIT` on WordPress).
+    transaction), so the pending check, the insert and the `read_mark` update are serialised. The insert happens
+    inside that lock, so WordPress needs no `inflight` list.
+  - **Revoke the old secret now** clears `previous_secret` at once.
+- **Reading, in pages.** The fetch gets `push: { count, overflow, seq, pages() }`, where `seq` is the `readMark` that
+  `beginRead` set, and `pages()` yields record IDs 100 rows at a time in `seq` order, up to it (EmDash storage cursors;
+  SQL `LIMIT` on WordPress).
   - It reads up to the `readMark` it set at the start, and records that as `state.inboxMark`.
   - The same ID in several rows is read once (a set of the IDs seen, at most 10,000).
   - With 1 to 250 rows, no overflow and no full refresh due, the fetch is **hint-only**: it skips the listing,
@@ -803,8 +837,9 @@ Rows are **append-only**, so a drain can never delete a hint that arrived after 
 - **Bounds.**
   - At most 10,000 rows per source, about 1 MB, since there are no payloads. Reading a full inbox holds at most 10,000
     IDs in memory, well inside a Worker's 128 MB; Task 23 measures it on `test:cf`.
-  - The retention sweep deletes rows older than 7 days and stale markers. If it deletes rows no fetch has read, it sets
-    `overflow`, so the next fetch is a full refresh. It then recomputes `count`.
+  - The retention sweep deletes rows older than 7 days and stale markers. If it deletes rows that no committed fetch
+    read (a `seq` above the committed `state.inboxMark`, not above `readMark`, which a failed fetch also advances), it
+    sets `overflow`, so the next fetch is a full refresh. It then recomputes `count`.
 
 ### 9.5 The mirror
 
@@ -835,7 +870,7 @@ the two OAuth kinds and refuses to use them with `PRO_REQUIRED`.
     - `Security/OAuthProtocol` (the interface Pro implements);
     - `Security/OAuthTokenStore` (per-credential options, `OptionLock`, direct-SQL reads);
     - `Security/OAuthTokenSource`;
-    - the start route;
+    - the start and completion routes;
     - the `admin-post.php` callback;
     - `CredentialStore` support for the two kinds.
   - Pro registers its `OAuthProtocol` implementation.
@@ -961,7 +996,7 @@ exemption is added to `minimumReleaseAgeExclude`; the existing entries (`emdash`
 
 | EmDash | WordPress free | WordPress Pro |
 | --- | --- | --- |
-| Credential kinds, token store, token source, lock, state records, routes (4, 10.1) | `Security/CredentialStore.php`, `Security/OAuthTokenStore.php`, `Security/OAuthTokenSource.php`, `Security/OAuthProtocol.php`, `Security/OAuthStart.php`, `Security/OAuthCallback.php` (`admin-post.php`), `Sources/Url/UrlProvider.php`, `Credentials.jsx` | `src/OAuth/` (`Protocol` implementing `OAuthProtocol`, `Pkce`, `AuthorizeUrls`, `TokenRequests`, `ShopifyCallback`, `Profiles`) |
+| Credential kinds, token store, token source, lock, state records, routes (4, 10.1) | `Security/CredentialStore.php`, `Security/OAuthTokenStore.php`, `Security/OAuthTokenSource.php`, `Security/OAuthProtocol.php`, `Security/OAuthStart.php`, `Security/OAuthCallback.php` (`admin-post.php`), `Security/OAuthComplete.php`, `Sources/Url/UrlProvider.php`, `Credentials.jsx` | `src/OAuth/` (`Protocol` implementing `OAuthProtocol`, `Pkce`, `AuthorizeUrls`, `TokenRequests`, `ShopifyCallback`, `Profiles`) |
 | `credential` field, `tokens` input (10.2) | `ProviderForm.php`, `ProviderFields.jsx`, `FetchStepInput::tokens()` | |
 | `file` field (10.3) | `ProviderForm.php`, `ProviderFields.jsx`, the sources endpoint, retention | |
 | Push (10.4) | `Scheduler::markDueSoon()`, the run-finished re-mark, the source actions | `src/Push/` (`PushRoute`, `Inbox`, `RateLimit`, `Receivers/Shopify`, `Receivers/WooCommerce`, `PushSettings` for the admin section), tables created on activation and upgrade |
