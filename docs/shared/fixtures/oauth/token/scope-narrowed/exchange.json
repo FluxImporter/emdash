@@ -1,0 +1,67 @@
+{
+	"name": "example-api",
+	"grant": "authorization_code",
+	"credential": {
+		"kind": "oauth2-code",
+		"profile": "generic",
+		"authorizeUrl": "https://auth.example.com/oauth/authorize",
+		"tokenUrl": "https://auth.example.com/oauth/token",
+		"clientId": "flux-fixture-client",
+		"scope": "catalog.read catalog.write",
+		"clientAuth": "basic"
+	},
+	"secrets": {
+		"clientSecret": "test-client-secret-not-real"
+	},
+	"input": {
+		"code": "test-auth-code-not-real",
+		"redirectUri": "https://cms.example.com/_emdash/api/plugins/fluximporter/oauth/callback",
+		"verifier": "GkWvyOipBqtjlunoFLPzlzeEJXtc7mG-AvOcICAOpec"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "auth.example.com",
+			"path": "/oauth/token",
+			"query": [],
+			"form": [
+				[
+					"grant_type",
+					"authorization_code"
+				],
+				[
+					"code",
+					"test-auth-code-not-real"
+				],
+				[
+					"redirect_uri",
+					"https://cms.example.com/_emdash/api/plugins/fluximporter/oauth/callback"
+				],
+				[
+					"code_verifier",
+					"GkWvyOipBqtjlunoFLPzlzeEJXtc7mG-AvOcICAOpec"
+				]
+			],
+			"headers": {
+				"content-type": "application/x-www-form-urlencoded",
+				"accept": "application/json",
+				"authorization": "Basic Zmx1eC1maXh0dXJlLWNsaWVudDp0ZXN0LWNsaWVudC1zZWNyZXQtbm90LXJlYWw="
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"cache-control": "no-store"
+				},
+				"body": {
+					"access_token": "test-access-token-1-not-real",
+					"token_type": "Bearer",
+					"expires_in": 3600,
+					"refresh_token": "test-refresh-token-1-not-real",
+					"scope": "catalog.read"
+				}
+			}
+		}
+	]
+}

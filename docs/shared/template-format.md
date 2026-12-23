@@ -60,6 +60,7 @@ What this document adds:
 | `"format": "rfc2822"`, RSS dates | `format` of a `date` mapping, `publishAt` and `publishedAt` | [12.1](#121-the-date-format-rfc2822) |
 | Attachment objects, from API sources | the values `image` and `file` mappings read | [12.2](#122-attachment-objects-in-image-and-file) |
 | `children`, child records written as entries of their own | top level | [13](#13-child-records-children) |
+| Credential references: a source naming an OAuth credential | outside templates: sources and what carries them | [14](#14-credential-references) |
 
 The EmDash changes these additions need are listed in [8](#8-required-work), except `source.paging`, `allowedTags`, `post_thumbnail`, `publishedAt` and `children`, which the EmDash/Pro track and the generic gaps plan own, and `"rfc2822"` and attachment objects, which the Wave 1 integrations plan owns (section 5 gives the release).
 
@@ -471,6 +472,7 @@ before 0.9.0:
 | Attachment objects in `image` and `file` (section 12.2) | 0.12.0 | 1.1.0 |
 | Attachment `expiresAt` and `refresh`, and the `data-flux-attachment-*` image attributes (section 12.2, "Wave 3") | The Wave 3 release: its release prep writes the number here. | As EmDash. |
 | `children` | The release that ships EmDash Task 41. The task writes the number here. | The release that ships WordPress Task 34. The task writes the number here. |
+| A source naming an `oauth2-client` or `oauth2-code` credential (section 14) | The 5A core release (Wave 5): its release prep writes the number here. | The 5A free release (Wave 5): its release prep writes the number here. |
 
 Two of these aren't keys. An older plugin doesn't refuse `"format": "rfc2822"` as a key: EmDash reads it as a Luxon
 format, which no date matches, so every value fails `invalid_date`, and WordPress refuses its letters with
@@ -478,6 +480,21 @@ format, which no date matches, so every value fails `invalid_date`, and WordPres
 `not_scalar`, as it always did. Nor are the Wave 3 additions: a plugin of 0.12.0 or 1.1.0 ignores `expiresAt` and
 `refresh` (an attachment's other keys are ignored) and never refreshes; EmDash drops the `<img>` attributes, as it
 drops every attribute Portable Text doesn't keep, and WordPress keeps them in the stored HTML, where they do nothing.
+
+Nor is a source naming an OAuth credential a template key (section 14). An older plugin doesn't know the two kinds:
+
+- EmDash before the 5A release reads such a credential entry as no credential, so the source fails with
+  `CREDENTIAL_MISSING`, and its next credential save writes the list back without the entry. Going back to an older
+  core after connecting an OAuth credential therefore loses it: it must be added, with its client secret, and
+  connected again.
+- WordPress before the 5A release does the same: `CredentialStore` reads the entry as no credential
+  (`CREDENTIAL_MISSING`), and its next save drops it, as it drops every entry of a kind it doesn't know. The sealed
+  token options (`flux_importer_oauth_<sha256(name)>`, holding refresh tokens) and any state records are left behind,
+  unused; the 5A plugin removes every `flux_importer_oauth_%` option on uninstall, and a credential's own options with
+  the credential.
+
+From the 5A release on, both cores keep a credential entry of a kind they don't know unchanged on every save, so a
+later kind doesn't repeat this.
 
 ## 6. Moving a template between platforms
 
@@ -1587,3 +1604,26 @@ engine, as the other fixtures are; WordPress Task 34 runs the same cases. It cov
 - removal with each `missing` value, the empty-map skip, and the threshold at and past `maxPercent`;
 - the cascade for each pair of parent action and map `missing`;
 - a retry of a failed child, and a resume in the middle of a parent's children (the rows and counts kept).
+
+## 14. Credential references
+
+Wave 5 (`docs/shared/connectors.md` §10; design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md`
+§4.4) adds two credential kinds, `oauth2-client` and `oauth2-code`. These rules hold for every kind, and Wave 5 makes
+them explicit because an OAuth credential holds tokens as well as a secret:
+
+- **Templates hold no credential.** A template, a template file and a preset never hold a credential's value, fields,
+  secret or tokens, nor its name. Credentials belong to a source: on EmDash a source names each one in
+  `config.credentials.<field>` (`connectors.md` §2.5), on WordPress in its source settings.
+- **A credential travels by name only.** Wherever a source's configuration is carried (a site export and import, a
+  source copied to another site, and any later file format that carries sources), its credential names are carried
+  unchanged. A name of an `oauth2-client` or `oauth2-code` credential is kept exactly like a `header` or `secret`
+  name. Nothing else about the credential goes with it: not its kind, profile or fields, not its `clientSecret`, and
+  not its token state, state records or locks.
+- **On import**, a name with no credential of that name on the site is kept, and the source fails with
+  `CREDENTIAL_MISSING` until one is added. An OAuth credential added under that name starts without tokens: an
+  `oauth2-code` credential is connected again on the new site, with that site's own redirect URL
+  (`connectors.md` §10.3), and an `oauth2-client` credential fetches its first token at its first use.
+- **Without Pro**, a free core imports, keeps and exports a source naming an OAuth credential unchanged, and refuses
+  to fetch it with `PRO_REQUIRED` (`connectors.md` §7). Its pickers are Pro routes, which don't exist without Pro.
+
+Section 5's "First release" gives the release from which each platform knows the two kinds.

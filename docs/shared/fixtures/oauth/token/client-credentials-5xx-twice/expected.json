@@ -1,0 +1,5 @@
+{
+	"error": "CONNECT_FAILED",
+	"messageIncludes": "auth.example.com",
+	"requests": 2
+}

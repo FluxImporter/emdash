@@ -1,0 +1,8 @@
+{
+	"error": "AUTH_FAILED",
+	"messageIncludes": "refused the client ID or secret",
+	"requests": 1,
+	"messageExcludes": [
+		"test-client-secret-not-real"
+	]
+}

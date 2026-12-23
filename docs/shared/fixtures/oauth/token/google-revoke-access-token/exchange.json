@@ -1,0 +1,43 @@
+{
+	"name": "google-sheets-sign-in",
+	"grant": "revoke",
+	"credential": {
+		"kind": "oauth2-code",
+		"profile": "google",
+		"clientId": "test-google-client-id-not-real",
+		"clientAuth": "post"
+	},
+	"secrets": {
+		"clientSecret": "test-google-client-secret-not-real"
+	},
+	"stored": {
+		"accessToken": "test-google-access-token-1-not-real",
+		"expiresAt": "2026-12-01T12:30:00.000Z",
+		"scope": "https://www.googleapis.com/auth/spreadsheets.readonly"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "oauth2.googleapis.com",
+			"path": "/revoke",
+			"query": [],
+			"form": [
+				[
+					"token",
+					"test-google-access-token-1-not-real"
+				]
+			],
+			"headers": {
+				"content-type": "application/x-www-form-urlencoded"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {}
+			}
+		}
+	]
+}

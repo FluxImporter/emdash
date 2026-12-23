@@ -5,10 +5,12 @@ P10). Both platforms implement `docs/shared/template-format.md`; these files pin
 the EmDash engine, so the two platforms are tested against the same outputs rather than two readings of the docs.
 
 Every file here is generated, except these, which are **hand-written** and normative: this README, everything in
-`connectors/` (recorded API exchanges, `connectors/README.md`) and the sample feeds `presets/*.xml`. Don't edit the
-generated files by hand. The script neither compares nor removes the hand-written ones; for `connectors/` it only
-checks that every `exchange.json` is valid JSON and that every `notion-blocks/<case>.json` has its `<case>.html`. The preset files themselves are
-in `docs/shared/presets/` (its README), and the script checks them before it writes anything.
+`connectors/` (recorded API exchanges, `connectors/README.md`), everything in `oauth/` (OAuth vectors and recorded
+token exchanges, below) and the sample feeds `presets/*.xml`. Don't edit the generated files by hand. The script
+neither compares nor removes the hand-written ones; for `connectors/` it only checks that every `exchange.json` is
+valid JSON and that every `notion-blocks/<case>.json` has its `<case>.html`, and for `oauth/` that every `.json` file
+is valid JSON and that every `token/<case>/` has both `exchange.json` and `expected.json`. The preset files themselves
+are in `docs/shared/presets/` (its README), and the script checks them before it writes anything.
 
 ## Regenerating
 
@@ -28,7 +30,9 @@ emdash commit it came from in `tests/Fixtures/shared/SOURCE`, and its CI fails o
 changes a file here needs a matching change in the WordPress repo: the new copy, the new commit in `SOURCE`, and the
 behaviour change the new outputs ask for. The same holds for `docs/shared/presets/`, and for the Pro repo, which pins
 `connectors/` and the presets in `packages/connectors/test/fixtures/shared/` with its own `SOURCE`; WordPress Pro
-pins the connector fixtures and the presets as well.
+pins the connector fixtures and the presets as well. `oauth/` is pinned by all three: the WordPress repo (its free
+core runs the callback cases and the core layer of the token cases), and the Pro and WordPress Pro repos (their
+protocols run the protocol layer of every token case).
 
 ## Files
 
@@ -61,6 +65,9 @@ pins the connector fixtures and the presets as well.
 | `connectors/notion/` | **Hand-written.** Recorded Notion exchanges, with a `previous.jsonl` where a case reuses page content. |
 | `connectors/notion-blocks/<case>.json`, `<case>.html` | **Hand-written.** Notion block trees and the exact HTML the block mapping writes for each (`connectors.md` §3.4). |
 | `connectors/notion-properties.json` | **Hand-written.** One Notion property value of each type and its output value. |
+| `oauth/pkce.json`, `oauth/authorize-urls.json`, `oauth/shopify-callback-hmac.json` | **Hand-written.** PKCE pairs (RFC 7636 Appendix B first), authorisation URLs byte for byte, and Shopify callback `hmac` vectors (Shopify's published example first) (`connectors.md` §10.9; below). |
+| `oauth/callback/<case>.json` | **Hand-written.** A callback's state record and raw query, and the redirect it gives (`connectors.md` §10.3, §10.8). |
+| `oauth/token/<case>/exchange.json`, `expected.json` | **Hand-written.** Recorded token-endpoint exchanges (client credentials, code exchange, refresh, Google revocation) and the token state, error or completion result each gives (`connectors.md` §10.3 to §10.7). |
 
 In `presets/<feed>.expected.json` a feed named `merchant-*` is read with `google-merchant`, any other with `rss`.
 The variant is the first that finds records with a value for each of its `requires` paths in the feed's first 20
@@ -470,3 +477,105 @@ tests' fakes (`tests/fixtures/children-cases.ts`); nothing in it names an entry 
   rollback's rows, in the order of the rows they undo (a rollback undoes them newest first, so children before a
   parent the job created), and the site after it.
 
+### `oauth/`
+
+**Hand-written and normative** (`connectors.md` §10, train 5A of Wave 5). The values in the `hmac` vectors and the PKCE
+challenges were computed once with a throwaway Node script (`node:crypto`), then deleted; the unit test
+`shared-fixtures.test.ts` recomputes each one. Every case uses the clock `2026-12-01T12:00:00.000Z` and obviously fake
+credentials (`test-…-not-real`, the client ID `flux-fixture-client`, the shop `flux-fixture.myshopify.com`), which match
+no provider's token pattern. Hosts are `auth.example.com` (a generic provider), `oauth2.googleapis.com` and
+`<shop>.myshopify.com`. The redirect URLs are `https://cms.example.com/_emdash/api/plugins/fluximporter/oauth/callback`
+(EmDash) and `https://wp.example.com/wp-admin/admin-post.php?action=flux_importer_oauth` (WordPress).
+
+| File | Holds |
+| --- | --- |
+| `pkce.json` | `[{ name, verifier, challenge, source }]`. The first entry is RFC 7636 Appendix B's pair; `fixture-flow` is the verifier the token cases send. |
+| `authorize-urls.json` | `[{ name, profile, credential, state, challenge, redirectUri, scope, url }]` for `generic` without and with `scope`, `generic` whose `authorizeUrl` already has a query (the parameters follow with `&`), `google` (with the WordPress redirect URL, whose `?` and `=` are encoded) and `shopify` (no `grant_options[]`). `credential` holds `authorizeUrl` (`generic`), `clientId`, and `shop` (`shopify`); `scope` is `null` when there is none. `url` is the address `authorizeUrl` builds, byte for byte. |
+| `shopify-callback-hmac.json` | `[{ name, source, secret, rawQuery, valid }]`: whether `rawQuery`'s `hmac` verifies with `secret` by `connectors.md` §10.9's rule. First Shopify's own example, then Flux's: a callback, a reordered query, a tampered `shop`, an `hmac` in upper case (invalid), a `signature` piece dropped like `hmac`, a repeated key (`ids[]=1&ids[]=2`) and the same with its values swapped (invalid), no `hmac`, and two. Only the first vector is Shopify's; the repeated-key vectors pin Flux's own rule, since Shopify documents no array parameters on an OAuth callback. |
+| `callback/<case>.json` | One callback (below). |
+| `token/<case>/exchange.json`, `expected.json` | One token-endpoint exchange (below). |
+
+**Callback cases** (`connectors.md` §10.3, step 3): `{ now, protocol?, state, record, secrets?, rawQuery, expected }`.
+
+- The replay runs the callback as the signed-in user `record.userId`. On WordPress that is a user with
+  `manage_options` whom the test maps to `fixture-admin`; the `other_user` check is the completion route's on EmDash,
+  and isn't a callback case.
+- `protocol`: `false` when no OAuth protocol is registered (`no-protocol`); absent, Flux Importer Pro's protocol is.
+- `record`: the state record stored under `state` before the callback (the fields the callback reads: `credential`,
+  `profile`, `shop` for `shopify`, `redirectUri`, `userId`, `createdAt`), holding no code unless it has `code` and
+  `codeAt` (`second-callback`).
+- `secrets.clientSecret`: the credential's client secret, which the core resolves for a `shopify` record's `hmac`.
+- `rawQuery`: the callback URL's query, byte for byte, without `?`.
+- `expected.oauth`: the `oauth` parameter of the redirect: `complete`, or a completion result (`connectors.md` §10.8).
+  With `complete`, `expected.state` is the redirect's `state` and `expected.code` the code stored on the record. The
+  rest of the `Location` is each platform's own (EmDash's Sources tab, WordPress's).
+- `expected.record`: `kept` (holding `code`, with `codeAt` equal to `now`) or `deleted`.
+- `expected.absent` (optional): texts that must appear nowhere in the answer (the `Location` and any body), such as
+  the provider's error text.
+
+The cases: `ok`, `provider-error-with-text` (`denied`, and the provider's `error`, description and URI appear
+nowhere), `iss-google-ok`, `iss-mismatch` (`mixup`), `iss-absent-supported-refused` (a `google` callback without
+`iss`: `mixup`, as RFC 9207 §2.4 asks of a provider that says it supports `iss`), `iss-absent-unsupported-ok` (a
+`generic` callback without `iss` completes), `shopify-shop-mismatch` (a valid `hmac` over another `shop`:
+`shop_mismatch`), `shopify-bad-hmac` (`bad_signature`), `missing-code` (neither `code` nor `error`: `error`),
+`second-callback` (a record that already holds a code: `expired`, and neither code survives), `expired` (a record
+601 s old: `expired`), `no-protocol` (`pro_required`, for a `generic` record too).
+
+**Token cases** (`connectors.md` §10.3 to §10.7). `exchange.json` follows the connector fixtures' layout
+(`connectors/README.md`: `requests` with `method`, `host`, `path`, `query`, `form`, `headers`, `wait`, and `response`
+with `status`, `headers`, `body` and `delayMs`), with these keys around it:
+
+- `name`: the credential's name (messages may quote it); `credential`: its fields without the secret, `kind` and
+  `profile` included; `secrets`: `{ "clientSecret" }`, or `{}` for a public client;
+- `grant`: `client_credentials`, `authorization_code`, `refresh_token` or `revoke` (Google's disconnect);
+- `input` (`authorization_code`): `{ code, redirectUri, verifier }`, from the state record and the callback;
+- `stored` (`refresh_token`, `revoke`): the token state before the call;
+- `now`: the clock. `response.delayMs` past 30,000 runs out the token-request cap (`refresh-timeout-after-send-not-retried`).
+
+Times in `stored`, `tokens` and `answer` are ISO strings here; the code holds them as epoch milliseconds.
+
+`requests[].headers` pins `content-type`, `accept` and, for `basic`, `authorization`. A `post` or `none` request must
+carry no `Authorization` header at all (`connectors.md` §10.9), which the replay checks though `headers` doesn't list
+it. `form` is compared as pairs in any order. `expected.json` is exactly one of:
+
+- `{ "tokens": { accessToken, refreshToken?, expiresAt?, refreshExpiresAt?, scope? } }`: the token state written, a
+  key absent when there is none (`connectedAt`, `connectedBy` and `needsReconnect` are the core's and aren't pinned);
+  times as `connectors.md` §10.9 says. `{ "tokens": null }`: the tokens were deleted (`google-revoke`).
+- `{ "error": "<code>", "messageIncludes": "<text>", "requests": <n> }`: the call failed with that code, its message
+  contains that text, and exactly `n` requests were sent. Optional: `needsReconnect: true` (the credential now shows
+  Reconnect) and `messageExcludes`, texts the message must not contain (tokens, secrets, an HTML body's text).
+- `{ "result": "<completion result>" }`: the completion answer a code exchange gives (`invalid_grant`).
+
+It may also hold `answer`, for the protocol layer.
+
+**Which layer checks what.** A token case is replayed at two layers, and each compares its own keys:
+
+- **The protocol** (Flux Importer Pro's `exchange`, `refresh`, `clientCredentials` and `revoke`, in
+  `@fluximporter/connectors` and WordPress Pro) checks `requests`, including the client-credentials retry, and
+  `answer`: the `TokenAnswer` it returns, `{ accessToken, refreshToken?, expiresAt?, refreshExpiresAt?, scope? }` taken
+  from the body alone, with nothing stored or requested filled in. `{ "invalidGrant": true }` means it throws its
+  invalid-grant error; `null` means it returns nothing (`revoke`, whatever the answer). Without `answer`, the protocol
+  returns `tokens` (a success), or throws `error` with its `messageIncludes` and `messageExcludes`, which the core
+  passes through.
+- **The core** (the token source, `oauth/complete` and disconnect, on EmDash and WordPress free) replays the case
+  through a protocol and checks `tokens`, `needsReconnect`, `result`, and the message of an `error` whose `answer` is
+  `invalidGrant` (the reconnect message). Section 10.5's carry-over rules make `tokens` from the answer and `stored`:
+  that is where `refresh-keeps-old-when-absent`, `refresh-no-expires-in` and `code-exchange-public-client` differ
+  from their `answer`.
+
+The cases: `client-credentials-basic`, `client-credentials-post` (with `audience`), `basic-auth-encoding` (an ID and
+secret holding `:`, a space and `%`, form-encoded before base64, RFC 6749 §2.3.1), `code-exchange` (a lower-case
+`bearer`), `code-exchange-public-client` (no scope in the answer: the requested one is stored), `refresh` (the same
+refresh token echoed), `refresh-rotation`, `refresh-keeps-old-when-absent` (the old refresh token and its
+`refreshExpiresAt` kept together), `refresh-no-expires-in` (a stale stored `expiresAt` and a new refresh token without
+`refresh_token_expires_in`: neither time survives), `invalid-grant-exchange`, `invalid-grant-refresh`,
+`refresh-401-invalid-grant` (a `401` whose body says `invalid_grant`), `invalid-client`, `invalid-scope`,
+`scope-narrowed`, `no-expires-in`, `non-bearer-refused`, `html-error-body`, `no-access-token` (JSON without
+`access_token`), `redirect-refused`, `client-credentials-5xx-retried-once` (`503`, 2 s, then the token, whose
+`expiresAt` counts from the second answer), `client-credentials-5xx-twice` and `client-credentials-429-twice`
+(`CONNECT_FAILED` after the one retry), `refresh-5xx-not-retried`, `refresh-timeout-after-send-not-retried`,
+`shopify-client-credentials` (Shopify's documented answer: `access_token`, `scope`, `expires_in` 86399, no
+`token_type`), `shopify-no-token-type` (an answer with neither `token_type` nor `expires_in`), `shopify-code-expiring`
+(`expiring=1`; `refresh_token_expires_in` 7776000), `shopify-refresh-rotation`, `google-code-offline` (with the
+WordPress redirect URL), `google-revoke` (the refresh token, in the form body), `google-revoke-access-token` (no
+refresh token stored: the access token), `google-revoke-fails` (a `400` from Google: the tokens are deleted anyway).

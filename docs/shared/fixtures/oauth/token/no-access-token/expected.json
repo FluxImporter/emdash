@@ -1,0 +1,5 @@
+{
+	"error": "AUTH_FAILED",
+	"messageIncludes": "auth.example.com didn't answer with an OAuth token (HTTP 200)",
+	"requests": 1
+}

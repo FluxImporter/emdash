@@ -1,0 +1,26 @@
+[
+	{
+		"name": "rfc7636-appendix-b",
+		"verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+		"challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+		"source": "RFC 7636 Appendix B, https://www.rfc-editor.org/rfc/rfc7636#appendix-B"
+	},
+	{
+		"name": "bytes-00-to-1f",
+		"verifier": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+		"challenge": "6oZqdX5MOLq_qBJ8vppAnT4fk6AP8UiP9zX8-Rev_9A",
+		"source": "Flux: the 32 bytes 0x00 to 0x1f, base64url without padding"
+	},
+	{
+		"name": "bytes-ff",
+		"verifier": "__________________________________________8",
+		"challenge": "Il9-dTKd1FqjVJddc5hzGTCTk686TGczvBNgGk8bh5Y",
+		"source": "Flux: 32 bytes of 0xff, base64url without padding (ends in '8', uses '_')"
+	},
+	{
+		"name": "fixture-flow",
+		"verifier": "GkWvyOipBqtjlunoFLPzlzeEJXtc7mG-AvOcICAOpec",
+		"challenge": "UnNKCxXYXHjMjdytFag34TyU0ItIuri0KLqI9SeI6i0",
+		"source": "Flux: the verifier of the token cases (oauth/token/*), base64url of SHA-256 of 'flux-fixture-verifier'"
+	}
+]

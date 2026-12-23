@@ -1,0 +1,6 @@
+{
+	"tokens": {
+		"accessToken": "test-shopify-access-token-1-not-real",
+		"scope": "read_products,read_content"
+	}
+}

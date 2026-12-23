@@ -1,0 +1,14 @@
+{
+	"error": "AUTH_FAILED",
+	"messageIncludes": "the provider no longer accepts the saved sign-in",
+	"requests": 1,
+	"needsReconnect": true,
+	"messageExcludes": [
+		"test-refresh-token-1-not-real",
+		"test-access-token-old-not-real",
+		"test-client-secret-not-real"
+	],
+	"answer": {
+		"invalidGrant": true
+	}
+}

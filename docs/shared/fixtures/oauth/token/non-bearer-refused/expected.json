@@ -1,0 +1,8 @@
+{
+	"error": "AUTH_FAILED",
+	"messageIncludes": "Bearer",
+	"requests": 1,
+	"messageExcludes": [
+		"test-access-token-1-not-real"
+	]
+}

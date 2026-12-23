@@ -1,0 +1,58 @@
+{
+	"name": "example-api",
+	"grant": "client_credentials",
+	"credential": {
+		"kind": "oauth2-client",
+		"profile": "generic",
+		"tokenUrl": "https://auth.example.com/oauth/token",
+		"clientId": "flux-fixture-client",
+		"clientAuth": "post",
+		"audience": "https://api.example.com"
+	},
+	"secrets": {
+		"clientSecret": "test-client-secret-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "auth.example.com",
+			"path": "/oauth/token",
+			"query": [],
+			"form": [
+				[
+					"grant_type",
+					"client_credentials"
+				],
+				[
+					"audience",
+					"https://api.example.com"
+				],
+				[
+					"client_id",
+					"flux-fixture-client"
+				],
+				[
+					"client_secret",
+					"test-client-secret-not-real"
+				]
+			],
+			"headers": {
+				"content-type": "application/x-www-form-urlencoded",
+				"accept": "application/json"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"cache-control": "no-store"
+				},
+				"body": {
+					"access_token": "test-access-token-1-not-real",
+					"token_type": "Bearer",
+					"expires_in": 7200
+				}
+			}
+		}
+	]
+}

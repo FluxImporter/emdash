@@ -108,6 +108,22 @@ helpers on both platforms learn. A Wave 1 case has none of them and replays as b
   `refreshAttachment` with `ref` instead of fetching, and must make the case's requests and answer `expected`. Such
   a case has no `expected.*` file.
 
+#### Wave 5 additions
+
+Wave 5 adds an optional key (`connectors.md` §2.8 and §10; the Wave 5 design appendix's §11), which the replay helpers
+on both platforms learn. A case without it replays as before. (The `push` and `fileField` keys of that section come
+with their trains.)
+
+- `tokens`: scripted token-source answers, for a connector or picker whose configuration names an OAuth credential
+  (`auth: "oauth"`). An object keyed by the `credential` field's name (`ProviderFetchInput.tokens.<field>` on EmDash,
+  `FetchStepInput::tokens()` on WordPress, `ProviderContext.tokenSource(<credential name>)` for a picker), each a
+  non-empty list of answers in order: `{ "token": "<access token>" }`, or `{ "error": "<code>", "message"?: "<text>" }`
+  for a token source that fails (a refresh refused with `invalid_grant`, say). `get()` gives the current answer,
+  starting with the first, as often as it is called; `invalidate()` moves to the next one. A case fails when the
+  connector calls `invalidate()` with no answer left, so a case with one answer pins that the connector never
+  invalidates. Token requests themselves aren't replayed here: they are the core's and the protocol's, pinned by
+  `docs/shared/fixtures/oauth/token/`. Tokens are fake: `test-…-not-real`.
+
 ### `expected.*`
 
 A case has exactly one of:

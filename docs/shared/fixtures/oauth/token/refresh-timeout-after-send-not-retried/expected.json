@@ -1,0 +1,5 @@
+{
+	"error": "CONNECT_FAILED",
+	"messageIncludes": "The refresh may have succeeded",
+	"requests": 1
+}
