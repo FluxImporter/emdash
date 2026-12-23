@@ -428,7 +428,7 @@ describe("PreviewStep", () => {
 			"jobs/records": () => ({
 				items: [
 					row({ seq: 1, sourceKey: "C-101", action: "create" }),
-					...[1, 2, 3].map((i) =>
+					...[1, 2].map((i) =>
 						row({
 							seq: 1 + i / 1024,
 							sourceKey: `C-101-${i}`,
@@ -454,19 +454,19 @@ describe("PreviewStep", () => {
 			}),
 		});
 		renderPreview();
-		const parentRow = (await screen.findByText("C-101")).closest("tr")!;
+		// The record's row group: its row, then its children's, indented rows of the same table.
+		const parentRow = (await screen.findByText("C-101")).closest("tbody")!;
 		expect(within(parentRow).getAllByRole("row")).toHaveLength(3);
-		expect(within(parentRow).getByRole("table", { name: "sessions of C-101" })).toBeVisible();
-		expect(within(parentRow).getByText("C-101-2")).toBeVisible();
-		const table = screen.getAllByRole("table")[0]!;
-		// The outer table's rows: its header, C-101, C-102 and the lone child.
-		expect(
-			within(table)
-				.getAllByRole("row")
-				.filter((r) => r.closest("table") === table),
-		).toHaveLength(4);
+		const [own, first, second] = within(parentRow).getAllByRole("row");
+		expect(own).toHaveTextContent(/^C-101Create/);
+		expect(first).toHaveTextContent(/^C-101-1sessionsCreateseats— → 10$/);
+		expect(second).toHaveTextContent(/^C-101-2sessions/);
+		// One table, so the header cells name a child's cells too.
+		expect(screen.getAllByRole("table")).toHaveLength(1);
+		expect(within(first!).getAllByRole("cell")).toHaveLength(3);
 		const lone = screen.getByText("C-103-1").closest("tr")!;
 		expect(lone).toHaveTextContent("sessions of C-103");
+		expect(lone.closest("tbody")?.querySelectorAll("tr")).toHaveLength(1);
 		// The children's tiles follow the records'; no removals, as the map removes none.
 		expect(count("sessions to create")).toBe("4");
 		expect(count("sessions to update")).toBe("1");

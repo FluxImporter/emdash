@@ -202,58 +202,51 @@ function nest(items: readonly RecordRow[]): Nested[] {
 }
 
 /**
- * A cell of a child table: plain, as Kumo's table cell carries the outer table's padding. Every
- * child cell sits at the top; `className`, for Kumo's cells, is not read.
- */
-function ChildCell(p: { className: string; children: ReactNode }) {
-	return <td className="px-2 py-1.5 align-top">{p.children}</td>;
-}
-
-/**
- * A row's three cells: its key, its action, and its changes, errors and warnings. A child on a
- * row of its own says whose it is; `children` (the parent's child tables) close its last cell.
- * In a child table (`cell="td"`) the cells are plain ones.
+ * A row's three cells: its key, its action, and its changes, errors and warnings (Task 42). A
+ * child's key is indented under its parent's, over its map's name (`child`); a child whose parent
+ * isn't on the page also names the parent. On a narrow screen a change's value goes below its
+ * field's name, so the changes stay readable without scrolling the table sideways.
  */
 function RowCells(p: {
 	row: RecordRow;
 	t: (msg: Msg, values?: Values) => string;
-	cell?: "td";
-	children?: ReactNode;
+	child?: boolean;
 }) {
 	const { row, t } = p;
-	const Cell = p.cell === "td" ? ChildCell : Table.Cell;
 	const empty = (v: unknown) => shown(v) ?? t(M.empty);
-	const lone = p.cell === undefined && row.childMap !== undefined;
+	const key = (
+		<code className="font-mono text-sm font-medium break-all">{row.sourceKey ?? t(M.noKey)}</code>
+	);
 	return (
 		<>
-			<Cell className="align-top">
-				{p.cell === "td" ? (
-					// A child table is narrow: its keys stay whole, and the records table scrolls.
-					<code className="font-mono text-sm font-medium whitespace-nowrap">
-						{row.sourceKey ?? t(M.noKey)}
-					</code>
-				) : (
-					<code className="font-mono text-sm font-medium break-all">
-						{row.sourceKey ?? t(M.noKey)}
-					</code>
-				)}
-				{lone ? (
-					<div className="text-xs text-kumo-subtle">
-						{t(M.childOf, { map: row.childMap ?? "", parent: row.parentKey ?? "" })}
+			<Table.Cell className="align-top">
+				{p.child === true ? (
+					<div className="border-s-2 border-kumo-line ps-3">
+						{key}
+						<div className="text-xs text-kumo-subtle">{row.childMap}</div>
 					</div>
-				) : null}
-			</Cell>
-			<Cell className="align-top whitespace-nowrap">
+				) : (
+					<>
+						{key}
+						{row.childMap === undefined ? null : (
+							<div className="text-xs text-kumo-subtle">
+								{t(M.childOf, { map: row.childMap, parent: row.parentKey ?? "" })}
+							</div>
+						)}
+					</>
+				)}
+			</Table.Cell>
+			<Table.Cell className="align-top whitespace-nowrap">
 				<Badge variant={variantOf(row)}>{t(actionOf(row))}</Badge>
-			</Cell>
-			<Cell className="align-top">
+			</Table.Cell>
+			<Table.Cell className="align-top">
 				<div className="flex min-w-0 flex-col gap-0.5">
 					{(row.changes ?? []).map((c) => (
-						<div key={c.field} className="flex min-w-0 gap-2 text-sm">
+						<div key={c.field} className="flex min-w-0 flex-col gap-x-2 text-sm sm:flex-row">
 							<span className="w-24 shrink-0 truncate text-kumo-subtle" title={c.field}>
 								{fieldName(t, c.field)}
 							</span>
-							<code className="min-w-0 font-mono text-xs break-words">
+							<code className="min-w-0 font-mono text-xs wrap-anywhere">
 								{t(M.change, { before: empty(c.before), after: empty(c.after) })}
 							</code>
 						</div>
@@ -262,7 +255,7 @@ function RowCells(p: {
 						const message = redact(e.message);
 						return (
 							// biome-ignore lint/suspicious/noArrayIndexKey: a row's errors never reorder.
-							<div key={`e${i}`} className="text-sm text-kumo-danger break-words">
+							<div key={`e${i}`} className="text-sm text-kumo-danger wrap-anywhere">
 								{e.field === undefined
 									? message
 									: t(M.fieldError, { field: fieldName(t, e.field), message })}
@@ -273,15 +266,14 @@ function RowCells(p: {
 						<div
 							// biome-ignore lint/suspicious/noArrayIndexKey: a row's warnings never reorder.
 							key={`w${i}`}
-							className="mt-1 flex items-start gap-1.5 text-xs break-words"
+							className="mt-1 flex items-start gap-1.5 text-xs wrap-anywhere"
 						>
 							<WarningIcon aria-hidden="true" className="mt-0.5 shrink-0 text-kumo-warning" />
-							<span>{warningText(t, w)}</span>
+							<span className="min-w-0">{warningText(t, w)}</span>
 						</div>
 					))}
-					{p.children}
 				</div>
-			</Cell>
+			</Table.Cell>
 		</>
 	);
 }
@@ -356,29 +348,21 @@ export function RecordsTable(p: { jobId: string; job: Counted | null }) {
 							<Table.Head>{t(M.colChanges)}</Table.Head>
 						</Table.Row>
 					</Table.Header>
-					<Table.Body>
-						{nest(query.data.items).map(({ row, children }) => (
-							<Table.Row key={row.seq}>
-								<RowCells row={row} t={t}>
-									{children.map((group) => (
-										<table
-											key={group.map}
-											aria-label={t(M.childOf, { map: group.map, parent: row.sourceKey ?? "" })}
-											className="mt-2 w-full border-l-2 border-kumo-line text-sm"
-										>
-											<tbody>
-												{group.rows.map((child) => (
-													<tr key={child.seq} className="border-t border-kumo-hairline">
-														<RowCells row={child} t={t} cell="td" />
-													</tr>
-												))}
-											</tbody>
-										</table>
-									))}
-								</RowCells>
+					{nest(query.data.items).map(({ row, children }) => (
+						// A record and its children are one row group, the children indented under it.
+						<Table.Body key={row.seq}>
+							<Table.Row>
+								<RowCells row={row} t={t} />
 							</Table.Row>
-						))}
-					</Table.Body>
+							{children.flatMap((group) =>
+								group.rows.map((child) => (
+									<Table.Row key={child.seq}>
+										<RowCells row={child} t={t} child />
+									</Table.Row>
+								)),
+							)}
+						</Table.Body>
+					))}
 				</Table>
 			</div>
 		);
