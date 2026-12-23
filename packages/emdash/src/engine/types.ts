@@ -113,6 +113,13 @@ export interface ChildMissingState {
 	found: number;
 	/** Act stage: the map's children removed (or planned). */
 	removed: number;
+	/**
+	 * Task 42 (Minor 15): count stage, the map's candidates no child of the map had the key of,
+	 * each read once (`found` and the gone ones); absent on a step a release before 0.12.0 began.
+	 */
+	unseen?: number;
+	/** Task 42: act stage, the map's candidates decided so far. */
+	decided?: number;
 	/** The maps whose threshold refused, in template order. */
 	refused?: string[];
 	/** Count stage: the child links cursor within the parent at `nextSeq`; absent at its start. */

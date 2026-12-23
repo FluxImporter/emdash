@@ -84,10 +84,16 @@ stored parent with the new one.
   but no `parentSeq`, which is how "seen" tells them from the rows a parent's processing wrote.
 - **Bounded work.** One batch of the child step shares one count of entries read or decided across its stages and
   maps, within the batch's limit (`missingAct` on Workers, 10). It moves to another stage, and decides each child,
-  only with `ACT_RESERVE` left in the lookup budget. The count stage stops paging parents once the budget is spent;
-  the act stage takes another parent only with `ACT_RESERVE` left for each of the batch's remaining decides, as the
-  missing phase's act stage reserves a page of decides. So a batch stays under D1's 900-query target whatever stages
-  it spans and wherever its departures sit.
+  only with `ACT_RESERVE` left in the lookup budget. The count stage reads parents and their links on the lookup
+  budget alone (its reads of unseen entries count toward the batch's limit, its pages of parents and links don't),
+  taking another parent only with `COUNT_RESERVE` left: a page of links and one entry read. It records how many
+  unseen children it found (`childMissing.unseen`). The act stage takes another parent only with `ACT_RESERVE` left
+  for each decide the batch can still make, and no more decides than the unseen children not yet decided
+  (`childMissing.decided`), so a feed with few departures scans its parents at the full budget instead of ten
+  parents a batch. So a batch stays under D1's 900-query target whatever stages it spans and wherever its departures
+  sit. Measured (Task 42, `children.test.ts`, Workers caps 10 and 600, a D1 query model): 400 parents with two
+  departures take two count batches and two act batches, peaking at 648 queries; before the change, 600 parents took
+  60 count batches and 22 act batches.
 
 "Seen" means a first-pass child row of the same map has the key, so a child that moved to another parent isn't
 removed. The missing phase's own seen query now ignores child rows, whose keys live in other collections.

@@ -804,6 +804,55 @@ describe("child records", () => {
 		}
 	}, 60_000);
 
+	it("scans a large feed's parents at the act stage's full rate when few children left (Minor 15)", async () => {
+		const { deps } = makeDeps();
+		let queries = 0;
+		const wrap = (obj: object, name: string, cost: number) => {
+			const target = obj as Record<string, unknown>;
+			const f = target[name];
+			if (typeof f !== "function") return;
+			const bound = f.bind(obj) as (...a: unknown[]) => Promise<unknown>;
+			target[name] = (...a: unknown[]) => {
+				queries += cost;
+				return bound(...a);
+			};
+		};
+		for (const store of [deps.links, deps.records, deps.journal]) {
+			for (const name of ["get", "put", "query", "delete", "compareAndSet"]) wrap(store, name, 1);
+		}
+		for (const name of ["get", "getIncludingTrashed"]) wrap(deps.content, name, 14);
+		for (const name of ["trash", "revertStep"]) wrap(deps.content, name, 33);
+		for (const name of ["isLocked", "translations"]) wrap(deps.content, name, 1);
+		const t = template({ sessions: { missing: "trash" } });
+		const PARENTS = 400;
+		const courses = Array.from({ length: PARENTS }, (_, i) => ({
+			id: `C-${i}`,
+			title: `Course ${i}`,
+			sessions: [session("1")],
+		}));
+		await run(deps, courses, { template: t, batchSize: 500 });
+		const later = courses.map((c, i) => (i < PARENTS - 2 ? c : { ...c, sessions: [] }));
+		let job: Job | null = await start(deps, later, { template: t, batchSize: 500 });
+		const batches = { count: 0, act: 0 };
+		let most = 0;
+		for (let i = 0; i < 5000 && (job?.status === "running" || job?.status === "created"); i++) {
+			const stage = job.phase === "missing" ? job.childMissing?.stage : undefined;
+			queries = 0;
+			job = await runBatch(deps, job.id, "h", 10, 600);
+			if (stage === "count") batches.count++;
+			if (stage === "act") batches.act++;
+			if (stage !== undefined) most = Math.max(most, queries + 60);
+		}
+		expect(job?.counters.childrenRemoved).toBe(2);
+		// Workers' caps: 10 entries a batch, a budget of 600, and D1's 900-query target.
+		expect(most).toBeLessThan(900);
+		// Measured: 2 count and 2 act batches here, at most 648 queries (600 parents: 3 and 2). With a
+		// cap of 10 parents a count batch and the act stage reserving for 10 decides, 600 parents
+		// took 60 and 22 batches, and 1,500 took 150 and 58, at most 226 queries (Minor 15).
+		expect(batches.count).toBeLessThanOrEqual(5);
+		expect(batches.act).toBeLessThanOrEqual(4);
+	}, 120_000);
+
 	it("leaves the children of a parent with a keyless child, with a warning", async () => {
 		const { deps } = makeDeps();
 		const t = template({ sessions: { missing: "trash", maxPercent: 100, key: { from: "id" } } });

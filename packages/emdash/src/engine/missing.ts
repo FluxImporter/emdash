@@ -61,6 +61,8 @@ const COST_TRASH = COST_READ * 5;
 const COST_UNPUBLISH = 15;
 /** What one decided entry may cost the act stage: two reads, six storage calls and a trash. */
 const ACT_RESERVE = COST_MISSING_READ * 2 + COST_CALL * 6 + COST_TRASH;
+/** What the child step's count stage keeps for one more parent: its two queries and a read. */
+const COUNT_RESERVE = COST_CALL * 2 + COST_MISSING_READ;
 /**
  * Link pages one batch takes, in either stage (spec Ruling 32). On Workers a page holds at most
  * the batch's cap of links (40 counted, 10 decided), and a page whose links are all seen costs
@@ -1214,6 +1216,8 @@ function nextMap(step: ChildMissingState): void {
 	step.linked = 0;
 	step.found = 0;
 	step.removed = 0;
+	delete step.unseen;
+	delete step.decided;
 }
 
 /** A parent row whose children the step judges for the map: read in the step's pass. */
@@ -1270,9 +1274,12 @@ async function eachParent(
 /**
  * The count stage of a map (§13.4 "The threshold"), as the missing phase counts: the candidate
  * children of the parents read (`linked`), and the unseen ones whose entry exists (`found`), one
- * `content.get` each. At most `limit` parents a batch, and reads within the batch's shared limit:
- * a parent's child links are paged, and a stopped batch keeps the page it stopped at
- * (`linkCursor`), so a parent emptied of 1,000 children is counted across batches.
+ * `content.get` each, and every unseen one read (`unseen`), which bounds the act stage's decides.
+ * Reads stay within the batch's shared limit, and another parent is taken only with budget left
+ * for its links and seen queries and a read (Task 42, Minor 15: a parent whose children are all
+ * in the feed costs two queries, so a cap of `limit` parents slowed the scan tenfold). A parent's
+ * child links are paged, and a stopped batch keeps the page it stopped at (`linkCursor`), so a
+ * parent emptied of 1,000 children is counted across batches.
  */
 async function childCount(
 	deps: EngineDeps,
@@ -1286,38 +1293,46 @@ async function childCount(
 ): Promise<Outcome> {
 	const collection = map.collection;
 	const locale = childLocaleOf(job.template, map);
-	let parents = 0;
-	const out = await eachParent(deps, job, step, name, cache, async (row) => {
-		if (parents >= limit) return false;
-		parents++;
-		const ref = parentRef(job.template, name, map, row.entryId);
-		let cursor = step.linkCursor;
-		do {
-			const size = Math.min(LINK_PAGE, limit - work.units);
-			if (size <= 0) return false;
-			const page = await childLinks(deps, cache, ref, cursor, size);
-			const candidates = page.items.map((i) => i.data).filter((l) => isCandidate(l, job));
-			const keys = candidates.map((l) => l.sourceKey);
-			const { imported } = await childSeen(deps, job, step.fromSeq, name, keys, cache);
-			let found = 0;
-			for (const link of candidates) {
-				if (imported.has(link.sourceKey)) continue;
-				cache.spend(COST_MISSING_READ);
-				work.units++;
-				if ((await deps.content.get(collection, locale, link.entryId)) !== null) found++;
-			}
-			// A page's tallies reach the step with its cursor, so a stopped batch counts it once.
-			step.linked += candidates.length;
-			step.found += found;
-			cursor = page.hasMore ? page.cursor : undefined;
-			if (cursor === undefined) delete step.linkCursor;
-			else {
-				step.linkCursor = cursor;
-				if (cache.exhausted) return false;
-			}
-		} while (cursor !== undefined);
-		return true;
-	});
+	const out = await eachParent(
+		deps,
+		job,
+		step,
+		name,
+		cache,
+		async (row) => {
+			const ref = parentRef(job.template, name, map, row.entryId);
+			let cursor = step.linkCursor;
+			do {
+				const size = Math.min(LINK_PAGE, limit - work.units);
+				if (size <= 0) return false;
+				const page = await childLinks(deps, cache, ref, cursor, size);
+				const candidates = page.items.map((i) => i.data).filter((l) => isCandidate(l, job));
+				const keys = candidates.map((l) => l.sourceKey);
+				const { imported } = await childSeen(deps, job, step.fromSeq, name, keys, cache);
+				let found = 0;
+				let read = 0;
+				for (const link of candidates) {
+					if (imported.has(link.sourceKey)) continue;
+					cache.spend(COST_MISSING_READ);
+					work.units++;
+					read++;
+					if ((await deps.content.get(collection, locale, link.entryId)) !== null) found++;
+				}
+				// A page's tallies reach the step with its cursor, so a stopped batch counts it once.
+				step.linked += candidates.length;
+				step.found += found;
+				step.unseen = (step.unseen ?? 0) + read;
+				cursor = page.hasMore ? page.cursor : undefined;
+				if (cursor === undefined) delete step.linkCursor;
+				else {
+					step.linkCursor = cursor;
+					if (cache.exhausted) return false;
+				}
+			} while (cursor !== undefined);
+			return true;
+		},
+		() => COUNT_RESERVE,
+	);
 	if (!out.done) return out;
 	const maxPercent = map.maxPercent ?? CHILD_MAX_PERCENT;
 	if (step.found === 0) nextMap(step);
@@ -1343,7 +1358,9 @@ async function childCount(
  * had the key of is decided as the missing phase decides an entry, with the map's action, one
  * row each after the step's earlier rows, within the batch's shared limit, and only with room in
  * the budget for one more (`ACT_RESERVE`); it takes another parent only with room for the
- * batch's remaining decides.
+ * batch's remaining decides: the fewer of what the batch's limit leaves and the candidates the
+ * count stage read that are not decided yet (Task 42, Minor 15), so a large feed with few
+ * departures is scanned at the budget's rate, not about 24 parents a batch.
  */
 async function childAct(
 	deps: EngineDeps,
@@ -1360,7 +1377,11 @@ async function childAct(
 	// As the missing phase's act stage reserves a page of decides (`fits`): another parent only
 	// with room for the batch's remaining decides, so parents whose children are all in the feed
 	// can't spend the budget the decides after them need.
-	const reserve = () => ACT_RESERVE * Math.max(1, limit - work.units);
+	const reserve = () => {
+		const left =
+			step.unseen === undefined ? Number.POSITIVE_INFINITY : step.unseen - (step.decided ?? 0);
+		return ACT_RESERVE * Math.max(1, Math.min(limit - work.units, left));
+	};
 	const out = await eachParent(
 		deps,
 		job,
@@ -1381,6 +1402,7 @@ async function childAct(
 					const ctx = childCtx({ deps, cache }, job, name, map, row, link, action, step);
 					await decideNew(ctx, step.fromSeq + step.rows);
 					step.rows++;
+					step.decided = (step.decided ?? 0) + 1;
 					work.units++;
 				}
 				cursor = page.hasMore ? page.cursor : undefined;
