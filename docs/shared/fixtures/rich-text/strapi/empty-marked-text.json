@@ -1,0 +1,34 @@
+{
+	"blocks": [
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": "",
+					"bold": true
+				}
+			]
+		},
+		{
+			"type": "paragraph",
+			"children": [
+				{
+					"type": "text",
+					"text": "A"
+				},
+				{
+					"type": "text",
+					"text": "",
+					"bold": true,
+					"italic": true
+				},
+				{
+					"type": "text",
+					"text": "B"
+				}
+			]
+		}
+	],
+	"assets": {}
+}

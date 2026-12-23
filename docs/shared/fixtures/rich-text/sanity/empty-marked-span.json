@@ -1,0 +1,50 @@
+{
+	"blocks": [
+		{
+			"_type": "block",
+			"style": "normal",
+			"markDefs": [],
+			"children": [
+				{
+					"_type": "span",
+					"text": "",
+					"marks": [
+						"strong"
+					],
+					"_key": "s00"
+				}
+			],
+			"_key": "b0"
+		},
+		{
+			"_type": "block",
+			"style": "normal",
+			"markDefs": [],
+			"children": [
+				{
+					"_type": "span",
+					"text": "A",
+					"marks": [],
+					"_key": "s10"
+				},
+				{
+					"_type": "span",
+					"text": "",
+					"marks": [
+						"strong",
+						"em"
+					],
+					"_key": "s11"
+				},
+				{
+					"_type": "span",
+					"text": "B",
+					"marks": [],
+					"_key": "s12"
+				}
+			],
+			"_key": "b1"
+		}
+	],
+	"assets": {}
+}

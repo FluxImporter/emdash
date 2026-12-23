@@ -2218,6 +2218,11 @@ Where the tables above leave a choice, `docs/shared/fixtures/rich-text/` pins th
 - **Empty blocks.** A Contentful `blockquote`, a Sanity `blockquote` and a Strapi `quote` whose content writes no
   characters are skipped, as paragraphs and headings are. A table cell's empty paragraphs give an empty cell.
 - **Table cells.** A Contentful `table-header-cell` outside a header row stays a `<th>`, inside `<tbody>`.
+- **Order in list items and cells.** A Contentful list item or table cell writes its children in source order, except
+  nested lists, which go after everything else. Only paragraphs that end up next to each other are joined with `<br>`; a
+  heading, `<hr>` or figure is kept as it is, with no `<br>` around it.
+- **Empty text and links.** An empty text node writes nothing, even when marked or linked, and a link whose children
+  write nothing writes nothing.
 - **Link schemes** are allowed, not denied: only a URL that starts with `http:`, `https:` or `mailto:` (in any case)
   is a link. So `vbscript:`, `JaVaScRiPt:`, and a `javascript:` URL with a space or tab before it keep their text, as
   a relative URL does.
