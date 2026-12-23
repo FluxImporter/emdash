@@ -831,6 +831,218 @@ describe("resolvers", () => {
 	});
 });
 
+/** A host's DNS records as `cloudflare-dns.com` would answer them (DoH JSON). */
+interface Zone {
+	a?: string[];
+	aaaa?: string[];
+	/** Seconds; left out, the records carry no TTL. */
+	ttl?: number;
+	/** The SOA TTL of a type with no records (a NODATA answer's Authority section). */
+	soaTtl?: number;
+}
+
+/**
+ * One fetch, as a Worker's: DoH queries answered from `zones`, every other URL from `routes`.
+ * Counts every subrequest, so a test sees what the Workers Free plan's 50 would be spent on.
+ */
+function workerNet(zones: Record<string, Zone>, routes: Record<string, () => Response> = {}) {
+	const queries: string[] = [];
+	const sent: string[] = [];
+	const fetchFn: typeof globalThis.fetch = async (input) => {
+		const url = new URL(String(input));
+		if (url.origin + url.pathname === "https://cloudflare-dns.com/dns-query") {
+			const name = url.searchParams.get("name") ?? "";
+			const type = url.searchParams.get("type") === "A" ? "A" : "AAAA";
+			queries.push(`${name} ${type}`);
+			const zone = zones[name];
+			if (!zone) return Response.json({ Status: 3 });
+			const data = (type === "A" ? zone.a : zone.aaaa) ?? [];
+			const ttl = zone.ttl === undefined ? {} : { TTL: zone.ttl };
+			const Answer = data.map((d) => ({ name, type: type === "A" ? 1 : 28, ...ttl, data: d }));
+			const Authority =
+				data.length === 0 && zone.soaTtl !== undefined
+					? [{ name, type: 6, TTL: zone.soaTtl, data: "ns.example. admin.example. 1 2 3 4 5" }]
+					: [];
+			return Response.json({ Status: 0, Answer, Authority });
+		}
+		sent.push(url.href);
+		const answer = routes[url.href];
+		if (!answer) throw new TypeError("fetch failed", { cause: new Error("ECONNREFUSED") });
+		return answer();
+	};
+	let clock = 1_000_000;
+	const time = {
+		now: () => clock,
+		advance: (ms: number) => {
+			clock += ms;
+		},
+	};
+	const net: NetOptions = {
+		resolver: dohResolver(fetchFn, time.now),
+		allowPrivateNetwork: false,
+		fetch: fetchFn,
+	};
+	const subrequests = () => queries.length + sent.length;
+	return { net, queries, sent, subrequests, time };
+}
+
+const V4 = "93.184.215.14";
+const V6 = "2606:2800:21f:cb07:6820:80da:af6b:8b2c";
+const PUBLIC_ZONE: Zone = { a: [V4], aaaa: [V6], ttl: 300 };
+
+describe("dohResolver's cache (one resolver per route call or cron task)", () => {
+	const GET = { method: "GET" as const, headers: {} };
+
+	it("resolves one host once across N requests: N + 2 subrequests, not 3N", async () => {
+		const routes: Record<string, () => Response> = {};
+		for (let page = 1; page <= 30; page++) {
+			routes[`https://cms.example/api/posts?page=${page}`] = () => Response.json({ page });
+		}
+		const { net, queries, sent, subrequests } = workerNet({ "cms.example": PUBLIC_ZONE }, routes);
+		const f = extensionFetch(net);
+		for (let page = 1; page <= 30; page++) {
+			const res = await f(`https://cms.example/api/posts?page=${page}`, GET);
+			expect(await res.json()).toEqual({ page });
+		}
+		expect(queries).toEqual(["cms.example A", "cms.example AAAA"]);
+		expect(sent).toHaveLength(30);
+		// Without the cache this was 90, and the Free plan's 50 ran out at the 17th request.
+		expect(subrequests()).toBe(32);
+	});
+
+	it("shares one pair of queries between concurrent lookups of a host", async () => {
+		const { net, queries } = workerNet({ "cms.example": PUBLIC_ZONE });
+		const answers = await Promise.all([1, 2, 3, 4].map(() => net.resolver("cms.example")));
+		for (const a of answers) expect(a).toEqual([V4, V6]);
+		expect(queries).toEqual(["cms.example A", "cms.example AAAA"]);
+	});
+
+	it("a redirect to another host resolves that host, and a cached host is not asked again", async () => {
+		const { net, queries, sent } = workerNet(
+			{ "a.example": PUBLIC_ZONE, "b.example": PUBLIC_ZONE },
+			{
+				"https://a.example/feed.csv": redirect("https://b.example/feed.csv"),
+				"https://b.example/feed.csv": ok(),
+			},
+		);
+		for (let i = 0; i < 2; i++) {
+			const res = await guardedFetch("https://a.example/feed.csv", request(), net);
+			expect(await res.text()).toBe("a,b\n1,2\n");
+		}
+		expect(queries).toEqual(["a.example A", "a.example AAAA", "b.example A", "b.example AAAA"]);
+		expect(sent).toHaveLength(4);
+	});
+
+	it("a redirect to a host that resolves to a private address is refused", async () => {
+		const { net, queries, sent } = workerNet(
+			{ "a.example": PUBLIC_ZONE, "inside.example": { a: ["10.0.0.5"], ttl: 300, soaTtl: 300 } },
+			{ "https://a.example/feed.csv": redirect("https://inside.example/feed.csv") },
+		);
+		const error = await failure(guardedFetch("https://a.example/feed.csv", request(), net));
+		expect(error.code).toBe("URL_BLOCKED");
+		expect(queries).toContain("inside.example A");
+		expect(sent).toEqual(["https://a.example/feed.csv"]);
+	});
+
+	it("still refuses a private address when it is served from the cache", async () => {
+		const zone: Zone = { a: ["93.184.215.14"], aaaa: ["fd00::1"], ttl: 300 };
+		const { net, queries, sent } = workerNet({ "mixed.example": zone });
+		const f = extensionFetch(net);
+		for (let i = 0; i < 3; i++) {
+			const error = await failure(f("https://mixed.example/graphql", GET));
+			expect(error.code).toBe("URL_BLOCKED");
+			expect(error.message).toBe("mixed.example resolves to an address that is not public");
+		}
+		// Asked once, refused three times: the check runs on the cached addresses.
+		expect(queries).toEqual(["mixed.example A", "mixed.example AAAA"]);
+		expect(sent).toEqual([]);
+	});
+
+	it("re-resolves when the TTL runs out, counted from when the host was asked for", async () => {
+		const { net, queries, time } = workerNet({ "cms.example": { ...PUBLIC_ZONE, ttl: 30 } });
+		await net.resolver("cms.example");
+		time.advance(29_999);
+		await net.resolver("cms.example");
+		expect(queries).toHaveLength(2);
+		time.advance(1);
+		await net.resolver("cms.example");
+		expect(queries).toHaveLength(4);
+		time.advance(29_999);
+		await net.resolver("cms.example");
+		expect(queries).toHaveLength(4);
+	});
+
+	it("keeps an answer for the lowest TTL of its records, the SOA of an empty type included", async () => {
+		const { net, queries, time } = workerNet({
+			"v4.example": { a: ["93.184.215.14"], ttl: 300, soaTtl: 60 },
+		});
+		await net.resolver("v4.example");
+		time.advance(59_999);
+		await net.resolver("v4.example");
+		expect(queries).toHaveLength(2);
+		time.advance(1);
+		await net.resolver("v4.example");
+		expect(queries).toHaveLength(4);
+	});
+
+	it("doesn't keep a TTL of 0, records without a TTL, or an empty type without an SOA", async () => {
+		const { net, queries } = workerNet({
+			"zero.example": { ...PUBLIC_ZONE, ttl: 0 },
+			"none.example": { a: [V4], aaaa: [V6] },
+			"v4.example": { a: ["93.184.215.14"], ttl: 300 },
+		});
+		for (const host of ["zero.example", "none.example", "v4.example"]) {
+			await net.resolver(host);
+			await net.resolver(host);
+			expect(
+				queries.filter((q) => q.startsWith(`${host} `)),
+				host,
+			).toHaveLength(4);
+		}
+	});
+
+	it("doesn't keep a failure or NXDOMAIN", async () => {
+		let failing = true;
+		const asked: string[] = [];
+		const resolve = dohResolver(async (input) => {
+			asked.push(String(input));
+			if (failing) return new Response("no", { status: 503 });
+			const type = new URL(String(input)).searchParams.get("type");
+			return Response.json({
+				Status: 0,
+				Answer: type === "A" ? [{ type: 1, TTL: 300, data: "93.184.215.14" }] : [],
+				Authority: type === "A" ? [] : [{ type: 6, TTL: 300, data: "soa" }],
+			});
+		});
+		await expect(resolve("cms.example")).rejects.toThrow("DNS over HTTPS answered 503");
+		failing = false;
+		expect(await resolve("cms.example")).toEqual(["93.184.215.14"]);
+		expect(await resolve("cms.example")).toEqual(["93.184.215.14"]);
+		expect(asked).toHaveLength(4);
+
+		const { net, queries } = workerNet({});
+		expect(await net.resolver("nx.example")).toEqual([]);
+		expect(await net.resolver("nx.example")).toEqual([]);
+		expect(queries).toHaveLength(4);
+	});
+
+	it("is one cache per resolver, so each route call or cron task asks again", async () => {
+		const a = workerNet({ "cms.example": PUBLIC_ZONE });
+		await a.net.resolver("cms.example");
+		const b = workerNet({ "cms.example": PUBLIC_ZONE });
+		await b.net.resolver("cms.example");
+		expect(a.queries).toHaveLength(2);
+		expect(b.queries).toHaveLength(2);
+	});
+
+	it("hands each caller its own copy of the addresses", async () => {
+		const { net } = workerNet({ "cms.example": PUBLIC_ZONE });
+		const first = await net.resolver("cms.example");
+		first.push("10.0.0.5");
+		expect(await net.resolver("cms.example")).not.toContain("10.0.0.5");
+	});
+});
+
 describe("allowPrivateNetwork", () => {
 	it("is honoured only in development", () => {
 		expect(allowPrivateNetwork(true, true)).toBe(true);

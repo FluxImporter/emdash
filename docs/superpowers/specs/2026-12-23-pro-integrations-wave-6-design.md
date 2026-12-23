@@ -404,13 +404,15 @@ fetch, as any oversized HTML does today.
 
 | CMS | Requests for `n` records | Within 50 (Workers Free) | Within 10,000 (Workers Paid) |
 | --- | --- | --- | --- |
-| Contentful | 2 checks + 1 schema + tag pages (usually 1) + `ceil(n / 100)` (more after halving) | about 4,500 entries | about 1,000,000, so the 120 s total and the size limit bind first |
-| Sanity | 1 check + `2 × ceil(n / 500)`, `3 ×` with `baseLanguage` | about 12,000 documents (8,000 with translations) | the time and size limits bind first |
-| Strapi | 1 check + `ceil(n / 100)` (more if `maxLimit` is lower) | about 4,900 entries | the time and size limits bind first |
-| Ghost | 1 check + `ceil(n / 100)` | about 4,900 posts | the time and size limits bind first |
+| Contentful | 2 DNS + 2 checks + 1 schema + tag pages (usually 1) + `ceil(n / 100)` (more after halving) | about 4,300 entries | about 1,000,000, so the 120 s total and the size limit bind first |
+| Sanity | 2 DNS + 1 check + `2 × ceil(n / 500)`, `3 ×` with `baseLanguage` | about 11,500 documents (7,500 with translations) | the time and size limits bind first |
+| Strapi | 2 DNS + 1 check + `ceil(n / 100)` (more if `maxLimit` is lower) | about 4,700 entries | the time and size limits bind first |
+| Ghost | 2 DNS + 1 check + `ceil(n / 100)` | about 4,700 posts | the time and size limits bind first |
 
 Workers allow 50 subrequests per invocation on the Free plan and 10,000 on Paid
-(<https://developers.cloudflare.com/workers/platform/limits/>, Wave 3 F6). A fetch past 50 on Workers Free fails with
+(<https://developers.cloudflare.com/workers/platform/limits/>, Wave 3 F6). "2 DNS" is the guard's DNS over HTTPS
+lookup of the fetch's one host (A and AAAA), kept for its TTL within the invocation, with 2 more each time the TTL runs
+out (connectors.md section 5). A fetch past 50 on Workers Free fails with
 `CONNECT_FAILED` naming the subrequest limit, and the docs say large migrations on Workers need the Paid plan.
 
 Memory is 128 MB per isolate, and every API connector builds its output in memory and returns it whole (`jsonlRecords`
