@@ -190,6 +190,35 @@ describe("applyTemplate", () => {
 		const result = await apply(noSlug as Template, row);
 		expect(result.ok && "slug" in result.value).toBe(false);
 	});
+
+	it.each([
+		["missing", undefined],
+		["null", null],
+		["empty", ""],
+		["blank", " \t\n "],
+	])("writes no slug for a %s value (ruling 12-24)", async (_name, handle) => {
+		const { handle: _h, ...rest } = row;
+		const result = await apply(template, handle === undefined ? rest : { ...rest, handle });
+		expect(result.ok).toBe(true);
+		expect(result.ok && "slug" in result.value).toBe(false);
+	});
+
+	it("writes no slug for an expression that gives nothing or blank text", async () => {
+		for (const expr of ["null", "$trim(handle)", "nothing.here"]) {
+			const t = templateSchema.parse({ ...template, slug: { expr } });
+			const result = await apply(t, { ...row, handle: "   " });
+			expect(result.ok && "slug" in result.value).toBe(false);
+		}
+	});
+
+	it("still fails empty_slug for text that slugifies to nothing", async () => {
+		for (const handle of ["---", "日本語", " ! "]) {
+			const result = await apply(template, { ...row, handle });
+			expect(!result.ok && result.errors.map((e) => [e.field, e.code])).toEqual([
+				["slug", "empty_slug"],
+			]);
+		}
+	});
 });
 
 describe("slugify", () => {
@@ -312,7 +341,7 @@ describe("applyTemplate with typed values", () => {
 
 	it("fails a non-object record with missing_key", async () => {
 		const result = await apply(jsonT, "just a string");
-		expect(!result.ok && result.errors.map((e) => e.code)).toEqual(["missing_key", "empty_slug"]);
+		expect(!result.ok && result.errors.map((e) => e.code)).toEqual(["missing_key"]);
 	});
 
 	it("reads XML text elements and attributes", async () => {

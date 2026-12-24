@@ -49,7 +49,7 @@ export { templateForSave } from "./src/plugin/templates.ts";
 export { applyRemap, remapNeeds } from "./src/engine/remap.ts";
 export { CRON_MAX_LENGTH, cronProblem } from "./src/plugin/cron-syntax.ts";
 export { downloadSource } from "./src/sources/fetcher.ts";
-export { same } from "./src/engine/diff.ts";
+export { planRecord, same } from "./src/engine/diff.ts";
 export { csvCell, LOG_COLUMNS } from "./src/engine/log.ts";
 export { createMapper } from "./src/engine/suggest.ts";
 export { buildPayload, PAYLOAD_MAX_BYTES, userMessage } from "./src/plugin/ai/payload.ts";
@@ -80,7 +80,7 @@ export {
 	presetProblems,
 	variantSource,
 } from "./src/engine/presets.ts";
-export { recordKeyOf, slugify } from "./src/engine/template.ts";
+export { applyTemplate, recordKeyOf, slugify } from "./src/engine/template.ts";
 export { altConverter, mediaMapKey } from "./src/engine/media.ts";
 export { resolvePath } from "./src/sources/paths.ts";
 export { childrenCases } from "./tests/fixtures/children-cases.ts";
@@ -4050,6 +4050,69 @@ for (const [options, inputs, siteTimezone = "UTC", now = FIXED_NOW] of published
 files.set("published-at-cases.json", json(publishedAtCases));
 
 // ---------------------------------------------------------------------------------------------
+// slug-cases.json: the top-level `slug` (template-format.md §1, ruling 12-24) read from one value
+// by applyTemplate (engine/template.ts) and planned by planRecord (engine/diff.ts) against no
+// entry (a create) or an entry whose slug is `kept-slug` and whose title already matches (an
+// update). A missing, null or blank value writes no slug: a create sends none, and an update
+// keeps the entry's. Non-blank text with nothing left after slugify still fails `empty_slug`.
+// ---------------------------------------------------------------------------------------------
+
+/** [slug mapping, inputs] */
+const slugGroups = [
+	[
+		{ from: "v" },
+		[MISSING, null, "", "   ", " \t\n ", "Hello, World!", "  Padded Slug  ", "Kept Slug"],
+	],
+	[{ from: "v" }, ["---", " ! ", "日本語", 42, true, false, { a: 1 }, ["a"]]],
+	[{ expr: "$trim(v)" }, ["   ", " Trimmed "]],
+	[{ expr: "null" }, ["ignored"]],
+	[{ expr: "nothing.here" }, ["ignored"]],
+];
+const SLUG_ENTRY = { slug: "kept-slug", data: { title: "Desk" } };
+
+const slugCases = [];
+for (const [slug, inputs] of slugGroups) {
+	const template = engine.templateSchema.parse({
+		version: 1,
+		source: { format: "json" },
+		collection: "posts",
+		locale: "en",
+		key: { from: "k" },
+		slug,
+		fields: { title: { type: "text", from: "title" } },
+	});
+	const compiled = engine.compileTemplate(template);
+	if (!compiled.ok) throw new Error(`slug-cases: ${compiled.problems.join("; ")}`);
+	for (const input of inputs) {
+		const record = { k: "K1", title: "Desk", ...(input === MISSING ? {} : { v: input }) };
+		const applied = await engine.applyTemplate(compiled.compiled, record);
+		for (const entry of [null, SLUG_ENTRY]) {
+			const base = {
+				slug,
+				...(input === MISSING ? {} : { input }),
+				entry: entry === null ? null : { slug: entry.slug },
+			};
+			if (!applied.ok) {
+				if (applied.errors.length !== 1 || applied.errors[0].field !== "slug") {
+					throw new Error(`slug-cases: unexpected errors ${JSON.stringify(applied.errors)}`);
+				}
+				slugCases.push({ ...base, error: { code: applied.errors[0].code } });
+				continue;
+			}
+			const plan = engine.planRecord(entry, applied.value, new Map());
+			const change = plan.changes.find((c) => c.field === "slug");
+			slugCases.push({
+				...base,
+				output: applied.value.slug ?? null,
+				action: plan.action,
+				change: change === undefined ? null : { before: change.before, after: change.after },
+			});
+		}
+	}
+}
+files.set("slug-cases.json", json(slugCases));
+
+// ---------------------------------------------------------------------------------------------
 // csv-cell-cases.json: one cell of a job's log CSV as engine/log.ts csvCell() writes it: a cell
 // that starts with = + - @ tab or CR gets a ' first (so a spreadsheet doesn't run it as a
 // formula), and one with a quote, comma, CR or LF, or whitespace at either end that JavaScript's
@@ -4604,7 +4667,8 @@ files.set("agent-tools.json", json({ tools: agentTools }));
 // reads them (engine/presets.ts, §2.3), or PRESET_NO_MATCH; then, for every record of the sample,
 // read with that variant's template:
 // - `key`: the record's key as recordKeyOf reads it, null when it can't be read;
-// - `slug`: the slug as applyTemplate reads it (slugify; empty_slug when nothing is left);
+// - `slug`: the slug as applyTemplate reads it (null when missing, null or blank, which writes no
+//   slug; slugify; empty_slug when nothing is left);
 // - `publishedAt`: the UTC instant, empty, or the record's error code, and `noTimezone`;
 // - `fields`: each role's value as fieldConverter converts it with no target (value-cases.json;
 //   Portable Text is the text before its conversion, media the request's URL and key), and for
@@ -4640,12 +4704,14 @@ async function readValue(record, from, expr, format) {
 
 const outcome = (r) => (r.ok ? { output: r.value } : { error: { code: r.code } });
 
-/** The slug as applyTemplate reads it. */
+/** The slug as applyTemplate reads it: `null` when it writes none (slug-cases.json). */
 function slugOutcome(raw) {
 	if (raw !== undefined && raw !== null && typeof raw === "object") {
 		return { error: { code: "not_scalar" } };
 	}
-	const slug = engine.slugify(raw === undefined || raw === null ? "" : String(raw));
+	const text = raw === undefined || raw === null ? "" : String(raw);
+	if (text.trim() === "") return { output: null };
+	const slug = engine.slugify(text);
 	return slug === "" ? { error: { code: "empty_slug" } } : { output: slug };
 }
 

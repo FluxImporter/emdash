@@ -634,6 +634,7 @@ export type FieldValue = string | number | boolean | string[] | JsonValue | null
 export type MappedRecord = {
 	key: string;
 	translationOf?: string;
+	/** Absent when the template maps no slug or the value is missing, null or blank. */
 	slug?: string;
 	/** The publication time as UTC ISO (M5b); null when empty, absent when not mapped. */
 	publishAt?: string | null;
@@ -1200,7 +1201,10 @@ export async function applyTemplate(
 			const slugText = scalarText(slugRaw);
 			if (slugText === null) {
 				errors.push({ field: "slug", code: "not_scalar", message: NOT_SCALAR_MESSAGE });
-			} else {
+			} else if (slugText.trim() !== "") {
+				// A missing, null or blank value writes no slug, as a `slug` mapping reads it
+				// (template-format.md §1, ruling 12-24): a new entry gets the slug EmDash makes, and
+				// an update keeps the entry's own.
 				slug = slugify(slugText);
 				if (slug === "") {
 					errors.push({ field: "slug", code: "empty_slug", message: "The slug would be empty" });
