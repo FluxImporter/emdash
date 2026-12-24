@@ -1061,6 +1061,11 @@ const WAVE_5_COMMERCE_CASES: Record<string, string[]> = {
 		"media-identity",
 		"products-mixed-id-lengths",
 		"incremental-mixed-id-lengths",
+		"credential-no-shop",
+		"cost-wait-timeout",
+		"status-lag-dropped",
+		"cursor-shared-by-followups",
+		"page-node-without-id",
 	],
 	woocommerce: [
 		"products-basic",
@@ -1186,6 +1191,8 @@ describe("connectors/ (Wave 5: Shopify, WooCommerce)", () => {
 					expect([profile, shop], name).toEqual(["generic", undefined]);
 				else if (name === "credential-other-shop")
 					expect(shop, name).toBe("other-fixture-shop.myshopify.com");
+				else if (name === "credential-no-shop")
+					expect([profile, shop], name).toEqual(["shopify", undefined]);
 				else expect([profile, shop], name).toEqual(["shopify", "flux-fixture-shop.myshopify.com"]);
 			}
 			const tokens = sources

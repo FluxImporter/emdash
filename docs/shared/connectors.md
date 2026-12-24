@@ -2399,8 +2399,11 @@ sources too (D50).
   `profile: "shopify"`, and no `token`. Before any request, a token source whose kind isn't that kind or whose profile
   isn't `shopify` is `BAD_CONFIG`: "Use a Shopify credential of the kind <kind>" (`credential-wrong-profile`); and one
   whose `shop` isn't the configured `shop` (both lower-cased) is `BAD_CONFIG`: "This credential signs in to <its
-  shop>, not <shop>" (`credential-other-shop`, D51). `TokenSource` carries all three (section 2.8). No token is
-  requested or sent in either case, so a wrong pick never refreshes or rotates the other store's tokens.
+  shop>, not <shop>" (`credential-other-shop`, D51). `TokenSource` carries all three (section 2.8). A token source
+  that carries no kind or profile is refused with the first message, and one that carries no `shop` with "This
+  credential doesn't say which store it signs in to, so it can't be used for <shop>: update Flux Importer"
+  (`credential-no-shop`), both `BAD_CONFIG`: a core too old to carry them can't be used for Shopify. No token is
+  requested or sent in any of these cases, so a wrong pick never refreshes or rotates the other store's tokens.
 - `push` and `webhookSecret` belong to train 5D, whose contract task defines them. Until then the connector accepts
   `push: false` only and refuses `webhookSecret` (`BAD_CONFIG`).
 - `resource` is one of the four. `status`, `metafields` and `inventory` belong to `products`; on another resource they
@@ -2475,12 +2478,16 @@ request, for up to 250 handles in all. `variants-over-50-followup`, `images-over
   the answer has none or the result is under 1 s, and repeats the request; that wait replaces the cost wait before
   the repeat. The fourth `THROTTLED` answer in a row to one request is `RATE_LIMITED` (`throttled-then-ok`,
   `throttled-exhausted`).
-- **`429`**: wait `Retry-After` (seconds or an HTTP date) when it fits in the total, else 2 s when it has none, at most
-  3 times, then `RATE_LIMITED`. Shopify documents that the GraphQL Admin API answers its rate limit with `THROTTLED`,
+- **`429`**: wait `Retry-After` (whole seconds, or an HTTP date, which has a day or month name), or 2 s when it has
+  none or is neither (`2.5` is neither), at most 3 times, then `RATE_LIMITED`. Shopify documents that the GraphQL Admin API answers its rate limit with `THROTTLED`,
   not `429`, so this only covers a proxy.
 - **`5xx`**: one retry after 2 s, then `CONNECT_FAILED`. A `200` whose `errors` carry `INTERNAL_SERVER_ERROR` (how
   Shopify reports a GraphQL-side failure) isn't retried: it is `QUERY_FAILED`, as below.
-- Every wait counts against the 240 s total (section 6).
+- Every wait counts against the 240 s total (section 6). A wait that doesn't fit in what is left of it isn't slept,
+  and no further request is sent: a cost wait is `TIMEOUT` (`cost-wait-timeout`), a `THROTTLED` or `429` wait
+  `RATE_LIMITED`, and a `5xx` retry's wait `CONNECT_FAILED`, the codes each would give when its tries run out.
+- The cost wait comes before every request, the repeat after a `429` or a `5xx` included; only the repeat after
+  `THROTTLED` has that wait instead.
 
 **Answers**, checked in the table's order, so a `200` whose first error is `THROTTLED` is waited out (above) before
 `ACCESS_DENIED` or any other error is considered.
@@ -2491,12 +2498,18 @@ request, for up to 250 handles in all. `variants-over-50-followup`, `images-over
 | `200` with `errors` whose first `extensions.code` is `THROTTLED` | Throttling, above. |
 | `200` with `errors` whose first `extensions.code` is `ACCESS_DENIED` | `AUTH_FAILED`: "The app lacks <scope>", with `read_products` for products and collections and `read_content` for articles and pages (`access-denied-scope`). Shopify's own text is quoted after it. |
 | `200` with `errors` (even beside `data`) | `QUERY_FAILED` with the first error's `message` and `path`, and the count of the others (`errors-beside-data`). |
-| `200` that isn't a JSON object with the expected `data.<field>` (a connection with `nodes` and `pageInfo`, a list for `nodes(ids:)`, an object for `product` and `collection`) | `NOT_FOUND`: "<shop> didn't answer as the Shopify Admin API does; check the store's address". No body text is quoted. |
+| `200` that isn't a JSON object with the expected `data.<field>` (a connection with `nodes` and `pageInfo`, a list for `nodes(ids:)`, an object for `product` and `collection`), or a page whose node has no string `id` (`page-node-without-id`; a `nodes(ids:)` entry that is `null` or `{}` is a gone product instead, below) | `NOT_FOUND`: "<shop> didn't answer as the Shopify Admin API does; check the store's address". No body text is quoted. |
 | `401` | With `token`: `AUTH_FAILED`: "Shopify refused the token" (`unauthorized`). With a credential: `invalidate()` once and the same request again; a second `401` is that error. |
 | `402`, `403`, `404`, `423` | Section 2.19.6 (`frozen-402`, `shop-404`, `locked-423`). |
 | Another `4xx` | `CONNECT_FAILED`: "<shop> answered HTTP <status>". |
 | `3xx` | `CONNECT_FAILED`: redirects aren't followed. |
-| A cursor already used in this fetch, or `hasNextPage: true` with no `endCursor` | `QUERY_FAILED`, with no further request (`repeat-cursor`). |
+| A cursor the same connection already used in this fetch, or `hasNextPage: true` with no `endCursor` | `QUERY_FAILED`, with no further request (`repeat-cursor`). |
+
+A connection is one run of pages: the products pages, the listing, the collections, articles or pages pages, or the
+variants, media or collections of one product, or the products of one collection. Cursors repeat only within one:
+Shopify's cursor encodes the last node's ID and sort value, so two products whose 10th collection is the same give
+the same collections `endCursor`, and each gets its follow-up (`cursor-shared-by-followups`). So section 2.10's "a
+cursor already used in this fetch" means, for Shopify, one the same connection used.
 
 `X-Shopify-API-Version` (any case) other than `2026-10` adds one warning to the fetch (D49), the first time it is
 seen: "Shopify answered with API version <version>, not 2026-10: update Flux Importer Pro"
@@ -2547,7 +2560,9 @@ connector always buffers and sorts its records by section 4.3's comparator, on f
 streams (`products-mixed-id-lengths`, `incremental-mixed-id-lengths`). The listing is `FluxProductList` with the same
 `query`; changed products are read with `FluxProductNodes`, 5 IDs a request, in ascending order by that comparator,
 each followed by its follow-ups. A `nodes` entry that is `null`, or whose `status` isn't configured, is gone
-(`incremental-nodes-batches`). Shopify is exempt from section 4.3's "Confirming" rule: its listing pages by cursor,
+(`incremental-nodes-batches`). A product whose `status` isn't configured is dropped on a products page too, which
+Shopify's search can still give for a moment after a status change (`status-lag-dropped`), so a full fetch and a
+list fetch write the same bytes. Shopify is exempt from section 4.3's "Confirming" rule: its listing pages by cursor,
 so a product deleted or added between pages can't make it skip another, and an ID the previous output has and a
 complete listing (every page read, up to `hasNextPage: false`) doesn't is gone, with no confirming request. With `inventory` every plan
 is `full` (`inventory-forces-full`), since an inventory change may not move `updatedAt`. A product added to or removed
@@ -3827,7 +3842,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   | Ghost | 2 DNS + 1 check + `ceil(n / 100)` | about 4,700 posts | the time and size limits bind first |
   | WordPress (`rest`) | full: 2 DNS + 1 or 2 discovery + 2 + `ceil(n / 100)`; list: the same + `ceil(changed / 100)` + `ceil(confirm / 100)`, the listing taking `ceil(n / 100)` and `confirm` being the previous posts the listing left out (section 4.3, "Confirming"; usually 0) | about 4,300 posts, every run, since the listing alone needs `ceil(n / 100)`; near that, a run with a post gone needs one more and fails until the next full refresh | the 240 s total and the size limit bind first |
   | WordPress (`wxr`) | none: the upload is read from the site's storage | any size within the upload limit | the same |
-  | Shopify (products) | full: 2 DNS + `ceil(n / 5)` + the follow-ups (one per 100 variants past 10, one each for media past 10 and collections past 10); list: 2 DNS + `ceil(n / 250)` + `ceil(changed / 5)` + their follow-ups | about 240 simple products on a full fetch; a list fetch with few changes, about 10,000 | the 240 s total and Shopify's bucket bind first (section 2.19.5) |
+  | Shopify (products) | full: `ceil(n / 5)` + the follow-ups (one per 100 variants past 10, one each for media past 10 and collections past 10); list: `ceil(n / 250)` + `ceil(changed / 5)` + their follow-ups; no DNS, since Shopify uses the plain fetch (section 2.19.8) | about 250 simple products on a full fetch; a list fetch with few changes, about 10,000 | the 240 s total and Shopify's bucket bind first (section 2.19.5) |
   | WooCommerce (products) | full: 2 DNS + 1 or 2 discovery + `ceil(n / 100)` + one per page of each variable product's variations; list: the same discovery + `ceil(n / 100)` + `ceil(changed / 100)` + `ceil(left out / 100)` (section 4.3, "Confirming") + the variation pages of the changed and confirmed variable products | about 4,500 simple products, or about 45 variable ones | the 240 s total binds first (section 2.20.4) |
 
   A fetch past 50 on Workers Free fails with `CONNECT_FAILED` naming the subrequest limit, and the docs say large

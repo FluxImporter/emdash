@@ -568,18 +568,19 @@ both platforms before 5C ships.
 - **Credentials.** The token `test-shopify-access-token-1-not-real` (the secret `token`, or the first `tokens` answer),
   and `test-shopify-access-token-2-not-real`, the answer after `invalidate()` in `code-auth`. Nothing looks like a
   Shopify token (`shpat_…`, `shpca_…`). A token source names its kind, the `shopify` profile and the shop
-  `flux-fixture-shop.myshopify.com`, except in the two refusal cases.
+  `flux-fixture-shop.myshopify.com`, except in the three refusal cases.
 - Every answer carries `x-shopify-api-version: 2026-10`, except `version-fallforward-warning` (`2027-01`).
 - Every `requests[].response.body` of a `200` carries `extensions.cost`.
 - IDs are GIDs; CDN URLs carry a `?v=` query, which `media-identity` shows doesn't enter the media ID.
 
-Cases, 35:
+Cases, 40:
 
 - **Auth**: `token-auth`, `client-credentials-auth` (`auth: "client-credentials"`, one `tokens` answer, never
   invalidated), `code-auth` (`auth: "authorization-code"`: a `401`, `invalidate()`, the same request with the second
   token), `credential-wrong-profile` (an `oauth2-client` token source of the `generic` profile: `BAD_CONFIG`, no
   request), `credential-other-shop` (a token source for `other-fixture-shop.myshopify.com`: `BAD_CONFIG` naming both
-  shops, no request), `version-fallforward-warning` (the answer names `2027-01`: the records as usual and one warning).
+  shops, no request), `credential-no-shop` (a token source of the right kind and profile that names no shop:
+  `BAD_CONFIG`, no request), `version-fallforward-warning` (the answer names `2027-01`: the records as usual and one warning).
 - **Products**: `products-basic` (three products: three variants, two media and two collections; one each; two
   variants and no media), `products-paging` (seven products over two pages, the second with `after`),
   `variants-over-50-followup` (55 variants: one `FluxProductVariants` request after the page, `after` the page's
@@ -591,7 +592,10 @@ Cases, 35:
   "ACTIVE"]`: `status:active,draft`, and the `configHash` of the ordered list), `media-identity` (one `MediaImage` as
   `featuredImage`, in `images` and as a variant's `image`: one ID; a file name with `%20` decoded),
   `products-mixed-id-lengths` (an older store's 9-digit ID beside 13-digit ones: Shopify answers in numeric order,
-  and the output is in code-unit order, `…/8000000000001` before `…/932910392`).
+  and the output is in code-unit order, `…/8000000000001` before `…/932910392`), `status-lag-dropped`
+  (`products-basic` with its second product a `DRAFT` on the `status:active` page, as a lagging search gives it: two
+  records), `cursor-shared-by-followups` (`products-basic` with two products whose 10th collection is the same, so
+  both collections connections end on one `endCursor`: two `FluxProductCollections` requests with it, both answered).
 - **Collections, articles, pages**: `collections` (a manual collection with an image, a smart one with a `ruleSet`
   and no image), `collections-products-over-250` (260 products: one `FluxCollectionProducts` request after the page,
   250 handles, and a warning naming the collection), `articles` (a published article and a hidden one with `null`
@@ -603,10 +607,12 @@ Cases, 35:
   the same order), `unchanged` (the listing only).
 - **Throttling**: `cost-wait` (page 1 leaves `currentlyAvailable` 400 under the 727 of the next page: a 3,270 ms wait),
   `throttled-then-ok` (`THROTTLED` with 227 available: a 5,000 ms wait, then the page), `throttled-exhausted` (four
-  `THROTTLED` answers: `RATE_LIMITED`).
+  `THROTTLED` answers: `RATE_LIMITED`), `cost-wait-timeout` (`cost-wait` whose page 1 leaves 0 points at 1 a second:
+  the 727 s wait doesn't fit in the 240 s total, so `TIMEOUT` with no second request).
 - **Errors**: `access-denied-scope` (articles without `read_content`: `AUTH_FAILED` naming the scope),
   `unauthorized` (`401` with a token: no retry), `frozen-402`, `locked-423`, `shop-404`, `errors-beside-data`
   (`QUERY_FAILED`), `repeat-cursor` (page 2 gives page 1's `endCursor` again: `QUERY_FAILED`, no third request),
+  `page-node-without-id` (`collections` whose second collection has no `id`: `NOT_FOUND`),
   `custom-domain-refused` (`BAD_CONFIG`, no request).
 
 ### `woocommerce/<case>/`

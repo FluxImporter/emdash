@@ -1,0 +1,4 @@
+{
+	"error": "BAD_CONFIG",
+	"message": "This credential doesn't say which store it signs in to"
+}

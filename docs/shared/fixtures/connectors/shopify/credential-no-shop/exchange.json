@@ -1,0 +1,20 @@
+{
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "authorization-code"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": {
+			"kind": "oauth2-code",
+			"profile": "shopify",
+			"answers": [
+				{
+					"token": "test-shopify-access-token-1-not-real"
+				}
+			]
+		}
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}
