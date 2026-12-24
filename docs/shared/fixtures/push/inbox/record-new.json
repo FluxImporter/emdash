@@ -34,6 +34,7 @@
 			"overflow": false,
 			"overflowSeq": 0,
 			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"lastFailedVerificationAt": null,
 			"recent": [
 				"k1"
 			]

@@ -38,6 +38,7 @@
 			"overflow": false,
 			"overflowSeq": 0,
 			"lastDeliveryAt": "2026-12-01T11:50:00.000Z",
+			"lastFailedVerificationAt": null,
 			"recent": [
 				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
 			]
@@ -95,6 +96,7 @@
 			"overflow": false,
 			"overflowSeq": 0,
 			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"lastFailedVerificationAt": null,
 			"recent": [
 				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
 				"dcccbf05f496847c1ca3a5a87381c1de:a3f54e11dea05e27763364f2b4c7ff99dc6384b5f1e031c05482d0a270352948"

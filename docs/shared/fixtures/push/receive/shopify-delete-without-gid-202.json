@@ -71,6 +71,7 @@
 			"overflow": false,
 			"overflowSeq": 0,
 			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"lastFailedVerificationAt": null,
 			"recent": [
 				"1f6a7d3c-9e0b-4c52-8d41-6b2e9a07c5f8"
 			]

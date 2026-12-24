@@ -15,6 +15,7 @@
 			"overflow": false,
 			"overflowSeq": 0,
 			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
 			"recent": []
 		},
 		"rows": [],
@@ -71,6 +72,7 @@
 			"overflow": false,
 			"overflowSeq": 0,
 			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
 			"recent": []
 		},
 		"rows": [],

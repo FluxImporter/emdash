@@ -4556,6 +4556,11 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
     overflow-making body (fresh delivery IDs, so the ring misses it) to one full refresh per run.
   - **A Shopify delivery for another shop names no record**: its `x-shopify-shop-domain` must be the configured
     `shop`, as D51 holds a credential to its shop.
+  - **`lastFailedVerificationAt`** joins the meta record, so the push section can show a wrong secret (a WooCommerce
+    ping passes without one). Step 4's `401` stamps it at most once a minute, which bounds the writes an
+    unauthenticated sender causes.
+  - **Any throw from `hints`** is a body the receiver can't read: the receiver ships in Pro and the catch is in the
+    core, so neither side depends on the other's error class.
   - **The answers' bodies, the marks' results and the exact limits** are section 11.7's.
 
 ## 10. OAuth 2.0 credentials
@@ -5102,14 +5107,14 @@ Rows are **append-only**, so a drain can never delete a hint that arrived after 
 - **Pending markers.** Core KV `push:pending:<sourceId>:<hex SHA-256 of the record ID>` holds the `seq` of that ID's
   latest row. A marker whose `seq` is at or below the meta record's `readMark` is stale and counts as absent.
 - **The meta record per source** (core KV `push:meta:<sourceId>`, updated by compare-and-set):
-  `{ count, seq, readMark, inflight, overflow, overflowSeq, lastDeliveryAt, recent }`. `recent` is the ring of
-  step 5, and `inflight` lists the `seq` values reserved but not yet written, each with its time. A delivery does its
+  `{ count, seq, readMark, inflight, overflow, overflowSeq, lastDeliveryAt, lastFailedVerificationAt, recent }`
+  (D54 adds `lastFailedVerificationAt`, section 11.7). `recent` is the ring of step 5, and `inflight` lists the `seq` values reserved but not yet written, each with its time. A delivery does its
   checks with single-key reads and writes, and no list or query:
   1. read the meta record and the record ID's marker;
   2. if the marker's `seq` is above `readMark`, the hint is pending: compare-and-set only `recent` and
      `lastDeliveryAt`, and store nothing;
   3. otherwise, if `count` is 10,000 or the rate is exceeded, set `overflow` (and `overflowSeq`, which takes the next
-     sequence number, D54) instead of storing;
+     sequence number, D54, unless an overflow is already waiting: section 11.7) instead of storing;
   4. otherwise **reserve**: compare-and-set `seq + 1`, `count + 1`, and add `{ seq, at }` to `inflight`;
   5. write the row and the marker. If more than 30 s have passed since the reservation, skip them and set `overflow`
      in the next step instead, so a late row can't land under a read;
@@ -5125,7 +5130,7 @@ Rows are **append-only**, so a drain can never delete a hint that arrived after 
     `seq` plus one taken inside the lock below (D54 amends the appendix's auto-increment `seq`), with a unique index on
     `(source_id, seq)` and an index on `(source_id, key_hash, seq)`.
   - `{prefix}flux_importer_push_meta` has one row per source: `count`, `seq`, `read_mark`, `overflow`,
-    `overflow_seq`, `last_delivery_at`, `recent`, and the push settings (`push_id`, the sealed secret and previous
+    `overflow_seq`, `last_delivery_at`, `last_failed_verification_at`, `recent`, and the push settings (`push_id`, the sealed secret and previous
     secret, `rotated_at`).
   - A delivery and a fetch start each take a row lock on the source's meta row (`SELECT … FOR UPDATE` in a
     transaction), so the pending check, the insert and the `read_mark` update are serialised. The insert happens
@@ -5187,12 +5192,19 @@ Each addition is dormant until Flux Importer Pro uses it.
   - **Changed interfaces** (from the Wave 5 plan's Tasks 21, 22, 23 and 25, which their briefs carry):
     - `deliveryId({ headers, bodySha256 }): string | null`, synchronous, where `bodySha256` is the lowercase hex
       SHA-256 of the raw body, computed once by the core (the plan had `deliveryId(headers)`; D53);
-    - `secretOf(config)` answers `{ from: "credential", field, key } | { from: "secret", field } | { from: "generated" }`
-      (the plan had `{ credentialField; part } | { secretField } | { generated: true }`);
+    - `secretOf(config)` answers `{ from: "credential", field, key } | { from: "secret", field } | { from: "generated" }
+      | null` (the plan had `{ credentialField; part } | { secretField } | { generated: true } | null`); `null`, like a
+      secret that can't be resolved, makes the route answer as step 2 does;
     - `verify` gets `secrets: { current: string; previous: string | null }` (the plan had `secrets: readonly string[]`)
       and answers `"valid" | "invalid" | "ping"`;
-    - `hints` answers record IDs typed as the connector's ID key, `[]` for a delivery that names no record, and throws
-      for one it can't read (the plan had `readonly string[] | "unreadable"`; section 11.7);
+    - `hints` answers `readonly (string | number)[]`, record IDs typed as the connector's ID key, `[]` for a delivery
+      that names no record, and throws for one it can't read; the core treats any throw so (the plan had
+      `readonly string[] | "unreadable"`; section 11.7);
+    - `recordHints(deps, sourceId, ids: readonly (string | number)[], opts)` keeps each ID's type, since the marker
+      hash is over the ID's JSON (`7` and `"7"` differ) and a row's `recordId` is what `pages()` yields (the plan had
+      `readonly string[]`); `ProviderFetchInput.push.pages()` yields `readonly (string | number)[]` likewise;
+    - `PushMeta` gains `lastFailedVerificationAt: number | null`, epoch milliseconds like `lastDeliveryAt` (WordPress
+      `last_failed_verification_at`);
     - unchanged: the plan's optional `triggeredAt?(headers): number | null` (Shopify's only) stays, with section 11.7's
       "Stale Shopify deliveries" as its rule;
     - the end-of-run re-mark and turning push off follow section 11.7, not the plan's wording.
@@ -5285,13 +5297,15 @@ string with the header's value in constant time (`crypto.subtle.verify` over the
   with `\z` or the `D` modifier, since `$` also matches before a final newline). Any other unsigned request is
   `"invalid"`. A ping counts toward nothing and writes nothing. It proves only that the push URL reaches the site, not
   that the secret matches (WooCommerce makes up its own secret when the field is left empty), so the push section says
-  so and shows the last failed verification next to **Last delivery**.
+  so and shows the meta record's `lastFailedVerificationAt` (below) next to **Last delivery**.
 
 **Delivery keys** (`deliveryId({ headers, bodySha256 })`, synchronous), for the ring. The core computes `bodySha256`
 once, the lowercase hex SHA-256 of the raw body, after verification. `shopify` gives `x-shopify-webhook-id`, else
 `x-shopify-event-id` (Shopify keeps the webhook ID across retries); `woocommerce` gives `x-wc-webhook-delivery-id`,
-`:`, and `bodySha256` (D53). The header's value must be 1 to 200 printable ASCII characters (the limit is the header's,
-so a WooCommerce key is up to 265); without one (`null`) the ring is neither checked nor written. The ring keeps the
+`:`, and `bodySha256` (D53). The header's value must be 1 to 200 characters from `!` to `~` (printable ASCII with no
+space) other than `,`: both platforms join a header given twice as `a, b`, so a joined value is refused and the header
+is absent (`joined-delivery-id-not-a-ring-key`). The limit is the header's, so a WooCommerce key is up to 265. Without
+a key (`null`) the ring is neither checked nor written. The ring keeps the
 last 64 keys in arrival order, dropping the oldest, so it can reach about 17 KB: WordPress keeps `recent` in a `TEXT`
 column (or larger), not a `VARCHAR`.
 
@@ -5301,12 +5315,15 @@ hours is not. A missing or unreadable header, and a time in the future, aren't s
 
 **Hints** (`hints`): a list of record IDs, typed as the connector's ID key (sections 2.19.8 and 2.20.6): GID strings
 for Shopify, JSON numbers for WooCommerce. An empty list is "names no record" (step 7); a body that should name one
-and doesn't throws the receiver's "can't read" error (step 6).
+and doesn't makes `hints` throw. The core treats **any** throw from `hints`, whatever its class or message, as a body
+it can't read (step 6: `overflow`, a warning, `202`), so no class crosses the Pro/core boundary, and the warning
+doesn't include the error's message (it may quote the body). The fixtures write it `{ "error": "unreadable" }`.
 
 - `shopify`: the topic is `x-shopify-topic`. `products/create`, `products/update` and `products/delete` name a
   `Product`, `collections/create`, `collections/update` and `collections/delete` a `Collection`; any other topic, and a
   topic of the other resource than the source's `resource`, names no record. So does a delivery whose
-  `x-shopify-shop-domain`, lower-cased, isn't the config's `shop` (D54); a missing one is not checked. The body must be
+  `x-shopify-shop-domain`, lower-cased, isn't the config's `shop` as section 2.19.8 parses it (trimmed, lower-cased),
+  not the stored text (D54, `shopify-shop-compared-as-parsed`); a missing header is not checked. The body must be
   a JSON object. Its `admin_graphql_api_id`, when it is a string `gid://shopify/<Product|Collection>/<digits>` of the
   topic's type, is the ID. Otherwise its `id`, a positive integer whose source text matches `^[1-9][0-9]*$` (so not
   `1e3`, `7.0` or `-1`), gives `gid://shopify/<type>/<digits>`, with the digits as written in the body: an ID past 2^53 (Shopify's own sample, 788032119674292922) loses digits through a parser that reads
@@ -5319,7 +5336,10 @@ and doesn't throws the receiver's "can't read" error (step 6).
   A REST error object (`code`, `message`, `data`, no `id`) can't be read.
 
 **Recording** (section 11.4's delivery steps). The meta record that doesn't exist yet is `{ "count": 0, "seq": 0,
-"readMark": 0, "inflight": [], "overflow": false, "overflowSeq": 0, "lastDeliveryAt": null, "recent": [] }`. The marker
+"readMark": 0, "inflight": [], "overflow": false, "overflowSeq": 0, "lastDeliveryAt": null,
+"lastFailedVerificationAt": null, "recent": [] }`. The fixtures write its times (`inflight[].at`, `lastDeliveryAt`,
+`lastFailedVerificationAt`, a row's `receivedAt`) as ISO 8601 UTC strings with milliseconds; the plan's `PushMeta`
+keeps epoch milliseconds, and a harness converts before comparing. The marker
 of a record ID is keyed by the lowercase hex SHA-256 of the ID's compact JSON text (`7`, or `"gid://shopify/Product/1"`
 with its quotes, and no escaped `/`: PHP needs `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE` should it ever key
 one), so the number 7 and the string `"7"` differ. Each ID of a delivery is recorded in turn:
@@ -5334,6 +5354,11 @@ one), so the number 7 and the string `"7"` differ. Each ID of a delivery is reco
   `{ sourceId, recordId, seq, receivedAt: now }` and the marker (`seq`), increment the rate counter, and settle
   (`inflight` loses the `seq`; `recent` gains the key; `lastDeliveryAt` is the settle's `now`). A write more than
   30,000 ms after the reservation writes nothing, and the settle also takes an `overflow` as above.
+
+**The last failed verification.** Each `401` of step 4 (not step 2's or step 3's) sets `lastFailedVerificationAt` to
+`now` when it is `null` or at least 60,000 ms before `now`, so an unauthenticated flood writes the meta record at most
+once a minute (`bad-signature-401`; `woo-previous-secret-revoked-401` keeps a time 59,999 ms old). Nothing else
+changes it, turning push off keeps it, and the push section shows it with **Last delivery**.
 
 Overflow from step 6 is the same compare-and-set. Step 3's counter is incremented by each `401` of step 4 only (not by
 step 2's, nor by step 3's own `401`), and a body over 1,048,576 bytes is refused without an HMAC once the counter is
@@ -5359,14 +5384,16 @@ markers whose `seq` is at or below `readMark`, and the marker of each row it del
 recomputes `count`.
 
 **Turning push off** (D54) deletes the source's rows and keeps the meta record: `readMark` becomes `seq`, `count` 0,
-`overflow` `false`, `overflowSeq` 0, `inflight` and `recent` empty, and `lastDeliveryAt` stays. `seq` never decreases,
+`overflow` `false`, `overflowSeq` 0, `inflight` and `recent` empty, and `lastDeliveryAt` and
+`lastFailedVerificationAt` stay. `seq` never decreases,
 so every marker left behind is at or below `readMark`, stale until the sweep deletes it, and turned on again the
 source's first hint for any ID is stored (`push-off-keeps-seq`).
 
 **The end-of-run re-mark** (D54). When a run of a push source ends, the core marks its schedules again (as in
 "Marks", below) if and only if the run committed, the cached licence is active, and the meta record's `seq` is above
 the `inboxMark` that run committed. That covers a row stored during the run and an `overflow` taken during it, which
-has a `seq` but no row (`overflow-during-busy-run-remarked`). A failed or refused run re-marks nothing, whatever the
+has a `seq` but no row (`overflow-during-busy-run-remarked`); a committed run with `seq` equal to its `inboxMark` re-marks
+nothing (`remark-only-when-seq-above-mark`). A failed or refused run re-marks nothing, whatever the
 inbox holds, so a failing source waits for its next cron time or delivery (`failed-run-remarks-nothing`).
 
 **Marks.** For each schedule of the source, in the source's order: a paused one is `paused` (not marked); a busy one is

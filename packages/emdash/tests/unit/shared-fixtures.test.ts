@@ -2213,11 +2213,15 @@ function pushDeliveryKey(
 	receiver: string,
 	input: { headers: Record<string, string>; bodySha256: string },
 ): string | null {
-	const { headers } = input;
+	// 1 to 200 of "!" to "~" without ","; a header given twice arrives joined as "a, b" and is absent.
+	const header = (name: string) => {
+		const value = input.headers[name];
+		return value !== undefined && /^[!-+\--~]{1,200}$/.test(value) ? value : undefined;
+	};
 	if (receiver === "shopify") {
-		return headers["x-shopify-webhook-id"] ?? headers["x-shopify-event-id"] ?? null;
+		return header("x-shopify-webhook-id") ?? header("x-shopify-event-id") ?? null;
 	}
-	const id = headers["x-wc-webhook-delivery-id"];
+	const id = header("x-wc-webhook-delivery-id");
 	return id === undefined ? null : `${id}:${input.bodySha256}`;
 }
 
@@ -2250,7 +2254,8 @@ function pushHints(
 		if (!type || !["create", "update", "delete"].includes(action ?? "")) return [];
 		if (resource !== config.resource) return [];
 		const domain = headers["x-shopify-shop-domain"];
-		if (domain !== undefined && domain.toLowerCase() !== config.shop) return [];
+		const shop = String(config.shop).trim().toLowerCase(); // section 2.19.8's parsed shop
+		if (domain !== undefined && domain.toLowerCase() !== shop) return [];
 		if (object === null) return "unreadable";
 		const gid = object.admin_graphql_api_id;
 		if (typeof gid === "string" && new RegExp(`^gid://shopify/${type}/[0-9]+$`).test(gid))
@@ -2300,6 +2305,7 @@ const PUSH_RECEIVE_CASES = [
 	"malformed-to-401",
 	"replayed-over-cap-200-no-overflow",
 	"topic-names-no-record-202",
+	"joined-delivery-id-not-a-ring-key",
 ];
 const PUSH_HINT_CASES = [
 	"shopify-products-update",
@@ -2315,6 +2321,7 @@ const PUSH_HINT_CASES = [
 	"woo-deleted-before-delivery-unreadable",
 	"woo-variation-parent-zero-unreadable",
 	"woo-unknown-topic-no-record",
+	"shopify-shop-compared-as-parsed",
 ];
 const PUSH_INBOX_CASES = [
 	"record-new",
@@ -2341,6 +2348,7 @@ const PUSH_INBOX_CASES = [
 	"overflow-during-busy-run-remarked",
 	"failed-run-remarks-nothing",
 	"overflow-pending-takes-no-seq",
+	"remark-only-when-seq-above-mark",
 ];
 const PUSH_SECRETS = [
 	"test-shopify-client-secret-not-real",
@@ -2447,6 +2455,10 @@ describe("push/ (Wave 5: webhook push)", () => {
 			expect(verdict, name).toBe(expected.status === 401 ? "invalid" : "valid");
 			if (expected.status === 401) {
 				expect(expected.unverified, name).toBe(c.before.unverified + 1);
+				// Stamped at most once a minute.
+				const last = c.before.meta?.lastFailedVerificationAt ?? null;
+				const stamp = last === null || Date.parse(c.now) - Date.parse(last) >= 60_000;
+				expect(expected.meta.lastFailedVerificationAt, name).toBe(stamp ? c.now : last);
 				continue;
 			}
 			const bodySha256 = createHash("sha256").update(body).digest("hex");
@@ -2455,6 +2467,9 @@ describe("push/ (Wave 5: webhook push)", () => {
 			if (expected.status === 200) {
 				expect(expected.rows, name).toEqual([]);
 				expect(expected.marks, name).toEqual([]);
+			} else if (key === null) {
+				// No delivery key: the ring is neither checked nor written.
+				expect(ring, name).toEqual(c.before.meta?.recent ?? []);
 			} else if (JSON.stringify(expected.meta) === JSON.stringify(c.before.meta)) {
 				// A delivery naming no record records nothing, not even its key.
 				expect(expected.rows, name).toEqual([]);

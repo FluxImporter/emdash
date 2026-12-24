@@ -663,14 +663,14 @@ more are generated, not stored (below).
 | File | Holds |
 | --- | --- |
 | `signatures.json` | `[{ receiver, name, source, secret, previous?, now?, headers, body, valid }]`: whether `verify` passes `body` (base64) with `headers` and the secrets. `previous` is `{ secret, rotatedAt }` and `now` the clock, for the rotation vectors: the core passes the previous secret only while `now` is before `rotatedAt` + 24 hours (`connectors.md` §11.7, "Secrets"), so a vector whose 24 hours are over is replayed with `previous: null`. `valid` is `true`, `false`, or `"ping"` (`verify` answers `"ping"`). Shopify: Flux's vector by the documented recipe (Shopify publishes none), a tampered body, the header name in another case, a hex digest, an empty secret, and a non-canonical base64 of the right bytes (invalid: the comparison is of strings). WooCommerce: a recorded delivery, a tampered body, the recorded ping, the current secret during the 24 hours, the previous one 1 ms before they end (valid) and exactly when they end (invalid). |
-| `hints/<case>.json` | `{ description, receiver, config, headers, body, expected }`: `expected` is `{ "recordIds": [...] }` (typed as the connector's ID key) or `{ "error": "unreadable" }`. |
+| `hints/<case>.json` | `{ description, receiver, config, headers, body, expected }`: `expected` is `{ "recordIds": [...] }` (typed as the connector's ID key) or `{ "error": "unreadable" }` (`hints` throws, anything). Times in every push fixture are ISO 8601 UTC strings; a core that stores epoch milliseconds converts before comparing. |
 | `receive/<case>.json` | One delivery through the route (below). |
 | `inbox/<case>.json` | One inbox script (below). |
 
 **Hint cases**: `shopify-products-update` (the GID from `admin_graphql_api_id`), `shopify-products-delete-id-only`
 (`gid://shopify/Product/<id>`, the ID past 2^53 kept to the digit), `shopify-collections-delete-id-only`,
 `shopify-other-resource-topic-no-record` (`[]`), `shopify-gid-wrong-type-uses-id`, `shopify-not-an-object-unreadable`,
-`shopify-other-shop-no-record` (`[]`), `woo-product-updated`, `woo-variation-updated-maps-to-parent` (recorded:
+`shopify-other-shop-no-record` (`[]`), `shopify-shop-compared-as-parsed`, `woo-product-updated`, `woo-variation-updated-maps-to-parent` (recorded:
 variation 24's delivery hints 23), `woo-product-deleted`, `woo-deleted-before-delivery-unreadable` (recorded: the
 REST error body), `woo-variation-parent-zero-unreadable` (recorded: variation 25 deleted before its body was built)
 and `woo-unknown-topic-no-record` (`[]`).
@@ -702,7 +702,7 @@ isn't a replay), `verified-over-rate-202-overflow`, `shopify-over-1mib-202-overf
 (the recorded REST error body of a product deleted before delivery), `licence-lapsed-202-held-not-marked`,
 `licence-cache-missing-202-held`, `inbox-full-202-overflow`, `paused-schedule-not-marked`, `busy-run-deferred`,
 `unresolved-secret-401` (no HMAC), `push-off-401`, `malformed-to-401`, `replayed-over-cap-200-no-overflow` (the
-replay check comes before the cap) and `topic-names-no-record-202`.
+replay check comes before the cap), `topic-names-no-record-202` and `joined-delivery-id-not-a-ring-key`.
 
 WordPress replays the receive cases through its own route URL (`/wp-json/flux-importer-pro/v1/push/<pushId>` instead
 of `?to=`), with the meta record's names in snake case, without `inflight`, and ignoring `markers` (it has none,
@@ -744,4 +744,5 @@ The cases: `record-new`, `record-pending-key-adds-nothing`, `record-after-read-a
 `no-hints-lists-and-reuses`, `one-hint-hint-only`, `row-landing-after-begin-read-not-drained`,
 `crash-before-row-retry-not-swallowed`, `stale-inflight-dropped-after-60s`, `late-row-write-sets-overflow`,
 `sweep-unread-means-above-committed-inbox-mark`, `rate-counter-counts-stored-hints-only`, `push-off-keeps-seq`,
-`overflow-during-busy-run-remarked`, `failed-run-remarks-nothing` and `overflow-pending-takes-no-seq`.
+`overflow-during-busy-run-remarked`, `failed-run-remarks-nothing`, `overflow-pending-takes-no-seq` and
+`remark-only-when-seq-above-mark`.

@@ -20,6 +20,7 @@
 			"overflow": true,
 			"overflowSeq": 8,
 			"lastDeliveryAt": "2026-12-01T11:59:00.000Z",
+			"lastFailedVerificationAt": null,
 			"recent": [
 				"k0"
 			]
@@ -83,6 +84,7 @@
 			"overflow": false,
 			"overflowSeq": 0,
 			"lastDeliveryAt": "2026-12-01T12:01:00.000Z",
+			"lastFailedVerificationAt": null,
 			"recent": [
 				"k1"
 			]

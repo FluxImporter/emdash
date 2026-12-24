@@ -14,6 +14,7 @@
 			"overflow": false,
 			"overflowSeq": 0,
 			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
 			"recent": []
 		},
 		"rows": [],
@@ -75,6 +76,7 @@
 			"overflow": false,
 			"overflowSeq": 0,
 			"lastDeliveryAt": "2026-12-01T12:00:05.000Z",
+			"lastFailedVerificationAt": null,
 			"recent": [
 				"k1"
 			]
