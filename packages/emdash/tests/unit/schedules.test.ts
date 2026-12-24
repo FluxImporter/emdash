@@ -10,6 +10,7 @@ import {
 	LAUNCH_CLAIM_STALE_MS,
 	listSchedules,
 	MAX_SCHEDULES,
+	markDueSoon,
 	openRollback,
 	PUMP_SCHEDULE,
 	PUMP_TASK,
@@ -1153,5 +1154,72 @@ describe("openRollback and pumpDrives (a rollback keeps running once its dialog 
 		expect(pumpDrives(jobRow("D1", { kind: "rollback", dryRun: true }))).toBe(false);
 		expect(pumpDrives(jobRow("G1", { origin: "agent" }))).toBe(false);
 		expect(pumpDrives(jobRow("J2"))).toBe(false);
+	});
+});
+
+describe("markDueSoon (connectors.md §11.3 step 9, §11.7 Marks)", () => {
+	const rows = async (deps: Deps) =>
+		Object.fromEntries(
+			(await deps.schedules.query({ limit: 20 })).items.map((i) => [i.id, i.data]),
+		);
+
+	it("marks an idle enabled schedule due now and records the trigger", async () => {
+		const { deps } = await scheduleDeps();
+		await deps.schedules.put("A", scheduleRow("A"));
+		expect(await markDueSoon(deps, "S1")).toBe(1);
+		const a = (await rows(deps)).A as ScheduleRow;
+		expect(a.due).toEqual({ at: AT });
+		expect(a.lastTriggerAt).toBe(AT);
+		expect(deps.cron.tasks.has(PUMP_TASK)).toBe(true);
+	});
+
+	it("defers, never refuses, a mark within 60 s of the last trigger", async () => {
+		const { deps } = await scheduleDeps();
+		const last = new Date(NOW - 20_000).toISOString();
+		await deps.schedules.put("A", scheduleRow("A", { lastTriggerAt: last }));
+		expect(await markDueSoon(deps, "S1")).toBe(1);
+		const a = (await rows(deps)).A as ScheduleRow;
+		expect(a.due).toEqual({ at: new Date(NOW + 40_000).toISOString() });
+	});
+
+	it("a delivery within 60 s of the last, or during a run, is deferred, not refused", async () => {
+		const { deps, clock } = await scheduleDeps();
+		await deps.schedules.put("A", scheduleRow("A"));
+		await markDueSoon(deps, "S1");
+		const lastTrigger = NOW;
+		// The pump launched it: the mark is consumed.
+		const { due: _due, ...launched } = (await deps.schedules.get("A")) as ScheduleRow;
+		await deps.schedules.put("A", launched);
+		clock.t = NOW + 5_000;
+		await markDueSoon(deps, "S1");
+		expect((await deps.schedules.get("A"))?.due).toEqual({
+			at: new Date(lastTrigger + 60_000).toISOString(),
+		});
+	});
+
+	it("leaves a paused schedule and a busy one alone, and keeps an older mark", async () => {
+		const { deps } = await scheduleDeps();
+		const older = { at: new Date(NOW - 5_000).toISOString() };
+		await deps.schedules.put("P", scheduleRow("P", { enabled: false }));
+		await deps.schedules.put("B", scheduleRow("B", { current: { jobId: "J1", claimedAt: AT } }));
+		await deps.schedules.put("D", scheduleRow("D", { due: older }));
+		await deps.schedules.put("X", scheduleRow("X", { sourceId: "S2" }));
+		expect(await markDueSoon(deps, "S1")).toBe(1);
+		const all = await rows(deps);
+		expect(all.P?.due).toBeUndefined();
+		expect(all.B?.due).toBeUndefined();
+		expect(all.D?.due).toEqual(older);
+		expect(all.X?.due).toBeUndefined();
+	});
+
+	it("a schedule whose own job is still open is busy", async () => {
+		const { deps } = await scheduleDeps();
+		await deps.schedules.put("A", scheduleRow("A"));
+		await deps.jobs.put(
+			"J1",
+			jobRow("J1", { status: "running", scheduled: "open", scheduleId: "A", origin: "schedule" }),
+		);
+		expect(await markDueSoon(deps, "S1")).toBe(0);
+		expect((await deps.schedules.get("A"))?.due).toBeUndefined();
 	});
 });

@@ -5212,7 +5212,23 @@ Each addition is dormant until Flux Importer Pro uses it.
       `last_failed_verification_at`);
     - unchanged: the plan's optional `triggeredAt?(headers): number | null` (Shopify's only) stays, with section 11.7's
       "Stale Shopify deliveries" as its rule;
-    - the end-of-run re-mark and turning push off follow section 11.7, not the plan's wording.
+    - the end-of-run re-mark and turning push off follow section 11.7, not the plan's wording;
+    - `ProviderFetchInput.push` carries `url?: string`, the source's current push URL, which Shopify's full refresh
+      needs to recreate missing subscriptions; `push` is absent while push is off, and `url` is absent when the site
+      has no configured address to build it from (Task 22's ruling 1, 12-24);
+    - `onSourceSaved`'s input gains `previousUrl: string | null`: the push URL before the save when the save turned
+      push off or changed the URL (a new `pushId`), else `null`; `onSourceDeleted`'s input gains `previousUrl`, the
+      push URL the source had when it was deleted (`null` with push off). Shopify lists subscriptions by URL only, so
+      without it the old subscriptions can't be found (Task 22's ruling 2);
+    - both source hooks get `secrets: Record<string, string>`, each stored value that `config.credentials` names,
+      decrypted and keyed by the secret's name as `fetch` gets them, beside `tokens` (one per OAuth credential),
+      `pushUrl`, `previousUrl` and `source: { id, kind, config }`, where `config` is the stored configuration as
+      `parseConfig` answered it, `credentials` map (secret name → credential name) included. With Shopify's default
+      `auth: "token"` the admin token is in `secrets`, so the hook can make and delete subscriptions. For a delete the
+      core reads them before it removes anything of the source (ruling of 12-24);
+    - the Pro connectors' `secretProblem(names, config?)` gets the parsed configuration as its second argument, so
+      Shopify's `webhookSecret` rule can read `auth` and `push`. The core already passes `parseConfig` the whole
+      configuration, `credentials` included, and Pro's provider wrapper passes it on (Task 22's ruling 3).
   - The core generates or clears `pushId` itself when the receiver's `toggleField` changes, so the extension never
     sets one.
   - The core owns `pushId`, the generated secret, the `pushHints` collection, the meta record, the rate counters,
@@ -5416,7 +5432,9 @@ The receiver's `toggleField` is `push`.
 with `webhookSubscriptionCreate(topic, webhookSubscription: { uri: <push URL>, includeFields: ["id",
 "admin_graphql_api_id", "updated_at"] })` (2026-10: `uri` replaces the deprecated `callbackUrl`), and deletes the
 source's subscriptions with `webhookSubscriptionDelete(id)` when push is turned off, the push URL changes, or the source
-is deleted. `webhookSubscriptions(first: 100, uri: <push URL>)` lists them (Shopify answers only the subscriptions this
+is deleted, finding them by the hook's `previousUrl` and calling the Admin API with the hook's `secrets` (the admin
+token with `auth: "token"`) or `tokens` (section 11.6). `webhookSubscriptions(first: 100, uri: <push URL>)`
+lists them (Shopify answers only the subscriptions this
 app made through the API on this shop); the daily full refresh recreates any topic missing from that list, with
 section 11.1's warning. `updated_at` also keeps Shopify from dropping a delivery as a duplicate: Shopify debounces
 identical payloads that arrive close together. The documents and their recorded answers are pinned with the receivers

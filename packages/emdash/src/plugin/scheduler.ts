@@ -3,6 +3,8 @@ import type { PluginContext } from "emdash";
 import { pluginCollections } from "../emdash/storage.js";
 import { markDue } from "./launch.js";
 import { pumpDeps, pumpTick } from "./pump.js";
+import { pushHintsCollection } from "./push-inbox.js";
+import { sweepPush } from "./push-sources.js";
 import {
 	purgeExpired,
 	RETENTION_DAYS_DEFAULT,
@@ -85,6 +87,21 @@ async function retention(ctx: PluginContext): Promise<void> {
 	}
 	try {
 		await sweepOAuth(ctx.kv, Date.now());
+	} catch (error) {
+		failure ??= { error };
+	}
+	// Wave 5 push: old hints, stale markers, keys and counters, and expired previous secrets.
+	try {
+		await sweepPush({
+			kv: ctx.kv,
+			// Read only when an inbox exists: a test context may have no pushHints collection.
+			get hints() {
+				return pushHintsCollection(ctx.storage);
+			},
+			sources: sourcesCollection(ctx.storage),
+			settings: ctx.settings,
+			now: Date.now,
+		});
 	} catch (error) {
 		failure ??= { error };
 	}

@@ -299,14 +299,25 @@ async function finalize(deps: PumpDeps, job: Job): Promise<void> {
 		}
 	}
 	await close(deps.jobs, job.id, true);
+	// Wave 5 push (connectors.md §11.7): a completed run marks its schedules again when hints came
+	// during it. After the close, so the job no longer makes the schedule busy.
+	const feed = job.feedSourceId ?? sourceId;
+	if (outcome === "completed" && feed !== undefined) await deps.remark?.(feed);
 }
 
-/** The enabled schedules with a due mark, the oldest mark first (plan Ruling 6). */
-async function dueSchedules(schedules: KvCollection<ScheduleRow>): Promise<ScheduleRow[]> {
+/**
+ * The enabled schedules with a due mark, the oldest mark first (plan Ruling 6). With `now`, only
+ * those due by then: a push mark may be deferred a little into the future (connectors.md §11.3).
+ */
+async function dueSchedules(
+	schedules: KvCollection<ScheduleRow>,
+	now?: number,
+): Promise<ScheduleRow[]> {
 	const rows = (await schedules.query({ limit: MAX_SCHEDULES })).items.map((i) => i.data);
 	const at = (row: ScheduleRow) => row.due?.at ?? "";
 	return rows
 		.filter((row) => row.enabled && row.due !== undefined)
+		.filter((row) => now === undefined || !(Date.parse(at(row)) > now))
 		.sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
 }
 
@@ -359,7 +370,7 @@ export async function pumpTick(deps: PumpDeps): Promise<PumpTick> {
 		return tick;
 	}
 	// 4. At most one launch.
-	const [due] = await dueSchedules(deps.schedules);
+	const [due] = await dueSchedules(deps.schedules, deps.now());
 	if (due !== undefined) {
 		tick.launch = { scheduleId: due.id, outcome: await launch(deps, due) };
 		return tick;

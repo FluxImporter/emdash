@@ -1108,6 +1108,37 @@ export async function triggerSchedule(
 	}
 }
 
+/**
+ * A push delivery's mark (connectors.md §11.3 step 9, §11.7 "Marks"): each schedule of the source
+ * is marked due at the earliest moment the trigger's rules allow, never refused. A paused one is
+ * left alone; a busy one (a launch's claim, its own open job, or a job reading the source) waits
+ * for the end-of-run re-mark; one triggered less than 60 s ago is deferred to 60 s after that
+ * trigger; any other is due now. A schedule already due keeps its older mark. The mark records
+ * `lastTriggerAt` (the time it is due), so a flood of deliveries launches at most once a minute.
+ * Answers how many schedules are now due; arms the pump when any is.
+ */
+export async function markDueSoon(deps: RunDeps, sourceId: string): Promise<number> {
+	const rows = await schedulesUsing(deps.schedules, { sourceId }, MAX_SCHEDULES);
+	const now = deps.now();
+	let due = 0;
+	let sourceBusy: boolean | undefined;
+	for (const row of rows) {
+		if (!row.enabled) continue;
+		if ((await routeBusy(deps, row)) !== null) continue;
+		sourceBusy ??= (await busyJob(deps.jobs, sourceId)) !== null;
+		if (sourceBusy) continue;
+		const written = await writeSchedule(deps.schedules, row.id, row.current?.jobId, (r) => {
+			if (!r.enabled || r.due) return null;
+			const last = r.lastTriggerAt === undefined ? Number.NaN : Date.parse(r.lastTriggerAt);
+			const at = iso(now - last < TRIGGER_INTERVAL_MS ? last + TRIGGER_INTERVAL_MS : now);
+			return { ...r, due: { at }, lastTriggerAt: at };
+		});
+		if (written !== null || (await deps.schedules.get(row.id))?.due) due++;
+	}
+	if (due > 0) await afterWrite(deps, "arming the pump", () => armPump(deps.cron), undefined);
+	return due;
+}
+
 /** `schedules/list`: rows and next runs; rows hold codes only (spec Ruling 47). */
 export async function listSchedules(
 	deps: Pick<ScheduleDeps, "schedules" | "cron" | "siteUrl">,

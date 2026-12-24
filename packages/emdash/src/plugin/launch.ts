@@ -17,6 +17,7 @@ import {
 	shouldAlert,
 	sourceLabel,
 } from "./notify.js";
+import { remarkAfterRun } from "./push-sources.js";
 import {
 	armPump,
 	busyJob,
@@ -24,6 +25,7 @@ import {
 	cronOf,
 	iso,
 	LAUNCH_CLAIM_STALE_MS,
+	markDueSoon,
 	openJobOf,
 	type PauseReason,
 	pausedKeeping,
@@ -36,7 +38,7 @@ import {
 	writeSchedule,
 } from "./schedules.js";
 import { changeJob, ServiceError, type UploadKeeper, type UploadStore } from "./service.js";
-import { createJobFrom, type Services } from "./services.js";
+import { createJobFrom, pushLicenceOf, type Services } from "./services.js";
 import { clearLastImport, type SkippedJob, type SourceDeps, type SourceRow } from "./sources.js";
 import { redact } from "./summaries.js";
 import { type SavedTemplate, templatesCollection } from "./templates.js";
@@ -62,6 +64,12 @@ export interface LaunchDeps {
 	newId: () => string;
 	/** Task 31: `ctx.email` and `ctx.site`, for the alerts. */
 	mail: Mailer;
+	/**
+	 * Wave 5 push (connectors.md §11.7, "The end-of-run re-mark"): after a run of the source that
+	 * committed, marks its schedules again when hints came after what the run read. Absent without
+	 * push receivers; best effort, it never throws.
+	 */
+	remark?: (sourceId: string) => Promise<void>;
 }
 
 export type LaunchOutcome = "busy" | "in_flight" | "started" | "unchanged" | "failed" | "paused";
@@ -375,6 +383,8 @@ export async function launch(deps: LaunchDeps, due: ScheduleRow): Promise<Launch
 	if ("skipped" in result) {
 		const lastLaunch = { at, outcome: "unchanged" as const };
 		await record(deps, row.id, jobId, (r) => ({ row: { ...r, lastLaunch, launchFailures: 0 } }));
+		// The fetch committed and the run ends here: hints delivered during it mark it again.
+		await deps.remark?.(row.sourceId);
 		return "unchanged";
 	}
 	const lastLaunch = { at, outcome: "started" as const, jobId: result.id };
@@ -489,6 +499,36 @@ export function launchDeps(ctx: PluginContext, services: Services): LaunchDeps {
 		now: Date.now,
 		newId,
 		mail: mailerOf(ctx),
+		...remarkOf(ctx, services),
+	};
+}
+
+/**
+ * Wave 5 push: the end-of-run re-mark over `ctx`, with push receivers only (connectors.md §11.7).
+ */
+function remarkOf(ctx: PluginContext, services: Services): Pick<LaunchDeps, "remark"> {
+	const { push, inbox, sources } = services.sources;
+	if (!push || !inbox || Object.keys(push.receivers).length === 0) return {};
+	const runDeps = {
+		schedules: schedulesCollection(ctx.storage),
+		jobs: services.deps.jobs,
+		cron: cronOf(ctx),
+		now: Date.now,
+		warn: (message: string) => ctx.log.warn(message),
+	};
+	return {
+		remark: async (sourceId) => {
+			await remarkAfterRun(
+				{
+					sources,
+					inbox,
+					push,
+					licence: pushLicenceOf(ctx, push),
+					markDueSoon: (id) => markDueSoon(runDeps, id),
+				},
+				sourceId,
+			);
+		},
 	};
 }
 

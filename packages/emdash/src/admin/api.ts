@@ -7,6 +7,7 @@ import type { CredentialInfo, OAuthCredentialInput, RevokeResult } from "../plug
 import type { EntryInfo } from "../plugin/entry-info.js";
 import type { OAuthResult } from "../plugin/oauth/state.js";
 import type { ApplyPresetReply } from "../plugin/presets.js";
+import type { PushStatus } from "../plugin/push-sources.js";
 import type { OAuthAvailability } from "../plugin/routes.js";
 import type {
 	CreateScheduleInput,
@@ -15,7 +16,7 @@ import type {
 } from "../plugin/schedules.js";
 import type { ApplyResult, FieldRequest } from "../plugin/schema-apply.js";
 import type { JobSummariesPage, Page } from "../plugin/service.js";
-import type { FetchOutcome, SourceRow } from "../plugin/sources.js";
+import type { FetchOutcome, SavedSource, SourceRow } from "../plugin/sources.js";
 import type { SuggestReply } from "../plugin/suggest.js";
 import type { ClearDryRunsReply } from "../plugin/summaries.js";
 import type { TemplateFile } from "../plugin/template-files.js";
@@ -255,6 +256,8 @@ export interface SourceKindInfo {
 	kind: string;
 	label: string;
 	form: ProviderForm | null;
+	/** Wave 5: the kind has a push receiver; the form field that turns push on. */
+	push?: { toggleField: string };
 }
 
 /** A choice field's picker request: empty maps are left out. */
@@ -277,7 +280,7 @@ export const api = {
 		i:
 			| { name: string; url: string; credential?: string }
 			| { name: string; kind: string; config: Record<string, unknown> },
-	) => callRoute<SourceRow>("sources/create", i),
+	) => callRoute<SavedSource>("sources/create", i),
 	/** With Pro, `oauth` says which OAuth 2.0 profiles it signs in with and the redirect URL. */
 	sourceKinds: () =>
 		callRoute<{ kinds: SourceKindInfo[]; oauth?: OAuthAvailability }>("sources/kinds", {}),
@@ -328,7 +331,16 @@ export const api = {
 		url?: string;
 		credential?: string | null;
 		config?: Record<string, unknown>;
-	}) => callRoute<SourceRow>("sources/update", i),
+	}) => callRoute<SavedSource>("sources/update", i),
+	/** Wave 5: a push source's URL and deliveries, Rotate, and "Revoke the old secret now". */
+	sourcePush: <A extends "status" | "rotate" | "revoke-previous">(i: { id: string; action: A }) =>
+		callRoute<
+			A extends "status"
+				? PushStatus
+				: A extends "rotate"
+					? { secret: string; rotatedAt: string }
+					: { revoked: true }
+		>("sources/push", i),
 	deleteSource: (i: ById) => callRoute<{ deleted: true }>("sources/delete", i),
 	setCredential: (
 		i:

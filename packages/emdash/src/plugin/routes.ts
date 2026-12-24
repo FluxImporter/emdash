@@ -65,6 +65,13 @@ import {
 	type Presets,
 } from "./presets.js";
 import { pushRoute } from "./push-route.js";
+import {
+	type PushHooks,
+	pushStatus,
+	receiverOf,
+	revokePreviousSecret,
+	rotatePushSecret,
+} from "./push-sources.js";
 import { withRuntime } from "./runtime.js";
 import {
 	armPump,
@@ -114,6 +121,7 @@ import {
 import {
 	boundOAuthOf,
 	boundProvidersOf,
+	boundPushOf,
 	buildServices,
 	contextSourceOf,
 	coreNet,
@@ -493,15 +501,26 @@ export interface OAuthAvailability {
 export function sourceKinds(
 	providers: SourceProviders = new Map(),
 	oauth?: { protocol: OAuthProtocol | undefined; siteUrl: string | undefined; dev: boolean },
+	push?: PushHooks,
 ): {
-	kinds: { kind: string; label: string; form: ProviderForm | null }[];
+	kinds: {
+		kind: string;
+		label: string;
+		form: ProviderForm | null;
+		push?: { toggleField: string };
+	}[];
 	oauth?: OAuthAvailability;
 } {
-	const kinds = [...providers.values()].map((p) => ({
-		kind: p.kind,
-		label: p.form?.label ?? p.kind,
-		form: p.form ?? null,
-	}));
+	const kinds = [...providers.values()].map((p) => {
+		// Wave 5: a kind with a push receiver names its toggle field, for the admin's push section.
+		const receiver = receiverOf(push, p.kind);
+		return {
+			kind: p.kind,
+			label: p.form?.label ?? p.kind,
+			form: p.form ?? null,
+			...(receiver ? { push: { toggleField: receiver.toggleField } } : {}),
+		};
+	});
 	kinds.sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
 	const protocol = oauth?.protocol;
 	// Left out without Pro, so the answer is the one older cores gave.
@@ -1313,7 +1332,9 @@ export const routes: Record<string, PluginRoute> = {
 						},
 						[],
 					);
-					return warnings.length === 0 ? row : { ...row, warnings };
+					// Wave 5: a hook's warning comes first (connectors.md §11.6).
+					const all = [...(row.warnings ?? []), ...warnings];
+					return all.length === 0 ? row : { ...row, warnings: all };
 				}),
 		),
 	),
@@ -1363,11 +1384,39 @@ export const routes: Record<string, PluginRoute> = {
 	// The source kinds the admin can create, with the forms that ask for their config. Not an MCP
 	// tool: the agent reads sources through list_sources.
 	"sources/kinds": route(z.object({}), async (ctx) =>
-		sourceKinds(boundProvidersOf(ctx), {
-			protocol: boundOAuthOf(ctx),
-			siteUrl: siteUrlOf(ctx),
-			dev: import.meta.env.DEV,
-		}),
+		sourceKinds(
+			boundProvidersOf(ctx),
+			{
+				protocol: boundOAuthOf(ctx),
+				siteUrl: siteUrlOf(ctx),
+				dev: import.meta.env.DEV,
+			},
+			boundPushOf(ctx),
+		),
+	),
+
+	// Wave 5 (connectors.md §11.2): a push source's URL and deliveries, Rotate (the new secret is
+	// answered once), and "Revoke the old secret now".
+	"sources/push": route(
+		z.object({ id: sourceId, action: z.enum(["status", "rotate", "revoke-previous"]) }),
+		(ctx) =>
+			withServices(ctx, async ({ sources }) => {
+				if (!sources.inbox) {
+					throw new ServiceError("PRO_REQUIRED", "Push needs Flux Importer Pro", 403);
+				}
+				const deps = {
+					sources: sources.sources,
+					settings: sources.settings,
+					inbox: sources.inbox,
+					siteUrl: siteUrlOf(ctx),
+					now: Date.now,
+				};
+				if (ctx.input.action === "rotate") return rotatePushSecret(deps, ctx.input.id);
+				if (ctx.input.action === "revoke-previous") {
+					return revokePreviousSecret(deps, ctx.input.id);
+				}
+				return pushStatus(deps, ctx.input.id);
+			}),
 	),
 
 	"jobs/create": withTemplateBody(

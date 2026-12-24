@@ -420,6 +420,51 @@ describe('pumpTick (spec "The pump")', () => {
 		expect(t.base.cron.tasks.get(PUMP_TASK)).toEqual({ schedule: PUMP_SCHEDULE });
 	});
 
+	it("waits for a push mark deferred into the future, keeping the pump armed (connectors.md §11.3)", async () => {
+		const later = new Date(NOW + 40_000).toISOString();
+		const t = await setup({ due: { at: later } });
+		const tick = await pumpTick(t.deps);
+		expect(tick.launch).toBeUndefined();
+		expect(tick.idle).toBe("rearmed");
+		expect(t.requests).toEqual([]);
+		t.clock.t = NOW + 40_000;
+		expect((await pumpTick(t.deps)).launch?.scheduleId).toBe("A");
+	});
+
+	it("re-marks a push source's schedules once a completed run is finalized, never after a failed one (§11.7)", async () => {
+		const t = await setup();
+		const remarked: string[] = [];
+		t.deps.remark = async (sourceId) => {
+			remarked.push(sourceId);
+		};
+		await t.base.jobs.put("J1", finished("J1", { sourceId: "S1", feedSourceId: "S1" }));
+		await pumpTick(t.deps);
+		expect(remarked).toEqual(["S1"]);
+		await t.base.jobs.put(
+			"J2",
+			finished("J2", { status: "failed", sourceId: "S1", feedSourceId: "S1" }),
+		);
+		await pumpTick(t.deps);
+		expect(remarked).toEqual(["S1"]);
+	});
+
+	it("re-marks after a launch whose fetch was unchanged, and not after a failed launch", async () => {
+		const t = await setup({ due: { at: AT } });
+		const remarked: string[] = [];
+		t.deps.remark = async (sourceId) => {
+			remarked.push(sourceId);
+		};
+		t.deps.create = async () => ({ skipped: "unchanged", sourceId: "S1", uploadId: "u1" });
+		expect((await pumpTick(t.deps)).launch?.outcome).toBe("unchanged");
+		expect(remarked).toEqual(["S1"]);
+		await writeSchedule(t.base.schedules, "A", undefined, (r) => ({ ...r, due: { at: AT } }));
+		t.deps.create = async () => {
+			throw new Error("boom");
+		};
+		expect((await pumpTick(t.deps)).launch?.outcome).toBe("failed");
+		expect(remarked).toEqual(["S1"]);
+	});
+
 	it("ignores a disabled schedule's due mark (plan Ruling 6)", async () => {
 		const t = await setup({ enabled: false, due: { at: AT } });
 		const tick = await pumpTick(t.deps);

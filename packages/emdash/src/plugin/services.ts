@@ -24,6 +24,8 @@ import {
 	resolveJobTemplate,
 } from "./job-templates.js";
 import { publishingOf } from "./publish-guards.js";
+import { pushHintsCollection } from "./push-inbox.js";
+import type { PushHooks } from "./push-sources.js";
 import { ensureRetentionScheduled } from "./retention.js";
 import { type EmDashRuntime, withRuntime } from "./runtime.js";
 import { mediaMaxBytes, type StartJobInput, type UploadKeeper } from "./service.js";
@@ -37,6 +39,7 @@ import {
 	latestSourceUploads,
 	type ProviderContextSource,
 	pagedSourceOf,
+	providerContext,
 	recordPinnedImport,
 	type SkippedJob,
 	type SourceDeps,
@@ -85,6 +88,42 @@ export function bindSourceProviders<C extends object>(
 ): C {
 	bound.set(ctx, { providers, settingKeys, ...(oauth ? { oauth } : {}) });
 	return ctx;
+}
+
+/**
+ * Wave 5 push (connectors.md §11.6): the extension's push receivers and source hooks, bound to
+ * each context beside the providers. Kept apart from `bound` so the two bindings stay additive.
+ */
+const boundPush = new WeakMap<object, PushHooks>();
+
+/** Binds the extension's push hooks to `ctx` (none without Pro); returns `ctx`. */
+export function bindPush<C extends object>(ctx: C, push: PushHooks | undefined): C {
+	if (push) boundPush.set(ctx, push);
+	return ctx;
+}
+
+/** The push hooks bound to `ctx`; undefined without Pro. */
+export function boundPushOf(ctx: object): PushHooks | undefined {
+	return boundPush.get(ctx);
+}
+
+/**
+ * The extension's cached licence state for push (connectors.md §11.3 step 8): `licenceCached`,
+ * which reads KV and never the network; "inactive" without it or when it fails.
+ */
+export function pushLicenceOf(
+	ctx: PluginContext,
+	push: PushHooks,
+): () => Promise<"active" | "inactive"> {
+	return async () => {
+		if (!push.licenceCached) return "inactive";
+		try {
+			const context = providerContext(contextSourceOf(ctx, runtimeUploadStorage), coreNet());
+			return (await push.licenceCached(context)) === "active" ? "active" : "inactive";
+		} catch {
+			return "inactive";
+		}
+	};
 }
 
 /** The OAuth protocol bound to `ctx`; undefined without Pro (connectors.md §10). */
@@ -173,6 +212,12 @@ export function buildServices(
 		newId,
 		providers: bound.get(ctx)?.providers ?? new Map(),
 		context: contextSourceOf(ctx, runtime.storage),
+		...(boundPush.has(ctx)
+			? {
+					push: boundPush.get(ctx),
+					inbox: { kv: ctx.kv, hints: pushHintsCollection(ctx.storage), now: Date.now },
+				}
+			: {}),
 	};
 	const keep: UploadKeeper = async (uploadId) =>
 		(await latestSourceUploads(collection)).has(uploadId);

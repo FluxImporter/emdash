@@ -420,6 +420,55 @@ export const M = {
 		id: "fluximporter.home-sources.field-credential-none",
 		message: "No matching credential yet. Add one under Credentials on this tab.",
 	},
+	/** Wave 5: a push source's section in its edit dialog (connectors.md §11.2). */
+	pushTitle: { id: "fluximporter.home-sources.push-title", message: "Push changes" },
+	pushHint: {
+		id: "fluximporter.home-sources.push-hint",
+		message:
+			"The store sends a webhook to this address when a record changes, and the source's schedules run soon after.",
+	},
+	pushUrl: { id: "fluximporter.home-sources.push-url", message: "Push URL" },
+	pushNoUrl: {
+		id: "fluximporter.home-sources.push-no-url",
+		message: "Set the site's address in EmDash to get a push URL.",
+	},
+	copyPushUrl: { id: "fluximporter.home-sources.copy-push-url", message: "Copy the push URL" },
+	copySecret: { id: "fluximporter.home-sources.copy-secret", message: "Copy the secret" },
+	pushCopied: { id: "fluximporter.home-sources.push-copied", message: "Copied." },
+	pushCopyFailed: {
+		id: "fluximporter.home-sources.push-copy-failed",
+		message: "Couldn't copy. Select the text and copy it yourself.",
+	},
+	pushSecret: { id: "fluximporter.home-sources.push-secret", message: "Secret" },
+	pushSecretOnce: {
+		id: "fluximporter.home-sources.push-secret-once",
+		message:
+			"Shown once. Paste it into WooCommerce (Settings → Advanced → Webhooks) as each webhook's secret, with the push URL as its delivery URL.",
+	},
+	pushLastDelivery: {
+		id: "fluximporter.home-sources.push-last-delivery",
+		message: "Last delivery {when}",
+	},
+	pushNoDelivery: { id: "fluximporter.home-sources.push-no-delivery", message: "No delivery yet" },
+	pushLastFailed: {
+		id: "fluximporter.home-sources.push-last-failed",
+		message: "Last failed verification {when}",
+	},
+	pushRotate: { id: "fluximporter.home-sources.push-rotate", message: "Rotate the secret" },
+	pushRotated: {
+		id: "fluximporter.home-sources.push-rotated",
+		message:
+			"The old secret is still accepted for 24 hours after {when}, until you paste the new one into WooCommerce.",
+	},
+	pushRevoke: {
+		id: "fluximporter.home-sources.push-revoke",
+		message: "Revoke the old secret now",
+	},
+	pushLoadFailed: {
+		id: "fluximporter.home-sources.push-load-failed",
+		message: "The push details could not be loaded.",
+	},
+	pushSavedTitle: { id: "fluximporter.home-sources.push-saved", message: "Saved {name}." },
 } satisfies Record<string, Msg>;
 
 /** Counts in words, with plural forms. */

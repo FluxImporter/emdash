@@ -1,7 +1,7 @@
 import { Banner, Button, Dialog, Input, Loader, Select } from "@cloudflare/kumo";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useState } from "react";
-import type { SourceRow } from "../../../plugin/sources.js";
+import type { SavedSource, SourceRow } from "../../../plugin/sources.js";
 import { api } from "../../api.js";
 import { ApiError } from "../../api-error.js";
 import { describeError } from "../../errors.js";
@@ -37,6 +37,7 @@ import {
 	providerSave,
 	type SecretWrite,
 } from "./ProviderFields.js";
+import { PushSection } from "./PushSection.js";
 
 /**
  * Add a source (no `source`) or edit one. An edit sends the changed fields only (`credential: null`
@@ -87,6 +88,9 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 	// Adding a credential here under a taken name replaces it; when that drops a connected
 	// sign-in whose grant wasn't revoked, the nested dialog's notice shows here (§10.5).
 	const [notRevoked, setNotRevoked] = useState<string | null>(null);
+	// Wave 5: a save that generated a push secret (shown once) or whose source hook failed keeps
+	// the dialog open on what it answered (connectors.md §11.2, §11.6).
+	const [after, setAfter] = useState<SavedSource | null>(null);
 
 	const trimmedName = name.trim();
 	const trimmedUrl = url.trim();
@@ -150,7 +154,7 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 	 * A provider's source: saves its secrets, then the source. The names come from the lists read
 	 * again now. Credentials this save made are deleted again (best effort) when a step fails.
 	 */
-	const saveProvider = async (): Promise<SourceRow> => {
+	const saveProvider = async (): Promise<SavedSource> => {
 		if (form === null || values === null) throw new Error("No form to save");
 		const fresh = await freshCredentialsAndSources(queryClient);
 		const { config, writes } = providerSave(form, values, {
@@ -185,7 +189,7 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 		setBusy(true);
 		setError(null);
 		setTaken(false);
-		let row: SourceRow;
+		let row: SavedSource;
 		try {
 			row =
 				form !== null
@@ -235,6 +239,8 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 		if (failures.length > 0) {
 			setSavedName(row.name);
 			setFailed(failures);
+		} else if (row.pushSecret !== undefined || row.hookWarning !== undefined) {
+			setAfter(row);
 		} else props.onClose();
 	};
 
@@ -242,6 +248,9 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 		if (!busy) props.onClose();
 	};
 	const title = source ? t(M.editTitle, { name: source.name }) : t(M.addTitle);
+	/** The source's kind has a push receiver (`sources/kinds`). */
+	const pushKind = (k: string | undefined) =>
+		kinds.data?.some((i) => i.kind === k && i.push) ?? false;
 	return (
 		<Dialog.Root
 			open
@@ -252,9 +261,22 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 			<Dialog size="lg" className="space-y-4 p-6">
 				<Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
 				<Dialog.Description className="text-sm text-kumo-subtle">
-					{saved ? t(M.savedFailures, { name: savedName }) : t(M.dialogSentence)}
+					{after !== null
+						? t(M.pushSavedTitle, { name: after.name })
+						: saved
+							? t(M.savedFailures, { name: savedName })
+							: t(M.dialogSentence)}
 				</Dialog.Description>
-				{saved ? (
+				{after !== null ? (
+					<div className="space-y-4">
+						{after.hookWarning === undefined ? null : (
+							<Banner variant="alert" description={after.hookWarning.message} />
+						)}
+						{after.pushId === undefined || !pushKind(after.kind) ? null : (
+							<PushSection sourceId={after.id} secret={after.pushSecret} />
+						)}
+					</div>
+				) : saved ? (
 					<PinnedFailures failed={failed} />
 				) : (
 					<div className="space-y-4">
@@ -335,6 +357,12 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 								</Select>
 							</>
 						)}
+						{source?.hookWarning === undefined ? null : (
+							<Banner variant="alert" description={source.hookWarning.message} />
+						)}
+						{source?.pushId === undefined || !pushKind(source.kind) ? null : (
+							<PushSection sourceId={source.id} />
+						)}
 						{pinChanged && schedules.isPending ? (
 							<Loader aria-label={t(M.checkingSchedules)} />
 						) : null}
@@ -383,7 +411,7 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 					</div>
 				)}
 				<div className="flex justify-end gap-3">
-					{saved ? (
+					{saved || after !== null ? (
 						<Button variant="primary" onClick={props.onClose}>
 							{t(M.close)}
 						</Button>
