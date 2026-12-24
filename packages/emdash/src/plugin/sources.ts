@@ -1,4 +1,11 @@
 import type { PluginContext, StorageCollection } from "emdash";
+import {
+	deleteFileUpload,
+	fileUploadsOf,
+	fileValueOf,
+	matchesRecord,
+	openFileValue,
+} from "../emdash/file-uploads.js";
 import { kvCollection } from "../emdash/storage.js";
 import { EmDashUploads, type UploadStorage } from "../emdash/uploads.js";
 import { type KvCollection, SourceMissingError } from "../engine/ports.js";
@@ -24,6 +31,7 @@ import { type PagedSource, pagedKey } from "../sources/paging.js";
 import {
 	extensionKv,
 	isUrlKind,
+	nameAccepted,
 	type ProviderContext,
 	type ProviderFetchInput,
 	type RefreshInput,
@@ -140,6 +148,8 @@ export interface ProviderContextSource {
 	readonly siteUrl: string;
 	/** The settings `extensions.admin.settings` declares: the only ones a provider may read. */
 	settingKeys: ReadonlySet<string>;
+	/** Where file fields' uploads are staged, for the picker reader (`ProviderContext.readFile`). */
+	storage?: UploadStorage;
 }
 
 /** A URL source takes `url` and `credential`; a provider's source (`kind`) takes `config`. */
@@ -313,6 +323,94 @@ async function assertConfigCredentials(
 	}
 }
 
+/** What a file field's upload that can't be read answers (connectors.md §2.8 and §4.2). */
+const uploadAgain = () => badConfig("Upload the file again");
+
+/**
+ * Opens a file field's upload (`openFileValue`); `BAD_CONFIG` ("Upload the file again") for a
+ * value that names no file field's upload as its staged record has it, or a file that is gone.
+ */
+export async function openFileField(
+	storage: UploadStorage,
+	value: unknown,
+): Promise<ReadableStream<Uint8Array>> {
+	const stream = await openFileValue(storage, value);
+	if (stream === null) throw uploadAgain();
+	return stream;
+}
+
+/**
+ * Checks each file field's value in a parsed config (connectors.md §2.8) and writes it back as
+ * exactly `{ uploadId, name, bytes, sha256 }`. A field with no value is left alone: the provider's
+ * own check decides whether it needs one. A value must name an upload staged through a file field,
+ * as its staged record has it, with a name ending in one of the field's `accept`; `BAD_CONFIG`
+ * otherwise.
+ */
+async function checkedFileFields(
+	deps: SourceDeps,
+	provider: SourceProvider,
+	config: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+	let checked = config;
+	for (const field of provider.form?.fields ?? []) {
+		if (field.type !== "file") continue;
+		const value = config[field.name];
+		if (value === undefined || value === null) continue;
+		const label = JSON.stringify(field.label);
+		const file = fileValueOf(value);
+		if (!file || !(await matchesRecord(deps.storage, file, true))) {
+			throw badConfig(`The file for ${label} isn't one uploaded here; upload the file again`);
+		}
+		const accept = field.accept ?? [];
+		if (!nameAccepted(file.name, accept)) {
+			throw badConfig(`The file for ${label} must end in ${accept.join(", ")}`);
+		}
+		checked = { ...checked, [field.name]: file };
+	}
+	return checked;
+}
+
+/** Whether a source other than `self` names the upload in a file field. */
+async function fileNamedElsewhere(
+	deps: SourceDeps,
+	uploadId: string,
+	self: string,
+): Promise<boolean> {
+	let cursor: string | undefined;
+	do {
+		const result = await deps.sources.query({ limit: PAGE, ...(cursor ? { cursor } : {}) });
+		for (const { id, data } of result.items) {
+			if (id !== self && fileUploadsOf(data.config).includes(uploadId)) return true;
+		}
+		cursor = result.hasMore ? result.cursor : undefined;
+	} while (cursor);
+	return false;
+}
+
+/**
+ * Deletes the file fields' uploads `before` named that `after` doesn't, with their records,
+ * unless another source names them (connectors.md §2.8: replaced, or the source deleted). Best
+ * effort: a file left behind is the retention's to purge once no source names it.
+ */
+async function deleteDroppedFiles(
+	deps: SourceDeps,
+	self: string,
+	before: Readonly<Record<string, unknown>> | undefined,
+	after: Readonly<Record<string, unknown>> | undefined,
+): Promise<void> {
+	const kept = new Set(fileUploadsOf(after));
+	for (const uploadId of new Set(fileUploadsOf(before))) {
+		if (kept.has(uploadId)) continue;
+		try {
+			if (!(await fileNamedElsewhere(deps, uploadId, self))) {
+				await deleteFileUpload(deps.storage, uploadId);
+			}
+		} catch {
+			// Left for the retention.
+		}
+	}
+}
+
 /** Whether two rows fetch the same thing: same URL, credential and config. */
 function sameSetup(a: SourceRow, b: SourceRow): boolean {
 	return (
@@ -400,7 +498,11 @@ async function createProviderSource(
 	if (input.url !== undefined || input.credential !== undefined) {
 		throw invalid(`A source of kind "${kind}" takes config, not url or credential`);
 	}
-	const config = parsedConfig(provider, input.config ?? {});
+	const config = await checkedFileFields(
+		deps,
+		provider,
+		parsedConfig(provider, input.config ?? {}),
+	);
 	await assertNameFree(deps, input.name);
 	await assertConfigCredentials(deps, config);
 	const at = iso(deps.now());
@@ -425,10 +527,11 @@ export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): 
 	if (!first) throw new ServiceError("NOT_FOUND", `Source ${input.id} not found`, 404);
 	const { kind } = first.value;
 	let config: Record<string, unknown> | undefined;
+	let provider: SourceProvider | undefined;
 	if (isUrlKind(kind)) {
 		if (input.config !== undefined) throw invalid("A URL source takes no config");
 	} else {
-		const provider = providerOf(deps, kind as string);
+		provider = providerOf(deps, kind as string);
 		if (input.url !== undefined || input.credential !== undefined) {
 			throw invalid(`A source of kind "${kind}" takes config, not url or credential`);
 		}
@@ -441,6 +544,9 @@ export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): 
 		input.url === undefined ? undefined : checkedUrl(input.url, deps.net.allowPrivateNetwork);
 	if (typeof input.credential === "string" && input.credential !== first.value.credential) {
 		await assertCredential(deps, input.credential);
+	}
+	if (config !== undefined && provider !== undefined) {
+		config = await checkedFileFields(deps, provider, config);
 	}
 	if (config !== undefined) await assertConfigCredentials(deps, config);
 	// Each attempt rebuilds the row from the newest one, so a fetch or rename that landed meanwhile
@@ -483,7 +589,10 @@ export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): 
 			updatedAt: iso(deps.now()),
 		};
 		const result = await deps.sources.compareAndSet(row.id, current.revision, next);
-		if (result.applied) return next;
+		if (result.applied) {
+			await deleteDroppedFiles(deps, row.id, row.config, next.config);
+			return next;
+		}
 		const again = await deps.sources.getVersioned(row.id);
 		if (!again) throw new ServiceError("NOT_FOUND", `Source ${input.id} not found`, 404);
 		current = again;
@@ -500,7 +609,8 @@ async function deleteUploadIfUnused(deps: SourceDeps, uploadId: string): Promise
 /**
  * Deletes the source and its latest staged file, unless a job still reads that file. The file is
  * the one named by the newest row read just before the delete; a fetch that lands in between
- * leaves a file no source names, which retention purges.
+ * leaves a file no source names, which retention purges. Its file fields' uploads go too, unless
+ * another source names them.
  */
 export async function deleteSource(deps: SourceDeps, id: string): Promise<{ deleted: true }> {
 	const read = await deps.sources.getVersioned(id);
@@ -509,10 +619,14 @@ export async function deleteSource(deps: SourceDeps, id: string): Promise<{ dele
 		throw new ServiceError("NOT_FOUND", `Source ${id} not found`, 404);
 	}
 	if (read.value.lastFetch) await deleteUploadIfUnused(deps, read.value.lastFetch.uploadId);
+	await deleteDroppedFiles(deps, id, read.value.config, undefined);
 	return { deleted: true };
 }
 
-/** Each source's latest staged file: kept while the source exists. */
+/**
+ * Each source's latest staged file and its file fields' uploads (connectors.md §2.8): kept while
+ * the source exists and names them.
+ */
 export async function latestSourceUploads(sources: KvCollection<SourceRow>): Promise<Set<string>> {
 	const latest = new Set<string>();
 	let cursor: string | undefined;
@@ -520,6 +634,7 @@ export async function latestSourceUploads(sources: KvCollection<SourceRow>): Pro
 		const result = await sources.query({ limit: PAGE, ...(cursor ? { cursor } : {}) });
 		for (const { data } of result.items) {
 			if (data.lastFetch) latest.add(data.lastFetch.uploadId);
+			for (const uploadId of fileUploadsOf(data.config)) latest.add(uploadId);
 		}
 		cursor = result.hasMore ? result.cursor : undefined;
 	} while (cursor);
@@ -785,7 +900,7 @@ function checkResult(
  * `allowPrivateNetwork` applies to a provider as to a URL source.
  */
 export function providerContext(source: ProviderContextSource, net: NetOptions): ProviderContext {
-	const { settings, settingKeys } = source;
+	const { settings, settingKeys, storage } = source;
 	return Object.freeze({
 		kv: extensionKv(source),
 		settings: Object.freeze({
@@ -800,6 +915,11 @@ export function providerContext(source: ProviderContextSource, net: NetOptions):
 		}),
 		siteUrl: source.siteUrl,
 		fetch: extensionFetch(net),
+		// The picker reader (connectors.md §2.8); without storage there is nothing to open.
+		readFile: async (value: unknown) => {
+			if (storage === undefined) throw uploadAgain();
+			return openFileField(storage, value);
+		},
 	});
 }
 
@@ -958,6 +1078,10 @@ async function fetchFromProvider(
 			throw e;
 		}
 	};
+	// A file field's upload, read-only, as often as the provider asks (connectors.md §4.2): the
+	// error comes only when it asks for a field with no upload, or for a file that is gone.
+	const readFile: ProviderFetchInput["readFile"] = (field) =>
+		openFileField(deps.storage, Object.hasOwn(config, field) ? config[field] : undefined);
 	// Frozen copies, so a provider can neither change the stored row nor the core's limits. Made
 	// before the provider runs, so a copy that fails is the core's error, not the provider's. A
 	// provider's own total (`totalMs`, checked when it registered) replaces the core's.
@@ -973,6 +1097,7 @@ async function fetchFromProvider(
 		now: deps.now,
 		context: providerContext(deps.context, deps.net),
 		readPrevious,
+		readFile,
 	};
 	let result: DownloadResult & { pin?: unknown };
 	try {

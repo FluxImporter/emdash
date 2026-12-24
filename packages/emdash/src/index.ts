@@ -10,7 +10,7 @@ export {
 	presetProblems,
 } from "./engine/presets.js";
 export { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "./meta.js";
-export { providerRouteError, readPickerInput } from "./plugin/pickers.js";
+export { createFileReader, providerRouteError, readPickerInput } from "./plugin/pickers.js";
 export type { FetchLimits, LastFetch } from "./sources/fetcher.js";
 export {
 	createExtensionFetch,
@@ -29,6 +29,7 @@ export {
 	ProviderError,
 	type ProviderFetchInput,
 	type ProviderFetchResult,
+	type ProviderFileValue,
 	type ProviderForm,
 	type ProviderFormField,
 	type ProviderSuggest,

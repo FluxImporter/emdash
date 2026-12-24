@@ -125,6 +125,7 @@ export function buildServices(
 				return ctx.site.url;
 			},
 			settingKeys: bound.get(ctx)?.settingKeys ?? new Set(),
+			storage: runtime.storage,
 		},
 	};
 	const keep: UploadKeeper = async (uploadId) =>

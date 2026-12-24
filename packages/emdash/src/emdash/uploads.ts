@@ -3,6 +3,7 @@ import type { Storage } from "emdash";
 import { ulid } from "emdash";
 import { SourceMissingError, type SourcePort } from "../engine/ports.js";
 import { emdashErrorCode } from "./errors.js";
+import { purgeUnsavedFiles } from "./file-uploads.js";
 import { fixedLengthStream } from "./workers.js";
 
 /**
@@ -154,6 +155,11 @@ export class EmDashUploads implements SourcePort {
 		} while (cursor);
 		for (const key of expired) await this.storage.delete(key);
 		return expired.length;
+	}
+
+	/** File fields' uploads staged before `cutoff` that `keep` doesn't name (`purgeUnsavedFiles`). */
+	purgeUnsavedFiles(cutoff: Date, keep: ReadonlySet<string>): Promise<number> {
+		return purgeUnsavedFiles(this.storage, cutoff, keep);
 	}
 }
 

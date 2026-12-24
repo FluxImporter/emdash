@@ -7,7 +7,9 @@ import {
 	getCredential,
 	SECRET_VALUE,
 } from "./credentials.js";
-import { providerErrorOf } from "./sources.js";
+import { withRuntime } from "./runtime.js";
+import { ServiceError } from "./service.js";
+import { openFileField, providerErrorOf } from "./sources.js";
 
 /**
  * The picker request a choice field's route gets (docs/shared/connectors.md §2.8): the non-secret
@@ -70,6 +72,23 @@ export async function readPickerInput(
 	return { config, secrets };
 }
 
+/**
+ * The picker reader for an extension's routes (connectors.md §2.8), as `createExtensionFetch()`
+ * builds the guarded fetch: what `ProviderContext.readFile` does for a provider. Given a file
+ * field's value from a picker request's `config`, it opens that upload read-only; any value that
+ * names no file field's upload as its staged record has it, and a file that is gone, rejects with
+ * a `ServiceError` `BAD_CONFIG` ("Upload the file again"), which `providerRouteError` answers 400.
+ */
+export function createFileReader(): (value: unknown) => Promise<ReadableStream<Uint8Array>> {
+	return (value) =>
+		withRuntime(async (runtime) => {
+			if (!runtime.storage) {
+				throw new PluginRouteError("NOT_CONFIGURED", "EmDash storage is not configured", 500);
+			}
+			return openFileField(runtime.storage, value);
+		});
+}
+
 /** Codes the admin can fix in the source dialog: a picker answers them with 400. */
 const FIXABLE = new Set([
 	"BAD_CONFIG",
@@ -85,8 +104,10 @@ const FIXABLE = new Set([
  * its status comes from its code alone: 400 for a problem the admin can fix in the form
  * (`BAD_CONFIG`, `AUTH_FAILED`, `NOT_FOUND`, `BAD_REQUEST`, `CREDENTIAL_MISSING`), 503 for the rest
  * (rate limits, upstream failures, timeouts, the network). A `PluginRouteError` (such as
- * `readPickerInput`'s) keeps its code and message, a 4xx but 429 as 400 and anything else as 503. Any
- * other error is `503 PROVIDER_FAILED` without its message, which could quote a secret.
+ * `readPickerInput`'s) keeps its code and message, a 4xx but 429 as 400 and anything else as 503. A
+ * core `ServiceError` (the picker reader's `BAD_CONFIG`, connectors.md §2.8) keeps its code and
+ * message, with its status from its code as a `ProviderError`'s. Any other error is
+ * `503 PROVIDER_FAILED` without its message, which could quote a secret.
  */
 export function providerRouteError(e: unknown): PluginRouteError {
 	if (e instanceof PluginRouteError) {
@@ -94,6 +115,9 @@ export function providerRouteError(e: unknown): PluginRouteError {
 		// A rate limit (429) is a wait, not something to fix in the form.
 		const status = e.status >= 400 && e.status < 500 && e.status !== 429 ? 400 : 503;
 		return new PluginRouteError(e.code, e.message, status, e.details);
+	}
+	if (e instanceof ServiceError) {
+		return new PluginRouteError(e.code, e.message, FIXABLE.has(e.code) ? 400 : 503);
 	}
 	const provider = providerErrorOf(e);
 	if (!provider) return new PluginRouteError("PROVIDER_FAILED", "The connector failed", 503);

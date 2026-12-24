@@ -232,7 +232,7 @@ describe("the route adapters", () => {
 	it("cover every route-backed api function", () => {
 		const covered = Object.values(ROUTE_INPUTS).map(([method]) => method);
 		const routeBacked = Object.keys(api).filter(
-			(k) => !["site", "collection", "uploadFile", "pick"].includes(k),
+			(k) => !["site", "collection", "uploadFile", "uploadFieldFile", "pick"].includes(k),
 		);
 		expect(covered.sort()).toEqual(routeBacked.sort());
 	});

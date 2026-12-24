@@ -19,7 +19,12 @@ import type { ClearDryRunsReply } from "../plugin/summaries.js";
 import type { TemplateFile } from "../plugin/template-files.js";
 import type { SavedResult, SavedTemplate, TemplateSummary } from "../plugin/templates.js";
 import type { CsvSample } from "../sources/csv.js";
-import type { PickerAnswer, ProviderForm, ProviderSuggest } from "../sources/provider.js";
+import type {
+	PickerAnswer,
+	ProviderFileValue,
+	ProviderForm,
+	ProviderSuggest,
+} from "../sources/provider.js";
 import type { SourceFormat, ValueSample } from "../sources/reader.js";
 import { ApiError, readError } from "./api-error.js";
 import type {
@@ -85,8 +90,33 @@ const abortReason = (signal: AbortSignal): unknown =>
  */
 export function uploadFile(
 	file: File,
-	opts: { onProgress?: (sent: number, total: number) => void; signal?: AbortSignal } = {},
+	opts: UploadOptions = {},
 ): Promise<{ uploadId: string; bytes: number }> {
+	return sendUpload(`${UPLOAD_URL}?filename=${encodeURIComponent(file.name)}`, file, opts);
+}
+
+/** An upload's progress callback and abort signal. */
+interface UploadOptions {
+	onProgress?: (sent: number, total: number) => void;
+	signal?: AbortSignal;
+}
+
+/**
+ * Uploads a provider form's file field's file (connectors.md §2.8) to the same route, in its
+ * file field's mode (`accept`): the route checks the name against `accept`, stages the file with
+ * its record, and answers the value the source's config stores.
+ */
+export function uploadFieldFile(
+	file: File,
+	accept: readonly string[],
+	opts: UploadOptions = {},
+): Promise<ProviderFileValue> {
+	const query = `filename=${encodeURIComponent(file.name)}&accept=${encodeURIComponent(accept.join(","))}`;
+	return sendUpload(`${UPLOAD_URL}?${query}`, file, opts);
+}
+
+/** POSTs `file` to `url` with `XMLHttpRequest` (see `uploadFile`). */
+function sendUpload<T>(url: string, file: File, opts: UploadOptions): Promise<T> {
 	const { onProgress, signal } = opts;
 	return new Promise((resolve, reject) => {
 		if (signal?.aborted) {
@@ -97,7 +127,7 @@ export function uploadFile(
 		const onAbort = () => xhr.abort();
 		signal?.addEventListener("abort", onAbort, { once: true });
 		const done = () => signal?.removeEventListener("abort", onAbort);
-		xhr.open("POST", `${UPLOAD_URL}?filename=${encodeURIComponent(file.name)}`);
+		xhr.open("POST", url);
 		xhr.setRequestHeader("X-EmDash-Request", "1");
 		if (onProgress) {
 			xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : file.size);
@@ -116,7 +146,7 @@ export function uploadFile(
 				reject(new ApiError(`HTTP_${xhr.status}`, message, xhr.status));
 				return;
 			}
-			unwrap<{ uploadId: string; bytes: number }>(res).then(resolve, reject);
+			unwrap<T>(res).then(resolve, reject);
 		};
 		xhr.onerror = () => {
 			done();
@@ -238,6 +268,7 @@ export const api = {
 	paste: (i: { format: Exclude<SourceFormat, "xlsx">; text: string }) =>
 		callRoute<{ uploadId: string; bytes: number }>("sources/paste", i),
 	uploadFile,
+	uploadFieldFile,
 	credentials: () => callRoute<CredentialInfo[]>("credentials/list", {}),
 	/** The built-in kind takes `url` and `credential`; any other `kind` takes `config`. */
 	createSource: (

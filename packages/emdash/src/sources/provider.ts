@@ -28,6 +28,10 @@
  *   same for an extension's routes); `readPrevious()`, the previous fetch's staged file; `totalMs`,
  *   a provider's own total time (120-270 s, checked when it registers); and `refreshAttachment`,
  *   which turns an attachment's `refresh` reference into a fresh link (template-format.md 12.2).
+ * - Wave 5 file fields (connectors.md §2.8 and §4.2, dormant until an extension uses them): a
+ *   form field of `type: "file"` takes an upload staged through the core's upload route, which the
+ *   config stores as a `ProviderFileValue`. `readFile(field)` opens it during a fetch, and
+ *   `context.readFile(value)` (`createFileReader()` for an extension's routes) in a picker.
  * - `routes`: added to the core's routes, with the core's permission (`import:execute`) unless a
  *   route sets `plugins:manage` (licence routes that spend seats); no other permission and no
  *   public route. They reach the providers' KV through `extensionKv(ctx)`.
@@ -149,6 +153,25 @@ export interface ProviderContext {
 	 * unless the site allows private networks, `redirect: "manual"`, the response unbuffered.
 	 */
 	fetch: ExtensionFetch;
+	/**
+	 * The picker reader (connectors.md §2.8): opens, read-only, the upload a file field's value
+	 * names, given the `ProviderFileValue` from a picker request's `config`. Only a file staged
+	 * through a file field on this site whose `uploadId`, `bytes` and `sha256` match its staged
+	 * record opens, an upload not yet saved in a source included; anything else, and a file that
+	 * is gone, is `BAD_CONFIG` ("Upload the file again"), which `providerRouteError` answers 400.
+	 */
+	readFile(value: unknown): Promise<ReadableStream<Uint8Array>>;
+}
+
+/**
+ * A file field's value (connectors.md §2.8): the core's staged upload, the file's name as
+ * uploaded, its size, and its SHA-256 in lowercase hex, which the core computed as it staged.
+ */
+export interface ProviderFileValue {
+	uploadId: string;
+	name: string;
+	bytes: number;
+	sha256: string;
 }
 
 /**
@@ -175,9 +198,18 @@ export interface ProviderFormField {
 	label: string;
 	/**
 	 * "number" is a whole number (a port): the admin refuses "22.5" and "1e3". "choice" is a select
-	 * whose items the route `choices.route` answers, or `choices.options` lists.
+	 * whose items the route `choices.route` answers, or `choices.options` lists. "file" is an
+	 * upload (Wave 5), stored as a `ProviderFileValue`; the core never requires one.
 	 */
-	type: "text" | "number" | "boolean" | "textarea" | "secret" | "secret-textarea" | "choice";
+	type:
+		| "text"
+		| "number"
+		| "boolean"
+		| "textarea"
+		| "secret"
+		| "secret-textarea"
+		| "choice"
+		| "file";
 	required?: boolean;
 	default?: string | number | boolean;
 	help?: string;
@@ -185,6 +217,11 @@ export interface ProviderFormField {
 	readOnly?: boolean;
 	/** Required when `type` is "choice". */
 	choices?: ProviderChoices;
+	/**
+	 * Required when `type` is "file": 1 to 10 extensions, each `.` and 1 to 10 of a-z and 0-9
+	 * (`[".xml"]`). The upload's name must end in one of them, in any case.
+	 */
+	accept?: readonly string[];
 }
 
 /**
@@ -252,6 +289,12 @@ export interface ProviderFetchInput {
 	 * without `previous` (so always with `force`), or when the file is gone.
 	 */
 	readPrevious(): Promise<ReadableStream<Uint8Array> | null>;
+	/**
+	 * Opens the upload the file field `field` names, read-only, from its start; each call opens it
+	 * again. A field with no upload, or an upload that is gone, rejects with `BAD_CONFIG` ("Upload
+	 * the file again") when called, never before the provider runs (connectors.md §4.2).
+	 */
+	readFile(field: string): Promise<ReadableStream<Uint8Array>>;
 }
 
 /**
@@ -398,10 +441,30 @@ const SUGGEST_KEY_MAX = 1024;
 const SUGGEST_KEYS_MAX = 1000;
 /** The longest `suggest.translationOf` key (connectors.md §2.8). */
 const TRANSLATION_OF_MAX = 256;
+/** A file field's `accept` entry (connectors.md §2.8): `.` and 1 to 10 of a-z and 0-9. */
+export const ACCEPT_EXTENSION = /^\.[a-z0-9]{1,10}$/;
+/** The most extensions a file field accepts. */
+export const ACCEPT_MAX = 10;
+
+/** Whether `accept` is a file field's list: 1 to 10 extensions like ".xml". */
+export function isAcceptList(accept: unknown): accept is readonly string[] {
+	return (
+		Array.isArray(accept) &&
+		accept.length >= 1 &&
+		accept.length <= ACCEPT_MAX &&
+		accept.every((e) => typeof e === "string" && ACCEPT_EXTENSION.test(e))
+	);
+}
+
+/** Whether a file's name ends in one of `accept`'s extensions, in any case, after a base name. */
+export function nameAccepted(name: string, accept: readonly string[]): boolean {
+	const lower = name.toLowerCase();
+	return accept.some((extension) => lower.length > extension.length && lower.endsWith(extension));
+}
 
 /**
- * Throws on a form the admin couldn't use: a malformed choice field, an unknown format, or a
- * malformed `suggest.html` or `suggest.translationOf`.
+ * Throws on a form the admin couldn't use: a malformed choice field, a file field without a valid
+ * `accept`, an unknown format, or a malformed `suggest.html` or `suggest.translationOf`.
  */
 function assertForm(kind: string, form: ProviderForm): void {
 	const fail = (problem: string) => {
@@ -436,6 +499,11 @@ function assertForm(kind: string, form: ProviderForm): void {
 	}
 	const names = new Set((form.fields ?? []).map((f) => f.name));
 	for (const field of form.fields ?? []) {
+		if (field.type === "file" && !isAcceptList(field.accept)) {
+			fail(
+				`the file field ${JSON.stringify(field.name)} needs accept: 1 to ${ACCEPT_MAX} extensions, each "." and 1 to 10 of a-z and 0-9`,
+			);
+		}
 		if (field.type !== "choice") continue;
 		const what = `the choice field ${JSON.stringify(field.name)}`;
 		const { choices } = field;

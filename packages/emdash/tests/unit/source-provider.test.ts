@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { z } from "astro/zod";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { uploadKey } from "../../src/emdash/uploads.js";
+import { stageFileUpload } from "../../src/emdash/file-uploads.js";
+import { stageUpload, uploadKey } from "../../src/emdash/uploads.js";
 import type { Job } from "../../src/engine/types.js";
 import {
+	createFileReader,
 	type FluxImporterExtensions,
 	type ProviderContext,
 	ProviderError,
@@ -15,14 +17,17 @@ import {
 import { deleteCredential, setCredential } from "../../src/plugin/credentials.js";
 import { createPlugin } from "../../src/plugin/definition.js";
 import { sourceSummary } from "../../src/plugin/overviews.js";
+import { providerRouteError } from "../../src/plugin/pickers.js";
 import { SOURCE_BODY_MAX_BYTES } from "../../src/plugin/routes.js";
 import { sourcePinOf } from "../../src/plugin/schedules.js";
 import { ServiceError } from "../../src/plugin/service.js";
 import {
 	attachmentRefreshOf,
 	createSource,
+	deleteSource,
 	fetchSource,
 	getSource,
+	providerContext,
 	type SourceDeps,
 	type SourceRow,
 	updateSource,
@@ -33,6 +38,7 @@ import {
 	providerRegistry,
 } from "../../src/sources/provider.js";
 import { FakeStorage, MemoryKv, MemoryPluginKv, MemorySettings } from "./fakes.js";
+import { streamOf } from "./helpers.js";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const AT = "2026-10-26T09:00:00.000Z";
@@ -148,6 +154,7 @@ function setup(
 			settings,
 			siteUrl: "https://shop.example.org",
 			settingKeys: new Set(opts.settingKeys ?? []),
+			storage,
 		},
 	};
 	const files = () => [...storage.files.keys()].sort();
@@ -1543,6 +1550,232 @@ describe("extension inputs (connectors.md section 4.2, Wave 3 design sections 3.
 		};
 		await fetchSource(deps, "S1");
 		expect(calls).toBe(1);
+	});
+});
+
+/**
+ * A provider of kind `wxr` with a file field (connectors.md §2.8): its config is
+ * `{ file?: object, other?: string }`, kept as given; a fetch stages the file's bytes.
+ */
+function fileProvider() {
+	const seen: string[] = [];
+	const behave: { fetch?: SourceProvider["fetch"] } = {};
+	const provider: SourceProvider = {
+		kind: "wxr",
+		form: {
+			label: "WordPress export",
+			fields: [
+				{ name: "file", label: "Export file", type: "file", accept: [".xml"] },
+				{ name: "other", label: "Other", type: "text" },
+			],
+		},
+		parseConfig(config) {
+			const { file, other } = (config ?? {}) as Record<string, unknown>;
+			return {
+				...(file === undefined ? {} : { file }),
+				...(other === undefined ? {} : { other }),
+			};
+		},
+		async fetch(input) {
+			if (behave.fetch) return behave.fetch(input);
+			const text = await new Response(await input.readFile("file")).text();
+			seen.push(text);
+			return stagingFetch(text)(input);
+		},
+	};
+	return { provider, seen, behave };
+}
+
+/** Stages `text` as a file field's upload, as the upload route does. */
+async function staged(storage: FakeStorage, text: string, name = "export.xml") {
+	const file = await stageFileUpload(storage, streamOf(text), {
+		name,
+		maxBytes: 1000,
+		now: new Date(AT),
+	});
+	if (file === null) throw new Error("nothing staged");
+	return file;
+}
+
+describe("file fields (connectors.md §2.8 and §4.2, Wave 5)", () => {
+	it("refuses a file field without accept, or with an entry that isn't an extension", () => {
+		const withField = (field: Record<string, unknown>): SourceProvider => ({
+			...fakeProvider().provider,
+			form: { label: "X", fields: [{ name: "file", label: "File", ...field } as never] },
+		});
+		for (const accept of [
+			undefined,
+			[],
+			["xml"],
+			[".XML"],
+			[".abcdefghijk"],
+			[".x-y"],
+			Array.from({ length: 11 }, (_, i) => `.e${i}`),
+		]) {
+			expect(() =>
+				providerRegistry([withField({ type: "file", ...(accept ? { accept } : {}) })]),
+			).toThrow(/accept/);
+		}
+		expect(() =>
+			providerRegistry([withField({ type: "file", accept: [".xml", ".wxr", ".a1"] })]),
+		).not.toThrow();
+	});
+
+	it("stores the staged upload's id, name, bytes and sha256 under the field", async () => {
+		const wxr = fileProvider();
+		const { deps, storage } = setup({ providers: [wxr.provider] });
+		const file = await staged(storage, "<rss/>", "Blog.WordPress.XML");
+		const row = await createSource(deps, { name: "Blog", kind: "wxr", config: { file } });
+		expect(row.config).toEqual({
+			file: {
+				uploadId: file.uploadId,
+				name: "Blog.WordPress.XML",
+				bytes: 6,
+				sha256: sha("<rss/>"),
+			},
+		});
+		expect((await getSource(deps, row.id)).config?.file).toEqual(row.config?.file);
+		// A form's file field is never required by the core.
+		await expect(
+			createSource(deps, { name: "Empty", kind: "wxr", config: {} }),
+		).resolves.toMatchObject({ config: {} });
+	});
+
+	it("refuses a file value no file field staged, or one that doesn't match its record", async () => {
+		const wxr = fileProvider();
+		const { deps, storage } = setup({ providers: [wxr.provider] });
+		const file = await staged(storage, "<rss/>");
+		// An upload staged another way (a fetch's output, the wizard's file) has no record.
+		const other = await stageUpload(storage, streamOf("<rss/>"), 1000);
+		const bad = [
+			{ ...file, uploadId: other.uploadId },
+			{ ...file, bytes: 7 },
+			{ ...file, sha256: sha("other") },
+			{ ...file, name: "renamed.xml" },
+			{ ...file, extra: true },
+			"not a file",
+		];
+		for (const value of bad) {
+			await expect(
+				createSource(deps, { name: "Blog", kind: "wxr", config: { file: value } }),
+			).rejects.toMatchObject({ code: "BAD_CONFIG", status: 400 });
+		}
+		// A name outside the field's accept is refused too.
+		const csv = await staged(storage, "a,b", "export.csv");
+		await expect(
+			createSource(deps, { name: "Blog", kind: "wxr", config: { file: csv } }),
+		).rejects.toMatchObject({ code: "BAD_CONFIG", status: 400, message: /\.xml/ });
+		expect((await deps.sources.query({ limit: 10 })).items).toEqual([]);
+	});
+
+	it("readFile answers the same bytes twice, and BAD_CONFIG for a field with no upload", async () => {
+		const wxr = fileProvider();
+		const { deps, storage } = setup({ providers: [wxr.provider] });
+		const file = await staged(storage, "<rss>one</rss>");
+		await createSource(deps, { name: "Blog", kind: "wxr", config: { file, other: "x" } });
+		const seen: string[] = [];
+		const refusals: unknown[] = [];
+		wxr.behave.fetch = async (input) => {
+			seen.push(await new Response(await input.readFile("file")).text());
+			seen.push(await new Response(await input.readFile("file")).text());
+			for (const field of ["other", "missing"]) {
+				await input.readFile(field).catch((e: unknown) => refusals.push(e));
+			}
+			return stagingFetch("x")(input);
+		};
+		await fetchSource(deps, "S1");
+		expect(seen).toEqual(["<rss>one</rss>", "<rss>one</rss>"]);
+		expect(refusals).toEqual([
+			new ServiceError("BAD_CONFIG", "Upload the file again", 400),
+			new ServiceError("BAD_CONFIG", "Upload the file again", 400),
+		]);
+	});
+
+	it("a fetch that needs a file that is gone fails with BAD_CONFIG, and one that doesn't call readFile runs", async () => {
+		const wxr = fileProvider();
+		const { deps, storage } = setup({ providers: [wxr.provider] });
+		const file = await staged(storage, "<rss/>");
+		await createSource(deps, { name: "Blog", kind: "wxr", config: { file } });
+		storage.files.delete(uploadKey(file.uploadId));
+		await expect(fetchSource(deps, "S1")).rejects.toEqual(
+			new ServiceError("BAD_CONFIG", "Upload the file again", 400),
+		);
+		expect((await getSource(deps, "S1")).lastError).toMatchObject({ code: "BAD_CONFIG" });
+		await createSource(deps, { name: "Rest", kind: "wxr", config: { other: "rest" } });
+		wxr.behave.fetch = stagingFetch("rest");
+		await expect(fetchSource(deps, "S2")).resolves.toMatchObject({ changed: true });
+	});
+
+	it("replacing the file deletes the old upload and its record, unless another source names it", async () => {
+		const wxr = fileProvider();
+		const { deps, storage, files } = setup({ providers: [wxr.provider] });
+		const first = await staged(storage, "<rss>1</rss>");
+		const second = await staged(storage, "<rss>2</rss>");
+		await createSource(deps, { name: "Blog", kind: "wxr", config: { file: first } });
+		await updateSource(deps, { id: "S1", config: { file: second } });
+		expect(files()).toEqual(
+			[uploadKey(second.uploadId), `fluximporter-file-${second.uploadId}.json`].sort(),
+		);
+		// Two sources may name one upload: replacing it in one keeps it for the other.
+		await createSource(deps, { name: "Copy", kind: "wxr", config: { file: second } });
+		const third = await staged(storage, "<rss>3</rss>");
+		await updateSource(deps, { id: "S1", config: { file: third } });
+		expect(await storage.exists(uploadKey(second.uploadId))).toBe(true);
+		// Saving the same file again keeps it.
+		await updateSource(deps, { id: "S1", config: { file: third, other: "x" } });
+		expect(await storage.exists(uploadKey(third.uploadId))).toBe(true);
+	});
+
+	it("deleting the source deletes its file, unless another source names it", async () => {
+		const wxr = fileProvider();
+		const { deps, storage, files } = setup({ providers: [wxr.provider] });
+		const file = await staged(storage, "<rss/>");
+		await createSource(deps, { name: "Blog", kind: "wxr", config: { file } });
+		await createSource(deps, { name: "Copy", kind: "wxr", config: { file } });
+		await deleteSource(deps, "S1");
+		expect(await storage.exists(uploadKey(file.uploadId))).toBe(true);
+		await deleteSource(deps, "S2");
+		expect(files()).toEqual([]);
+	});
+
+	it("context.readFile opens a staged upload, saved or not, and refuses any other", async () => {
+		const wxr = fileProvider();
+		const { deps, storage } = setup({ providers: [wxr.provider] });
+		const context = providerContext(deps.context, deps.net);
+		const file = await staged(storage, "<rss>unsaved</rss>");
+		expect(await textOf(await context.readFile(file))).toBe("<rss>unsaved</rss>");
+		expect(await textOf(await context.readFile(file))).toBe("<rss>unsaved</rss>");
+		// Another source's staged fetch output, a forged size, and a file that is gone.
+		await createSource(deps, { name: "Blog", kind: "wxr", config: { file } });
+		const fetched = await fetchSource(deps, "S1");
+		const gone = await staged(storage, "<gone/>");
+		storage.files.delete(uploadKey(gone.uploadId));
+		const refused = [
+			{ ...file, uploadId: fetched.uploadId, bytes: fetched.bytes, sha256: fetched.sha256 },
+			{ ...file, bytes: 1 },
+			gone,
+			null,
+		];
+		for (const value of refused) {
+			await expect(context.readFile(value)).rejects.toEqual(
+				new ServiceError("BAD_CONFIG", "Upload the file again", 400),
+			);
+		}
+		// A picker route answers the refusal with 400.
+		const error = await context.readFile(null).catch((e: unknown) => e);
+		expect(providerRouteError(error)).toMatchObject({ code: "BAD_CONFIG", status: 400 });
+	});
+
+	it("createFileReader gives an extension's routes the same reader", async () => {
+		const storage = new FakeStorage();
+		state.storage = storage;
+		const read = createFileReader();
+		const file = await staged(storage, "<rss>route</rss>");
+		expect(await textOf(await read(file))).toBe("<rss>route</rss>");
+		await expect(read({ ...file, sha256: sha("x") })).rejects.toMatchObject({
+			code: "BAD_CONFIG",
+			message: "Upload the file again",
+		});
 	});
 });
 
