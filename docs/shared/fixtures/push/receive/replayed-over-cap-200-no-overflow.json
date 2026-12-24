@@ -1,0 +1,100 @@
+{
+	"description": "shopify-over-1mib-202-overflow's delivery again, its webhook ID already in the ring: the replay check comes before the cap (D54), so 200 and no overflow.",
+	"now": "2026-12-01T12:00:00.000Z",
+	"licence": "active",
+	"source": {
+		"id": "source-shop",
+		"kind": "shopify",
+		"pushId": "Zml4dHVyZS1wdXNoLWlkMQ",
+		"config": {
+			"shop": "flux-fixture-shop.myshopify.com",
+			"auth": "client-credentials",
+			"resource": "products",
+			"push": true,
+			"credentials": {
+				"credential": "shop-app"
+			}
+		},
+		"schedules": [
+			{
+				"id": "schedule-1",
+				"paused": false,
+				"busy": false,
+				"lastTriggerAt": null
+			}
+		]
+	},
+	"secrets": {
+		"current": "test-shopify-client-secret-not-real",
+		"previous": null
+	},
+	"before": {
+		"meta": {
+			"count": 0,
+			"seq": 1,
+			"readMark": 1,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:59:00.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"b54557e4-bdd9-4b37-8a5f-bf7d70bcd043"
+			]
+		},
+		"markers": [],
+		"rate": 0,
+		"unverified": 0
+	},
+	"request": {
+		"method": "POST",
+		"query": "to=Zml4dHVyZS1wdXNoLWlkMQ",
+		"headers": {
+			"content-type": "application/json",
+			"content-length": "1048577",
+			"x-shopify-topic": "products/update",
+			"x-shopify-hmac-sha256": "lBJoDPK/o4MsL0+UEcOX8nDAI+neau9yBT1IR3raT8o=",
+			"x-shopify-shop-domain": "flux-fixture-shop.myshopify.com",
+			"x-shopify-api-version": "2026-10",
+			"x-shopify-webhook-id": "b54557e4-bdd9-4b37-8a5f-bf7d70bcd043",
+			"x-shopify-event-id": "98880550-7158-44d4-b7cd-2c97c8a091b5",
+			"x-shopify-triggered-at": "2026-12-01T11:59:58.123456789Z"
+		},
+		"body": {
+			"prefix": "{\"id\":7710000000001,\"admin_graphql_api_id\":\"gid://shopify/Product/7710000000001\",\"updated_at\":\"2026-12-01T06:59:58-05:00\",\"pad\":\"",
+			"fill": "a",
+			"suffix": "\"}",
+			"bytes": 1048577
+		}
+	},
+	"expected": {
+		"status": 200,
+		"body": "{\"accepted\":0}",
+		"hmac": true,
+		"rows": [],
+		"meta": {
+			"count": 0,
+			"seq": 1,
+			"readMark": 1,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:59:00.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"b54557e4-bdd9-4b37-8a5f-bf7d70bcd043"
+			]
+		},
+		"markers": [],
+		"rate": 0,
+		"unverified": 0,
+		"marks": [],
+		"absent": [
+			"test-shopify-client-secret-not-real",
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+			"lBJoDPK/o4MsL0+UEcOX8nDAI+neau9yBT1IR3raT8o=",
+			"Zml4dHVyZS1wdXNoLWlkMQ"
+		]
+	}
+}

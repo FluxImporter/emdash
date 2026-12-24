@@ -1,0 +1,66 @@
+{
+	"description": "Two reservations never settled: one 61 s old is dropped as a crash, one exactly 60 s old is kept, so readMark stays below it.",
+	"platforms": [
+		"emdash"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 2,
+			"seq": 7,
+			"readMark": 5,
+			"inflight": [
+				{
+					"seq": 6,
+					"at": "2026-12-01T11:58:59.000Z"
+				},
+				{
+					"seq": 7,
+					"at": "2026-12-01T11:59:00.000Z"
+				}
+			],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
+			"recent": []
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 0,
+		"committed": null
+	},
+	"steps": [
+		{
+			"op": "beginRead",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"count": 2,
+				"overflow": false,
+				"seq": 6
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 2,
+			"seq": 7,
+			"readMark": 6,
+			"inflight": [
+				{
+					"seq": 7,
+					"at": "2026-12-01T11:59:00.000Z"
+				}
+			],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
+			"recent": []
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 0
+	}
+}

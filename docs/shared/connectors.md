@@ -2499,8 +2499,13 @@ sources too (D50).
   credential doesn't say which store it signs in to, so it can't be used for <shop>: update Flux Importer"
   (`credential-no-shop`), both `BAD_CONFIG`: a core too old to carry them can't be used for Shopify. No token is
   requested or sent in any of these cases, so a wrong pick never refreshes or rotates the other store's tokens.
-- `push` and `webhookSecret` belong to train 5D, whose contract task defines them. Until then the connector accepts
-  `push: false` only and refuses `webhookSecret` (`BAD_CONFIG`).
+- `push` (train 5D, section 11) is a boolean, default `false`, for `products` and `collections` only: `push: true` on
+  `articles` or `pages` is `BAD_CONFIG`: "Push covers products and collections only". `webhookSecret` is a secret
+  (1 to 4,096 printable characters) that belongs to `auth: "token"` with `push: true`, and is required there:
+  without it the source is `BAD_CONFIG`: "Push with an access token needs the app's API secret key"; given with
+  another `auth` or with push off, it is `BAD_CONFIG`: "webhookSecret is only used for push with an access token".
+  With a credential, deliveries are verified with its `clientSecret` (section 11.7). Neither field shapes the output,
+  so neither is in `configHash`, and a fetch never reads `webhookSecret`.
 - `resource` is one of the four. `status`, `metafields` and `inventory` belong to `products`; on another resource they
   are `BAD_CONFIG`.
 - `status` is a non-empty subset of `ACTIVE`, `DRAFT`, `ARCHIVED`, `UNLISTED`, kept in that order without repeats.
@@ -2665,7 +2670,10 @@ from a collection may not move `updatedAt` either, so its `collections` can be s
 (D39's bound).
 Collections, articles and pages read everything on every fetch (plan `full`), and their output's bytes equal to the
 previous output's are unchanged. The state is section 4.3's `{ startedAt, fullAt, configHash, count, inboxMark }` for
-every resource, with `inboxMark` 0 until train 5D.
+every resource, with `inboxMark` 0 for a source without push. With push (section 11), products and collections
+get the fetch input's `push` and record `inboxMark` as section 4.3 says; a collections fetch is always `full`, so its
+hints only make it run sooner. The daily full refresh of a push source also checks its subscriptions (section 11.7,
+"Shopify subscriptions").
 
 #### 2.19.9 What re-reading Shopify changed
 
@@ -2809,7 +2817,10 @@ alternative and warning apply to `woocommerce` sources too (D50).
 - `keyInQuery`, `variations` and `meta` (at most 50 keys of 1 to 255 characters, without repeats, in the
   configuration's order). `status` and `meta` belong to `products`; on `categories` they are `BAD_CONFIG`.
 - `status` is a non-empty subset of the four, kept in the order `publish`, `draft`, `pending`, `private`.
-- `push` is accepted as `false` only until train 5D defines it.
+- `push` (train 5D, section 11) is a boolean, default `false`, for `products` only: `push: true` on `categories` is
+  `BAD_CONFIG`: "Push covers products only". WooCommerce has no `webhookSecret` field: the core generates the
+  webhook secret and keeps it apart from the configuration (section 11.2). `push` doesn't shape the output, so it
+  isn't in `configHash`.
 - `configHash` is the SHA-256 of `{ store, resource, status, variations, meta }` as compact JSON in that order, with
   the defaults filled in; the key, the secret and `keyInQuery` don't shape the output.
 
@@ -2829,7 +2840,11 @@ of the query and no `Authorization` header (`key-in-query`).
 2. After each page and before the next, for each `variable` product on it, in ID order, with `variations` on:
    `products/<id>/variations` with `per_page=100`, `page=<n>`, `orderby=id`, `order=asc`, every page by its
    `X-WP-TotalPages` (`variations-paging`), until more than 1,000 variations have been read (the import then fails the
-   record, as for Shopify). With `variations` off, nothing (`variations-off`).
+   record, as for Shopify). With `variations` off, nothing (`variations-off`). A variable product moved to the trash
+   or deleted between its page and its variations request answers `200 []` with `X-WP-Total: 0` and
+   `X-WP-TotalPages: 0`, as a product that never existed does (recorded on WooCommerce 11.0.2 for train 5D's
+   contract task): that is a complete, valid answer, so the product is written with `variations: []` and no error,
+   and the next fetch's listing leaves it out, so it is confirmed gone (step 3).
 3. The listing (section 4.3): products pages with `_fields=id,date_modified_gmt,type,status` added. Changed products:
    `products` with the status parameter, `per_page=100`, `orderby=id`, `order=asc` and `include=<up to 100 IDs,
    ascending, joined with ",">`, no `page`, each batch followed by step 2 for its variable products
@@ -2888,7 +2903,8 @@ variation changed without moving its parent is stale until the next full refresh
 fetched in ascending ID order, and an ID the listing leaves out is confirmed as section 4.3's "Confirming" rule says
 (step 3). Categories read
 everything on
-every fetch, and equal bytes are unchanged. The state is section 4.3's, with `inboxMark` 0 until train 5D.
+every fetch, and equal bytes are unchanged. The state is section 4.3's, with `inboxMark` 0 for a source without push;
+with push, products get the fetch input's `push` (section 11).
 
 #### 2.20.7 What reading WooCommerce 11.3.2 changed
 
@@ -3814,7 +3830,7 @@ dormant until Flux Importer Pro uses it too:
 
 Wave 5 (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md` §8). Every Wave 5
 connector that reads an API incrementally cites this section: `wordpress` in `rest` mode (section 2.18) in train 5B,
-and `shopify` and `woocommerce` in train 5C. Push hints (train 5D) join it as the appendix's §9.4 and §9.5 say. The
+and `shopify` and `woocommerce` in train 5C. Push hints (train 5D) join it as sections 11.4 and 11.5 say. The
 numbered list is the appendix's §8 word for word, with its section references pointed at the appendix:
 
 One shared helper gives WordPress REST, Shopify and WooCommerce the same rules: `packages/connectors/src/api/mirror.ts`
@@ -4475,6 +4491,77 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   per store, and a credential picked for the wrong store would send its token to another shop, get a `401`, and
   refresh or rotate the right store's tokens on every run, with an error that blames the token. The EmDash core adds
   the field with #193; a WordPress free follow-up adds it before the WordPress Shopify connector.
+- **D52 Push doesn't import deliveries as they come (Wave 5 D2, owner, 2026-12-23).** A Shopify or WooCommerce
+  delivery is a hint, "re-read this ID", which the core keeps in the source's inbox (IDs only, no payload) and the next
+  fetch merges into the mirrored whole feed by re-reading each hinted record from the API (sections 4.3 and 11).
+  Payloads never reach the import. Importing them as partial feeds was rejected: a partial feed can't run missing
+  entries (`PARTIAL_FEED`); deliveries arrive out of order and can be replayed, so an old body could overwrite newer
+  data; Shopify's bodies are REST-shaped, not the connector's GraphQL shape; and an import inside the request would
+  break Shopify's 5-second answer and the Workers limits. (Design appendix §16 D2 and §3.4.)
+- **D53 What re-reading the providers changed for push (Wave 5 Task 20, implementer, 2026-12-24).** Amends the
+  design appendix §9 from Shopify's webhook pages and WooCommerce 11.0.2's source and deliveries (section 11.8):
+  - **WooCommerce's delivery ID isn't unique.** `X-WC-Webhook-Delivery-ID` is `wp_hash(<webhook id> . <current
+    second>)`, so every delivery one webhook sends within a second has the same ID: the recording gave product 22's
+    and variation 24's deliveries one ID. A ring keyed by it alone would drop the second as a replay and lose the
+    change until the daily refresh. The WooCommerce delivery key is that ID, `:`, and the lowercase hex SHA-256 of the
+    raw body. The core hashes the body once and passes `bodySha256` to `deliveryId`, which stays synchronous
+    (section 11.6).
+  - **WooCommerce disables a webhook at the 7th consecutive failure**, not the 5th: it counts a failure, and disables
+    the webhook when more than 5 were already counted (`woocommerce_max_webhook_delivery_failures`, default 5). A
+    `2xx`, `301` or `302` answer resets the count. WooCommerce's REST API page still says 5; its webhook page and the
+    code say the 7th.
+  - **The ping** is a form body `webhook_id=<n>` with `Content-Type: application/x-www-form-urlencoded` and no
+    `X-WC-Webhook-*` header, sent when an active webhook is saved. Anything but exactly `200` makes WooCommerce's admin
+    show "Delivery URL returned response code", so the route answers it `200`.
+  - **WooCommerce builds the payload when it delivers**, not when the product changes (by default in Action
+    Scheduler, with at most one queued delivery per webhook and product every 10 minutes). So a product deleted in
+    between is delivered as a REST error object with no `id`, and a deleted variation with `parent_id` 0. Neither can
+    name the record to re-read, so both are bodies the receiver can't read (`overflow`, section 11.7). A permanent
+    deletion fires no `product.deleted` (only a move to the trash does), so that error body may be the only sign of
+    it. A topic outside a receiver's topics names no record of the feed: no hint, and nothing marked.
+  - **A variation is named by `type`.** The hint takes `parent_id` only when `type` is `"variation"`, as the
+    appendix's "for a variation" says: a product upgraded from WooCommerce 2.x can be `simple` and still carry an old
+    grouped parent's `parent_id`, and re-reading that parent would miss the product itself.
+  - **Shopify** publishes no worked HMAC vector, so `signatures.json` starts with one Flux built by Shopify's
+    documented recipe. Shopify's product IDs can pass 2^53 (its own sample, 788032119674292922, does), so a GID built
+    from `id` takes the number's digits as written. Its 2026-10 `collections/delete` sample carries
+    `admin_graphql_api_id`; `products/delete` carries only `id`.
+- **D54 The push route and inbox, pinned (Wave 5 Task 20, implementer, 2026-12-24).** Amends the design appendix
+  §9.3, §9.4 and §10.4 where the appendix left a gap or contradicted Review Focus 3 of the Wave 5 plan:
+  - **Replays come before the receiver's cap and readability check**, so a replayed delivery never sets `overflow`
+    (the appendix checked the cap first, so a replayed body over the cap set it again).
+  - **Every `2xx` after verification but a replay, a stale Shopify delivery or a ping continues to the licence and the
+    marks**: a pending hint, an `overflow` from the cap, the rate or a full inbox, and an unreadable body all mark the
+    source's schedules, so the full refresh an `overflow` asks for runs at the next allowed moment.
+  - **An `overflow` takes a sequence number** (`seq + 1`, with no row, recorded as `overflowSeq`), and a committed
+    full refresh clears it only when its `inboxMark` is at or above `overflowSeq`: only a fetch whose `beginRead`
+    came after the `overflow` can have read the change it stands for.
+  - **WordPress numbers a source's rows as EmDash does**: a row's `seq` is the meta row's `seq` plus one, taken
+    inside the meta row lock, with an auto-increment `id` as the table's primary key and a unique index on
+    `(source_id, seq)`. The appendix's auto-increment `seq` is shared by every source, which would make the fixtures'
+    numbers impossible to replay and an `overflow`'s number collide with the next row.
+  - **`verify` answers `"valid"`, `"invalid"` or `"ping"`**, so the WooCommerce ping is told apart from a failed
+    verification without the core knowing its shape.
+  - **The end-of-run re-mark** (coordinator ruling, 2026-12-24) runs only after a committed run, only while the cached
+    licence is active, and only when the meta record's `seq` is above that run's `inboxMark` (rows and overflows
+    alike). The appendix's "hints newer than the committed `inboxMark`" re-marked after every failed run, so a failing
+    source ran every minute for up to 7 days, and it missed an `overflow` taken during a busy run, which has a `seq`
+    but no row.
+  - **Turning push off** (coordinator ruling, 2026-12-24) deletes the rows and keeps the meta record with
+    `readMark = seq`, so every marker left behind is stale and `seq` never decreases. The appendix said "the inbox is
+    deleted", and markers outlive the rows: a marker above a reset `readMark` would make that ID's next hint look
+    pending and drop it.
+  - **An `overflow` while one is already waiting takes no number.** While `overflow` is set and `overflowSeq` is above
+    `readMark`, no fetch has started since, so the next one covers the new change too. This bounds a replayed
+    overflow-making body (fresh delivery IDs, so the ring misses it) to one full refresh per run.
+  - **A Shopify delivery for another shop names no record**: its `x-shopify-shop-domain` must be the configured
+    `shop`, as D51 holds a credential to its shop.
+  - **`lastFailedVerificationAt`** joins the meta record, so the push section can show a wrong secret (a WooCommerce
+    ping passes without one). Step 4's `401` stamps it at most once a minute, which bounds the writes an
+    unauthenticated sender causes.
+  - **Any throw from `hints`** is a body the receiver can't read: the receiver ships in Pro and the catch is in the
+    core, so neither side depends on the other's error class.
+  - **The answers' bodies, the marks' results and the exact limits** are section 11.7's.
 
 ## 10. OAuth 2.0 credentials
 
@@ -4893,3 +4980,474 @@ English.
 - **Times** in the fixtures are UTC instants in ISO 8601 with milliseconds (`2026-12-01T12:00:00.000Z`). `expiresAt` is
   the clock when the answer arrived plus `expires_in` seconds, and `refreshExpiresAt` plus `refresh_token_expires_in`;
   each platform stores its own form of the same instant.
+
+## 11. Push
+
+Wave 5, train 5D (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md` §9 and §10.4).
+Sections 11.1 to 11.5 are that appendix's §9.1 to §9.5 word for word, and section 11.6 its §10.4, with its
+cross-references pointed at this document (its section 8 is section 4.3, its sections 9.1 to 9.5 are sections 11.1 to
+11.5, its section 10.4 is section 11.6, its programme call 8 is the default of `rules.missing`), except where D53 and
+D54 amend them: each amended row or sentence names its decision. Section 11.7 fixes the exact rules the shared fixtures
+pin (`docs/shared/fixtures/push/`, fixtures README), and section 11.8 lists what re-reading Shopify's and WooCommerce's
+webhook pages, and WooCommerce 11.0.2's code and deliveries, changed. Push never imports a delivery (D52).
+
+### 11.1 Receivers
+
+| Receiver | Subscriptions | Verification | The hint |
+| --- | --- | --- | --- |
+| `shopify` | Created by Flux with `webhookSubscriptionCreate` when the source's **Push changes** is turned on, deleted when it's turned off or the source is deleted (`onSourceSaved` / `onSourceDeleted`, section 11.6). Topics: `PRODUCTS_CREATE`, `PRODUCTS_UPDATE` and `PRODUCTS_DELETE` for products; `COLLECTIONS_*` for collections. Each is created with `includeFields: ["id", "admin_graphql_api_id", "updated_at"]`, so bodies stay tiny. | `X-Shopify-Hmac-Sha256`: base64 HMAC-SHA256 of the raw body, keyed by the credential's client secret (or `webhookSecret` with `auth: "token"`). | The GID from `admin_graphql_api_id`. When it is missing (delete bodies carry only `id`), the GID is built as `gid://shopify/Product/<id>` or `gid://shopify/Collection/<id>` from the topic. |
+| `woocommerce` | Made by the user under WooCommerce → Settings → Advanced → Webhooks, topics "Product created/updated/deleted/restored", with the delivery URL and the secret the source dialog shows (the key is read-only). | `X-WC-Webhook-Signature`: base64 HMAC-SHA256 of the raw body, keyed by the generated secret, or by the previous secret for 24 hours after **Rotate**, so deliveries keep verifying until the new secret is pasted into WooCommerce. WooCommerce's creation ping (a form body `webhook_id=<n>`, unsigned) is answered `200` and recorded nowhere. | The product `id`, or for a variation (`parent_id` not 0) its parent's ID, so the parent and all its variations are re-read. D53: a variation is one whose `type` is `"variation"`, and one whose `parent_id` is 0 (deleted before WooCommerce built the body) can't be read. |
+
+Every hint means "re-read this ID". A deletion needs no flag: an ID the API no longer returns leaves the output.
+
+**Keeping subscriptions alive.**
+- **Shopify** retries a failed delivery 8 times over about 4 hours, then removes subscriptions created through the
+  Admin API. So the Shopify connector's daily full refresh lists the source's subscriptions and recreates any that are
+  missing, with a run warning: "Shopify had removed the push subscriptions; they were recreated".
+- **WooCommerce** doesn't retry. It disables a webhook at the 7th consecutive failure
+  (`woocommerce_max_webhook_delivery_failures`, default 5, is how many failures it counts before the next one
+  disables it; D53 amends the appendix's "after 5") and doesn't replay what it missed.
+  - The source shows **Last delivery** (the time of the last verified delivery).
+  - The docs explain how to set the webhook back to Active.
+  - The daily full refresh catches up whatever was missed.
+- The site answers `2xx` to every verified delivery (section 11.3), so Flux itself never causes either. What remains is
+  a site that is down, or a body over 8 MiB, which EmDash refuses before the route runs. The docs say both.
+
+### 11.2 Turning push on
+
+The source dialog shows **Push changes** for kinds with a receiver. Turning it on makes the core (WordPress Pro, on
+WordPress) generate:
+
+- a `pushId` (16 random bytes, base64url), stored on the source row. On EmDash the core also writes the KV key
+  `push:to:<pushId>` → `sourceId`, and clears it with the `pushId`, so a delivery finds its source with one key read;
+- for WooCommerce, the webhook secret (32 random bytes, hex), stored as a `secret` credential named by the source,
+  shown with the URL and copy buttons, and rotatable.
+  - **Rotate** keeps the previous secret, accepted for 24 hours, and the dialog says to paste the new one into
+    WooCommerce. On EmDash the previous secret is a second `secret` credential, `<name>-previous`, and the rotation
+    time is `pushRotatedAt` on the source row. The retention sweep deletes the previous credential after 24 hours.
+  - **Revoke the old secret now** sits next to Rotate, for a leaked secret: it deletes the previous secret at once.
+
+On WordPress, Pro keeps the `pushId`, the secret and the previous secret in its own table keyed by source ID
+(section 11.6), never through the free plugin's source store, so saving them doesn't fire
+`flux_importer_source_saved` again.
+
+The push URL is `<site>/_emdash/api/plugins/fluximporter/push?to=<pushId>` on EmDash, and
+`<site>/wp-json/flux-importer-pro/v1/push/<pushId>` on WordPress. Turning push off clears the `pushId`, and the inbox is
+deleted (D54: its rows; the meta record is kept, section 11.7, "Turning push off").
+
+### 11.3 Receiving a delivery
+
+The core's public push route runs these steps, in order. It makes no outbound request and answers within Shopify's 5
+seconds.
+
+1. **Size and method.** `POST` only. The route accepts up to 8 MiB (EmDash's maximum). `Content-Length` is checked
+   first on WordPress, where PHP has already read the body.
+2. **Lookup.** `to=<pushId>` names the source through one key read (`push:to:<pushId>` on EmDash; the meta table's
+   `push_id` column, indexed, on WordPress). An unknown `pushId`, a source with push off, or
+   a kind with no receiver answers `401 {"error":"unauthorized"}`, the same body as a bad signature.
+3. **Unverified limit.** A body of 1 MiB or less is always verified (an HMAC over 1 MiB costs a few milliseconds,
+   and the body is already read), so a flood can't stop a genuine delivery of that size. Shopify's bodies with
+   `includeFields`, and almost all WooCommerce product bodies, are far under it. Past 120 failed verifications a
+   minute per source, a body over 1 MiB answers `401` without computing an HMAC. A genuine WooCommerce body that
+   large, sent during a flood, can therefore be refused; the daily full refresh catches up, and the docs say so.
+4. **Verify.** The core resolves the receiver's secrets (the source's credential `clientSecret`, `webhookSecret`, or
+   the generated secret and, for 24 hours after a rotation, the previous one). It passes only those secrets, the raw
+   body and the declared headers to the receiver's `verify`, which compares in constant time. On failure it answers
+   `401` and counts toward step 3's limit. A WooCommerce ping (`verify` answers `"ping"`, D54) answers `200` here and
+   does nothing else.
+5. **From here on, every answer is `2xx`. Replays** (D54 moves this step before the receiver's cap, the appendix's
+   step 5, so a replayed delivery never sets `overflow`). The headers aren't signed, so these stop naive replays only.
+   Step 7 bounds a crafted one.
+   - The meta record keeps a ring of the last 64 delivery IDs (`x-shopify-webhook-id`, else `x-shopify-event-id`;
+     `x-wc-webhook-delivery-id` with the body's SHA-256, D53). A delivery whose ID is in the ring answers `200` and
+     does nothing, not even a mark.
+   - A Shopify delivery whose `x-shopify-triggered-at` is more than 5 hours old (Shopify's 4-hour retry window plus a
+     margin) answers `200` and does nothing.
+   - A crafted replay of a body that sets `overflow` (step 6, or one of WooCommerce's REST error bodies) adds no new
+     `overflow` while one is waiting (D54), so it costs at most one full refresh per run, about one a minute; rotating
+     the secret stops it.
+6. **The receiver's cap.**
+   - A body over the receiver's own cap (Shopify 1 MiB, WooCommerce 8 MiB) sets `overflow` and answers `202`.
+   - A body the receiver can't read sets `overflow`, logs a warning, and answers `202`.
+   - Either way steps 8 to 10 still run (D54), so the full refresh `overflow` asks for is marked.
+7. **Record the hint** in the inbox (section 11.4).
+   - A hint whose record ID is already pending (unread by any fetch) adds nothing and never sets `overflow`, even past
+     the rate. So a replayed body, whatever its headers, costs at most one re-read of that ID a minute.
+   - A new hint past 600 a minute per source sets `overflow` instead of being stored, and answers `202`. The counter
+     `push:rate:<sourceId>:<minute>` is read before storing and incremented only when a hint is stored, so it counts
+     new hints only.
+   - A delivery that names no record of the feed (a topic outside the receiver's, D53) records nothing, marks nothing,
+     and answers `202`.
+8. **Licence.** The core asks the extension for the **cached** licence state only (`await licenceCached(context)`),
+   never the network. A cached "ok but lapsed" answer, and no cached answer at all, count as inactive. While inactive,
+   the hint stays in the inbox, the schedule isn't marked, and the answer is `202`. The next run after renewal reads
+   the held hints.
+9. **Mark due.** Every active schedule on the source is marked due at the earliest moment the trigger's rules allow
+   (`markDueSoon`). This changes the first draft:
+   - a mark within 60 s of the last, or while a run is busy, is **deferred**, not refused;
+   - a paused schedule isn't marked.
+
+   A pending hint (step 7) and an `overflow` (steps 6 and 7) mark too (D54).
+10. **Answer** `202 { accepted: 1 }` (a ping or a replay: `200`).
+
+At the end of every run of a push source, the core checks the inbox for hints newer than the committed `inboxMark`, and
+marks the schedule due again if there are any. So a delivery that lands during a run is never stranded until the next
+cron time. (D54 pins it: only after a committed run, only while the cached licence is active, and when the meta
+record's `seq`, which an `overflow` also moves, is above the run's `inboxMark`; section 11.7, "The end-of-run
+re-mark".)
+
+On Workers, the import runs at the next Cron Trigger, as every schedule does there. The docs say so.
+
+### 11.4 The inbox
+
+Rows are **append-only**, so a drain can never delete a hint that arrived after the fetch that read it.
+
+- **EmDash rows.** A core storage collection, `pushHints`, indexed by `sourceId` and `["sourceId", "seq"]`. Each row is
+  keyed `<sourceId>:<seq>` and holds `{ sourceId, recordId, seq, receivedAt }`. There are no payloads.
+- **Pending markers.** Core KV `push:pending:<sourceId>:<hex SHA-256 of the record ID>` holds the `seq` of that ID's
+  latest row. A marker whose `seq` is at or below the meta record's `readMark` is stale and counts as absent.
+- **The meta record per source** (core KV `push:meta:<sourceId>`, updated by compare-and-set):
+  `{ count, seq, readMark, inflight, overflow, overflowSeq, lastDeliveryAt, lastFailedVerificationAt, recent }`
+  (D54 adds `lastFailedVerificationAt`, section 11.7). `recent` is the ring of step 5, and `inflight` lists the `seq` values reserved but not yet written, each with its time. A delivery does its
+  checks with single-key reads and writes, and no list or query:
+  1. read the meta record and the record ID's marker;
+  2. if the marker's `seq` is above `readMark`, the hint is pending: compare-and-set only `recent` and
+     `lastDeliveryAt`, and store nothing;
+  3. otherwise, if `count` is 10,000 or the rate is exceeded, set `overflow` (and `overflowSeq`, which takes the next
+     sequence number, D54, unless an overflow is already waiting: section 11.7) instead of storing;
+  4. otherwise **reserve**: compare-and-set `seq + 1`, `count + 1`, and add `{ seq, at }` to `inflight`;
+  5. write the row and the marker. If more than 30 s have passed since the reservation, skip them and set `overflow`
+     in the next step instead, so a late row can't land under a read;
+  6. **settle**: compare-and-set to remove the `seq` from `inflight`, and only then add the delivery ID to `recent`.
+     A delivery that crashes before settling leaves its ID out of `recent`, so the sender's retry is processed.
+
+  A fetch starts with `beginRead`, which sets `readMark` by compare-and-set on the same meta record, so a delivery and
+  a fetch start are serialised. It drops `inflight` entries older than 60 s as crashes, then sets `readMark` to
+  `min(inflight) - 1` if any remain, else to `seq`. A row still being written therefore stays above the mark, and the
+  next fetch reads it. A delivery after the fetch started sees its marker as stale and appends a new row.
+- **WordPress Pro.**
+  - `{prefix}flux_importer_push` has an auto-increment `id` as the primary key and the source's `seq`, the meta row's
+    `seq` plus one taken inside the lock below (D54 amends the appendix's auto-increment `seq`), with a unique index on
+    `(source_id, seq)` and an index on `(source_id, key_hash, seq)`.
+  - `{prefix}flux_importer_push_meta` has one row per source: `count`, `seq`, `read_mark`, `overflow`,
+    `overflow_seq`, `last_delivery_at`, `last_failed_verification_at`, `recent`, and the push settings (`push_id`, the sealed secret and previous
+    secret, `rotated_at`).
+  - A delivery and a fetch start each take a row lock on the source's meta row (`SELECT … FOR UPDATE` in a
+    transaction), so the pending check, the insert and the `read_mark` update are serialised. The insert happens
+    inside that lock, so WordPress needs no `inflight` list.
+  - **Revoke the old secret now** clears `previous_secret` at once.
+- **Reading, in pages.** The fetch gets `push: { count, overflow, seq, pages() }`, where `seq` is the `readMark` that
+  `beginRead` set, and `pages()` yields record IDs 100 rows at a time in `seq` order, up to it (EmDash storage cursors;
+  SQL `LIMIT` on WordPress).
+  - It reads up to the `readMark` it set at the start, and records that as `state.inboxMark`.
+  - The same ID in several rows is read once (a set of the IDs seen, at most 10,000).
+  - With 1 to 250 rows, no overflow and no full refresh due, the fetch is **hint-only**: it skips the listing,
+    re-reads the hinted IDs, and reuses everything else. A run with no hints lists and reuses as usual, so a webhook
+    the sender disabled can't leave the mirror stale.
+- **Draining** happens at the start of the next fetch, never inside the one that read the hints.
+  - The core deletes, in pages, the rows with `seq` up to the committed `previous.state.inboxMark`. Rows never change,
+    so a hint delivered later has a higher `seq` and survives.
+  - It then **recomputes** `count` from storage (an indexed count of the source's rows), so no crash, duplicate or
+    sweep can make it drift.
+  - It clears `overflow` when the committed fetch was a full refresh started after `overflowSeq` (one whose
+    `inboxMark` is at or above `overflowSeq`, D54).
+  - A fetch the core refused, or one that failed, committed nothing, so nothing is drained.
+- **Bounds.**
+  - At most 10,000 rows per source, about 1 MB, since there are no payloads. Reading a full inbox holds at most 10,000
+    IDs in memory, well inside a Worker's 128 MB; Task 23 measures it on `test:cf`.
+  - The retention sweep deletes rows older than 7 days and stale markers. If it deletes rows that no committed fetch
+    read (a `seq` above the committed `state.inboxMark`, not above `readMark`, which a failed fetch also advances), it
+    sets `overflow`, so the next fetch is a full refresh. It then recomputes `count`.
+
+### 11.5 The mirror
+
+Hints join list and reuse (section 4.3). Hinted IDs are re-read, and an ID the API no longer returns leaves the output.
+Records gone from the mirror follow `rules.missing`, which defaults to leaving them alone.
+
+### 11.6 Free-core additions: the route, the inbox and source hooks
+
+Each addition is dormant until Flux Importer Pro uses it.
+
+- **EmDash.**
+  - The route `push`: `public: true`, `methods: ["POST"]`,
+    `request: { body: "bytes", maxBytes: 8_388_608, headers: PUSH_HEADERS }`, `response: "raw"`. It is **registered
+    in the 5A core release** with this final declaration and a handler that answers `401 {"error":"unauthorized"}`,
+    so sites are asked for consent once (D21). Train 5D's core release gives it its handler, which answers an unknown
+    target and a bad signature with that same body.
+  - `PUSH_HEADERS` is fixed: `content-type`, `content-length`, `x-shopify-hmac-sha256`, `x-shopify-topic`,
+    `x-shopify-shop-domain`, `x-shopify-webhook-id`, `x-shopify-event-id`, `x-shopify-triggered-at`,
+    `x-shopify-api-version`, `x-wc-webhook-signature`, `x-wc-webhook-topic`, `x-wc-webhook-resource`,
+    `x-wc-webhook-event`, `x-wc-webhook-id`, `x-wc-webhook-delivery-id`, `x-wc-webhook-source`.
+  - `FluxImporterExtensions` gains:
+    - `pushReceivers?: Record<kind, PushReceiver>`, where `PushReceiver` is `{ toggleField; maxBytes;
+      secretOf(config); deliveryId({ headers, bodySha256 }); verify({ body, headers, secrets }); hints({ body, headers,
+      config }) }`, pure functions again (D53 gives `deliveryId` the body's hash; D54 makes `verify` answer
+      `"valid"`, `"invalid"` or `"ping"`).
+      `secretOf` names where the secret lives (a credential's `clientSecret`, a secret field, or the generated
+      secret), and the core resolves it;
+    - `licenceCached(context): Promise<"active" | "inactive">`, which reads the gate's cached state from KV and never
+      calls the licence service;
+    - `onSourceSaved?(input: { source, previous, pushUrl | null, tokens, context })` and `onSourceDeleted?(input)`
+      (Shopify subscriptions). A hook's error saves the source anyway and shows as a warning on it.
+  - **Changed interfaces** (from the Wave 5 plan's Tasks 21, 22, 23 and 25, which their briefs carry):
+    - `deliveryId({ headers, bodySha256 }): string | null`, synchronous, where `bodySha256` is the lowercase hex
+      SHA-256 of the raw body, computed once by the core (the plan had `deliveryId(headers)`; D53);
+    - `secretOf(config)` answers `{ from: "credential", field, key } | { from: "secret", field } | { from: "generated" }
+      | null` (the plan had `{ credentialField; part } | { secretField } | { generated: true } | null`); `null`, like a
+      secret that can't be resolved, makes the route answer as step 2 does;
+    - `verify` gets `secrets: { current: string; previous: string | null }` (the plan had `secrets: readonly string[]`)
+      and answers `"valid" | "invalid" | "ping"`;
+    - `hints` answers `readonly (string | number)[]`, record IDs typed as the connector's ID key, `[]` for a delivery
+      that names no record, and throws for one it can't read; the core treats any throw so (the plan had
+      `readonly string[] | "unreadable"`; section 11.7);
+    - `recordHints(deps, sourceId, ids: readonly (string | number)[], opts)` keeps each ID's type, since the marker
+      hash is over the ID's JSON (`7` and `"7"` differ) and a row's `recordId` is what `pages()` yields (the plan had
+      `readonly string[]`); `ProviderFetchInput.push.pages()` yields `readonly (string | number)[]` likewise;
+    - `PushMeta` gains `lastFailedVerificationAt: number | null`, epoch milliseconds like `lastDeliveryAt` (WordPress
+      `last_failed_verification_at`);
+    - unchanged: the plan's optional `triggeredAt?(headers): number | null` (Shopify's only) stays, with section 11.7's
+      "Stale Shopify deliveries" as its rule;
+    - the end-of-run re-mark and turning push off follow section 11.7, not the plan's wording.
+  - The core generates or clears `pushId` itself when the receiver's `toggleField` changes, so the extension never
+    sets one.
+  - The core owns `pushId`, the generated secret, the `pushHints` collection, the meta record, the rate counters,
+    draining, `markDueSoon` and the end-of-run re-mark. `ProviderFetchInput` gains `push?`.
+- **WordPress.**
+  - The free plugin gains:
+    - `Scheduler::markDueSoon(int $sourceId): int`;
+    - the end-of-run re-mark hook (`flux_importer_run_finished`);
+    - the actions `flux_importer_source_saved` and `flux_importer_source_deleted`.
+  - Pro owns the route, the tables (rows, and a meta row per source that also keeps `pushId` and the secrets), the
+    receivers and the admin push section. The WordPress add-on model lets Pro register its own public REST route.
+    `Licence/Gate.php` gains `cachedState()`, read from its cached option with no request.
+
+### 11.7 Exact rules the fixtures pin
+
+`docs/shared/fixtures/push/` (fixtures README) holds the cases both cores and both Pro packages replay:
+`signatures.json` (the receivers' `verify`), `hints/` (their `hints`), `receive/` (the route, steps 1 to 10) and
+`inbox/` (recording, reading, draining and the sweep).
+
+**Values.**
+
+| Name | Value |
+| --- | --- |
+| `pushId` | 16 random bytes, base64url without padding: 22 characters of `A-Z a-z 0-9 - _` |
+| WooCommerce webhook secret | 32 random bytes as 64 lowercase hex digits |
+| `PUSH_MAX_BYTES` | 8,388,608 (8 MiB) |
+| `PUSH_ALWAYS_VERIFY_BYTES` | 1,048,576 (1 MiB); also Shopify's `maxBytes`. WooCommerce's is 8,388,608. |
+| `PUSH_UNVERIFIED_PER_MINUTE` | 120 |
+| `PUSH_RATE_PER_MINUTE` | 600 |
+| `PUSH_RECENT_IDS` | 64 |
+| `SHOPIFY_PUSH_MAX_AGE_MS` | 18,000,000 (5 hours) |
+| `PUSH_PREVIOUS_SECRET_MS` | 86,400,000 (24 hours) |
+| `INBOX_MAX_ROWS` | 10,000 |
+| `INBOX_PAGE` | 100 |
+| `HINT_ONLY_MAX` | 250 |
+| `PUSH_INFLIGHT_MAX_AGE_MS` | 60,000 |
+| `PUSH_ROW_WRITE_LIMIT_MS` | 30,000 |
+| `INBOX_MAX_AGE_MS` | 604,800,000 (7 days) |
+
+A minute is `floor(<epoch milliseconds> / 60000)`, in UTC: `push:rate:<sourceId>:<minute>` counts the hints stored in
+it, and `push:unverified:<sourceId>:<minute>` the failed verifications. Both are KV counters on EmDash (options or
+transients on WordPress) that may expire after 120 s.
+
+**Answers.** Every answer has `Content-Type: application/json` and one of these bodies, byte for byte:
+
+| Answer | When |
+| --- | --- |
+| `401 {"error":"unauthorized"}` | Step 2 (a `to` that isn't 22 base64url characters is unknown without a key read), step 3, step 4. |
+| `200 {"accepted":0}` | A ping (step 4), a replay or a stale Shopify delivery (step 5). |
+| `202 {"accepted":1}` | Everything else after step 4, whether it stored a row, found the hint pending, set `overflow`, or named no record. |
+
+On WordPress a missing `Content-Length`, or one over 8 MiB, answers `413 {"error":"too_large"}` at step 1, and so does
+a body that turns out longer than 8 MiB when read; on EmDash, EmDash itself refuses the body before the route runs.
+
+**Headers.** Names are case-insensitive: the core lower-cases them before calling the receiver, so
+`X-Shopify-Hmac-SHA256` is `x-shopify-hmac-sha256` (Shopify's page says HTTP/2 often lower-cases them anyway). Only
+`PUSH_HEADERS` reach the receiver on EmDash, and WordPress passes the same ones, under the same lower-case hyphenated
+names (`WP_REST_Request` stores them with underscores, which the core turns back into hyphens). A header that doesn't
+have exactly one well-formed value (given twice, or with a value its rule below refuses) is read as absent.
+
+**Secrets** (`secretOf(config)` answers one of these; the core resolves it and passes `secrets: { current, previous }`,
+`previous` being `null` unless stated):
+
+- `shopify` with `auth: "client-credentials"` or `"authorization-code"`: `{ "from": "credential", "field": "credential",
+  "key": "clientSecret" }`, the OAuth credential's `clientSecret` (section 10.2);
+- `shopify` with `auth: "token"`: `{ "from": "secret", "field": "webhookSecret" }`;
+- `woocommerce`: `{ "from": "generated" }`, the generated secret, and `previous` the previous secret while
+  `now < pushRotatedAt + 86,400,000` and the previous secret hasn't been revoked or swept (so exactly 24 hours after
+  the rotation it is no longer passed).
+
+A secret that can't be resolved (a deleted credential, an empty value) makes the route answer as step 2 does, before
+any HMAC: Shopify's page says never to verify with a missing or empty key.
+
+**Verification** (`verify`). The secret's UTF-8 bytes are the HMAC key; the message is the raw body, byte for byte,
+before any parsing. The digest is base64 (RFC 4648 §4, with padding: 44 characters), and the receiver compares that
+string with the header's value in constant time (`crypto.subtle.verify` over the same strings' bytes, or PHP's
+`hash_equals`). It doesn't decode the header: a non-canonical encoding of the right bytes is `"invalid"`
+(`shopify-non-canonical-base64`). A header that isn't exactly one such value, an empty secret and an empty header are
+`"invalid"`, with no exception.
+
+- `shopify`: the header `x-shopify-hmac-sha256`, against `current`. A hex digest is `"invalid"`.
+- `woocommerce`: the header `x-wc-webhook-signature`, against `current`, then `previous` when it is given; `"valid"`
+  when either matches. WooCommerce keys the HMAC with `wp_specialchars_decode(<secret>, ENT_QUOTES)`, which leaves a hex
+  secret as it is.
+- **The ping.** `woocommerce` answers `"ping"`, computing no HMAC, for a request with no `x-wc-webhook-signature` and no
+  `x-wc-webhook-topic` header whose whole body is `webhook_id=` and 1 to 20 digits (at most 31 bytes; in PHP anchor
+  with `\z` or the `D` modifier, since `$` also matches before a final newline). Any other unsigned request is
+  `"invalid"`. A ping counts toward nothing and writes nothing. It proves only that the push URL reaches the site, not
+  that the secret matches (WooCommerce makes up its own secret when the field is left empty), so the push section says
+  so and shows the meta record's `lastFailedVerificationAt` (below) next to **Last delivery**.
+
+**Delivery keys** (`deliveryId({ headers, bodySha256 })`, synchronous), for the ring. The core computes `bodySha256`
+once, the lowercase hex SHA-256 of the raw body, after verification. `shopify` gives `x-shopify-webhook-id`, else
+`x-shopify-event-id` (Shopify keeps the webhook ID across retries); `woocommerce` gives `x-wc-webhook-delivery-id`,
+`:`, and `bodySha256` (D53). The header's value must be 1 to 200 characters from `!` to `~` (printable ASCII with no
+space) other than `,`: both platforms join a header given twice as `a, b`, so a joined value is refused and the header
+is absent (`joined-delivery-id-not-a-ring-key`). The limit is the header's, so a WooCommerce key is up to 265. Without
+a key (`null`) the ring is neither checked nor written. The ring keeps the
+last 64 keys in arrival order, dropping the oldest, so it can reach about 17 KB: WordPress keeps `recent` in a `TEXT`
+column (or larger), not a `VARCHAR`.
+
+**Stale Shopify deliveries.** `x-shopify-triggered-at` is read as an RFC 3339 date-time (any number of fractional
+digits, `Z` or an offset). A delivery whose time is more than 18,000,000 ms before `now` is stale (`200`); exactly 5
+hours is not. A missing or unreadable header, and a time in the future, aren't stale.
+
+**Hints** (`hints`): a list of record IDs, typed as the connector's ID key (sections 2.19.8 and 2.20.6): GID strings
+for Shopify, JSON numbers for WooCommerce. An empty list is "names no record" (step 7); a body that should name one
+and doesn't makes `hints` throw. The core treats **any** throw from `hints`, whatever its class or message, as a body
+it can't read (step 6: `overflow`, a warning, `202`), so no class crosses the Pro/core boundary, and the warning
+doesn't include the error's message (it may quote the body). The fixtures write it `{ "error": "unreadable" }`.
+
+- `shopify`: the topic is `x-shopify-topic`. `products/create`, `products/update` and `products/delete` name a
+  `Product`, `collections/create`, `collections/update` and `collections/delete` a `Collection`; any other topic, and a
+  topic of the other resource than the source's `resource`, names no record. So does a delivery whose
+  `x-shopify-shop-domain`, lower-cased, isn't the config's `shop` as section 2.19.8 parses it (trimmed, lower-cased),
+  not the stored text (D54, `shopify-shop-compared-as-parsed`); a missing header is not checked. The body must be
+  a JSON object. Its `admin_graphql_api_id`, when it is a string `gid://shopify/<Product|Collection>/<digits>` of the
+  topic's type, is the ID. Otherwise its `id`, a positive integer whose source text matches `^[1-9][0-9]*$` (so not
+  `1e3`, `7.0` or `-1`), gives `gid://shopify/<type>/<digits>`, with the digits as written in the body: an ID past 2^53 (Shopify's own sample, 788032119674292922) loses digits through a parser that reads
+  numbers as doubles, so the receiver takes the number's source text (JavaScript's `JSON.parse` reviver `context.source`;
+  PHP's `JSON_BIGINT_AS_STRING`). A body that isn't a JSON object, or has neither, can't be read.
+- `woocommerce`: the topic is `x-wc-webhook-topic`. `product.created`, `product.updated`, `product.deleted` and
+  `product.restored` name a product; any other topic names no record. The body must be a JSON object with an integer
+  `id` above 0. With `type` `"variation"`, the ID is `parent_id` when it is an integer above 0, and otherwise the body
+  can't be read (D53); without that `type` it is `id`, whatever `parent_id` holds. `product.deleted` carries only `id`.
+  A REST error object (`code`, `message`, `data`, no `id`) can't be read.
+
+**Recording** (section 11.4's delivery steps). The meta record that doesn't exist yet is `{ "count": 0, "seq": 0,
+"readMark": 0, "inflight": [], "overflow": false, "overflowSeq": 0, "lastDeliveryAt": null,
+"lastFailedVerificationAt": null, "recent": [] }`. The fixtures write its times (`inflight[].at`, `lastDeliveryAt`,
+`lastFailedVerificationAt`, a row's `receivedAt`) as ISO 8601 UTC strings with milliseconds; the plan's `PushMeta`
+keeps epoch milliseconds, and a harness converts before comparing. The marker
+of a record ID is keyed by the lowercase hex SHA-256 of the ID's compact JSON text (`7`, or `"gid://shopify/Product/1"`
+with its quotes, and no escaped `/`: PHP needs `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE` should it ever key
+one), so the number 7 and the string `"7"` differ. Each ID of a delivery is recorded in turn:
+
+- **pending** when its marker's `seq` is above `readMark`: `recent` gains the key and `lastDeliveryAt` is `now`;
+- else **overflow** when `count` is 10,000 or more, or this minute's rate counter is 600 or more: in one
+  compare-and-set, `seq` becomes `seq + 1`, `overflowSeq` that new `seq`, `overflow` `true`, `recent` gains the key
+  and `lastDeliveryAt` is `now`. The rate counter doesn't move. While `overflow` is set and `overflowSeq` is above
+  `readMark` (no fetch has started since), `seq` and `overflowSeq` stay as they are and only `recent` and
+  `lastDeliveryAt` change (D54, `overflow-pending-takes-no-seq`);
+- else **stored**: reserve (`seq + 1`, `count + 1`, `inflight` gains `{ "seq", "at": now }`), write the row
+  `{ sourceId, recordId, seq, receivedAt: now }` and the marker (`seq`), increment the rate counter, and settle
+  (`inflight` loses the `seq`; `recent` gains the key; `lastDeliveryAt` is the settle's `now`). A write more than
+  30,000 ms after the reservation writes nothing, and the settle also takes an `overflow` as above.
+
+**The last failed verification.** Each `401` of step 4 (not step 2's or step 3's) sets `lastFailedVerificationAt` to
+`now` when it is `null` or at least 60,000 ms before `now`, so an unauthenticated flood writes the meta record at most
+once a minute (`bad-signature-401`; `woo-previous-secret-revoked-401` keeps a time 59,999 ms old). Nothing else
+changes it, turning push off keeps it, and the push section shows it with **Last delivery**.
+
+Overflow from step 6 is the same compare-and-set. Step 3's counter is incremented by each `401` of step 4 only (not by
+step 2's, nor by step 3's own `401`), and a body over 1,048,576 bytes is refused without an HMAC once the counter is
+120 or more. WordPress runs pending, overflow and stored as one transaction under the meta row lock, so it has no
+`inflight`; its pending check is "a row with this ID's key hash and a `seq` above `read_mark` exists", so it has no
+markers either. The fixtures' `inflight` and markers are EmDash's, and the cases that split a delivery into phases
+are EmDash's only. On WordPress the meta row always exists, since it holds `push_id`: a fixture's `meta: null` means
+the default counters above, and in `expected` it means "unchanged from `before`".
+
+**Reading.** At the start of a fetch the core drains, then calls `beginRead`; `pages()` yields the IDs of the rows
+with `seq` up to `readMark`, in `seq` order, 100 rows at a time, and the fetch reads each distinct ID once. `beginRead`
+drops each `inflight` entry more than 60,000 ms old (exactly 60 s is kept). The plan (section 4.3) is `full` with
+`overflow` or a full refresh due, else `hint-only` with 1 to 250 rows, else `list`.
+
+**Draining** uses the committed fetch's `state`: it deletes the rows with `seq` up to `state.inboxMark`, then sets
+`count` to the number of the source's rows left, and clears `overflow` (and sets `overflowSeq` to 0) when the committed
+fetch was full (`state.fullAt` equals `state.startedAt`) and `state.inboxMark` is at or above `overflowSeq`. A drain
+leaves markers alone. A failed or refused fetch commits nothing, so the next drain uses the same `state`.
+
+**The sweep** deletes the rows whose `receivedAt` is more than 604,800,000 ms before `now` (exactly 7 days stays), the
+markers whose `seq` is at or below `readMark`, and the marker of each row it deletes when it still holds that row's
+`seq`. When a deleted row's `seq` is above the committed `state.inboxMark`, it takes an `overflow` as above. Then it
+recomputes `count`.
+
+**Turning push off** (D54) deletes the source's rows and keeps the meta record: `readMark` becomes `seq`, `count` 0,
+`overflow` `false`, `overflowSeq` 0, `inflight` and `recent` empty, and `lastDeliveryAt` and
+`lastFailedVerificationAt` stay. `seq` never decreases,
+so every marker left behind is at or below `readMark`, stale until the sweep deletes it, and turned on again the
+source's first hint for any ID is stored (`push-off-keeps-seq`).
+
+**The end-of-run re-mark** (D54). When a run of a push source ends, the core marks its schedules again (as in
+"Marks", below) if and only if the run committed, the cached licence is active, and the meta record's `seq` is above
+the `inboxMark` that run committed. That covers a row stored during the run and an `overflow` taken during it, which
+has a `seq` but no row (`overflow-during-busy-run-remarked`); a committed run with `seq` equal to its `inboxMark` re-marks
+nothing (`remark-only-when-seq-above-mark`). A failed or refused run re-marks nothing, whatever the
+inbox holds, so a failing source waits for its next cron time or delivery (`failed-run-remarks-nothing`).
+
+**Marks.** For each schedule of the source, in the source's order: a paused one is `paused` (not marked); a busy one is
+`busy` (deferred to the end-of-run re-mark); one whose `lastTriggerAt` is less than 60 s before `now` is `deferred`,
+due at `lastTriggerAt` + 60 s; any other is `marked`, due at `now`. With an inactive licence, none is marked. The
+fixtures list each schedule's result and due time; `markDueSoon` keeps returning a count on both cores, so an
+implementation asserts them through each schedule's stored state and next due time (paused and busy unchanged,
+deferred due at `lastTriggerAt` + 60 s, marked due at `now`).
+
+**Configuration.** Shopify's `push` and `webhookSecret` are section 2.19.8's, WooCommerce's `push` section 2.20.6's.
+The receiver's `toggleField` is `push`.
+
+**Shopify subscriptions.** `onSourceSaved` creates, for a `products` source, `PRODUCTS_CREATE`, `PRODUCTS_UPDATE` and
+`PRODUCTS_DELETE`, and for `collections`, `COLLECTIONS_CREATE`, `COLLECTIONS_UPDATE` and `COLLECTIONS_DELETE`, each
+with `webhookSubscriptionCreate(topic, webhookSubscription: { uri: <push URL>, includeFields: ["id",
+"admin_graphql_api_id", "updated_at"] })` (2026-10: `uri` replaces the deprecated `callbackUrl`), and deletes the
+source's subscriptions with `webhookSubscriptionDelete(id)` when push is turned off, the push URL changes, or the source
+is deleted. `webhookSubscriptions(first: 100, uri: <push URL>)` lists them (Shopify answers only the subscriptions this
+app made through the API on this shop); the daily full refresh recreates any topic missing from that list, with
+section 11.1's warning. `updated_at` also keeps Shopify from dropping a delivery as a duplicate: Shopify debounces
+identical payloads that arrive close together. The documents and their recorded answers are pinned with the receivers
+(the Pro connectors' push task) and checked on the owner's dev store at article capture.
+
+**Logs and secrets.** No secret, signature header value, generated `pushId` or body text appears in an answer, a log
+line, an error or a warning. The warning for a body that can't be read names the source, the receiver and the topic
+only, the topic passed through `quoteSafely` (it is the sender's text). The fixtures list in `expected.absent` the texts that must appear nowhere.
+
+### 11.8 What re-reading the providers changed
+
+Shopify's HTTPS delivery, delivery structure, verification, payload customisation and troubleshooting pages, the
+2026-10 `webhookSubscriptionCreate`, `webhookSubscriptions` and `WebhookSubscriptionTopic` reference and the 2026-10
+webhook payload reference, WooCommerce's webhook page and REST API webhook section, and the code of WooCommerce 11.0.2
+(`WC_Webhook`, `wc-webhook-functions.php`), were read on 2026-12-24. Deliveries were recorded from a throwaway
+WooCommerce 11.0.2 (the pinned test zip of WordPress Pro) on WordPress 6.9.12 (the fixtures README). Implementers follow
+section 11.7 where it adds to the appendix:
+
+- **WooCommerce's delivery ID** is unique per webhook per second only (D53).
+- **WooCommerce disables at the 7th consecutive failure**; `2xx`, `301` and `302` count as success (D53).
+- **The ping** is recorded: form-encoded, unsigned, and it must get exactly `200` (D53).
+- **Variations.** Saving a variation, through the CRUD layer or the REST API, delivers `product.updated` with the
+  variation's `id`, `type: "variation"` and its `parent_id` (the appendix's F6, now recorded). WooCommerce builds the
+  body at delivery time, so a variation or product deleted before then comes as `parent_id` 0 or a REST error (D53).
+- **`product.deleted`** fires on a move to the trash with `{"id":<n>}`; a permanent deletion fires none. So a product
+  deleted outright (or emptied from the trash) stays until the next full refresh, at most a day later.
+- **Shopify's verification**: the client secret, the raw body before any parser, base64, constant time; never an empty
+  key. Retries keep `X-Shopify-Webhook-Id`; deliveries of other subscriptions for one action share
+  `X-Shopify-Event-Id`. After a client-secret rotation Shopify may sign with the old secret for up to an hour; the
+  core has only the credential's current secret, so those deliveries get `401` and Shopify's retries (re-signed, same
+  webhook ID) carry them once it switches. That retries are re-signed isn't documented: the owner's dev-store check at
+  article capture rotates the secret once and records it, and if they aren't, the receiver gets a previous
+  `clientSecret` for an hour as WooCommerce's previous secret works. The other way round, deliveries signed with the
+  new secret get `401` until the credential holds it; once a delivery's retries run out Shopify removes the
+  subscription (section 11.1), and the daily full refresh recreates it (section 11.7, "Shopify subscriptions").
+- **Shopify's webhook API version** is the app's, not set per subscription, so `x-shopify-api-version` may differ from
+  `2026-10`; the receiver reads only `id` and `admin_graphql_api_id`, which every version has.
+- **`X-Shopify-Triggered-At`** has no documented format for these deliveries; the Events example gives
+  `2026-11-26T12:34:56Z`, so section 11.7 reads any RFC 3339 time and skips the check when it can't.

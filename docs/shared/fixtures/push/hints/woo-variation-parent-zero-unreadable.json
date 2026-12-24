@@ -1,0 +1,20 @@
+{
+	"description": "Recorded from WooCommerce 11.0.2: variation 25 was deleted before WooCommerce built the body, so it has type variation and parent_id 0. It can't name the parent, so it can't be read.",
+	"receiver": "woocommerce",
+	"config": {
+		"store": "https://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567",
+		"resource": "products",
+		"push": true
+	},
+	"headers": {
+		"content-type": "application/json",
+		"x-wc-webhook-topic": "product.updated",
+		"x-wc-webhook-resource": "product",
+		"x-wc-webhook-event": "updated"
+	},
+	"body": "{\"id\":25,\"name\":\"\",\"slug\":\"\",\"permalink\":false,\"date_created\":null,\"date_created_gmt\":null,\"date_modified\":null,\"date_modified_gmt\":null,\"type\":\"variation\",\"status\":false,\"featured\":false,\"catalog_visibility\":null,\"description\":\"\",\"short_description\":\"\",\"sku\":\"\",\"price\":\"\",\"regular_price\":\"\",\"sale_price\":\"\",\"date_on_sale_from\":null,\"date_on_sale_from_gmt\":null,\"date_on_sale_to\":null,\"date_on_sale_to_gmt\":null,\"on_sale\":false,\"purchasable\":false,\"total_sales\":\"0\",\"virtual\":false,\"downloadable\":false,\"downloads\":[],\"download_limit\":-1,\"download_expiry\":-1,\"external_url\":\"\",\"button_text\":\"\",\"tax_status\":\"taxable\",\"tax_class\":\"\",\"manage_stock\":false,\"stock_quantity\":null,\"backorders\":\"no\",\"backorders_allowed\":false,\"backordered\":false,\"low_stock_amount\":null,\"sold_individually\":false,\"weight\":\"\",\"dimensions\":{\"length\":\"\",\"width\":\"\",\"height\":\"\"},\"shipping_required\":true,\"shipping_taxable\":true,\"shipping_class\":\"\",\"shipping_class_id\":\"\",\"reviews_allowed\":true,\"average_rating\":\"0.00\",\"rating_count\":0,\"upsell_ids\":[],\"cross_sell_ids\":[],\"parent_id\":0,\"purchase_note\":\"\",\"categories\":[],\"brands\":[],\"tags\":[],\"images\":[],\"attributes\":[],\"default_attributes\":[],\"variations\":[],\"grouped_products\":[],\"menu_order\":0,\"price_html\":\"\",\"related_ids\":[],\"meta_data\":[],\"stock_status\":\"instock\",\"has_options\":false,\"post_password\":\"\",\"global_unique_id\":\"\",\"_links\":{\"self\":[{\"href\":\"https:\\/\\/shop.example.com\\/wp-json\\/wc\\/v3\\/products\\/25\",\"targetHints\":{\"allow\":[\"GET\"]}}],\"collection\":[{\"href\":\"https:\\/\\/shop.example.com\\/wp-json\\/wc\\/v3\\/products\"}]}}",
+	"expected": {
+		"error": "unreadable"
+	}
+}

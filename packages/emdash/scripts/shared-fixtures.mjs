@@ -5,8 +5,8 @@
 //   node packages/emdash/scripts/shared-fixtures.mjs           writes the fixtures
 //   node packages/emdash/scripts/shared-fixtures.mjs --check   exits 1 if a fixture is stale,
 //                                                              a preset file is invalid, or a
-//                                                              connector, rich-text or OAuth
-//                                                              fixture is malformed
+//                                                              connector, rich-text, OAuth or
+//                                                              push fixture is malformed
 //
 // The engine's TypeScript is bundled with the workspace's esbuild (Astro's dependency); its npm
 // dependencies stay external and resolve from packages/emdash/node_modules.
@@ -386,6 +386,47 @@ const oauthIssues = oauthProblems(oauthDir);
 if (oauthIssues.length > 0) {
 	for (const p of oauthIssues) console.error(`invalid oauth fixture: ${p}`);
 	console.error("Fix the OAuth fixtures: docs/shared/fixtures/README.md gives the layout");
+	process.exit(1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// docs/shared/fixtures/push/: hand-written and normative too (connectors.md section 11, the
+// fixtures README). Two checks only, with --check too: every .json file under it is valid JSON,
+// and signatures.json, receive/, hints/ and inbox/ are there. `--push <dir>` checks another
+// folder (the unit test's broken copy).
+// ---------------------------------------------------------------------------------------------
+
+const pushAt = process.argv.indexOf("--push");
+if (pushAt !== -1 && !process.argv[pushAt + 1]) {
+	console.error("--push needs a folder: --push <dir>");
+	process.exit(2);
+}
+const pushDir = pushAt === -1 ? join(outDir, "push") : process.argv[pushAt + 1];
+
+function pushProblems(dir) {
+	const shown = (p) => relative(repo, p).split(sep).join("/");
+	const problems = [];
+	for (const needed of ["signatures.json", "receive", "hints", "inbox"]) {
+		try {
+			statSync(join(dir, needed));
+		} catch {
+			problems.push(`${shown(dir)}: has no ${needed}`);
+		}
+	}
+	for (const file of filesUnder(dir).filter((p) => p.endsWith(".json"))) {
+		try {
+			JSON.parse(readFileSync(file, "utf8"));
+		} catch (e) {
+			problems.push(`${shown(file)}: not valid JSON: ${e.message}`);
+		}
+	}
+	return problems.sort();
+}
+
+const pushIssues = pushProblems(pushDir);
+if (pushIssues.length > 0) {
+	for (const p of pushIssues) console.error(`invalid push fixture: ${p}`);
+	console.error("Fix the push fixtures: docs/shared/fixtures/README.md gives the layout");
 	process.exit(1);
 }
 
@@ -4886,9 +4927,9 @@ files.set("preset-cases.json", json(presetCases));
 files.set("children-cases.json", json(await engine.childrenCases()));
 
 // ---------------------------------------------------------------------------------------------
-// Write the fixtures, or with --check compare them. README.md, connectors/, rich-text/, oauth/ and
-// the samples presets/*.xml and presets/*.jsonl are written by hand (the fixtures README), so they are neither
-// compared nor removed (connectors/, rich-text/ and oauth/ have their own checks above).
+// Write the fixtures, or with --check compare them. README.md, connectors/, rich-text/, oauth/, push/
+// and the samples presets/*.xml and presets/*.jsonl are written by hand (the fixtures README), so they are
+// neither compared nor removed (connectors/, rich-text/, oauth/ and push/ have their own checks above).
 // ---------------------------------------------------------------------------------------------
 
 const handWritten = (p) =>
@@ -4896,6 +4937,7 @@ const handWritten = (p) =>
 	p.startsWith("connectors/") ||
 	p.startsWith("rich-text/") ||
 	p.startsWith("oauth/") ||
+	p.startsWith("push/") ||
 	/^presets\/[^/]+\.(xml|jsonl)$/.test(p);
 
 function existing(dir) {

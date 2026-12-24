@@ -1,0 +1,21 @@
+{
+	"description": "The config's shop as typed, with spaces and capitals: the check compares section 2.19.8's parsed shop (trimmed, lower-cased), so the delivery is the configured shop's.",
+	"receiver": "shopify",
+	"config": {
+		"shop": " Flux-Fixture-Shop.MyShopify.com ",
+		"auth": "client-credentials",
+		"resource": "products",
+		"push": true
+	},
+	"headers": {
+		"content-type": "application/json",
+		"x-shopify-topic": "products/update",
+		"x-shopify-shop-domain": "flux-fixture-shop.myshopify.com"
+	},
+	"body": "{\"id\":7710000000001,\"admin_graphql_api_id\":\"gid://shopify/Product/7710000000001\",\"updated_at\":\"2026-12-01T06:59:58-05:00\"}",
+	"expected": {
+		"recordIds": [
+			"gid://shopify/Product/7710000000001"
+		]
+	}
+}

@@ -1,0 +1,87 @@
+{
+	"description": "599 hints stored this minute. Storing 5 makes 600; 5 again is pending and doesn't count; 6 is past the rate and sets overflow, which doesn't count either.",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 0,
+			"seq": 4,
+			"readMark": 4,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
+			"recent": []
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 599,
+		"committed": null
+	},
+	"steps": [
+		{
+			"op": "record",
+			"now": "2026-12-01T12:00:00.000Z",
+			"recordId": 5,
+			"deliveryKey": "k1",
+			"expect": {
+				"result": "stored",
+				"seq": 5
+			}
+		},
+		{
+			"op": "record",
+			"now": "2026-12-01T12:00:01.000Z",
+			"recordId": 5,
+			"deliveryKey": "k2",
+			"expect": {
+				"result": "pending"
+			}
+		},
+		{
+			"op": "record",
+			"now": "2026-12-01T12:00:02.000Z",
+			"recordId": 6,
+			"deliveryKey": "k3",
+			"expect": {
+				"result": "overflow"
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 1,
+			"seq": 6,
+			"readMark": 4,
+			"inflight": [],
+			"overflow": true,
+			"overflowSeq": 6,
+			"lastDeliveryAt": "2026-12-01T12:00:02.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"k1",
+				"k2",
+				"k3"
+			]
+		},
+		"rows": [
+			{
+				"seq": 5,
+				"recordId": 5,
+				"receivedAt": "2026-12-01T12:00:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 5,
+				"seq": 5
+			}
+		],
+		"rate": 600
+	}
+}

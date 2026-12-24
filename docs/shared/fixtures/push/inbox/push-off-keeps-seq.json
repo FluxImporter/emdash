@@ -1,0 +1,111 @@
+{
+	"description": "Push is turned off with two rows, a pending overflow and a reservation in flight: the rows go, the meta record stays with readMark = seq, so every surviving marker is stale. Turned on again, a delivery for 7 (whose old marker says 6) is stored, not taken as pending.",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 2,
+			"seq": 9,
+			"readMark": 5,
+			"inflight": [
+				{
+					"seq": 9,
+					"at": "2026-12-01T11:59:59.000Z"
+				}
+			],
+			"overflow": true,
+			"overflowSeq": 8,
+			"lastDeliveryAt": "2026-12-01T11:59:00.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"k0"
+			]
+		},
+		"rows": [
+			{
+				"seq": 6,
+				"recordId": 7,
+				"receivedAt": "2026-12-01T11:58:00.000Z"
+			},
+			{
+				"seq": 7,
+				"recordId": 8,
+				"receivedAt": "2026-12-01T11:59:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 7,
+				"seq": 6
+			},
+			{
+				"recordId": 8,
+				"seq": 7
+			}
+		],
+		"rate": 0,
+		"committed": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z",
+			"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+			"count": 3,
+			"inboxMark": 5
+		}
+	},
+	"steps": [
+		{
+			"op": "pushOff",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"deleted": 2
+			}
+		},
+		{
+			"op": "record",
+			"now": "2026-12-01T12:01:00.000Z",
+			"recordId": 7,
+			"deliveryKey": "k1",
+			"expect": {
+				"result": "stored",
+				"seq": 10
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 1,
+			"seq": 10,
+			"readMark": 9,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T12:01:00.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"k1"
+			]
+		},
+		"rows": [
+			{
+				"seq": 10,
+				"recordId": 7,
+				"receivedAt": "2026-12-01T12:01:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 7,
+				"seq": 10
+			},
+			{
+				"recordId": 8,
+				"seq": 7
+			}
+		],
+		"rate": 0
+	}
+}

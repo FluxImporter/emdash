@@ -1,0 +1,196 @@
+[
+	{
+		"receiver": "shopify",
+		"name": "shopify-recipe",
+		"source": "Flux, by Shopify's documented recipe: base64 HMAC-SHA256 of the raw body with the client secret. Shopify publishes no worked vector.",
+		"secret": "test-shopify-client-secret-not-real",
+		"headers": {
+			"x-shopify-topic": "products/update",
+			"x-shopify-hmac-sha256": "tx4Xh5njww8oJ4VYH+cYDKHISGdKIFmf6ytfR7xYVZ8="
+		},
+		"body": "eyJpZCI6NzcxMDAwMDAwMDAwMSwiYWRtaW5fZ3JhcGhxbF9hcGlfaWQiOiJnaWQ6Ly9zaG9waWZ5L1Byb2R1Y3QvNzcxMDAwMDAwMDAwMSIsInVwZGF0ZWRfYXQiOiIyMDI2LTEyLTAxVDA2OjU5OjU4LTA1OjAwIn0=",
+		"valid": true
+	},
+	{
+		"receiver": "shopify",
+		"name": "shopify-tampered-body",
+		"source": "Flux: shopify-recipe's header over a body with one digit changed",
+		"secret": "test-shopify-client-secret-not-real",
+		"headers": {
+			"x-shopify-topic": "products/update",
+			"x-shopify-hmac-sha256": "tx4Xh5njww8oJ4VYH+cYDKHISGdKIFmf6ytfR7xYVZ8="
+		},
+		"body": "eyJpZCI6NzcxMDAwMDAwMDAwMiwiYWRtaW5fZ3JhcGhxbF9hcGlfaWQiOiJnaWQ6Ly9zaG9waWZ5L1Byb2R1Y3QvNzcxMDAwMDAwMDAwMSIsInVwZGF0ZWRfYXQiOiIyMDI2LTEyLTAxVDA2OjU5OjU4LTA1OjAwIn0=",
+		"valid": false
+	},
+	{
+		"receiver": "shopify",
+		"name": "shopify-header-name-case",
+		"source": "Flux: shopify-recipe with the header name as X-Shopify-Hmac-SHA256 (names are compared case-insensitively)",
+		"secret": "test-shopify-client-secret-not-real",
+		"headers": {
+			"X-Shopify-Topic": "products/update",
+			"X-Shopify-Hmac-SHA256": "tx4Xh5njww8oJ4VYH+cYDKHISGdKIFmf6ytfR7xYVZ8="
+		},
+		"body": "eyJpZCI6NzcxMDAwMDAwMDAwMSwiYWRtaW5fZ3JhcGhxbF9hcGlfaWQiOiJnaWQ6Ly9zaG9waWZ5L1Byb2R1Y3QvNzcxMDAwMDAwMDAwMSIsInVwZGF0ZWRfYXQiOiIyMDI2LTEyLTAxVDA2OjU5OjU4LTA1OjAwIn0=",
+		"valid": true
+	},
+	{
+		"receiver": "shopify",
+		"name": "shopify-hex-digest",
+		"source": "Flux: the right HMAC in lower-case hex instead of base64",
+		"secret": "test-shopify-client-secret-not-real",
+		"headers": {
+			"x-shopify-topic": "products/update",
+			"x-shopify-hmac-sha256": "b71e178799e3c30f282785581fe7180ca1c848674a20599feb2b5f47bc58559f"
+		},
+		"body": "eyJpZCI6NzcxMDAwMDAwMDAwMSwiYWRtaW5fZ3JhcGhxbF9hcGlfaWQiOiJnaWQ6Ly9zaG9waWZ5L1Byb2R1Y3QvNzcxMDAwMDAwMDAwMSIsInVwZGF0ZWRfYXQiOiIyMDI2LTEyLTAxVDA2OjU5OjU4LTA1OjAwIn0=",
+		"valid": false
+	},
+	{
+		"receiver": "shopify",
+		"name": "shopify-empty-secret",
+		"source": "Flux: an empty secret never verifies, even against the HMAC an empty key gives",
+		"secret": "",
+		"headers": {
+			"x-shopify-topic": "products/update",
+			"x-shopify-hmac-sha256": "ERJ2vicKpvx2NQDYZyxrs2PCHHAOPba4bt2N7Lo+Tpo="
+		},
+		"body": "eyJpZCI6NzcxMDAwMDAwMDAwMSwiYWRtaW5fZ3JhcGhxbF9hcGlfaWQiOiJnaWQ6Ly9zaG9waWZ5L1Byb2R1Y3QvNzcxMDAwMDAwMDAwMSIsInVwZGF0ZWRfYXQiOiIyMDI2LTEyLTAxVDA2OjU5OjU4LTA1OjAwIn0=",
+		"valid": false
+	},
+	{
+		"receiver": "shopify",
+		"name": "shopify-non-canonical-base64",
+		"source": "Flux: shopify-recipe's HMAC with the unused bits of its last base64 character set; it decodes to the same bytes but isn't the canonical encoding",
+		"secret": "test-shopify-client-secret-not-real",
+		"headers": {
+			"x-shopify-topic": "products/update",
+			"x-shopify-hmac-sha256": "tx4Xh5njww8oJ4VYH+cYDKHISGdKIFmf6ytfR7xYVZ9="
+		},
+		"body": "eyJpZCI6NzcxMDAwMDAwMDAwMSwiYWRtaW5fZ3JhcGhxbF9hcGlfaWQiOiJnaWQ6Ly9zaG9waWZ5L1Byb2R1Y3QvNzcxMDAwMDAwMDAwMSIsInVwZGF0ZWRfYXQiOiIyMDI2LTEyLTAxVDA2OjU5OjU4LTA1OjAwIn0=",
+		"valid": false
+	},
+	{
+		"receiver": "woocommerce",
+		"name": "woocommerce-recorded",
+		"source": "Recorded from WooCommerce 11.0.2: a product.updated delivery for a variation, headers and body as sent",
+		"secret": "fixture-woocommerce-webhook-secret-0123456789abcdef0123456789abcdef",
+		"headers": {
+			"content-type": "application/json",
+			"x-wc-webhook-source": "http://localhost:9455/",
+			"x-wc-webhook-topic": "product.updated",
+			"x-wc-webhook-resource": "product",
+			"x-wc-webhook-event": "updated",
+			"x-wc-webhook-signature": "/6vNf9fnOyEpnTUzAO4S+kmfjpvJwdG8sYOs1qFsrO8=",
+			"x-wc-webhook-id": "10",
+			"x-wc-webhook-delivery-id": "dcccbf05f496847c1ca3a5a87381c1de",
+			"content-length": "2036"
+		},
+		"body": "eyJpZCI6MjQsIm5hbWUiOiJQdXNoIHZhcmlhYmxlIC0gUyIsInNsdWciOiJwdXNoLXZhcmlhYmxlLXMiLCJwZXJtYWxpbmsiOiJodHRwOlwvXC9sb2NhbGhvc3Q6OTQ1NVwvcHJvZHVjdFwvcHVzaC12YXJpYWJsZVwvP2F0dHJpYnV0ZV9zaXplPVMiLCJkYXRlX2NyZWF0ZWQiOiIyMDI2LTEyLTI0VDA5OjE1OjAxIiwiZGF0ZV9jcmVhdGVkX2dtdCI6IjIwMjYtMTItMjRUMDk6MTU6MDEiLCJkYXRlX21vZGlmaWVkIjoiMjAyNi0xMi0yNFQwOToxNToxMyIsImRhdGVfbW9kaWZpZWRfZ210IjoiMjAyNi0xMi0yNFQwOToxNToxMyIsInR5cGUiOiJ2YXJpYXRpb24iLCJzdGF0dXMiOiJwdWJsaXNoIiwiZmVhdHVyZWQiOmZhbHNlLCJjYXRhbG9nX3Zpc2liaWxpdHkiOiJ2aXNpYmxlIiwiZGVzY3JpcHRpb24iOiIiLCJzaG9ydF9kZXNjcmlwdGlvbiI6IiIsInNrdSI6IiIsInByaWNlIjoiMjEuMDAiLCJyZWd1bGFyX3ByaWNlIjoiMjEuMDAiLCJzYWxlX3ByaWNlIjoiIiwiZGF0ZV9vbl9zYWxlX2Zyb20iOm51bGwsImRhdGVfb25fc2FsZV9mcm9tX2dtdCI6bnVsbCwiZGF0ZV9vbl9zYWxlX3RvIjpudWxsLCJkYXRlX29uX3NhbGVfdG9fZ210IjpudWxsLCJvbl9zYWxlIjpmYWxzZSwicHVyY2hhc2FibGUiOnRydWUsInRvdGFsX3NhbGVzIjoiMCIsInZpcnR1YWwiOmZhbHNlLCJkb3dubG9hZGFibGUiOmZhbHNlLCJkb3dubG9hZHMiOltdLCJkb3dubG9hZF9saW1pdCI6LTEsImRvd25sb2FkX2V4cGlyeSI6LTEsImV4dGVybmFsX3VybCI6IiIsImJ1dHRvbl90ZXh0IjoiIiwidGF4X3N0YXR1cyI6InRheGFibGUiLCJ0YXhfY2xhc3MiOiIiLCJtYW5hZ2Vfc3RvY2siOmZhbHNlLCJzdG9ja19xdWFudGl0eSI6bnVsbCwiYmFja29yZGVycyI6Im5vIiwiYmFja29yZGVyc19hbGxvd2VkIjpmYWxzZSwiYmFja29yZGVyZWQiOmZhbHNlLCJsb3dfc3RvY2tfYW1vdW50IjpudWxsLCJzb2xkX2luZGl2aWR1YWxseSI6ZmFsc2UsIndlaWdodCI6IiIsImRpbWVuc2lvbnMiOnsibGVuZ3RoIjoiIiwid2lkdGgiOiIiLCJoZWlnaHQiOiIifSwic2hpcHBpbmdfcmVxdWlyZWQiOnRydWUsInNoaXBwaW5nX3RheGFibGUiOnRydWUsInNoaXBwaW5nX2NsYXNzIjoiIiwic2hpcHBpbmdfY2xhc3NfaWQiOjAsInJldmlld3NfYWxsb3dlZCI6ZmFsc2UsImF2ZXJhZ2VfcmF0aW5nIjoiMC4wMCIsInJhdGluZ19jb3VudCI6MCwidXBzZWxsX2lkcyI6W10sImNyb3NzX3NlbGxfaWRzIjpbXSwicGFyZW50X2lkIjoyMywicHVyY2hhc2Vfbm90ZSI6IiIsImNhdGVnb3JpZXMiOltdLCJicmFuZHMiOltdLCJ0YWdzIjpbXSwiaW1hZ2VzIjpbXSwiYXR0cmlidXRlcyI6W3siaWQiOjAsIm5hbWUiOiJTaXplIiwic2x1ZyI6InNpemUiLCJvcHRpb24iOiJTIn1dLCJkZWZhdWx0X2F0dHJpYnV0ZXMiOltdLCJ2YXJpYXRpb25zIjpbXSwiZ3JvdXBlZF9wcm9kdWN0cyI6W10sIm1lbnVfb3JkZXIiOjAsInByaWNlX2h0bWwiOiI8c3BhbiBjbGFzcz1cIndvb2NvbW1lcmNlLVByaWNlLWFtb3VudCBhbW91bnRcIj48YmRpPjxzcGFuIGNsYXNzPVwid29vY29tbWVyY2UtUHJpY2UtY3VycmVuY3lTeW1ib2xcIiB0cmFuc2xhdGU9XCJub1wiPiYjMzY7PFwvc3Bhbj4yMS4wMDxcL2JkaT48XC9zcGFuPiIsInJlbGF0ZWRfaWRzIjpbXSwibWV0YV9kYXRhIjpbXSwic3RvY2tfc3RhdHVzIjoiaW5zdG9jayIsImhhc19vcHRpb25zIjpmYWxzZSwicG9zdF9wYXNzd29yZCI6IiIsImdsb2JhbF91bmlxdWVfaWQiOiIiLCJfbGlua3MiOnsic2VsZiI6W3siaHJlZiI6Imh0dHA6XC9cL2xvY2FsaG9zdDo5NDU1XC93cC1qc29uXC93Y1wvdjNcL3Byb2R1Y3RzXC8yNCIsInRhcmdldEhpbnRzIjp7ImFsbG93IjpbIkdFVCIsIlBPU1QiLCJQVVQiLCJQQVRDSCIsIkRFTEVURSJdfX1dLCJjb2xsZWN0aW9uIjpbeyJocmVmIjoiaHR0cDpcL1wvbG9jYWxob3N0Ojk0NTVcL3dwLWpzb25cL3djXC92M1wvcHJvZHVjdHMifV0sInVwIjpbeyJocmVmIjoiaHR0cDpcL1wvbG9jYWxob3N0Ojk0NTVcL3dwLWpzb25cL3djXC92M1wvcHJvZHVjdHNcLzIzIn1dfX0=",
+		"valid": true
+	},
+	{
+		"receiver": "woocommerce",
+		"name": "woocommerce-tampered-body",
+		"source": "Flux: woocommerce-recorded's signature over the body with its price changed (content-length follows the body)",
+		"secret": "fixture-woocommerce-webhook-secret-0123456789abcdef0123456789abcdef",
+		"headers": {
+			"content-type": "application/json",
+			"x-wc-webhook-source": "http://localhost:9455/",
+			"x-wc-webhook-topic": "product.updated",
+			"x-wc-webhook-resource": "product",
+			"x-wc-webhook-event": "updated",
+			"x-wc-webhook-signature": "/6vNf9fnOyEpnTUzAO4S+kmfjpvJwdG8sYOs1qFsrO8=",
+			"x-wc-webhook-id": "10",
+			"x-wc-webhook-delivery-id": "dcccbf05f496847c1ca3a5a87381c1de",
+			"content-length": "2035"
+		},
+		"body": "eyJpZCI6MjQsIm5hbWUiOiJQdXNoIHZhcmlhYmxlIC0gUyIsInNsdWciOiJwdXNoLXZhcmlhYmxlLXMiLCJwZXJtYWxpbmsiOiJodHRwOlwvXC9sb2NhbGhvc3Q6OTQ1NVwvcHJvZHVjdFwvcHVzaC12YXJpYWJsZVwvP2F0dHJpYnV0ZV9zaXplPVMiLCJkYXRlX2NyZWF0ZWQiOiIyMDI2LTEyLTI0VDA5OjE1OjAxIiwiZGF0ZV9jcmVhdGVkX2dtdCI6IjIwMjYtMTItMjRUMDk6MTU6MDEiLCJkYXRlX21vZGlmaWVkIjoiMjAyNi0xMi0yNFQwOToxNToxMyIsImRhdGVfbW9kaWZpZWRfZ210IjoiMjAyNi0xMi0yNFQwOToxNToxMyIsInR5cGUiOiJ2YXJpYXRpb24iLCJzdGF0dXMiOiJwdWJsaXNoIiwiZmVhdHVyZWQiOmZhbHNlLCJjYXRhbG9nX3Zpc2liaWxpdHkiOiJ2aXNpYmxlIiwiZGVzY3JpcHRpb24iOiIiLCJzaG9ydF9kZXNjcmlwdGlvbiI6IiIsInNrdSI6IiIsInByaWNlIjoiMS4wMCIsInJlZ3VsYXJfcHJpY2UiOiIyMS4wMCIsInNhbGVfcHJpY2UiOiIiLCJkYXRlX29uX3NhbGVfZnJvbSI6bnVsbCwiZGF0ZV9vbl9zYWxlX2Zyb21fZ210IjpudWxsLCJkYXRlX29uX3NhbGVfdG8iOm51bGwsImRhdGVfb25fc2FsZV90b19nbXQiOm51bGwsIm9uX3NhbGUiOmZhbHNlLCJwdXJjaGFzYWJsZSI6dHJ1ZSwidG90YWxfc2FsZXMiOiIwIiwidmlydHVhbCI6ZmFsc2UsImRvd25sb2FkYWJsZSI6ZmFsc2UsImRvd25sb2FkcyI6W10sImRvd25sb2FkX2xpbWl0IjotMSwiZG93bmxvYWRfZXhwaXJ5IjotMSwiZXh0ZXJuYWxfdXJsIjoiIiwiYnV0dG9uX3RleHQiOiIiLCJ0YXhfc3RhdHVzIjoidGF4YWJsZSIsInRheF9jbGFzcyI6IiIsIm1hbmFnZV9zdG9jayI6ZmFsc2UsInN0b2NrX3F1YW50aXR5IjpudWxsLCJiYWNrb3JkZXJzIjoibm8iLCJiYWNrb3JkZXJzX2FsbG93ZWQiOmZhbHNlLCJiYWNrb3JkZXJlZCI6ZmFsc2UsImxvd19zdG9ja19hbW91bnQiOm51bGwsInNvbGRfaW5kaXZpZHVhbGx5IjpmYWxzZSwid2VpZ2h0IjoiIiwiZGltZW5zaW9ucyI6eyJsZW5ndGgiOiIiLCJ3aWR0aCI6IiIsImhlaWdodCI6IiJ9LCJzaGlwcGluZ19yZXF1aXJlZCI6dHJ1ZSwic2hpcHBpbmdfdGF4YWJsZSI6dHJ1ZSwic2hpcHBpbmdfY2xhc3MiOiIiLCJzaGlwcGluZ19jbGFzc19pZCI6MCwicmV2aWV3c19hbGxvd2VkIjpmYWxzZSwiYXZlcmFnZV9yYXRpbmciOiIwLjAwIiwicmF0aW5nX2NvdW50IjowLCJ1cHNlbGxfaWRzIjpbXSwiY3Jvc3Nfc2VsbF9pZHMiOltdLCJwYXJlbnRfaWQiOjIzLCJwdXJjaGFzZV9ub3RlIjoiIiwiY2F0ZWdvcmllcyI6W10sImJyYW5kcyI6W10sInRhZ3MiOltdLCJpbWFnZXMiOltdLCJhdHRyaWJ1dGVzIjpbeyJpZCI6MCwibmFtZSI6IlNpemUiLCJzbHVnIjoic2l6ZSIsIm9wdGlvbiI6IlMifV0sImRlZmF1bHRfYXR0cmlidXRlcyI6W10sInZhcmlhdGlvbnMiOltdLCJncm91cGVkX3Byb2R1Y3RzIjpbXSwibWVudV9vcmRlciI6MCwicHJpY2VfaHRtbCI6IjxzcGFuIGNsYXNzPVwid29vY29tbWVyY2UtUHJpY2UtYW1vdW50IGFtb3VudFwiPjxiZGk+PHNwYW4gY2xhc3M9XCJ3b29jb21tZXJjZS1QcmljZS1jdXJyZW5jeVN5bWJvbFwiIHRyYW5zbGF0ZT1cIm5vXCI+JiMzNjs8XC9zcGFuPjIxLjAwPFwvYmRpPjxcL3NwYW4+IiwicmVsYXRlZF9pZHMiOltdLCJtZXRhX2RhdGEiOltdLCJzdG9ja19zdGF0dXMiOiJpbnN0b2NrIiwiaGFzX29wdGlvbnMiOmZhbHNlLCJwb3N0X3Bhc3N3b3JkIjoiIiwiZ2xvYmFsX3VuaXF1ZV9pZCI6IiIsIl9saW5rcyI6eyJzZWxmIjpbeyJocmVmIjoiaHR0cDpcL1wvbG9jYWxob3N0Ojk0NTVcL3dwLWpzb25cL3djXC92M1wvcHJvZHVjdHNcLzI0IiwidGFyZ2V0SGludHMiOnsiYWxsb3ciOlsiR0VUIiwiUE9TVCIsIlBVVCIsIlBBVENIIiwiREVMRVRFIl19fV0sImNvbGxlY3Rpb24iOlt7ImhyZWYiOiJodHRwOlwvXC9sb2NhbGhvc3Q6OTQ1NVwvd3AtanNvblwvd2NcL3YzXC9wcm9kdWN0cyJ9XSwidXAiOlt7ImhyZWYiOiJodHRwOlwvXC9sb2NhbGhvc3Q6OTQ1NVwvd3AtanNvblwvd2NcL3YzXC9wcm9kdWN0c1wvMjMifV19fQ==",
+		"valid": false
+	},
+	{
+		"receiver": "woocommerce",
+		"name": "woocommerce-ping",
+		"source": "Recorded from WooCommerce 11.0.2: the ping sent when an active webhook is saved, unsigned",
+		"secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		"headers": {
+			"content-type": "application/x-www-form-urlencoded",
+			"content-length": "13"
+		},
+		"body": "d2ViaG9va19pZD0xMA==",
+		"valid": "ping"
+	},
+	{
+		"receiver": "woocommerce",
+		"name": "woocommerce-signed-with-current-after-rotation",
+		"source": "Flux: the new secret verifies during the 24 hours",
+		"secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		"previous": {
+			"secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+			"rotatedAt": "2026-11-30T13:00:00.000Z"
+		},
+		"now": "2026-12-01T12:00:00.000Z",
+		"headers": {
+			"content-type": "application/json",
+			"content-length": "1944",
+			"x-wc-webhook-source": "https://shop.example.com/",
+			"x-wc-webhook-topic": "product.updated",
+			"x-wc-webhook-resource": "product",
+			"x-wc-webhook-event": "updated",
+			"x-wc-webhook-signature": "Ee370+C+s+Ofet3loE13zskJh6JUSJ+8tflFw9hSiao=",
+			"x-wc-webhook-id": "10",
+			"x-wc-webhook-delivery-id": "dcccbf05f496847c1ca3a5a87381c1de"
+		},
+		"body": "eyJpZCI6MjIsIm5hbWUiOiJQdXNoIHNpbXBsZSIsInNsdWciOiJwdXNoLXNpbXBsZSIsInBlcm1hbGluayI6Imh0dHBzOlwvXC9zaG9wLmV4YW1wbGUuY29tXC9wcm9kdWN0XC9wdXNoLXNpbXBsZVwvIiwiZGF0ZV9jcmVhdGVkIjoiMjAyNi0xMi0yNFQwOToxNTowMCIsImRhdGVfY3JlYXRlZF9nbXQiOiIyMDI2LTEyLTI0VDA5OjE1OjAwIiwiZGF0ZV9tb2RpZmllZCI6IjIwMjYtMTItMjRUMDk6MTU6MjEiLCJkYXRlX21vZGlmaWVkX2dtdCI6IjIwMjYtMTItMjRUMDk6MTU6MjEiLCJ0eXBlIjoic2ltcGxlIiwic3RhdHVzIjoicHVibGlzaCIsImZlYXR1cmVkIjpmYWxzZSwiY2F0YWxvZ192aXNpYmlsaXR5IjoidmlzaWJsZSIsImRlc2NyaXB0aW9uIjoiIiwic2hvcnRfZGVzY3JpcHRpb24iOiIiLCJza3UiOiIiLCJwcmljZSI6IjEyLjAwIiwicmVndWxhcl9wcmljZSI6IjEyLjAwIiwic2FsZV9wcmljZSI6IiIsImRhdGVfb25fc2FsZV9mcm9tIjpudWxsLCJkYXRlX29uX3NhbGVfZnJvbV9nbXQiOm51bGwsImRhdGVfb25fc2FsZV90byI6bnVsbCwiZGF0ZV9vbl9zYWxlX3RvX2dtdCI6bnVsbCwib25fc2FsZSI6ZmFsc2UsInB1cmNoYXNhYmxlIjp0cnVlLCJ0b3RhbF9zYWxlcyI6MCwidmlydHVhbCI6ZmFsc2UsImRvd25sb2FkYWJsZSI6ZmFsc2UsImRvd25sb2FkcyI6W10sImRvd25sb2FkX2xpbWl0IjotMSwiZG93bmxvYWRfZXhwaXJ5IjotMSwiZXh0ZXJuYWxfdXJsIjoiIiwiYnV0dG9uX3RleHQiOiIiLCJ0YXhfc3RhdHVzIjoidGF4YWJsZSIsInRheF9jbGFzcyI6IiIsIm1hbmFnZV9zdG9jayI6ZmFsc2UsInN0b2NrX3F1YW50aXR5IjpudWxsLCJiYWNrb3JkZXJzIjoibm8iLCJiYWNrb3JkZXJzX2FsbG93ZWQiOmZhbHNlLCJiYWNrb3JkZXJlZCI6ZmFsc2UsImxvd19zdG9ja19hbW91bnQiOm51bGwsInNvbGRfaW5kaXZpZHVhbGx5IjpmYWxzZSwid2VpZ2h0IjoiIiwiZGltZW5zaW9ucyI6eyJsZW5ndGgiOiIiLCJ3aWR0aCI6IiIsImhlaWdodCI6IiJ9LCJzaGlwcGluZ19yZXF1aXJlZCI6dHJ1ZSwic2hpcHBpbmdfdGF4YWJsZSI6dHJ1ZSwic2hpcHBpbmdfY2xhc3MiOiIiLCJzaGlwcGluZ19jbGFzc19pZCI6MCwicmV2aWV3c19hbGxvd2VkIjp0cnVlLCJhdmVyYWdlX3JhdGluZyI6IjAuMDAiLCJyYXRpbmdfY291bnQiOjAsInVwc2VsbF9pZHMiOltdLCJjcm9zc19zZWxsX2lkcyI6W10sInBhcmVudF9pZCI6MCwicHVyY2hhc2Vfbm90ZSI6IiIsImNhdGVnb3JpZXMiOlt7ImlkIjoxNSwibmFtZSI6IlVuY2F0ZWdvcml6ZWQiLCJzbHVnIjoidW5jYXRlZ29yaXplZCJ9XSwiYnJhbmRzIjpbXSwidGFncyI6W10sImltYWdlcyI6W10sImF0dHJpYnV0ZXMiOltdLCJkZWZhdWx0X2F0dHJpYnV0ZXMiOltdLCJ2YXJpYXRpb25zIjpbXSwiZ3JvdXBlZF9wcm9kdWN0cyI6W10sIm1lbnVfb3JkZXIiOjAsInByaWNlX2h0bWwiOiI8c3BhbiBjbGFzcz1cIndvb2NvbW1lcmNlLVByaWNlLWFtb3VudCBhbW91bnRcIj48YmRpPjxzcGFuIGNsYXNzPVwid29vY29tbWVyY2UtUHJpY2UtY3VycmVuY3lTeW1ib2xcIiB0cmFuc2xhdGU9XCJub1wiPiYjMzY7PFwvc3Bhbj4xMi4wMDxcL2JkaT48XC9zcGFuPiIsInJlbGF0ZWRfaWRzIjpbMjNdLCJtZXRhX2RhdGEiOltdLCJzdG9ja19zdGF0dXMiOiJpbnN0b2NrIiwiaGFzX29wdGlvbnMiOmZhbHNlLCJwb3N0X3Bhc3N3b3JkIjoiIiwiZ2xvYmFsX3VuaXF1ZV9pZCI6IiIsIl9saW5rcyI6eyJzZWxmIjpbeyJocmVmIjoiaHR0cHM6XC9cL3Nob3AuZXhhbXBsZS5jb21cL3dwLWpzb25cL3djXC92M1wvcHJvZHVjdHNcLzIyIiwidGFyZ2V0SGludHMiOnsiYWxsb3ciOlsiR0VUIiwiUE9TVCIsIlBVVCIsIlBBVENIIiwiREVMRVRFIl19fV0sImNvbGxlY3Rpb24iOlt7ImhyZWYiOiJodHRwczpcL1wvc2hvcC5leGFtcGxlLmNvbVwvd3AtanNvblwvd2NcL3YzXC9wcm9kdWN0cyJ9XX19",
+		"valid": true
+	},
+	{
+		"receiver": "woocommerce",
+		"name": "woocommerce-previous-within-24h",
+		"source": "Flux: signed with the previous secret 1 ms before its 24 hours end. The core passes previous while now is before rotatedAt + 24 hours",
+		"secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		"previous": {
+			"secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+			"rotatedAt": "2026-11-30T12:00:00.001Z"
+		},
+		"now": "2026-12-01T12:00:00.000Z",
+		"headers": {
+			"content-type": "application/json",
+			"content-length": "1944",
+			"x-wc-webhook-source": "https://shop.example.com/",
+			"x-wc-webhook-topic": "product.updated",
+			"x-wc-webhook-resource": "product",
+			"x-wc-webhook-event": "updated",
+			"x-wc-webhook-signature": "bDv4BDwLyw6OkVwfKXrzWG3pLriho1jopdTzKF3fGrA=",
+			"x-wc-webhook-id": "10",
+			"x-wc-webhook-delivery-id": "dcccbf05f496847c1ca3a5a87381c1de"
+		},
+		"body": "eyJpZCI6MjIsIm5hbWUiOiJQdXNoIHNpbXBsZSIsInNsdWciOiJwdXNoLXNpbXBsZSIsInBlcm1hbGluayI6Imh0dHBzOlwvXC9zaG9wLmV4YW1wbGUuY29tXC9wcm9kdWN0XC9wdXNoLXNpbXBsZVwvIiwiZGF0ZV9jcmVhdGVkIjoiMjAyNi0xMi0yNFQwOToxNTowMCIsImRhdGVfY3JlYXRlZF9nbXQiOiIyMDI2LTEyLTI0VDA5OjE1OjAwIiwiZGF0ZV9tb2RpZmllZCI6IjIwMjYtMTItMjRUMDk6MTU6MjEiLCJkYXRlX21vZGlmaWVkX2dtdCI6IjIwMjYtMTItMjRUMDk6MTU6MjEiLCJ0eXBlIjoic2ltcGxlIiwic3RhdHVzIjoicHVibGlzaCIsImZlYXR1cmVkIjpmYWxzZSwiY2F0YWxvZ192aXNpYmlsaXR5IjoidmlzaWJsZSIsImRlc2NyaXB0aW9uIjoiIiwic2hvcnRfZGVzY3JpcHRpb24iOiIiLCJza3UiOiIiLCJwcmljZSI6IjEyLjAwIiwicmVndWxhcl9wcmljZSI6IjEyLjAwIiwic2FsZV9wcmljZSI6IiIsImRhdGVfb25fc2FsZV9mcm9tIjpudWxsLCJkYXRlX29uX3NhbGVfZnJvbV9nbXQiOm51bGwsImRhdGVfb25fc2FsZV90byI6bnVsbCwiZGF0ZV9vbl9zYWxlX3RvX2dtdCI6bnVsbCwib25fc2FsZSI6ZmFsc2UsInB1cmNoYXNhYmxlIjp0cnVlLCJ0b3RhbF9zYWxlcyI6MCwidmlydHVhbCI6ZmFsc2UsImRvd25sb2FkYWJsZSI6ZmFsc2UsImRvd25sb2FkcyI6W10sImRvd25sb2FkX2xpbWl0IjotMSwiZG93bmxvYWRfZXhwaXJ5IjotMSwiZXh0ZXJuYWxfdXJsIjoiIiwiYnV0dG9uX3RleHQiOiIiLCJ0YXhfc3RhdHVzIjoidGF4YWJsZSIsInRheF9jbGFzcyI6IiIsIm1hbmFnZV9zdG9jayI6ZmFsc2UsInN0b2NrX3F1YW50aXR5IjpudWxsLCJiYWNrb3JkZXJzIjoibm8iLCJiYWNrb3JkZXJzX2FsbG93ZWQiOmZhbHNlLCJiYWNrb3JkZXJlZCI6ZmFsc2UsImxvd19zdG9ja19hbW91bnQiOm51bGwsInNvbGRfaW5kaXZpZHVhbGx5IjpmYWxzZSwid2VpZ2h0IjoiIiwiZGltZW5zaW9ucyI6eyJsZW5ndGgiOiIiLCJ3aWR0aCI6IiIsImhlaWdodCI6IiJ9LCJzaGlwcGluZ19yZXF1aXJlZCI6dHJ1ZSwic2hpcHBpbmdfdGF4YWJsZSI6dHJ1ZSwic2hpcHBpbmdfY2xhc3MiOiIiLCJzaGlwcGluZ19jbGFzc19pZCI6MCwicmV2aWV3c19hbGxvd2VkIjp0cnVlLCJhdmVyYWdlX3JhdGluZyI6IjAuMDAiLCJyYXRpbmdfY291bnQiOjAsInVwc2VsbF9pZHMiOltdLCJjcm9zc19zZWxsX2lkcyI6W10sInBhcmVudF9pZCI6MCwicHVyY2hhc2Vfbm90ZSI6IiIsImNhdGVnb3JpZXMiOlt7ImlkIjoxNSwibmFtZSI6IlVuY2F0ZWdvcml6ZWQiLCJzbHVnIjoidW5jYXRlZ29yaXplZCJ9XSwiYnJhbmRzIjpbXSwidGFncyI6W10sImltYWdlcyI6W10sImF0dHJpYnV0ZXMiOltdLCJkZWZhdWx0X2F0dHJpYnV0ZXMiOltdLCJ2YXJpYXRpb25zIjpbXSwiZ3JvdXBlZF9wcm9kdWN0cyI6W10sIm1lbnVfb3JkZXIiOjAsInByaWNlX2h0bWwiOiI8c3BhbiBjbGFzcz1cIndvb2NvbW1lcmNlLVByaWNlLWFtb3VudCBhbW91bnRcIj48YmRpPjxzcGFuIGNsYXNzPVwid29vY29tbWVyY2UtUHJpY2UtY3VycmVuY3lTeW1ib2xcIiB0cmFuc2xhdGU9XCJub1wiPiYjMzY7PFwvc3Bhbj4xMi4wMDxcL2JkaT48XC9zcGFuPiIsInJlbGF0ZWRfaWRzIjpbMjNdLCJtZXRhX2RhdGEiOltdLCJzdG9ja19zdGF0dXMiOiJpbnN0b2NrIiwiaGFzX29wdGlvbnMiOmZhbHNlLCJwb3N0X3Bhc3N3b3JkIjoiIiwiZ2xvYmFsX3VuaXF1ZV9pZCI6IiIsIl9saW5rcyI6eyJzZWxmIjpbeyJocmVmIjoiaHR0cHM6XC9cL3Nob3AuZXhhbXBsZS5jb21cL3dwLWpzb25cL3djXC92M1wvcHJvZHVjdHNcLzIyIiwidGFyZ2V0SGludHMiOnsiYWxsb3ciOlsiR0VUIiwiUE9TVCIsIlBVVCIsIlBBVENIIiwiREVMRVRFIl19fV0sImNvbGxlY3Rpb24iOlt7ImhyZWYiOiJodHRwczpcL1wvc2hvcC5leGFtcGxlLmNvbVwvd3AtanNvblwvd2NcL3YzXC9wcm9kdWN0cyJ9XX19",
+		"valid": true
+	},
+	{
+		"receiver": "woocommerce",
+		"name": "woocommerce-previous-after-24h",
+		"source": "Flux: signed with the previous secret exactly 24 hours after the rotation. The core no longer passes previous then, so replay this vector with the current secret only",
+		"secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		"previous": {
+			"secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+			"rotatedAt": "2026-11-30T12:00:00.000Z"
+		},
+		"now": "2026-12-01T12:00:00.000Z",
+		"headers": {
+			"content-type": "application/json",
+			"content-length": "1944",
+			"x-wc-webhook-source": "https://shop.example.com/",
+			"x-wc-webhook-topic": "product.updated",
+			"x-wc-webhook-resource": "product",
+			"x-wc-webhook-event": "updated",
+			"x-wc-webhook-signature": "bDv4BDwLyw6OkVwfKXrzWG3pLriho1jopdTzKF3fGrA=",
+			"x-wc-webhook-id": "10",
+			"x-wc-webhook-delivery-id": "dcccbf05f496847c1ca3a5a87381c1de"
+		},
+		"body": "eyJpZCI6MjIsIm5hbWUiOiJQdXNoIHNpbXBsZSIsInNsdWciOiJwdXNoLXNpbXBsZSIsInBlcm1hbGluayI6Imh0dHBzOlwvXC9zaG9wLmV4YW1wbGUuY29tXC9wcm9kdWN0XC9wdXNoLXNpbXBsZVwvIiwiZGF0ZV9jcmVhdGVkIjoiMjAyNi0xMi0yNFQwOToxNTowMCIsImRhdGVfY3JlYXRlZF9nbXQiOiIyMDI2LTEyLTI0VDA5OjE1OjAwIiwiZGF0ZV9tb2RpZmllZCI6IjIwMjYtMTItMjRUMDk6MTU6MjEiLCJkYXRlX21vZGlmaWVkX2dtdCI6IjIwMjYtMTItMjRUMDk6MTU6MjEiLCJ0eXBlIjoic2ltcGxlIiwic3RhdHVzIjoicHVibGlzaCIsImZlYXR1cmVkIjpmYWxzZSwiY2F0YWxvZ192aXNpYmlsaXR5IjoidmlzaWJsZSIsImRlc2NyaXB0aW9uIjoiIiwic2hvcnRfZGVzY3JpcHRpb24iOiIiLCJza3UiOiIiLCJwcmljZSI6IjEyLjAwIiwicmVndWxhcl9wcmljZSI6IjEyLjAwIiwic2FsZV9wcmljZSI6IiIsImRhdGVfb25fc2FsZV9mcm9tIjpudWxsLCJkYXRlX29uX3NhbGVfZnJvbV9nbXQiOm51bGwsImRhdGVfb25fc2FsZV90byI6bnVsbCwiZGF0ZV9vbl9zYWxlX3RvX2dtdCI6bnVsbCwib25fc2FsZSI6ZmFsc2UsInB1cmNoYXNhYmxlIjp0cnVlLCJ0b3RhbF9zYWxlcyI6MCwidmlydHVhbCI6ZmFsc2UsImRvd25sb2FkYWJsZSI6ZmFsc2UsImRvd25sb2FkcyI6W10sImRvd25sb2FkX2xpbWl0IjotMSwiZG93bmxvYWRfZXhwaXJ5IjotMSwiZXh0ZXJuYWxfdXJsIjoiIiwiYnV0dG9uX3RleHQiOiIiLCJ0YXhfc3RhdHVzIjoidGF4YWJsZSIsInRheF9jbGFzcyI6IiIsIm1hbmFnZV9zdG9jayI6ZmFsc2UsInN0b2NrX3F1YW50aXR5IjpudWxsLCJiYWNrb3JkZXJzIjoibm8iLCJiYWNrb3JkZXJzX2FsbG93ZWQiOmZhbHNlLCJiYWNrb3JkZXJlZCI6ZmFsc2UsImxvd19zdG9ja19hbW91bnQiOm51bGwsInNvbGRfaW5kaXZpZHVhbGx5IjpmYWxzZSwid2VpZ2h0IjoiIiwiZGltZW5zaW9ucyI6eyJsZW5ndGgiOiIiLCJ3aWR0aCI6IiIsImhlaWdodCI6IiJ9LCJzaGlwcGluZ19yZXF1aXJlZCI6dHJ1ZSwic2hpcHBpbmdfdGF4YWJsZSI6dHJ1ZSwic2hpcHBpbmdfY2xhc3MiOiIiLCJzaGlwcGluZ19jbGFzc19pZCI6MCwicmV2aWV3c19hbGxvd2VkIjp0cnVlLCJhdmVyYWdlX3JhdGluZyI6IjAuMDAiLCJyYXRpbmdfY291bnQiOjAsInVwc2VsbF9pZHMiOltdLCJjcm9zc19zZWxsX2lkcyI6W10sInBhcmVudF9pZCI6MCwicHVyY2hhc2Vfbm90ZSI6IiIsImNhdGVnb3JpZXMiOlt7ImlkIjoxNSwibmFtZSI6IlVuY2F0ZWdvcml6ZWQiLCJzbHVnIjoidW5jYXRlZ29yaXplZCJ9XSwiYnJhbmRzIjpbXSwidGFncyI6W10sImltYWdlcyI6W10sImF0dHJpYnV0ZXMiOltdLCJkZWZhdWx0X2F0dHJpYnV0ZXMiOltdLCJ2YXJpYXRpb25zIjpbXSwiZ3JvdXBlZF9wcm9kdWN0cyI6W10sIm1lbnVfb3JkZXIiOjAsInByaWNlX2h0bWwiOiI8c3BhbiBjbGFzcz1cIndvb2NvbW1lcmNlLVByaWNlLWFtb3VudCBhbW91bnRcIj48YmRpPjxzcGFuIGNsYXNzPVwid29vY29tbWVyY2UtUHJpY2UtY3VycmVuY3lTeW1ib2xcIiB0cmFuc2xhdGU9XCJub1wiPiYjMzY7PFwvc3Bhbj4xMi4wMDxcL2JkaT48XC9zcGFuPiIsInJlbGF0ZWRfaWRzIjpbMjNdLCJtZXRhX2RhdGEiOltdLCJzdG9ja19zdGF0dXMiOiJpbnN0b2NrIiwiaGFzX29wdGlvbnMiOmZhbHNlLCJwb3N0X3Bhc3N3b3JkIjoiIiwiZ2xvYmFsX3VuaXF1ZV9pZCI6IiIsIl9saW5rcyI6eyJzZWxmIjpbeyJocmVmIjoiaHR0cHM6XC9cL3Nob3AuZXhhbXBsZS5jb21cL3dwLWpzb25cL3djXC92M1wvcHJvZHVjdHNcLzIyIiwidGFyZ2V0SGludHMiOnsiYWxsb3ciOlsiR0VUIiwiUE9TVCIsIlBVVCIsIlBBVENIIiwiREVMRVRFIl19fV0sImNvbGxlY3Rpb24iOlt7ImhyZWYiOiJodHRwczpcL1wvc2hvcC5leGFtcGxlLmNvbVwvd3AtanNvblwvd2NcL3YzXC9wcm9kdWN0cyJ9XX19",
+		"valid": false
+	}
+]

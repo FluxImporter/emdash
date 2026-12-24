@@ -1,0 +1,104 @@
+{
+	"description": "A run reads up to 5; while it runs, a hint past the rate takes an overflow (seq 6, no row). The run commits inboxMark 5, and because the meta record's seq 6 is above it, the end of the run marks the schedule again.",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 0,
+			"seq": 5,
+			"readMark": 5,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
+			"recent": []
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 600,
+		"committed": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z",
+			"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+			"count": 3,
+			"inboxMark": 5
+		}
+	},
+	"steps": [
+		{
+			"op": "drain",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"deleted": 0,
+				"count": 0,
+				"overflow": false
+			}
+		},
+		{
+			"op": "beginRead",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"count": 0,
+				"overflow": false,
+				"seq": 5
+			}
+		},
+		{
+			"op": "record",
+			"now": "2026-12-01T12:00:01.000Z",
+			"recordId": 7,
+			"deliveryKey": "k1",
+			"expect": {
+				"result": "overflow"
+			}
+		},
+		{
+			"op": "pages",
+			"expect": {
+				"rows": 0,
+				"ids": []
+			}
+		},
+		{
+			"op": "commit",
+			"state": {
+				"startedAt": "2026-12-01T12:00:00.000Z",
+				"fullAt": "2026-12-01T06:00:00.000Z",
+				"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+				"count": 3,
+				"inboxMark": 5
+			}
+		},
+		{
+			"op": "runEnd",
+			"outcome": "committed",
+			"licence": "active",
+			"expect": {
+				"remark": true
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 0,
+			"seq": 6,
+			"readMark": 5,
+			"inflight": [],
+			"overflow": true,
+			"overflowSeq": 6,
+			"lastDeliveryAt": "2026-12-01T12:00:01.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"k1"
+			]
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 600
+	}
+}

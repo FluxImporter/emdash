@@ -1,0 +1,119 @@
+{
+	"description": "120 failed verifications this minute, and a body of 1 MiB + 1 byte: 401 without computing an HMAC, even though its signature is right; the counter doesn't move.",
+	"now": "2026-12-01T12:00:00.000Z",
+	"licence": "active",
+	"source": {
+		"id": "source-woo",
+		"kind": "woocommerce",
+		"pushId": "Zml4dHVyZS1wdXNoLWlkMg",
+		"pushRotatedAt": null,
+		"config": {
+			"store": "https://shop.example.com",
+			"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567",
+			"resource": "products",
+			"push": true,
+			"credentials": {
+				"consumerSecret": "shop-read-key"
+			}
+		},
+		"schedules": [
+			{
+				"id": "schedule-1",
+				"paused": false,
+				"busy": false,
+				"lastTriggerAt": null
+			}
+		]
+	},
+	"secrets": {
+		"current": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		"previous": null
+	},
+	"before": {
+		"meta": {
+			"count": 2,
+			"seq": 12,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:50:00.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+			]
+		},
+		"markers": [
+			{
+				"recordId": 40,
+				"seq": 11
+			},
+			{
+				"recordId": 41,
+				"seq": 12
+			}
+		],
+		"rate": 3,
+		"unverified": 120
+	},
+	"request": {
+		"method": "POST",
+		"query": "to=Zml4dHVyZS1wdXNoLWlkMg",
+		"headers": {
+			"content-type": "application/json",
+			"content-length": "1048577",
+			"x-wc-webhook-source": "https://shop.example.com/",
+			"x-wc-webhook-topic": "product.updated",
+			"x-wc-webhook-resource": "product",
+			"x-wc-webhook-event": "updated",
+			"x-wc-webhook-signature": "xO0W7Ilc/XSI209GerbBt3lqgJSY0RTqcXiu0cubi84=",
+			"x-wc-webhook-id": "10",
+			"x-wc-webhook-delivery-id": "dcccbf05f496847c1ca3a5a87381c1de"
+		},
+		"body": {
+			"prefix": "{\"id\":31,\"parent_id\":0,\"type\":\"simple\",\"name\":\"Large\",\"description\":\"",
+			"fill": "a",
+			"suffix": "\"}",
+			"bytes": 1048577
+		}
+	},
+	"expected": {
+		"status": 401,
+		"body": "{\"error\":\"unauthorized\"}",
+		"hmac": false,
+		"rows": [],
+		"meta": {
+			"count": 2,
+			"seq": 12,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:50:00.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+			]
+		},
+		"markers": [
+			{
+				"recordId": 40,
+				"seq": 11
+			},
+			{
+				"recordId": 41,
+				"seq": 12
+			}
+		],
+		"rate": 3,
+		"unverified": 120,
+		"marks": [],
+		"absent": [
+			"test-shopify-client-secret-not-real",
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+			"xO0W7Ilc/XSI209GerbBt3lqgJSY0RTqcXiu0cubi84=",
+			"Zml4dHVyZS1wdXNoLWlkMg"
+		]
+	}
+}

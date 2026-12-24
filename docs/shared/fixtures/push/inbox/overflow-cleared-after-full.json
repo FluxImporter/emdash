@@ -1,0 +1,114 @@
+{
+	"description": "overflowSeq 11. A full fetch that read up to 10 started before the overflow and doesn't clear it; the full fetch after it, which read up to 12, does.",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 2,
+			"seq": 12,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": true,
+			"overflowSeq": 11,
+			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
+			"recent": []
+		},
+		"rows": [
+			{
+				"seq": 10,
+				"recordId": 1,
+				"receivedAt": "2026-12-01T11:30:00.000Z"
+			},
+			{
+				"seq": 12,
+				"recordId": 2,
+				"receivedAt": "2026-12-01T11:50:00.000Z"
+			}
+		],
+		"markers": [],
+		"rate": 0,
+		"committed": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T11:00:00.000Z",
+			"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+			"count": 3,
+			"inboxMark": 10
+		}
+	},
+	"steps": [
+		{
+			"op": "drain",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"deleted": 1,
+				"count": 1,
+				"overflow": true
+			}
+		},
+		{
+			"op": "beginRead",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"count": 1,
+				"overflow": true,
+				"seq": 12
+			}
+		},
+		{
+			"op": "pages",
+			"expect": {
+				"rows": 1,
+				"ids": [
+					2
+				]
+			}
+		},
+		{
+			"op": "plan",
+			"fullDue": false,
+			"expect": {
+				"kind": "full"
+			}
+		},
+		{
+			"op": "commit",
+			"state": {
+				"startedAt": "2026-12-01T12:00:00.000Z",
+				"fullAt": "2026-12-01T12:00:00.000Z",
+				"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+				"count": 3,
+				"inboxMark": 12
+			}
+		},
+		{
+			"op": "drain",
+			"now": "2026-12-01T12:01:00.000Z",
+			"expect": {
+				"deleted": 1,
+				"count": 0,
+				"overflow": false
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 0,
+			"seq": 12,
+			"readMark": 12,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
+			"recent": []
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 0
+	}
+}

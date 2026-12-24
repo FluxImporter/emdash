@@ -1,0 +1,179 @@
+{
+	"description": "Rows above the committed inboxMark stay after a failed run, yet its end marks nothing, so a failing source doesn't run every minute. A committed run while the cached licence is inactive marks nothing either, even with a hint delivered during it.",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 2,
+			"seq": 7,
+			"readMark": 5,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
+			"recent": []
+		},
+		"rows": [
+			{
+				"seq": 6,
+				"recordId": 1,
+				"receivedAt": "2026-12-01T11:58:00.000Z"
+			},
+			{
+				"seq": 7,
+				"recordId": 2,
+				"receivedAt": "2026-12-01T11:59:00.000Z"
+			}
+		],
+		"markers": [],
+		"rate": 0,
+		"committed": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z",
+			"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+			"count": 3,
+			"inboxMark": 5
+		}
+	},
+	"steps": [
+		{
+			"op": "drain",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"deleted": 0,
+				"count": 2,
+				"overflow": false
+			}
+		},
+		{
+			"op": "beginRead",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"count": 2,
+				"overflow": false,
+				"seq": 7
+			}
+		},
+		{
+			"op": "pages",
+			"expect": {
+				"rows": 2,
+				"ids": [
+					1,
+					2
+				]
+			}
+		},
+		{
+			"op": "fail"
+		},
+		{
+			"op": "runEnd",
+			"outcome": "failed",
+			"licence": "active",
+			"expect": {
+				"remark": false
+			}
+		},
+		{
+			"op": "drain",
+			"now": "2026-12-01T12:01:00.000Z",
+			"expect": {
+				"deleted": 0,
+				"count": 2,
+				"overflow": false
+			}
+		},
+		{
+			"op": "beginRead",
+			"now": "2026-12-01T12:01:00.000Z",
+			"expect": {
+				"count": 2,
+				"overflow": false,
+				"seq": 7
+			}
+		},
+		{
+			"op": "record",
+			"now": "2026-12-01T12:01:01.000Z",
+			"recordId": 3,
+			"deliveryKey": "k1",
+			"expect": {
+				"result": "stored",
+				"seq": 8
+			}
+		},
+		{
+			"op": "pages",
+			"expect": {
+				"rows": 2,
+				"ids": [
+					1,
+					2
+				]
+			}
+		},
+		{
+			"op": "commit",
+			"state": {
+				"startedAt": "2026-12-01T12:01:00.000Z",
+				"fullAt": "2026-12-01T06:00:00.000Z",
+				"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+				"count": 3,
+				"inboxMark": 7
+			}
+		},
+		{
+			"op": "runEnd",
+			"outcome": "committed",
+			"licence": "inactive",
+			"expect": {
+				"remark": false
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 3,
+			"seq": 8,
+			"readMark": 7,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T12:01:01.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"k1"
+			]
+		},
+		"rows": [
+			{
+				"seq": 6,
+				"recordId": 1,
+				"receivedAt": "2026-12-01T11:58:00.000Z"
+			},
+			{
+				"seq": 7,
+				"recordId": 2,
+				"receivedAt": "2026-12-01T11:59:00.000Z"
+			},
+			{
+				"seq": 8,
+				"recordId": 3,
+				"receivedAt": "2026-12-01T12:01:01.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 3,
+				"seq": 8
+			}
+		],
+		"rate": 0
+	}
+}

@@ -1,0 +1,22 @@
+{
+	"description": "Recorded from WooCommerce 11.0.2 (host replaced): a simple product, parent_id 0, so its own id.",
+	"receiver": "woocommerce",
+	"config": {
+		"store": "https://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567",
+		"resource": "products",
+		"push": true
+	},
+	"headers": {
+		"content-type": "application/json",
+		"x-wc-webhook-topic": "product.updated",
+		"x-wc-webhook-resource": "product",
+		"x-wc-webhook-event": "updated"
+	},
+	"body": "{\"id\":22,\"name\":\"Push simple\",\"slug\":\"push-simple\",\"permalink\":\"https:\\/\\/shop.example.com\\/product\\/push-simple\\/\",\"date_created\":\"2026-12-24T09:15:00\",\"date_created_gmt\":\"2026-12-24T09:15:00\",\"date_modified\":\"2026-12-24T09:15:21\",\"date_modified_gmt\":\"2026-12-24T09:15:21\",\"type\":\"simple\",\"status\":\"publish\",\"featured\":false,\"catalog_visibility\":\"visible\",\"description\":\"\",\"short_description\":\"\",\"sku\":\"\",\"price\":\"12.00\",\"regular_price\":\"12.00\",\"sale_price\":\"\",\"date_on_sale_from\":null,\"date_on_sale_from_gmt\":null,\"date_on_sale_to\":null,\"date_on_sale_to_gmt\":null,\"on_sale\":false,\"purchasable\":true,\"total_sales\":0,\"virtual\":false,\"downloadable\":false,\"downloads\":[],\"download_limit\":-1,\"download_expiry\":-1,\"external_url\":\"\",\"button_text\":\"\",\"tax_status\":\"taxable\",\"tax_class\":\"\",\"manage_stock\":false,\"stock_quantity\":null,\"backorders\":\"no\",\"backorders_allowed\":false,\"backordered\":false,\"low_stock_amount\":null,\"sold_individually\":false,\"weight\":\"\",\"dimensions\":{\"length\":\"\",\"width\":\"\",\"height\":\"\"},\"shipping_required\":true,\"shipping_taxable\":true,\"shipping_class\":\"\",\"shipping_class_id\":0,\"reviews_allowed\":true,\"average_rating\":\"0.00\",\"rating_count\":0,\"upsell_ids\":[],\"cross_sell_ids\":[],\"parent_id\":0,\"purchase_note\":\"\",\"categories\":[{\"id\":15,\"name\":\"Uncategorized\",\"slug\":\"uncategorized\"}],\"brands\":[],\"tags\":[],\"images\":[],\"attributes\":[],\"default_attributes\":[],\"variations\":[],\"grouped_products\":[],\"menu_order\":0,\"price_html\":\"<span class=\\\"woocommerce-Price-amount amount\\\"><bdi><span class=\\\"woocommerce-Price-currencySymbol\\\" translate=\\\"no\\\">&#36;<\\/span>12.00<\\/bdi><\\/span>\",\"related_ids\":[23],\"meta_data\":[],\"stock_status\":\"instock\",\"has_options\":false,\"post_password\":\"\",\"global_unique_id\":\"\",\"_links\":{\"self\":[{\"href\":\"https:\\/\\/shop.example.com\\/wp-json\\/wc\\/v3\\/products\\/22\",\"targetHints\":{\"allow\":[\"GET\",\"POST\",\"PUT\",\"PATCH\",\"DELETE\"]}}],\"collection\":[{\"href\":\"https:\\/\\/shop.example.com\\/wp-json\\/wc\\/v3\\/products\"}]}}",
+	"expected": {
+		"recordIds": [
+			22
+		]
+	}
+}

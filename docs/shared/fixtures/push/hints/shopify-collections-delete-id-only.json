@@ -1,0 +1,21 @@
+{
+	"description": "A collections/delete body without admin_graphql_api_id (Shopify's 2026-10 sample has it; this pins the fallback): gid://shopify/Collection/<id>.",
+	"receiver": "shopify",
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "client-credentials",
+		"resource": "collections",
+		"push": true
+	},
+	"headers": {
+		"content-type": "application/json",
+		"x-shopify-topic": "collections/delete",
+		"x-shopify-shop-domain": "flux-fixture-shop.myshopify.com"
+	},
+	"body": "{\"id\":482865238}",
+	"expected": {
+		"recordIds": [
+			"gid://shopify/Collection/482865238"
+		]
+	}
+}

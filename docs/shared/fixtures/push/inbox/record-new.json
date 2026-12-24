@@ -1,0 +1,57 @@
+{
+	"description": "The source's first hint: the meta record starts from its defaults.",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": null,
+		"rows": [],
+		"markers": [],
+		"rate": 0,
+		"committed": null
+	},
+	"steps": [
+		{
+			"op": "record",
+			"now": "2026-12-01T12:00:00.000Z",
+			"recordId": 7,
+			"deliveryKey": "k1",
+			"expect": {
+				"result": "stored",
+				"seq": 1
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 1,
+			"seq": 1,
+			"readMark": 0,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"k1"
+			]
+		},
+		"rows": [
+			{
+				"seq": 1,
+				"recordId": 7,
+				"receivedAt": "2026-12-01T12:00:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 7,
+				"seq": 1
+			}
+		],
+		"rate": 1
+	}
+}

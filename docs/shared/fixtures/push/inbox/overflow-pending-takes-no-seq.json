@@ -1,0 +1,74 @@
+{
+	"description": "An overflow (overflowSeq 6) is set and no fetch has started since (readMark 5). Another overflow adds no sequence number, since the next fetch's beginRead comes after both; once a fetch has started, the next overflow takes one.",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 0,
+			"seq": 6,
+			"readMark": 5,
+			"inflight": [],
+			"overflow": true,
+			"overflowSeq": 6,
+			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
+			"recent": []
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 600,
+		"committed": null
+	},
+	"steps": [
+		{
+			"op": "record",
+			"now": "2026-12-01T12:00:00.000Z",
+			"recordId": 8,
+			"deliveryKey": "k1",
+			"expect": {
+				"result": "overflow"
+			}
+		},
+		{
+			"op": "beginRead",
+			"now": "2026-12-01T12:00:01.000Z",
+			"expect": {
+				"count": 0,
+				"overflow": true,
+				"seq": 6
+			}
+		},
+		{
+			"op": "record",
+			"now": "2026-12-01T12:00:02.000Z",
+			"recordId": 9,
+			"deliveryKey": "k2",
+			"expect": {
+				"result": "overflow"
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 0,
+			"seq": 7,
+			"readMark": 6,
+			"inflight": [],
+			"overflow": true,
+			"overflowSeq": 7,
+			"lastDeliveryAt": "2026-12-01T12:00:02.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"k1",
+				"k2"
+			]
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 600
+	}
+}

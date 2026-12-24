@@ -1,0 +1,154 @@
+{
+	"description": "Two deliveries for 9 check at once, both see no marker, and both store a row. The fetch reads 9 once. (WordPress serialises the two under the meta row lock, so its second delivery would find 9 pending: EmDash only.)",
+	"platforms": [
+		"emdash"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 0,
+			"seq": 5,
+			"readMark": 5,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"lastFailedVerificationAt": null,
+			"recent": []
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 0,
+		"committed": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z",
+			"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+			"count": 3,
+			"inboxMark": 5
+		}
+	},
+	"steps": [
+		{
+			"op": "check",
+			"delivery": "a",
+			"now": "2026-12-01T12:00:00.000Z",
+			"recordId": 9,
+			"expect": {
+				"decision": "store"
+			}
+		},
+		{
+			"op": "check",
+			"delivery": "b",
+			"now": "2026-12-01T12:00:00.000Z",
+			"recordId": 9,
+			"expect": {
+				"decision": "store"
+			}
+		},
+		{
+			"op": "reserve",
+			"delivery": "a",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"seq": 6
+			}
+		},
+		{
+			"op": "reserve",
+			"delivery": "b",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"seq": 7
+			}
+		},
+		{
+			"op": "write",
+			"delivery": "a",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"written": true
+			}
+		},
+		{
+			"op": "write",
+			"delivery": "b",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"written": true
+			}
+		},
+		{
+			"op": "settle",
+			"delivery": "a",
+			"now": "2026-12-01T12:00:00.000Z",
+			"deliveryKey": "ka",
+			"expect": {
+				"overflow": false
+			}
+		},
+		{
+			"op": "settle",
+			"delivery": "b",
+			"now": "2026-12-01T12:00:00.000Z",
+			"deliveryKey": "kb",
+			"expect": {
+				"overflow": false
+			}
+		},
+		{
+			"op": "beginRead",
+			"now": "2026-12-01T12:00:01.000Z",
+			"expect": {
+				"count": 2,
+				"overflow": false,
+				"seq": 7
+			}
+		},
+		{
+			"op": "pages",
+			"expect": {
+				"rows": 2,
+				"ids": [
+					9
+				]
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 2,
+			"seq": 7,
+			"readMark": 7,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"ka",
+				"kb"
+			]
+		},
+		"rows": [
+			{
+				"seq": 6,
+				"recordId": 9,
+				"receivedAt": "2026-12-01T12:00:00.000Z"
+			},
+			{
+				"seq": 7,
+				"recordId": 9,
+				"receivedAt": "2026-12-01T12:00:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 9,
+				"seq": 7
+			}
+		],
+		"rate": 2
+	}
+}

@@ -1,0 +1,108 @@
+{
+	"description": "WooCommerce's ping (recorded from 11.0.2): a form body webhook_id=10 with no signature header. 200, no HMAC, nothing recorded, nothing counted.",
+	"now": "2026-12-01T12:00:00.000Z",
+	"licence": "active",
+	"source": {
+		"id": "source-woo",
+		"kind": "woocommerce",
+		"pushId": "Zml4dHVyZS1wdXNoLWlkMg",
+		"pushRotatedAt": null,
+		"config": {
+			"store": "https://shop.example.com",
+			"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567",
+			"resource": "products",
+			"push": true,
+			"credentials": {
+				"consumerSecret": "shop-read-key"
+			}
+		},
+		"schedules": [
+			{
+				"id": "schedule-1",
+				"paused": false,
+				"busy": false,
+				"lastTriggerAt": null
+			}
+		]
+	},
+	"secrets": {
+		"current": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		"previous": null
+	},
+	"before": {
+		"meta": {
+			"count": 2,
+			"seq": 12,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:50:00.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+			]
+		},
+		"markers": [
+			{
+				"recordId": 40,
+				"seq": 11
+			},
+			{
+				"recordId": 41,
+				"seq": 12
+			}
+		],
+		"rate": 3,
+		"unverified": 0
+	},
+	"request": {
+		"method": "POST",
+		"query": "to=Zml4dHVyZS1wdXNoLWlkMg",
+		"headers": {
+			"content-type": "application/x-www-form-urlencoded",
+			"content-length": "13"
+		},
+		"body": {
+			"base64": "d2ViaG9va19pZD0xMA=="
+		}
+	},
+	"expected": {
+		"status": 200,
+		"body": "{\"accepted\":0}",
+		"hmac": false,
+		"rows": [],
+		"meta": {
+			"count": 2,
+			"seq": 12,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:50:00.000Z",
+			"lastFailedVerificationAt": null,
+			"recent": [
+				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+			]
+		},
+		"markers": [
+			{
+				"recordId": 40,
+				"seq": 11
+			},
+			{
+				"recordId": 41,
+				"seq": 12
+			}
+		],
+		"rate": 3,
+		"unverified": 0,
+		"marks": [],
+		"absent": [
+			"test-shopify-client-secret-not-real",
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+			"Zml4dHVyZS1wdXNoLWlkMg"
+		]
+	}
+}

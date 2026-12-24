@@ -1,0 +1,22 @@
+{
+	"description": "Recorded from WooCommerce 11.0.2: product.deleted (moved to the trash) carries only the id.",
+	"receiver": "woocommerce",
+	"config": {
+		"store": "https://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567",
+		"resource": "products",
+		"push": true
+	},
+	"headers": {
+		"content-type": "application/json",
+		"x-wc-webhook-topic": "product.deleted",
+		"x-wc-webhook-resource": "product",
+		"x-wc-webhook-event": "deleted"
+	},
+	"body": "{\"id\":22}",
+	"expected": {
+		"recordIds": [
+			22
+		]
+	}
+}
