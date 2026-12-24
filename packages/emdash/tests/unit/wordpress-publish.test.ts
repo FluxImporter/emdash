@@ -31,7 +31,7 @@ describe("the WordPress publish default and warning (connectors.md §2.18.5, D43
 			new URL("../../../../docs/shared/connectors.md", import.meta.url),
 			"utf8",
 		);
-		const said = /The text\s+says: "([^"]+)"/.exec(doc)?.[1]?.replace(/\s+/g, " ");
+		const said = /The text\s+says:\s+"([^"]+)"/.exec(doc)?.[1]?.replace(/\s+/g, " ");
 		expect(said).toBe(WORDPRESS_PUBLISH_WARNING);
 	});
 

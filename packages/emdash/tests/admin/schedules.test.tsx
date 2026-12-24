@@ -524,15 +524,60 @@ describe("the Schedules tab", () => {
 			]);
 		});
 
-		it("turns publish off when an existing schedule moves to a WordPress source", async () => {
+		/** Edits Nightly (on SRC1, publishing), with `schedules/update` answering its body. */
+		async function editNightly() {
 			const row = schedule({ id: "SC1", name: "Nightly", sourceId: "SRC1", publish: true });
-			routes({ schedules: [row], sources: [SRC1, BLOG] });
+			const data: Data = { schedules: [row], sources: [SRC1, BLOG] };
+			const { calls } = routes(data, {
+				"schedules/update": (body) => {
+					const b = body as Partial<ScheduleView> & { revision: number };
+					const next = { ...data.schedules![0]!, ...b, revision: b.revision + 1 } as ScheduleView;
+					data.schedules = [next];
+					return { schedule: next };
+				},
+			});
 			const { user } = renderTab();
 			await pick(user, "Nightly", "Edit");
 			const dialog = await screen.findByRole("dialog", { name: "Edit Nightly" });
+			const save = async () => {
+				await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+				await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+			};
+			return { user, dialog, calls, save, revision: row.revision };
+		}
+
+		it("turns publish off when an existing schedule moves to a WordPress source, and sends it", async () => {
+			const { user, dialog, calls, save, revision } = await editNightly();
 			expect(within(dialog).getByRole("radio", { name: "Publish them" })).toBeChecked();
 			await choose(user, "Source", "Blog");
 			expect(within(dialog).getByRole("radio", { name: "Save them as drafts" })).toBeChecked();
+			await save();
+			expect(bodyOf(calls, "schedules/update")).toEqual([
+				{ id: "SC1", revision, sourceId: "SRC3", publish: false },
+			]);
+		});
+
+		it("sends an explicit Publish on a move to a WordPress source, though the old value was the same (re-review N1)", async () => {
+			const { user, dialog, calls, save, revision } = await editNightly();
+			await choose(user, "Source", "Blog");
+			await user.click(within(dialog).getByRole("radio", { name: "Publish them" }));
+			await save();
+			expect(bodyOf(calls, "schedules/update")).toEqual([
+				{ id: "SC1", revision, sourceId: "SRC3", publish: true },
+			]);
+		});
+
+		it("puts back the schedule's own publish when a WordPress source is picked and undone (re-review N2)", async () => {
+			const { user, dialog, calls, save, revision } = await editNightly();
+			await choose(user, "Source", "Blog");
+			await choose(user, "Source", "Feed");
+			expect(within(dialog).getByRole("radio", { name: "Publish them" })).toBeChecked();
+			await user.clear(within(dialog).getByRole("textbox", { name: "Name" }));
+			await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Nightly blog");
+			await save();
+			expect(bodyOf(calls, "schedules/update")).toEqual([
+				{ id: "SC1", revision, name: "Nightly blog" },
+			]);
 		});
 
 		it("keeps publish on by default for another source", async () => {

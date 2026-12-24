@@ -368,10 +368,11 @@ function ScheduleForm(props: {
 	const [publishChosen, setPublishChosen] = useState(false);
 	const kindOf = (id: string | null) => props.sources.find((s) => s.id === id)?.kind;
 	// A source that drafts by default turns Publish off, on a new schedule or a moved one, unless
-	// Publish was chosen here; another source puts back a new schedule's default.
+	// Publish was chosen here; another source puts back the default: a new schedule's, or the
+	// saved one's own, so a mis-pick undone leaves it as it was.
 	const chooseSource = (sourceId: string | null) => {
 		const drafts = draftsByDefault(kindOf(sourceId));
-		const publish = publishChosen ? undefined : drafts ? false : base === null ? true : undefined;
+		const publish = publishChosen ? undefined : drafts ? false : (base?.publish ?? true);
 		set({ sourceId, ...(publish === undefined ? {} : { publish }) });
 	};
 	const [dismissing, setDismissing] = useState(false);
@@ -512,7 +513,11 @@ function ScheduleForm(props: {
 			}
 			if (sourceId !== base.sourceId) patch.sourceId = sourceId;
 			if (cron !== base.cron) patch.cron = cron;
-			if (form.publish !== base.publish) patch.publish = form.publish;
+			// A move always says what to publish: the server defaults a move to a WordPress source
+			// to drafts when `publish` is left out (§2.18.5, D43), even if it equals the old value.
+			if (patch.sourceId !== undefined || form.publish !== base.publish) {
+				patch.publish = form.publish;
+			}
 			if (batchSize !== undefined && batchSize !== base.batchSize) patch.batchSize = batchSize;
 			// An emptied field removes it.
 			if (minRecords !== base.minRecords) patch.minRecords = minRecords ?? null;

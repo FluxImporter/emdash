@@ -160,6 +160,22 @@ describe("createSchedule", () => {
 			name: "Renamed",
 		});
 		expect(kept.publish).toBe(true);
+		// An explicit publish on the move is kept (re-review N1).
+		const explicit = await updateSchedule(deps, "admin", {
+			id: made.id,
+			revision: kept.revision,
+			sourceId: "S2",
+			publish: true,
+		});
+		expect(explicit.publish).toBe(true);
+		// A move between two sources of the same kind isn't a change of kind: publish stays.
+		await deps.sources.put("S3", sourceRow("S3", { kind: "wordpress", config: { x: 1 } }));
+		const sameKind = await updateSchedule(deps, "admin", {
+			id: made.id,
+			revision: explicit.revision,
+			sourceId: "S3",
+		});
+		expect(sameKind.publish).toBe(true);
 	});
 
 	it("keeps minRecords, and leaves it out when unset", async () => {

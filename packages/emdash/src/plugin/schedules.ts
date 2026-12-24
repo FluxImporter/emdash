@@ -831,6 +831,12 @@ export async function updateSchedule(
 	const source =
 		sourceId !== first.sourceId || enabling ? await checkedSource(deps, sourceId) : null;
 	const sourcePin = source === null ? first.sourcePin : await sourcePinOf(source);
+	const draftsOnMove =
+		input.publish === undefined &&
+		source !== null &&
+		sourceId !== first.sourceId &&
+		!publishDefaultOf(source) &&
+		publishDefaultOf(await deps.sources.get(first.sourceId));
 	if (input.cron !== undefined) checkCron(input.cron);
 	const cron = input.cron ?? first.cron;
 	// Plan Ruling 5: EmDash's refusal leaves the row unchanged.
@@ -858,12 +864,9 @@ export async function updateSchedule(
 				sourceId,
 				sourcePin,
 				cron,
-				// §2.18.5 (D43): moved to a source that drafts by default, it drafts unless told.
-				publish:
-					input.publish ??
-					(source !== null && sourceId !== first.sourceId && !publishDefaultOf(source)
-						? false
-						: row.publish),
+				// §2.18.5 (D43): moved from another kind to a source that drafts by default, it
+				// drafts unless told; an explicit `publish` is always kept.
+				publish: input.publish ?? (draftsOnMove ? false : row.publish),
 				batchSize: input.batchSize ?? row.batchSize,
 				budgetMs: input.budgetMs ?? row.budgetMs,
 				...(missing === undefined ? {} : { missing }),
