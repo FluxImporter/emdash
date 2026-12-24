@@ -1,10 +1,12 @@
 import { Banner, Button, Checkbox, Input, Select, Textarea } from "@cloudflare/kumo";
-import { type ChangeEvent, useEffect, useState } from "react";
+import { useLingui } from "@lingui/react";
+import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
 import type { CredentialInfo } from "../../../plugin/credentials.js";
 import type { SourceRow } from "../../../plugin/sources.js";
 import type {
 	PickerAnswer,
 	PickerItem,
+	ProviderFileValue,
 	ProviderForm,
 	ProviderFormField,
 } from "../../../sources/provider.js";
@@ -13,7 +15,7 @@ import { ApiError, redact } from "../../api-error.js";
 import { describeError } from "../../errors.js";
 import { type Msg, useT, type Values } from "../../i18n.js";
 import { M as PAGE } from "../../messages.js";
-import { credentialsOf } from "./display.js";
+import { credentialsOf, sizeLabel } from "./display.js";
 import { M } from "./messages.js";
 
 /**
@@ -22,7 +24,9 @@ import { M } from "./messages.js";
  * Secrets are never read back: a stored one shows as stored, a blank field keeps it, "Remove"
  * drops it. A read-only field (SFTP's host key, pinned by a fetch) shows its value with "Forget".
  * A choice field is a select whose items its route answers (connectors.md §2.8), asked once the
- * fields it waits for have values, or whose items its form lists (`choices.options`).
+ * fields it waits for have values, or whose items its form lists (`choices.options`). A file field
+ * (Wave 5) uploads its file through the upload route at once, and shows its name and size with
+ * "Replace".
  */
 
 /** What the form holds while it is edited. */
@@ -36,9 +40,29 @@ export interface ProviderValues {
 	secrets: Record<string, string>;
 	/** The stored secrets removed and the read-only values forgotten, by field name. */
 	cleared: readonly string[];
+	/** Each file field's upload (connectors.md §2.8): the stored one, or one uploaded since. */
+	files?: Record<string, ProviderFileValue | null>;
 }
 
 const isSecret = (f: ProviderFormField) => f.type === "secret" || f.type === "secret-textarea";
+const isFile = (f: ProviderFormField) => f.type === "file";
+
+/** A stored file field's value, when it is one: `{ uploadId, name, bytes, sha256 }`. */
+function storedFile(value: unknown): ProviderFileValue | null {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+	const { uploadId, name, bytes, sha256 } = value as Record<string, unknown>;
+	return typeof uploadId === "string" &&
+		typeof name === "string" &&
+		typeof bytes === "number" &&
+		typeof sha256 === "string"
+		? { uploadId, name, bytes, sha256 }
+		: null;
+}
+
+/** A file field's upload in the form, or null. */
+const fileOf = (values: ProviderValues, f: ProviderFormField) => values.files?.[f.name] ?? null;
+/** An OAuth credential field (connectors.md §2.8): its value is a stored credential's name. */
+const isCredential = (f: ProviderFormField) => f.type === "credential";
 
 /** A config's `credentials`: each secret's name to a stored credential's name. */
 function credentialMap(
@@ -60,8 +84,18 @@ export function initialValues(
 	stored?: Readonly<Record<string, unknown>>,
 ): ProviderValues {
 	const fields: Record<string, string | boolean> = {};
+	const files: Record<string, ProviderFileValue | null> = {};
+	const names = credentialMap(stored);
 	for (const f of form.fields) {
 		if (isSecret(f)) continue;
+		if (isFile(f)) {
+			files[f.name] = storedFile(stored?.[f.name]);
+			continue;
+		}
+		if (isCredential(f)) {
+			fields[f.name] = names[f.name] ?? "";
+			continue;
+		}
 		const value = stored?.[f.name] === undefined ? f.default : stored[f.name];
 		fields[f.name] =
 			f.type === "boolean"
@@ -70,7 +104,12 @@ export function initialValues(
 					? String(value)
 					: "";
 	}
-	return { fields, secrets: {}, cleared: [] };
+	return {
+		fields,
+		secrets: {},
+		cleared: [],
+		...(Object.keys(files).length > 0 ? { files } : {}),
+	};
 }
 
 /**
@@ -113,7 +152,15 @@ function configOf(
 	const config: Record<string, unknown> = rest;
 	const initial = stored === undefined ? undefined : initialValues(form, stored);
 	for (const f of form.fields) {
-		if (isSecret(f)) continue;
+		if (isSecret(f) || isCredential(f)) continue;
+		if (isFile(f)) {
+			const file = fileOf(values, f);
+			// An unchanged stored file stays as stored.
+			if (initial !== undefined && file?.uploadId === initial.files?.[f.name]?.uploadId) continue;
+			if (file === null) delete config[f.name];
+			else config[f.name] = file;
+			continue;
+		}
 		if (f.readOnly) {
 			if (values.cleared.includes(f.name)) delete config[f.name];
 			continue;
@@ -210,6 +257,12 @@ export function providerSave(
 		credentials[f.name] = name;
 		writes.push({ name, value, created: !own });
 	}
+	// An OAuth credential field names an existing credential; nothing is saved for it.
+	for (const f of form.fields) {
+		if (!isCredential(f)) continue;
+		const chosen = values.fields[f.name];
+		if (typeof chosen === "string" && chosen !== "") credentials[f.name] = chosen;
+	}
 	const config = configOf(form, values, stored);
 	if (Object.keys(credentials).length > 0) config.credentials = credentials;
 	return { config, writes };
@@ -228,7 +281,9 @@ export function providerReady(
 			const kept = storedNames[f.name] !== undefined && !values.cleared.includes(f.name);
 			return !f.required || kept || (values.secrets[f.name] ?? "") !== "";
 		}
+		if (isFile(f)) return !f.required || fileOf(values, f) !== null;
 		const value = values.fields[f.name] ?? "";
+		if (isCredential(f)) return !f.required || value !== "";
 		if (typeof value === "boolean") return true;
 		if (f.type === "number" || f.type === "choice") {
 			const typed = typedValue(f, value);
@@ -248,8 +303,11 @@ function hasValue(
 	if (values.cleared.includes(f.name)) return false;
 	if (isSecret(f))
 		return (values.secrets[f.name] ?? "") !== "" || storedNames[f.name] !== undefined;
+	// A file field has a value once it has an upload (connectors.md §2.8).
+	if (isFile(f)) return fileOf(values, f) !== null;
 	const value = values.fields[f.name] ?? "";
 	if (typeof value === "boolean") return true;
+	if (isCredential(f)) return value !== "";
 	const typed = typedValue(f, value);
 	return typed !== undefined && !Number.isNaN(typed);
 }
@@ -293,7 +351,12 @@ export function pickerRequest(
 	for (const f of form.fields) {
 		if (f === field) before = false;
 		if (!(before || after.has(f.name))) continue;
-		if (isSecret(f) || !hasValue(f, values, storedNames)) continue;
+		if (isSecret(f) || isCredential(f) || !hasValue(f, values, storedNames)) continue;
+		// A file field's upload goes as its object (connectors.md §2.8).
+		if (isFile(f)) {
+			config[f.name] = fileOf(values, f);
+			continue;
+		}
 		const value = values.fields[f.name] ?? "";
 		config[f.name] = typeof value === "boolean" ? value : typedValue(f, value);
 	}
@@ -305,6 +368,13 @@ export function pickerRequest(
 		const name = storedNames[f.name];
 		if (typed !== "") secrets[f.name] = typed;
 		else if (name !== undefined) credentials[f.name] = name;
+	}
+	// A chosen OAuth credential goes by name, never in `secrets` (connectors.md §2.8).
+	for (const f of form.fields) {
+		const chosen = values.fields[f.name];
+		if (isCredential(f) && typeof chosen === "string" && chosen !== "") {
+			credentials[f.name] = chosen;
+		}
 	}
 	return {
 		config,
@@ -530,11 +600,174 @@ function ChoiceField(props: {
 	);
 }
 
+/**
+ * A file field (connectors.md §2.8): a file input taking the field's `accept`, which uploads the
+ * chosen file at once through the upload route (`uploadFieldFile`), then the file's name and size
+ * with "Replace", which opens the input again. The route's refusal (a name `accept` doesn't take,
+ * a file past the site's limit) shows under it, and keeps the field's current upload.
+ */
+function FileField(props: {
+	field: ProviderFormField;
+	value: ProviderFileValue | null;
+	onUpload(value: ProviderFileValue): void;
+}) {
+	const t = useT();
+	const { i18n } = useLingui();
+	const f = props.field;
+	const id = useId();
+	const helpId = useId();
+	const input = useRef<HTMLInputElement>(null);
+	const upload = useRef<AbortController | null>(null);
+	const [percent, setPercent] = useState<number | null>(null);
+	const [error, setError] = useState<{ text: string } | { msg: Msg; values?: Values } | null>(null);
+	useEffect(() => () => upload.current?.abort(), []);
+	const accept = f.accept ?? [];
+	const choose = async (file: File | undefined) => {
+		if (file === undefined) return;
+		upload.current?.abort();
+		const controller = new AbortController();
+		upload.current = controller;
+		setError(null);
+		setPercent(0);
+		try {
+			const value = await api.uploadFieldFile(file, accept, {
+				signal: controller.signal,
+				onProgress: (sent, total) =>
+					setPercent(total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 0),
+			});
+			if (!controller.signal.aborted) props.onUpload(value);
+		} catch (e) {
+			if (!controller.signal.aborted) setError(pickerError(e));
+		} finally {
+			if (upload.current === controller) {
+				upload.current = null;
+				setPercent(null);
+			}
+			if (input.current) input.current.value = "";
+		}
+	};
+	const shown = props.value;
+	const problem = error === null ? null : "text" in error ? error.text : t(error.msg, error.values);
+	return (
+		<div className="flex flex-col items-start gap-1">
+			<label htmlFor={id} className={shown === null ? "text-base font-medium" : "sr-only"}>
+				{f.label}
+			</label>
+			{shown === null ? null : (
+				<span className="text-base font-medium text-kumo-default" aria-hidden="true">
+					{f.label}
+				</span>
+			)}
+			<input
+				ref={input}
+				id={id}
+				type="file"
+				accept={accept.join(",")}
+				className={shown === null ? "text-sm" : "sr-only"}
+				disabled={percent !== null}
+				{...(f.help === undefined ? {} : { "aria-describedby": helpId })}
+				onChange={(e: ChangeEvent<HTMLInputElement>) => void choose(e.target.files?.[0])}
+			/>
+			{shown === null ? null : (
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<span className="min-w-0 break-all font-mono text-sm">{shown.name}</span>
+					<span className="text-sm text-kumo-subtle">{sizeLabel(shown.bytes, i18n.locale)}</span>
+					<Button
+						variant="secondary"
+						size="sm"
+						aria-label={t(M.fileReplaceField, { label: f.label })}
+						disabled={percent !== null}
+						onClick={() => input.current?.click()}
+					>
+						{t(M.fileReplace)}
+					</Button>
+				</div>
+			)}
+			{percent === null ? null : (
+				<p role="status" className="text-sm text-kumo-subtle">
+					{t(M.fileUploading, { percent })}
+				</p>
+			)}
+			{f.help === undefined ? null : (
+				<p id={helpId} className="text-sm text-kumo-subtle">
+					{f.help}
+				</p>
+			)}
+			{problem === null ? null : (
+				<p role="alert" className="text-sm text-kumo-danger">
+					{problem}
+				</p>
+			)}
+		</div>
+	);
+}
+
+/**
+ * The credentials a credential field offers (connectors.md §2.8): those of its kinds and, when
+ * it sets one, its profile.
+ */
+export function credentialChoices(
+	field: ProviderFormField,
+	credentials: readonly CredentialInfo[],
+): CredentialInfo[] {
+	const kinds: readonly string[] = field.kinds ?? [];
+	return credentials.filter(
+		(c) => kinds.includes(c.kind) && (field.profile === undefined || c.profile === field.profile),
+	);
+}
+
+/** A credential field: a select of the matching credentials, with "Add a credential" beside it. */
+function CredentialField(props: {
+	field: ProviderFormField;
+	value: string;
+	credentials: readonly CredentialInfo[];
+	onAdd?: (() => void) | undefined;
+	onSelect(value: string): void;
+}) {
+	const t = useT();
+	const f = props.field;
+	const names = credentialChoices(f, props.credentials).map((c) => c.name);
+	// A stored name no longer listed (deleted, or of another kind now) stays visible, to replace.
+	if (props.value !== "" && !names.includes(props.value)) names.push(props.value);
+	const description =
+		names.length === 0 ? t(M.fieldCredentialNone) : f.help === undefined ? undefined : f.help;
+	return (
+		<div className="flex flex-col items-start gap-1">
+			<div className="w-full">
+				<Select
+					label={f.label}
+					value={props.value === "" ? null : props.value}
+					placeholder={t(M.fieldCredentialPick)}
+					disabled={names.length === 0}
+					{...(description === undefined ? {} : { description })}
+					onValueChange={(v: unknown) => props.onSelect(typeof v === "string" ? v : "")}
+					items={names.map((n) => ({ value: n, label: n }))}
+				>
+					{names.map((n) => (
+						<Select.Option key={n} value={n}>
+							{n}
+						</Select.Option>
+					))}
+				</Select>
+			</div>
+			{props.onAdd ? (
+				<Button variant="secondary" size="sm" onClick={props.onAdd}>
+					{t(M.credAdd)}
+				</Button>
+			) : null}
+		</div>
+	);
+}
+
 /** The form's notice and fields. `stored` is the source's config when editing. */
 export function ProviderFields(props: {
 	form: ProviderForm;
 	values: ProviderValues;
 	stored?: Readonly<Record<string, unknown>> | undefined;
+	/** The stored credentials, for credential fields: only those of a field's kinds and profile. */
+	credentials?: readonly CredentialInfo[] | undefined;
+	/** "Add a credential" beside a credential field. */
+	onAddCredential?: ((field: ProviderFormField) => void) | undefined;
 	onChange(values: ProviderValues): void;
 }) {
 	const t = useT();
@@ -544,6 +777,8 @@ export function ProviderFields(props: {
 		onChange({ ...values, fields: { ...values.fields, [name]: value } });
 	const setSecret = (name: string, value: string) =>
 		onChange({ ...values, secrets: { ...values.secrets, [name]: value } });
+	const setFile = (name: string, value: ProviderFileValue) =>
+		onChange({ ...values, files: { ...values.files, [name]: value } });
 	const toggleCleared = (name: string) =>
 		onChange({
 			...values,
@@ -626,6 +861,28 @@ export function ProviderFields(props: {
 						</Button>
 					) : null}
 				</div>
+			);
+		}
+		if (isFile(f)) {
+			return (
+				<FileField
+					key={f.name}
+					field={f}
+					value={fileOf(values, f)}
+					onUpload={(value) => setFile(f.name, value)}
+				/>
+			);
+		}
+		if (isCredential(f)) {
+			return (
+				<CredentialField
+					key={f.name}
+					field={f}
+					value={typeof values.fields[f.name] === "string" ? (values.fields[f.name] as string) : ""}
+					credentials={props.credentials ?? []}
+					onAdd={props.onAddCredential ? () => props.onAddCredential?.(f) : undefined}
+					onSelect={(value) => setField(f.name, value)}
+				/>
 			);
 		}
 		if (f.type === "choice") {

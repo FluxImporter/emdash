@@ -3,9 +3,11 @@ import { apiFetch, parseApiResponse } from "emdash/plugin-utils";
 import type { Fence } from "../emdash/fence.js";
 import type { Remap } from "../engine/remap.js";
 import type { Job, JobStatus, RecordRow, RecordStatus } from "../engine/types.js";
-import type { CredentialInfo } from "../plugin/credentials.js";
+import type { CredentialInfo, OAuthCredentialInput, RevokeResult } from "../plugin/credentials.js";
 import type { EntryInfo } from "../plugin/entry-info.js";
+import type { OAuthResult } from "../plugin/oauth/state.js";
 import type { ApplyPresetReply } from "../plugin/presets.js";
+import type { OAuthAvailability } from "../plugin/routes.js";
 import type {
 	CreateScheduleInput,
 	ScheduleView,
@@ -19,7 +21,12 @@ import type { ClearDryRunsReply } from "../plugin/summaries.js";
 import type { TemplateFile } from "../plugin/template-files.js";
 import type { SavedResult, SavedTemplate, TemplateSummary } from "../plugin/templates.js";
 import type { CsvSample } from "../sources/csv.js";
-import type { PickerAnswer, ProviderForm, ProviderSuggest } from "../sources/provider.js";
+import type {
+	PickerAnswer,
+	ProviderFileValue,
+	ProviderForm,
+	ProviderSuggest,
+} from "../sources/provider.js";
 import type { SourceFormat, ValueSample } from "../sources/reader.js";
 import { ApiError, readError } from "./api-error.js";
 import type {
@@ -85,8 +92,33 @@ const abortReason = (signal: AbortSignal): unknown =>
  */
 export function uploadFile(
 	file: File,
-	opts: { onProgress?: (sent: number, total: number) => void; signal?: AbortSignal } = {},
+	opts: UploadOptions = {},
 ): Promise<{ uploadId: string; bytes: number }> {
+	return sendUpload(`${UPLOAD_URL}?filename=${encodeURIComponent(file.name)}`, file, opts);
+}
+
+/** An upload's progress callback and abort signal. */
+interface UploadOptions {
+	onProgress?: (sent: number, total: number) => void;
+	signal?: AbortSignal;
+}
+
+/**
+ * Uploads a provider form's file field's file (connectors.md §2.8) to the same route, in its
+ * file field's mode (`accept`): the route checks the name against `accept`, stages the file with
+ * its record, and answers the value the source's config stores.
+ */
+export function uploadFieldFile(
+	file: File,
+	accept: readonly string[],
+	opts: UploadOptions = {},
+): Promise<ProviderFileValue> {
+	const query = `filename=${encodeURIComponent(file.name)}&accept=${encodeURIComponent(accept.join(","))}`;
+	return sendUpload(`${UPLOAD_URL}?${query}`, file, opts);
+}
+
+/** POSTs `file` to `url` with `XMLHttpRequest` (see `uploadFile`). */
+function sendUpload<T>(url: string, file: File, opts: UploadOptions): Promise<T> {
 	const { onProgress, signal } = opts;
 	return new Promise((resolve, reject) => {
 		if (signal?.aborted) {
@@ -97,7 +129,7 @@ export function uploadFile(
 		const onAbort = () => xhr.abort();
 		signal?.addEventListener("abort", onAbort, { once: true });
 		const done = () => signal?.removeEventListener("abort", onAbort);
-		xhr.open("POST", `${UPLOAD_URL}?filename=${encodeURIComponent(file.name)}`);
+		xhr.open("POST", url);
 		xhr.setRequestHeader("X-EmDash-Request", "1");
 		if (onProgress) {
 			xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : file.size);
@@ -116,7 +148,7 @@ export function uploadFile(
 				reject(new ApiError(`HTTP_${xhr.status}`, message, xhr.status));
 				return;
 			}
-			unwrap<{ uploadId: string; bytes: number }>(res).then(resolve, reject);
+			unwrap<T>(res).then(resolve, reject);
 		};
 		xhr.onerror = () => {
 			done();
@@ -238,6 +270,7 @@ export const api = {
 	paste: (i: { format: Exclude<SourceFormat, "xlsx">; text: string }) =>
 		callRoute<{ uploadId: string; bytes: number }>("sources/paste", i),
 	uploadFile,
+	uploadFieldFile,
 	credentials: () => callRoute<CredentialInfo[]>("credentials/list", {}),
 	/** The built-in kind takes `url` and `credential`; any other `kind` takes `config`. */
 	createSource: (
@@ -245,7 +278,9 @@ export const api = {
 			| { name: string; url: string; credential?: string }
 			| { name: string; kind: string; config: Record<string, unknown> },
 	) => callRoute<SourceRow>("sources/create", i),
-	sourceKinds: () => callRoute<{ kinds: SourceKindInfo[] }>("sources/kinds", {}),
+	/** With Pro, `oauth` says which OAuth 2.0 profiles it signs in with and the redirect URL. */
+	sourceKinds: () =>
+		callRoute<{ kinds: SourceKindInfo[]; oauth?: OAuthAvailability }>("sources/kinds", {}),
 	/**
 	 * Asks a choice field's route (an extension's, such as `pro/airtable/bases`) for its items, with
 	 * the picker request of connectors.md §2.8. A POST with `X-EmDash-Request: 1`, as every call.
@@ -260,8 +295,13 @@ export const api = {
 	listTemplates: (i: { collection?: string; cursor?: string }, signal?: AbortSignal) =>
 		callRoute<Page<TemplateSummary>>("templates/list", i, signal),
 	getTemplate: (i: ById) => callRoute<SavedTemplate>("templates/get", i),
-	createTemplate: (i: { name: string; template: unknown }) =>
-		callRoute<SavedResult>("templates/create", i),
+	/** With what the wizard records beside the template (connectors.md §2.18.5, D43). */
+	createTemplate: (i: {
+		name: string;
+		template: unknown;
+		wizardFilter?: true;
+		publishWarningDismissed?: true;
+	}) => callRoute<SavedResult>("templates/create", i),
 	/** The wizard sends `template`; the Templates tab renames and describes (`null` clears). */
 	updateTemplate: (i: {
 		id: string;
@@ -269,7 +309,11 @@ export const api = {
 		name?: string;
 		description?: string | null;
 		template?: unknown;
+		wizardFilter?: true;
 	}) => callRoute<SavedResult>("templates/update", i),
+	/** The WordPress publish warning, dismissed for one template (connectors.md §2.18.5, D43). */
+	dismissPublishWarning: (i: ById) =>
+		callRoute<{ dismissed: true }>("templates/dismiss-publish-warning", i),
 	deleteTemplate: (i: { id: string; revision: number }) =>
 		callRoute<{ deleted: true }>("templates/delete", i),
 	exportTemplate: (i: ById) =>
@@ -289,9 +333,20 @@ export const api = {
 	setCredential: (
 		i:
 			| { name: string; header: string; value: string }
-			| { name: string; kind: "secret"; value: string },
-	) => callRoute<CredentialInfo>("credentials/set", i),
-	deleteCredential: (i: { name: string }) => callRoute<{ deleted: true }>("credentials/delete", i),
+			| { name: string; kind: "secret"; value: string }
+			| ({ name: string } & OAuthCredentialInput),
+	) => callRoute<CredentialInfo & { revoke?: RevokeResult }>("credentials/set", i),
+	/** Starts a sign-in (connectors.md §10.3): the address to send the whole window to. */
+	oauthStart: (i: { credential: string }) =>
+		callRoute<{ authorizeUrl: string; state: string; tabSecret: string }>("oauth/start", i),
+	/** Completes a sign-in this tab started, with the tab secret kept in `sessionStorage`. */
+	oauthComplete: (i: { state: string; tabSecret: string }) =>
+		callRoute<{ result: OAuthResult; code?: string; message?: string }>("oauth/complete", i),
+	oauthDisconnect: (i: { credential: string }) =>
+		callRoute<{ disconnected: true; revoke?: RevokeResult }>("oauth/disconnect", i),
+	/** A connected sign-in's grant is revoked first, best-effort (`revoke`, connectors.md §10.5). */
+	deleteCredential: (i: { name: string }) =>
+		callRoute<{ deleted: true; revoke?: RevokeResult }>("credentials/delete", i),
 	listSchedules: (i: { cursor?: string }, signal?: AbortSignal) =>
 		callRoute<Page<ScheduleView>>("schedules/list", i, signal),
 	createSchedule: (i: CreateScheduleInput) =>

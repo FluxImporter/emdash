@@ -204,7 +204,8 @@ export async function startImport(
 				uploadId: converted.uploadId,
 				sourceUploadId: input.uploadId,
 				columns: converted.columns,
-				warnings: converted.warnings,
+				// A warning the caller set (a WordPress job's, D43) comes first.
+				warnings: [...(input.warnings ?? []), ...converted.warnings],
 				...(converted.skippedRows > 0 ? { skippedRows: converted.skippedRows } : {}),
 				recordTotal: converted.rows,
 			},

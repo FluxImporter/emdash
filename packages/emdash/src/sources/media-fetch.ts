@@ -96,6 +96,8 @@ const CODES: Record<UrlSourceError["code"], MediaErrorCode> = {
 	TOO_MANY_PAGES: "media_fetch_failed",
 	PAGING_OTHER_HOST: "media_blocked",
 	INVALID_SOURCE: "media_fetch_failed",
+	// A media fetch sends no OAuth token.
+	AUTH_FAILED: "media_fetch_failed",
 };
 
 function asMediaError(e: unknown, signal: AbortSignal): MediaError {

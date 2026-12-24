@@ -741,6 +741,16 @@ const WAVE_5_WXR_CASES = [
 	"encoding-not-utf8",
 	"utf8-bom",
 	"picker-post-types",
+	"undeclared-prefix",
+	"leading-whitespace",
+	"control-characters",
+	"crlf-line-ends",
+	"depth-64",
+	"depth-over-64",
+	"control-characters-anywhere",
+	"nbsp-in-tag",
+	"nbsp-in-name",
+	"numbers-and-lone-cr",
 ];
 const WAVE_5_MIRROR_CASES = [
 	"first-fetch",
@@ -925,6 +935,7 @@ const OAUTH_TOKEN_CASES = [
 	"google-revoke",
 	"google-revoke-access-token",
 	"google-revoke-fails",
+	"google-revoke-server-error",
 ];
 
 const OAUTH_CALLBACK_CASES = [
@@ -1475,7 +1486,16 @@ describe("oauth/ (Wave 5: OAuth credentials)", () => {
 			const exchange: OAuthExchange = readOAuth(`token/${name}/exchange.json`);
 			const expected = readOAuth(`token/${name}/expected.json`);
 			if (exchange.grant === "revoke") {
-				expect(expected).toEqual({ tokens: null, answer: null });
+				// connectors.md §10.5: revoked on 200, or 400 invalid_token; otherwise revoke throws.
+				const response = exchange.requests[0]?.response;
+				const error = (response?.body as { error?: string } | undefined)?.error;
+				const revoked =
+					response?.status === 200 || (response?.status === 400 && error === "invalid_token");
+				expect(expected).toEqual(
+					revoked
+						? { tokens: null, answer: null, revoke: "revoked" }
+						: { tokens: null, answer: { revokeFailed: true }, revoke: "failed" },
+				);
 				return;
 			}
 			if (!expected.tokens) return;

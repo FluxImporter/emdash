@@ -1,7 +1,8 @@
 import { configure, getConfig, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+	credentialChoices,
 	initialValues,
 	ProviderFields,
 	type ProviderValues,
@@ -220,6 +221,41 @@ describe("ProviderFields: choice fields (connectors.md section 2.8)", () => {
 		// A blank after field keeps it waiting too.
 		const blank = { ...values, fields: { ...values.fields, base: "" } };
 		expect(pickerRequest(AIRTABLE, blank, stored, table)).toBeNull();
+	});
+
+	it("a file field has a value for after once it has an upload, and the picker gets the object (§2.8)", () => {
+		const WXR: ProviderForm = {
+			label: "WordPress",
+			fields: [
+				{ name: "file", label: "Export file", type: "file", accept: [".xml"], required: true },
+				{
+					name: "postType",
+					label: "Post type",
+					type: "choice",
+					choices: { route: "pro/wordpress/post-types", after: ["file"], allowOther: true },
+				},
+			],
+		};
+		const file = {
+			uploadId: `01JFXR3W2Q4M8N6P7R9S0T1V2W${"a".repeat(32)}`,
+			name: "blog.xml",
+			bytes: 48213,
+			sha256: "d".repeat(64),
+		};
+		const postType = WXR.fields[1]!;
+		const empty = initialValues(WXR);
+		expect(pickerRequest(WXR, empty, undefined, postType)).toBeNull();
+		expect(providerReady(WXR, empty, undefined)).toBe(false);
+		const chosen: ProviderValues = { ...empty, files: { file } };
+		expect(pickerRequest(WXR, chosen, undefined, postType)).toEqual({ config: { file } });
+		expect(providerReady(WXR, chosen, undefined)).toBe(true);
+		// A stored file is the form's first value, and a save keeps it as it was.
+		const stored = { file, postType: "post" };
+		const edit = initialValues(WXR, stored);
+		expect(edit.files).toEqual({ file });
+		expect(
+			providerSave(WXR, edit, { sourceName: "Blog", credentials: [], sources: [] }).config,
+		).toEqual({ file, postType: "post" });
 	});
 
 	const VIEWS: ProviderForm = {
@@ -731,5 +767,118 @@ describe("ProviderFields: static options and Other… (connectors.md section 2.8
 		});
 		expect(config).toEqual({ headerRow: 2 });
 		expect(calls).toEqual([]);
+	});
+});
+
+describe("ProviderFields: credential fields (connectors.md section 2.8)", () => {
+	const SHEETS_OAUTH: ProviderForm = {
+		label: "Google Sheets",
+		format: "jsonl",
+		fields: [
+			{
+				name: "login",
+				label: "Google account",
+				type: "credential",
+				kinds: ["oauth2-code"],
+				profile: "google",
+				required: true,
+			},
+			{
+				name: "spreadsheet",
+				label: "Spreadsheet",
+				type: "choice",
+				required: true,
+				choices: { route: "pro/google-sheets/files", after: ["login"] },
+			},
+		],
+	};
+	const CREDENTIALS = [
+		{ name: "sheets-login", kind: "oauth2-code", profile: "google", connected: true },
+		{ name: "shop-login", kind: "oauth2-code", profile: "shopify", connected: true },
+		{ name: "crm-app", kind: "oauth2-client", profile: "generic" },
+		{ name: "feed-token", kind: "header", header: "Authorization" },
+	] as const;
+
+	it("offers only the credentials of the field's kinds and profile", () => {
+		expect(credentialChoices(SHEETS_OAUTH.fields[0]!, CREDENTIALS).map((c) => c.name)).toEqual([
+			"sheets-login",
+		]);
+		const any = { ...SHEETS_OAUTH.fields[0]!, kinds: ["oauth2-code", "oauth2-client"] } as const;
+		const { profile: _profile, ...noProfile } = any;
+		expect(credentialChoices(noProfile, CREDENTIALS).map((c) => c.name)).toEqual([
+			"sheets-login",
+			"shop-login",
+			"crm-app",
+		]);
+	});
+
+	it("puts the chosen credential in config.credentials and the picker request, never in secrets", () => {
+		const values = initialValues(SHEETS_OAUTH);
+		expect(providerReady(SHEETS_OAUTH, values, undefined)).toBe(false);
+		const chosen = { ...values, fields: { ...values.fields, login: "sheets-login" } };
+		expect(pickerRequest(SHEETS_OAUTH, chosen, undefined, SHEETS_OAUTH.fields[1]!)).toEqual({
+			config: {},
+			credentials: { login: "sheets-login" },
+		});
+		const filled = { ...chosen, fields: { ...chosen.fields, spreadsheet: "fixture-sheet" } };
+		expect(providerReady(SHEETS_OAUTH, filled, undefined)).toBe(true);
+		const { config, writes } = providerSave(SHEETS_OAUTH, filled, {
+			sourceName: "Stock",
+			credentials: CREDENTIALS,
+			sources: [],
+		});
+		expect(config).toEqual({
+			spreadsheet: "fixture-sheet",
+			credentials: { login: "sheets-login" },
+		});
+		expect(writes).toEqual([]);
+	});
+
+	it("reads a stored credential field back on edit", () => {
+		const values = initialValues(SHEETS_OAUTH, {
+			spreadsheet: "fixture-sheet",
+			credentials: { login: "sheets-login" },
+		});
+		expect(values.fields.login).toBe("sheets-login");
+	});
+
+	it("renders a select of the matching credentials, with Add a credential", async () => {
+		const add = vi.fn();
+		mockRoutes({});
+		function Harness() {
+			const [values, setValues] = useState(initialValues(SHEETS_OAUTH));
+			return (
+				<ProviderFields
+					form={SHEETS_OAUTH}
+					values={values}
+					credentials={CREDENTIALS}
+					onAddCredential={add}
+					onChange={setValues}
+				/>
+			);
+		}
+		const { user } = renderAdmin(<Harness />);
+		await user.click(screen.getByRole("combobox", { name: "Google account" }));
+		expect(await screen.findByRole("option", { name: "sheets-login" })).toBeVisible();
+		expect(screen.queryByRole("option", { name: "shop-login" })).toBeNull();
+		expect(screen.queryByRole("option", { name: "feed-token" })).toBeNull();
+		await user.click(screen.getByRole("option", { name: "sheets-login" }));
+		await user.click(screen.getByRole("button", { name: "Add a credential" }));
+		expect(add).toHaveBeenCalledWith(SHEETS_OAUTH.fields[0]);
+	});
+
+	it("says so when no credential matches", () => {
+		mockRoutes({});
+		renderAdmin(
+			<ProviderFields
+				form={SHEETS_OAUTH}
+				values={initialValues(SHEETS_OAUTH)}
+				credentials={[]}
+				onChange={() => {}}
+			/>,
+		);
+		expect(screen.getByRole("combobox", { name: "Google account" })).toHaveAccessibleDescription(
+			"No matching credential yet. Add one under Credentials on this tab.",
+		);
 	});
 });

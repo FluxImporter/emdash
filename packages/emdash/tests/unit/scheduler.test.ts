@@ -140,6 +140,8 @@ function context(role: number | null = null) {
 			get: (key: string) => kvRows.get(key),
 			set: (key: string, value: unknown) => kvRows.put(key, value),
 			delete: (key: string) => kvRows.delete(key),
+			// The OAuth sweep's listing: no sign-in states or locks here (retention.test.ts has them).
+			list: async () => [],
 		},
 		settings: { get: async () => undefined },
 		taxonomies: {},

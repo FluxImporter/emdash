@@ -28,6 +28,10 @@
  *   same for an extension's routes); `readPrevious()`, the previous fetch's staged file; `totalMs`,
  *   a provider's own total time (120-270 s, checked when it registers); and `refreshAttachment`,
  *   which turns an attachment's `refresh` reference into a fresh link (template-format.md 12.2).
+ * - Wave 5 file fields (connectors.md §2.8 and §4.2, dormant until an extension uses them): a
+ *   form field of `type: "file"` takes an upload staged through the core's upload route, which the
+ *   config stores as a `ProviderFileValue`. `readFile(field)` opens it during a fetch, and
+ *   `context.readFile(value)` (`createFileReader()` for an extension's routes) in a picker.
  * - `routes`: added to the core's routes, with the core's permission (`import:execute`) unless a
  *   route sets `plugins:manage` (licence routes that spend seats); no other permission and no
  *   public route. They reach the providers' KV through `extensionKv(ctx)`.
@@ -38,6 +42,12 @@
  * extension's own routes get the full `ctx`. Install a wrapper only from a trusted publisher.
  */
 import type { definePlugin, PluginContext, PluginRoute } from "emdash";
+import type {
+	OAuthClientFields,
+	OAuthCodeFields,
+	OAuthProfile,
+	StoredCredential,
+} from "../plugin/credentials.js";
 import type { FetchLimits, LastFetch } from "./fetcher.js";
 import type { ExtensionFetch } from "./net.js";
 import { SOURCE_FORMATS, type SourceFormat } from "./reader.js";
@@ -149,6 +159,139 @@ export interface ProviderContext {
 	 * unless the site allows private networks, `redirect: "manual"`, the response unbuffered.
 	 */
 	fetch: ExtensionFetch;
+	/**
+	 * The picker reader (connectors.md §2.8): opens, read-only, the upload a file field's value
+	 * names, given the `ProviderFileValue` from a picker request's `config`. Only a file staged
+	 * through a file field on this site whose `uploadId`, `bytes` and `sha256` match its staged
+	 * record opens, an upload not yet saved in a source included; anything else, and a file that
+	 * is gone, is `BAD_CONFIG` ("Upload the file again"), which `providerRouteError` answers 400.
+	 */
+	readFile(value: unknown): Promise<ReadableStream<Uint8Array>>;
+	/**
+	 * The core's token source for a stored OAuth credential (connectors.md §2.8, §10.5), for picker
+	 * routes. Async, because it reads the credential's kind and profile: it refuses `PRO_REQUIRED`
+	 * without an OAuth protocol, `CREDENTIAL_MISSING` for a name with no credential and
+	 * `BAD_CONFIG` for a credential of another kind. While another request refreshes the
+	 * credential, its `get()` answers 503 "Signing in again; try in a moment" instead of waiting.
+	 */
+	tokenSource(credential: string): Promise<TokenSource>;
+}
+
+/**
+ * An access token from a stored OAuth credential (connectors.md §10.5). `get()` answers one,
+ * refreshing it first when it expires within 60 s; `invalidate()` refreshes it now, and is called
+ * once after a `401`. The extension never touches the credential or its storage.
+ */
+export interface TokenSource {
+	/** The credential's kind, so a connector can refuse one it can't use (connectors.md §2.8). */
+	readonly kind: "oauth2-client" | "oauth2-code";
+	/** The credential's profile: a GraphQL source refuses `shopify`, whose token is the shop's. */
+	readonly profile: OAuthProfile;
+	/**
+	 * A `shopify` credential's shop (`<name>.myshopify.com`, lower-cased as stored), so the Shopify
+	 * connector can refuse a credential made for another store; absent for the other profiles
+	 * (connectors.md §2.8, §2.19.8).
+	 */
+	readonly shop?: string;
+	get(): Promise<string>;
+	invalidate(): Promise<string>;
+}
+
+/** What a token endpoint answered, read from its body alone (connectors.md §10.3 step 5). */
+export interface TokenAnswer {
+	accessToken: string;
+	refreshToken?: string;
+	/** Epoch milliseconds. */
+	expiresAt?: number;
+	refreshExpiresAt?: number;
+	scope?: string;
+}
+
+/**
+ * The protocol's refusal of a refresh token (`invalid_grant`): the core sets `needsReconnect`.
+ * Matched by name, so one from another bundled copy of the core counts.
+ */
+export class OAuthInvalidGrant extends Error {
+	constructor(message = "The provider no longer accepts the saved sign-in") {
+		super(message);
+		this.name = "OAuthInvalidGrant";
+	}
+}
+
+/**
+ * Flux Importer Pro's OAuth functions (connectors.md §10): pure, with no storage. The core owns the
+ * credentials, the tokens, the lock, the state records and the routes.
+ */
+export interface OAuthProtocol {
+	profiles: {
+		"oauth2-client": readonly ("generic" | "shopify")[];
+		"oauth2-code": readonly OAuthProfile[];
+	};
+	/** `google`: the Sheets scope; `shopify`: its fixed scopes; `generic`: none. */
+	fixedScope(profile: OAuthProfile): string | undefined;
+	/**
+	 * The profile's issuer and whether the callback requires `iss` (RFC 9207 §2.4, connectors.md
+	 * §10.3, D28); nothing when the profile has no issuer.
+	 */
+	issuer(profile: OAuthProfile): { issuer: string; required: boolean } | undefined;
+	authorizeUrl(input: {
+		credential: OAuthCodeFields;
+		redirectUri: string;
+		state: string;
+		challenge: string;
+		scope?: string;
+	}): string;
+	/** Shopify: whether the callback's `hmac` verifies over the raw query (connectors.md §10.9). */
+	verifyCallback?(input: {
+		profile: OAuthProfile;
+		rawQuery: string;
+		clientSecret: string;
+	}): Promise<boolean>;
+	exchange(input: {
+		credential: OAuthCodeFields;
+		clientSecret?: string;
+		code: string;
+		verifier: string;
+		redirectUri: string;
+		fetch: ExtensionFetch;
+	}): Promise<TokenAnswer>;
+	/** Throws `OAuthInvalidGrant`; retries only after a `RequestNotSentError`. */
+	refresh(input: {
+		credential: OAuthCodeFields;
+		clientSecret?: string;
+		refreshToken: string;
+		fetch: ExtensionFetch;
+	}): Promise<TokenAnswer>;
+	/** One retry after 2 s on 429 and 5xx. */
+	clientCredentials(input: {
+		credential: OAuthClientFields;
+		clientSecret: string;
+		fetch: ExtensionFetch;
+	}): Promise<TokenAnswer>;
+	/**
+	 * Google only in Wave 5. Returns on a `200`, or a `400` with `error=invalid_token` (the grant
+	 * is already gone); throws a masked error on anything else, which the core reports as
+	 * `failed`. The core deletes the tokens either way (connectors.md §10.5).
+	 */
+	revoke?(input: {
+		credential: OAuthCodeFields;
+		clientSecret?: string;
+		token: string;
+		fetch: ExtensionFetch;
+	}): Promise<void>;
+	/** The licence gate. */
+	require(context: ProviderContext): Promise<void>;
+}
+
+/**
+ * A file field's value (connectors.md §2.8): the core's staged upload, the file's name as
+ * uploaded, its size, and its SHA-256 in lowercase hex, which the core computed as it staged.
+ */
+export interface ProviderFileValue {
+	uploadId: string;
+	name: string;
+	bytes: number;
+	sha256: string;
 }
 
 /**
@@ -175,9 +318,19 @@ export interface ProviderFormField {
 	label: string;
 	/**
 	 * "number" is a whole number (a port): the admin refuses "22.5" and "1e3". "choice" is a select
-	 * whose items the route `choices.route` answers, or `choices.options` lists.
+	 * whose items the route `choices.route` answers, or `choices.options` lists. "file" is an
+	 * upload (Wave 5), stored as a `ProviderFileValue`; the core never requires one.
 	 */
-	type: "text" | "number" | "boolean" | "textarea" | "secret" | "secret-textarea" | "choice";
+	type:
+		| "text"
+		| "number"
+		| "boolean"
+		| "textarea"
+		| "secret"
+		| "secret-textarea"
+		| "choice"
+		| "file"
+		| "credential";
 	required?: boolean;
 	default?: string | number | boolean;
 	help?: string;
@@ -185,6 +338,17 @@ export interface ProviderFormField {
 	readOnly?: boolean;
 	/** Required when `type` is "choice". */
 	choices?: ProviderChoices;
+	/**
+	 * Required when `type` is "file": 1 to 10 extensions, each `.` and 1 to 10 of a-z and 0-9
+	 * (`[".xml"]`). The upload's name must end in one of them, in any case.
+	 */
+	accept?: readonly string[];
+	/**
+	 * `type: "credential"` (connectors.md §2.8): the OAuth kinds the field accepts, and when set the
+	 * one profile. The config stores the name in `credentials` under the field's name.
+	 */
+	kinds?: readonly StoredCredential["kind"][];
+	profile?: string;
 }
 
 /**
@@ -252,6 +416,17 @@ export interface ProviderFetchInput {
 	 * without `previous` (so always with `force`), or when the file is gone.
 	 */
 	readPrevious(): Promise<ReadableStream<Uint8Array> | null>;
+	/**
+	 * Opens the upload the file field `field` names, read-only, from its start; each call opens it
+	 * again. A field with no upload, or an upload that is gone, rejects with `BAD_CONFIG` ("Upload
+	 * the file again") when called, never before the provider runs (connectors.md §4.2).
+	 */
+	readFile(field: string): Promise<ReadableStream<Uint8Array>>;
+	/**
+	 * A token source for each `config.credentials` entry that names an OAuth credential, keyed by
+	 * the entry's name (the `credential` field's); such an entry is never in `secrets`.
+	 */
+	tokens: Readonly<Record<string, TokenSource>>;
 }
 
 /**
@@ -323,6 +498,11 @@ export interface FluxImporterExtensions {
 		files: readonly unknown[];
 		require(context: ProviderContext): Promise<void>;
 	};
+	/**
+	 * The OAuth protocol (connectors.md §10). Without it the core keeps OAuth credentials and
+	 * refuses to use them with `PRO_REQUIRED`.
+	 */
+	oauth?: OAuthProtocol;
 }
 
 export type SourceProviders = ReadonlyMap<string, SourceProvider>;
@@ -398,10 +578,30 @@ const SUGGEST_KEY_MAX = 1024;
 const SUGGEST_KEYS_MAX = 1000;
 /** The longest `suggest.translationOf` key (connectors.md §2.8). */
 const TRANSLATION_OF_MAX = 256;
+/** A file field's `accept` entry (connectors.md §2.8): `.` and 1 to 10 of a-z and 0-9. */
+export const ACCEPT_EXTENSION = /^\.[a-z0-9]{1,10}$/;
+/** The most extensions a file field accepts. */
+export const ACCEPT_MAX = 10;
+
+/** Whether `accept` is a file field's list: 1 to 10 extensions like ".xml". */
+export function isAcceptList(accept: unknown): accept is readonly string[] {
+	return (
+		Array.isArray(accept) &&
+		accept.length >= 1 &&
+		accept.length <= ACCEPT_MAX &&
+		accept.every((e) => typeof e === "string" && ACCEPT_EXTENSION.test(e))
+	);
+}
+
+/** Whether a file's name ends in one of `accept`'s extensions, in any case, after a base name. */
+export function nameAccepted(name: string, accept: readonly string[]): boolean {
+	const lower = name.toLowerCase();
+	return accept.some((extension) => lower.length > extension.length && lower.endsWith(extension));
+}
 
 /**
- * Throws on a form the admin couldn't use: a malformed choice field, an unknown format, or a
- * malformed `suggest.html` or `suggest.translationOf`.
+ * Throws on a form the admin couldn't use: a malformed choice field, a file field without a valid
+ * `accept`, an unknown format, or a malformed `suggest.html` or `suggest.translationOf`.
  */
 function assertForm(kind: string, form: ProviderForm): void {
 	const fail = (problem: string) => {
@@ -436,6 +636,12 @@ function assertForm(kind: string, form: ProviderForm): void {
 	}
 	const names = new Set((form.fields ?? []).map((f) => f.name));
 	for (const field of form.fields ?? []) {
+		if (field.type === "file" && !isAcceptList(field.accept)) {
+			fail(
+				`the file field ${JSON.stringify(field.name)} needs accept: 1 to ${ACCEPT_MAX} extensions, each "." and 1 to 10 of a-z and 0-9`,
+			);
+		}
+		if (field.type === "credential") assertCredentialField(field, fail);
 		if (field.type !== "choice") continue;
 		const what = `the choice field ${JSON.stringify(field.name)}`;
 		const { choices } = field;
@@ -472,6 +678,26 @@ function assertForm(kind: string, form: ProviderForm): void {
 				}
 			}
 		}
+	}
+}
+
+/** The kinds and profiles a `credential` field may name (connectors.md §2.8). */
+const CREDENTIAL_FIELD_KINDS: readonly string[] = ["oauth2-client", "oauth2-code"];
+const CREDENTIAL_FIELD_PROFILES: readonly string[] = ["generic", "google", "shopify"];
+
+/** Throws on a credential field without OAuth kinds, or with a profile no kind has. */
+function assertCredentialField(field: ProviderFormField, fail: (problem: string) => void): void {
+	const what = `the credential field ${JSON.stringify(field.name)}`;
+	const kinds: unknown = field.kinds;
+	if (
+		!Array.isArray(kinds) ||
+		kinds.length === 0 ||
+		!kinds.every((k) => CREDENTIAL_FIELD_KINDS.includes(k as string))
+	) {
+		fail(`${what} needs kinds: one or more of "oauth2-client" and "oauth2-code"`);
+	}
+	if (field.profile !== undefined && !CREDENTIAL_FIELD_PROFILES.includes(field.profile)) {
+		fail(`${what} has a profile other than "generic", "google" or "shopify"`);
 	}
 }
 

@@ -11,7 +11,7 @@ import { M as SHARED } from "../../messages.js";
 import { useJobDriver } from "../../run-driver.js";
 import { InfoIcon } from "../../ui/icons.js";
 import { DRY_RUN_KEY, useWizard } from "../context.js";
-import { PublishingLine } from "../Publishing.js";
+import { PublishingLine, WizardPublishWarning } from "../Publishing.js";
 import { useStepLinked } from "../StepBar.js";
 import { StepHeader } from "../StepHeader.js";
 import { jobInput, pagedBlockOf, pagedFetchFor } from "../state.js";
@@ -363,6 +363,8 @@ export function PreviewStep() {
 			{job?.warnings?.includes(PUBLISHED_NO_TIMEZONE_WARNING) ? (
 				<Banner variant="alert" description={t(M.publishedNoTimezone)} />
 			) : null}
+			{/* connectors.md §2.18.5 (D43): a loaded template skips Options, where the warning is. */}
+			<WizardPublishWarning />
 			{/* A loaded template skips Options, so the status it runs with is said here (final review 1). */}
 			<Banner
 				variant="default"

@@ -12,6 +12,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { Fence } from "../emdash/fence.js";
 import type { JobStatus } from "../engine/types.js";
 import type { CredentialInfo } from "../plugin/credentials.js";
+import type { OAuthAvailability } from "../plugin/routes.js";
 import type { ScheduleView } from "../plugin/schedules.js";
 import type { JobSummariesPage, Page } from "../plugin/service.js";
 import type { SourceRow } from "../plugin/sources.js";
@@ -158,7 +159,22 @@ export function useAllSources(): UseQueryResult<SourceRow[]> {
 export function useSourceKinds(enabled = true): UseQueryResult<SourceKindInfo[]> {
 	return useQuery({
 		queryKey: queryKeys.sourceKinds,
-		queryFn: async () => (await api.sourceKinds()).kinds,
+		queryFn: () => api.sourceKinds(),
+		select: (answer) => answer.kinds,
+		enabled,
+		retry,
+	});
+}
+
+/**
+ * Whether OAuth 2.0 credentials can be offered (Pro registers the protocol), from `sources/kinds`:
+ * read only when needed (the credential dialog, an OAuth credential, a credential field).
+ */
+export function useOAuthAvailability(enabled = true): UseQueryResult<OAuthAvailability | null> {
+	return useQuery({
+		queryKey: queryKeys.sourceKinds,
+		queryFn: () => api.sourceKinds(),
+		select: (answer) => answer.oauth ?? null,
 		enabled,
 		retry,
 	});

@@ -15,7 +15,7 @@ import type { EngineDeps, Job } from "../engine/types.js";
 import { FETCH_LIMITS } from "../sources/fetcher.js";
 import { createMediaFetcher } from "../sources/media-fetch.js";
 import { defaultResolver, type NetOptions } from "../sources/net.js";
-import type { SourceProviders } from "../sources/provider.js";
+import type { OAuthProtocol, SourceProviders } from "../sources/provider.js";
 import { monotonicNow, newId } from "./clock.js";
 import {
 	type JobRequest,
@@ -33,6 +33,7 @@ import {
 	hasMissingRule,
 	jobFromSource,
 	latestSourceUploads,
+	type ProviderContextSource,
 	pagedSourceOf,
 	recordPinnedImport,
 	type SkippedJob,
@@ -40,6 +41,7 @@ import {
 	sourcesCollection,
 } from "./sources.js";
 import { templatesCollection } from "./templates.js";
+import { WORDPRESS_PUBLISH_WARNING, wordpressPublishing } from "./wordpress.js";
 import { fetchLimitsFor, startImport, XLSX_WORKERS_BUFFER, type XlsxStaging } from "./xlsx.js";
 
 export interface Services {
@@ -67,17 +69,74 @@ export interface Services {
  */
 const bound = new WeakMap<
 	object,
-	{ providers: SourceProviders; settingKeys: ReadonlySet<string> }
+	{ providers: SourceProviders; settingKeys: ReadonlySet<string>; oauth?: OAuthProtocol }
 >();
 
-/** Binds `providers` and the extension's `settingKeys` to `ctx` for `buildServices`; returns `ctx`. */
+/**
+ * Binds `providers`, the extension's `settingKeys` and its OAuth protocol to `ctx` for
+ * `buildServices` and the sign-in routes; returns `ctx`.
+ */
 export function bindSourceProviders<C extends object>(
 	ctx: C,
 	providers: SourceProviders,
 	settingKeys: ReadonlySet<string> = new Set(),
+	oauth?: OAuthProtocol,
 ): C {
-	bound.set(ctx, { providers, settingKeys });
+	bound.set(ctx, { providers, settingKeys, ...(oauth ? { oauth } : {}) });
 	return ctx;
+}
+
+/** The OAuth protocol bound to `ctx`; undefined without Pro (connectors.md §10). */
+export function boundOAuthOf(ctx: object): OAuthProtocol | undefined {
+	return bound.get(ctx)?.oauth;
+}
+
+/** The core's net options: the runtime's resolver, and private networks only as the site allows. */
+export function coreNet(): NetOptions {
+	return {
+		resolver: defaultResolver(),
+		allowPrivateNetwork: allowPrivateNetwork(),
+		// A plain call: workerd rejects fetch() called as a method of another object.
+		fetch: (input, init) => fetch(input, init),
+	};
+}
+
+/**
+ * What a provider's context and the core's token sources are built from, for `ctx`; `storage` is
+ * where file fields' uploads are staged, for the picker reader.
+ */
+export function contextSourceOf(ctx: PluginContext, storage: UploadStorage): ProviderContextSource {
+	return {
+		kv: ctx.kv,
+		settings: ctx.settings,
+		storage,
+		// Read when a provider fetches, not here.
+		get siteUrl() {
+			return ctx.site.url;
+		},
+		settingKeys: bound.get(ctx)?.settingKeys ?? new Set(),
+		oauth: bound.get(ctx)?.oauth,
+	};
+}
+
+/**
+ * The site's upload storage, reached through the EmDash runtime on each call: for a provider
+ * context built outside `buildServices`, as the sign-in routes' is (the OAuth callback has no
+ * actor, so no route services).
+ */
+export const runtimeUploadStorage: UploadStorage = {
+	upload: (options) => withRuntime(async (runtime) => runtimeStorage(runtime).upload(options)),
+	download: (key) => withRuntime(async (runtime) => runtimeStorage(runtime).download(key)),
+	delete: (key) => withRuntime(async (runtime) => runtimeStorage(runtime).delete(key)),
+	list: (options) => withRuntime(async (runtime) => runtimeStorage(runtime).list(options)),
+	exists: (key) => withRuntime(async (runtime) => runtimeStorage(runtime).exists(key)),
+};
+
+function runtimeStorage(runtime: EmDashRuntime): NonNullable<EmDashRuntime["storage"]> {
+	if (!runtime.storage) {
+		throw new PluginRouteError("NOT_CONFIGURED", "EmDash storage is not configured", 500);
+	}
+	return runtime.storage;
 }
 
 /** The source providers bound to `ctx`; undefined when none were. */
@@ -100,12 +159,7 @@ export function buildServices(
 	}
 	const uploads = new EmDashUploads(runtime.storage);
 	const collection = sourcesCollection(ctx.storage);
-	const net: NetOptions = {
-		resolver: defaultResolver(),
-		allowPrivateNetwork: allowPrivateNetwork(),
-		// A plain call: workerd rejects fetch() called as a method of another object.
-		fetch: (input, init) => fetch(input, init),
-	};
+	const net = coreNet();
 	const sources: SourceDeps = {
 		sources: collection,
 		jobs: pluginCollections(ctx.storage).jobs,
@@ -117,15 +171,7 @@ export function buildServices(
 		now: Date.now,
 		newId,
 		providers: bound.get(ctx)?.providers ?? new Map(),
-		context: {
-			kv: ctx.kv,
-			settings: ctx.settings,
-			// Read when a provider fetches, not here.
-			get siteUrl() {
-				return ctx.site.url;
-			},
-			settingKeys: bound.get(ctx)?.settingKeys ?? new Set(),
-		},
+		context: contextSourceOf(ctx, runtime.storage),
 	};
 	const keep: UploadKeeper = async (uploadId) =>
 		(await latestSourceUploads(collection)).has(uploadId);
@@ -198,6 +244,15 @@ export async function createJobFrom(
 	const own = await readPublishAtCollection(runtime.schemaRegistry, template);
 	const revisions = own === null ? undefined : own.revisions;
 	const scheduling = own?.scheduling;
+	// connectors.md §2.18.5 (D43): a WordPress source's job drafts unless it is told to publish,
+	// and one that publishes carries the warning unless its template is guarded or dismissed.
+	const { publish, warned } = await wordpressPublishing(sources.sources, {
+		publish: request.publish,
+		sourceIds: [request.sourceId, request.linkSourceId, request.feedSourceId],
+		template,
+		marks: resolved.marks,
+		missing: request.onlyKey === undefined ? request.missing : false,
+	});
 	const start = (upload: string, fromSource?: string) => {
 		const feed = fromSource ?? request.feedSourceId;
 		const options: StartJobInput = {
@@ -221,7 +276,8 @@ export async function createJobFrom(
 			...(siteTimezone === undefined ? {} : { siteTimezone }),
 			...(revisions === undefined ? {} : { revisions }),
 			...(scheduling === undefined ? {} : { scheduling }),
-			...(request.publish === undefined ? {} : { publish: request.publish }),
+			...(publish === undefined ? {} : { publish }),
+			...(warned ? { warnings: [WORDPRESS_PUBLISH_WARNING] } : {}),
 			...(request.batchSize === undefined ? {} : { batchSize: request.batchSize }),
 			...(request.budgetMs === undefined ? {} : { budgetMs: request.budgetMs }),
 		};

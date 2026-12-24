@@ -25,6 +25,7 @@ import {
 	publishingOfJob,
 	reducer,
 	saveOffered,
+	templateMarksOf,
 	toTemplate,
 	type WizardAction,
 } from "../state.js";
@@ -134,6 +135,8 @@ export function RunStep() {
 				const reply = await api.createTemplate({
 					name: save.name,
 					template: toTemplate(s, ownerOf(s)),
+					// What the wizard records beside it (connectors.md §2.18.5, D43).
+					...templateMarksOf(s),
 				});
 				// The picker of a next import lists it (final review 3).
 				void queryClient.invalidateQueries({ queryKey: queryKeys.allTemplates });

@@ -30,7 +30,9 @@ export type UrlSourceErrorCode =
 	| "PAGING_OTHER_HOST"
 	// A paged source's page that can't be read as the template says (Ruling 33): the code an
 	// unreadable source has without paging.
-	| "INVALID_SOURCE";
+	| "INVALID_SOURCE"
+	// Wave 5: an OAuth source's server refused a fresh token too (connectors.md §10.5).
+	| "AUTH_FAILED";
 
 /** The error a server named in the body of a failed reply. */
 export interface RemoteError {
@@ -53,6 +55,51 @@ export class UrlSourceError extends Error {
 		super(message);
 		this.name = "UrlSourceError";
 	}
+}
+
+/**
+ * The runtime said the request failed before any byte was sent: the name didn't resolve or the
+ * connection was refused (Node's `ENOTFOUND`, `EAI_AGAIN`, `ECONNREFUSED`). A token refresh may be
+ * retried only after this (connectors.md §10.5). Workers' `fetch()` never says so, so it is never
+ * thrown there. Its message and `cause` are the runtime's.
+ */
+export class RequestNotSentError extends Error {
+	constructor(message: string, options?: { cause?: unknown }) {
+		super(message, options);
+		this.name = "RequestNotSentError";
+	}
+}
+
+const NOT_SENT_CODES = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED"]);
+
+/** The guard's refusals in `extensionFetch` (URL, DNS, address checks), raised before sending. */
+const refusedBeforeSending = new WeakSet<object>();
+
+/**
+ * Whether `e`, or an error it names as its `cause`, says the request was never sent: a
+ * `RequestNotSentError`, or the extension fetch's guard refusing it before any byte left. Only the
+ * wording of an error depends on this; the retry rules use `RequestNotSentError` alone.
+ */
+export function neverSent(e: unknown): boolean {
+	for (let at = e, depth = 0; at instanceof Error && depth < 5; depth++) {
+		if (at instanceof RequestNotSentError || refusedBeforeSending.has(at)) return true;
+		at = at.cause;
+	}
+	return false;
+}
+
+/** Whether a rejected `fetch()` says no byte was sent: every cause it names has a connect code. */
+export function notSent(e: unknown): boolean {
+	const cause = e instanceof Error ? e.cause : undefined;
+	const codeOf = (c: unknown) => (c as { code?: unknown } | null)?.code;
+	if (NOT_SENT_CODES.has(codeOf(cause) as string)) return true;
+	// Node tries each address in turn and reports them together.
+	const errors = (cause as { errors?: unknown } | null)?.errors;
+	return (
+		Array.isArray(errors) &&
+		errors.length > 0 &&
+		errors.every((c) => NOT_SENT_CODES.has(codeOf(c) as string))
+	);
 }
 
 /** Maps a hostname to its IPv4 and IPv6 addresses. */
@@ -421,7 +468,8 @@ export type ExtensionFetch = (url: string, init: ExtensionFetchInit) => Promise<
  * a 3xx included, never followed. An opaque redirect or a status 0 reply is `URL_BLOCKED`: the
  * runtime hid where it points, so it can't be checked. A refusal is a `UrlSourceError`
  * (`URL_BLOCKED`, or `FETCH_FAILED` for a name that doesn't resolve); the runtime's own rejections,
- * aborts and timeouts included, and the signal's reason during DNS, are re-thrown as raised.
+ * aborts and timeouts included, and the signal's reason during DNS, are re-thrown as raised, except
+ * one that says nothing was sent, which is a `RequestNotSentError` with the same message and cause.
  */
 export function extensionFetch(net: NetOptions): ExtensionFetch {
 	return async (url, init) => {
@@ -431,19 +479,37 @@ export function extensionFetch(net: NetOptions): ExtensionFetch {
 		if (init.method === "GET" && init.body !== undefined) {
 			throw new Error("fluximporter: the extension fetch sends a body only with POST");
 		}
-		const target = parseSourceUrl(url);
-		const checked = checkAddresses(target, net);
-		// The race reports a refusal; this keeps one that arrives after an abort from going unhandled.
-		checked.catch(() => {});
-		await (init.signal === undefined ? checked : Promise.race([checked, whenAborted(init.signal)]));
-		const response = await net.fetch(target.href, {
-			method: init.method,
-			headers: init.headers,
-			// TypeScript's BodyInit takes only an ArrayBuffer-backed Uint8Array; fetch reads any.
-			...(init.body === undefined ? {} : { body: init.body as BodyInit }),
-			redirect: "manual",
-			...(init.signal === undefined ? {} : { signal: init.signal }),
-		});
+		let target: URL;
+		try {
+			target = parseSourceUrl(url);
+			const checked = checkAddresses(target, net);
+			// The race reports a refusal; this keeps one that arrives after an abort from going
+			// unhandled.
+			checked.catch(() => {});
+			await (init.signal === undefined
+				? checked
+				: Promise.race([checked, whenAborted(init.signal)]));
+		} catch (e) {
+			if (e instanceof UrlSourceError) refusedBeforeSending.add(e);
+			throw e;
+		}
+		let response: Response;
+		try {
+			response = await net.fetch(target.href, {
+				method: init.method,
+				headers: init.headers,
+				// TypeScript's BodyInit takes only an ArrayBuffer-backed Uint8Array; fetch reads any.
+				...(init.body === undefined ? {} : { body: init.body as BodyInit }),
+				redirect: "manual",
+				...(init.signal === undefined ? {} : { signal: init.signal }),
+			});
+		} catch (e) {
+			// Connectors.md §10.5: a refresh may be retried only when nothing was sent.
+			if (notSent(e)) {
+				throw new RequestNotSentError((e as Error).message, { cause: (e as Error).cause });
+			}
+			throw e;
+		}
 		if (response.type === "opaqueredirect" || response.status === 0) {
 			await response.body?.cancel().catch(() => {});
 			throw blocked("The reply was a redirect the runtime hid, or empty; it can't be checked");

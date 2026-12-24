@@ -19,6 +19,17 @@ what WordPress needs and says how each platform treats the keys the other one ha
   `records`, `sheet`, `headerRow`, `filter`); `key`; `slug`; `fields` with their mapping types and options; `from`
   paths and `expr` (JSONata, with the same function list and limits); `taxonomies`; `publishAt`; `rules` (`mode`,
   `updateFields`, `protectEdited`, `owner`, `missing`).
+- **A blank top-level `slug` writes no slug** (ruling 12-24). The top-level `slug`'s value is read as a `slug`
+  mapping reads it (`value-cases.json`): a missing path, `null`, or text that is blank after trimming is empty, and
+  an empty slug writes no slug. The record doesn't fail. A new entry gets the slug its platform makes for an entry
+  created without one: EmDash makes it from the collection's title field (or `title`, or `name`), unique in the
+  locale, and leaves it empty when there is none; WordPress leaves a draft's `post_name` empty until it is published,
+  makes a published post's from its title, a term's from its name and a user's `user_nicename` from the login. An
+  update keeps the slug the entry has. An expression that gives `null`, nothing or blank text is the same. Non-blank
+  text with nothing left after slugify (`---`, `日本語`) still fails the record with `empty_slug`, and an object or
+  array with `not_scalar`. A child map's `slug` (section 13) follows the same rule. This amends the EmDash page's "A
+  value with nothing left fails with `empty_slug`" for blank values. `slug-cases.json` pins it, for a create and an
+  update. It ships in EmDash 0.12.0 and in the WordPress plugin's next release.
 - The record shapes are shared too. The Source formats page
   (<https://www.fluximporter.com/emdash/reference/source-formats/>, source:
   `fluximporter-site/src/content/docs/emdash/reference/source-formats.md`) is normative on both platforms for CSV,

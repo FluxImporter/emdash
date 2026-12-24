@@ -1466,11 +1466,12 @@ export class MemoryPluginKv implements KVAccess {
 }
 
 /** A `SourceDeps.context` for tests that fetch no provider's source. */
-export function fakeProviderContext() {
+export function fakeProviderContext(storage: FakeStorage = new FakeStorage()) {
 	return {
 		kv: new MemoryPluginKv(),
 		settings: new MemorySettings(),
 		siteUrl: "https://site.example",
 		settingKeys: new Set<string>(),
+		storage,
 	};
 }

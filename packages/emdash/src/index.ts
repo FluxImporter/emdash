@@ -10,17 +10,49 @@ export {
 	presetProblems,
 } from "./engine/presets.js";
 export { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "./meta.js";
-export { providerRouteError, readPickerInput } from "./plugin/pickers.js";
+export {
+	type CredentialInfo,
+	type CredentialSettings,
+	OAUTH_FIXED_SCOPES,
+	type OAuthClientFields,
+	type OAuthCodeFields,
+	type OAuthProfile,
+	type OAuthTokens,
+	oauthIdentity,
+	type StoredCredential,
+	setOAuthTokens,
+} from "./plugin/credentials.js";
+export {
+	OAUTH_CODE_TTL_MS,
+	OAUTH_MAX_STATES,
+	OAUTH_STATE_TTL_MS,
+	type OAuthResult,
+	type OAuthStateRecord,
+	oauthRedirectUri,
+} from "./plugin/oauth/state.js";
+export {
+	createTokenSource,
+	OAUTH_LOCK_MS,
+	OAUTH_TOKEN_SKEW_MS,
+	OAUTH_WAIT_MS,
+	OAUTH_WRITE_MARGIN_MS,
+	type TokenDeps,
+} from "./plugin/oauth/tokens.js";
+export { createFileReader, providerRouteError, readPickerInput } from "./plugin/pickers.js";
+export { PUSH_HEADERS, PUSH_MAX_BYTES } from "./plugin/push-route.js";
 export type { FetchLimits, LastFetch } from "./sources/fetcher.js";
 export {
 	createExtensionFetch,
 	type ExtensionFetch,
 	type ExtensionFetchInit,
+	RequestNotSentError,
 } from "./sources/net.js";
 export {
 	type AdminPage,
 	extensionKv,
 	type FluxImporterExtensions,
+	OAuthInvalidGrant,
+	type OAuthProtocol,
 	type PickerAnswer,
 	type PickerItem,
 	PROVIDER_TOTAL_MS_MAX,
@@ -29,6 +61,7 @@ export {
 	ProviderError,
 	type ProviderFetchInput,
 	type ProviderFetchResult,
+	type ProviderFileValue,
 	type ProviderForm,
 	type ProviderFormField,
 	type ProviderSuggest,
@@ -36,6 +69,8 @@ export {
 	type RefreshInput,
 	type SettingField,
 	type SourceProvider,
+	type TokenAnswer,
+	type TokenSource,
 } from "./sources/provider.js";
 export { headerNames, recordOfRow } from "./sources/xlsx.js";
 export { createPlugin, type FluxImporterOptions };

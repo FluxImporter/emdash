@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import type { APIContext } from "astro";
 import { describe, expect, it } from "vitest";
-import { XLSX_MAX_BYTES } from "../../src/astro/config.js";
+import { MAX_SOURCE_BYTES_DEFAULT, XLSX_MAX_BYTES } from "../../src/astro/config.js";
 import { POST } from "../../src/astro/upload-route.js";
 import { FakeStorage } from "./fakes.js";
 import { streamOf } from "./helpers.js";
@@ -132,5 +133,85 @@ describe("upload route", () => {
 		// The same size is fine for other formats, whose limit is maxSourceBytes (50 MiB).
 		const csv = await post({ body: streamOf(new Uint8Array(XLSX_MAX_BYTES + 1)), duplex: "half" });
 		expect(csv.res.status).toBe(201);
+	});
+});
+
+describe("upload route: a file field's upload (connectors.md §2.8, Wave 5)", () => {
+	const fieldUrl = (name: string, accept: string) =>
+		`${BASE}${encodeURIComponent(name)}&accept=${encodeURIComponent(accept)}`;
+
+	it("stages the file with its record and answers its id, name, bytes and sha256", async () => {
+		const { res, body, storage } = await post(
+			{ body: streamOf("<rss/>"), duplex: "half" },
+			fieldUrl("Blog.WordPress.2026-12-01.XML", ".xml,.wxr"),
+		);
+		expect(res.status).toBe(201);
+		const sha256 = createHash("sha256").update("<rss/>").digest("hex");
+		expect(body).toEqual({
+			success: true,
+			data: {
+				uploadId: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}[0-9a-f]{32}$/),
+				name: "Blog.WordPress.2026-12-01.XML",
+				bytes: 6,
+				sha256,
+			},
+		});
+		const { uploadId } = body.data as { uploadId: string };
+		expect([...storage.files.keys()].sort()).toEqual([
+			`fluximporter-file-${uploadId}.json`,
+			`fluximporter-upload-${uploadId}.csv`,
+		]);
+	});
+
+	it("takes any extension accept lists, such as one the wizard refuses", async () => {
+		const { res } = await post(
+			{ body: streamOf("x"), duplex: "half" },
+			fieldUrl("export.wxr", ".wxr"),
+		);
+		expect(res.status).toBe(201);
+	});
+
+	it.each([
+		["export.csv", ".xml"],
+		["xml", ".xml"],
+		[".xml", ".xml"],
+		["../export.xml", ".xml"],
+		["export.xml", "xml"],
+		["export.xml", ""],
+		["export.xml", ".XML"],
+		["export.xml", Array.from({ length: 11 }, (_, i) => `.e${i}`).join(",")],
+		// Control and bidirectional characters (review Minor 4): this one reads as "…lmx.php".
+		["export\u202Elmx.php.xml", ".xml"],
+		["export\u2067.xml", ".xml"],
+		["bell\u0007.xml", ".xml"],
+		["next\u0085line.xml", ".xml"],
+		["del\u007F.xml", ".xml"],
+	])("refuses %j for accept %j with BAD_CONFIG and stages nothing", async (name, accept) => {
+		const { res, body, storage } = await post(
+			{ body: streamOf("<rss/>"), duplex: "half" },
+			fieldUrl(name, accept),
+		);
+		expect(res.status).toBe(400);
+		expect(body).toMatchObject({ success: false, error: { code: "BAD_CONFIG" } });
+		expect(storage.files.size).toBe(0);
+	});
+
+	it("limits the file to maxSourceBytes, staging nothing past it", async () => {
+		const { res, body, storage } = await post(
+			{ body: streamOf(new Uint8Array(MAX_SOURCE_BYTES_DEFAULT + 1)), duplex: "half" },
+			fieldUrl("big.xml", ".xml"),
+		);
+		expect(res.status).toBe(413);
+		expect(body).toMatchObject({ error: { code: "TOO_LARGE" } });
+		expect(storage.files.size).toBe(0);
+	});
+
+	it("refuses an empty file and keeps no record", async () => {
+		const { res, storage } = await post(
+			{ body: streamOf(""), duplex: "half" },
+			fieldUrl("empty.xml", ".xml"),
+		);
+		expect(res.status).toBe(400);
+		expect(storage.files.size).toBe(0);
 	});
 });

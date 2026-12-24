@@ -126,6 +126,17 @@ export const M = {
 		id: "fluximporter.home-sources.choice-not-found",
 		message: "{value} (not found)",
 	},
+	/** A file field's button that uploads another file in place of the current one (§2.8). */
+	fileReplace: { id: "fluximporter.home-sources.file-replace", message: "Replace" },
+	fileReplaceField: {
+		id: "fluximporter.home-sources.file-replace-field",
+		message: "Replace {label}",
+	},
+	/** While a file field's file uploads: `{percent}` is how much has been sent. */
+	fileUploading: {
+		id: "fluximporter.home-sources.file-uploading",
+		message: "Uploading… {percent}%",
+	},
 	/** A read-only value a fetch stores, such as SFTP's host key, before the first fetch. */
 	pinNone: { id: "fluximporter.home-sources.pin-none", message: "None yet." },
 	pinCleared: { id: "fluximporter.home-sources.pin-cleared", message: "Cleared when you save." },
@@ -242,6 +253,28 @@ export const M = {
 		message:
 			"Sources that use it: {names}. Their fetches will fail until the credential is set again, and schedules that read them will pause.",
 	},
+	credNoRevoke: {
+		id: "fluximporter.home-sources.cred-no-revoke",
+		message: "Flux Importer can't revoke this sign-in without Pro. {instruction}",
+	},
+	credNoRevokeEndpoint: {
+		id: "fluximporter.home-sources.cred-no-revoke-endpoint",
+		message: "{provider} has no way for Flux Importer to revoke this sign-in. {instruction}",
+	},
+	credNotRevoked: {
+		id: "fluximporter.home-sources.cred-not-revoked",
+		message: "The sign-in of {name} wasn't revoked. {instruction}",
+	},
+	removeAccess: {
+		id: "fluximporter.home-sources.remove-access",
+		message: "Remove its access in your {provider} account.",
+	},
+	uninstallShopifyApp: {
+		id: "fluximporter.home-sources.uninstall-shopify-app",
+		message: "Uninstall the app in your Shopify admin to remove its access.",
+	},
+	providerAccount: { id: "fluximporter.home-sources.provider-account", message: "provider" },
+	thisProvider: { id: "fluximporter.home-sources.this-provider", message: "This provider" },
 	credUnused: {
 		id: "fluximporter.home-sources.cred-unused",
 		message: "No source uses it.",
@@ -249,6 +282,143 @@ export const M = {
 	credDeleted: {
 		id: "fluximporter.home-sources.cred-deleted",
 		message: "Deleted the credential {name}.",
+	},
+	credKindOAuthClient: {
+		id: "fluximporter.home-sources.cred-kind-oauth-client",
+		message: "OAuth 2.0 (client credentials)",
+	},
+	credKindOAuthCode: {
+		id: "fluximporter.home-sources.cred-kind-oauth-code",
+		message: "OAuth 2.0 (sign in)",
+	},
+	credProfile: { id: "fluximporter.home-sources.cred-profile", message: "Provider" },
+	profileGeneric: {
+		id: "fluximporter.home-sources.profile-generic",
+		message: "Other (any OAuth 2.0 server)",
+	},
+	profileGoogle: { id: "fluximporter.home-sources.profile-google", message: "Google" },
+	profileShopify: { id: "fluximporter.home-sources.profile-shopify", message: "Shopify" },
+	credShop: { id: "fluximporter.home-sources.cred-shop", message: "Shop domain" },
+	credShopHint: {
+		id: "fluximporter.home-sources.cred-shop-hint",
+		message: "Your store's address, such as your-store.myshopify.com.",
+	},
+	credAuthorizeUrl: {
+		id: "fluximporter.home-sources.cred-authorize-url",
+		message: "Authorisation URL",
+	},
+	credTokenUrl: { id: "fluximporter.home-sources.cred-token-url", message: "Token URL" },
+	credClientId: { id: "fluximporter.home-sources.cred-client-id", message: "Client ID" },
+	credClientSecret: {
+		id: "fluximporter.home-sources.cred-client-secret",
+		message: "Client secret",
+	},
+	credClientSecretKeep: {
+		id: "fluximporter.home-sources.cred-client-secret-keep",
+		message: "Leave blank to keep the saved secret.",
+	},
+	credClientSecretOptional: {
+		id: "fluximporter.home-sources.cred-client-secret-optional",
+		message: "Optional for a public client that signs in with PKCE only.",
+	},
+	credScope: { id: "fluximporter.home-sources.cred-scope", message: "Scope" },
+	credScopeHint: {
+		id: "fluximporter.home-sources.cred-scope-hint",
+		message: "Optional. Scopes separated by spaces, as the provider names them.",
+	},
+	credAudience: { id: "fluximporter.home-sources.cred-audience", message: "Audience" },
+	credRedirect: {
+		id: "fluximporter.home-sources.cred-redirect",
+		message: "Redirect URL to register with the provider",
+	},
+	credOtherOrigin: {
+		id: "fluximporter.home-sources.cred-other-origin",
+		message:
+			"This admin is open at {here}, but the provider sends the browser back to {there}. Open the admin at {there} to connect.",
+	},
+	credRedirectMissing: {
+		id: "fluximporter.home-sources.cred-redirect-missing",
+		message: "Set the site's public URL to an https address to sign in with OAuth.",
+	},
+	copy: { id: "fluximporter.home-sources.copy", message: "Copy" },
+	copied: { id: "fluximporter.home-sources.copied", message: "Copied the redirect URL." },
+	credOAuthRow: { id: "fluximporter.home-sources.cred-oauth-row", message: "{kind}, {profile}" },
+	credConnected: { id: "fluximporter.home-sources.cred-connected", message: "connected" },
+	credNotConnected: {
+		id: "fluximporter.home-sources.cred-not-connected",
+		message: "not connected",
+	},
+	credNeedsReconnect: {
+		id: "fluximporter.home-sources.cred-needs-reconnect",
+		message: "needs to sign in again",
+	},
+	connect: { id: "fluximporter.home-sources.connect", message: "Connect" },
+	reconnect: { id: "fluximporter.home-sources.reconnect", message: "Reconnect" },
+	disconnect: { id: "fluximporter.home-sources.disconnect", message: "Disconnect" },
+	connectRow: {
+		id: "fluximporter.home-sources.connect-row",
+		message: "Connect the credential {name}",
+	},
+	reconnectRow: {
+		id: "fluximporter.home-sources.reconnect-row",
+		message: "Reconnect the credential {name}",
+	},
+	disconnectRow: {
+		id: "fluximporter.home-sources.disconnect-row",
+		message: "Disconnect the credential {name}",
+	},
+	disconnected: {
+		id: "fluximporter.home-sources.disconnected",
+		message: "Disconnected the credential {name}.",
+	},
+	oauthConnected: {
+		id: "fluximporter.home-sources.oauth-connected",
+		message: "Connected. The credential can now be used by sources.",
+	},
+	oauthExpired: {
+		id: "fluximporter.home-sources.oauth-expired",
+		message: "The sign-in expired or was already used. Connect again.",
+	},
+	oauthDenied: {
+		id: "fluximporter.home-sources.oauth-denied",
+		message: "The sign-in was cancelled or refused at the provider.",
+	},
+	oauthMixup: {
+		id: "fluximporter.home-sources.oauth-mixup",
+		message: "The answer didn't come from the expected provider, so it was refused. Connect again.",
+	},
+	oauthBadSignature: {
+		id: "fluximporter.home-sources.oauth-bad-signature",
+		message:
+			"Shopify's answer didn't carry a valid signature. Check the client secret, then connect again.",
+	},
+	oauthShopMismatch: {
+		id: "fluximporter.home-sources.oauth-shop-mismatch",
+		message: "The answer came from another shop than the credential names.",
+	},
+	oauthOtherUser: {
+		id: "fluximporter.home-sources.oauth-other-user",
+		message: "Another administrator started this sign-in; only they can finish it.",
+	},
+	oauthInvalidGrant: {
+		id: "fluximporter.home-sources.oauth-invalid-grant",
+		message: "The provider refused the sign-in code. Connect again.",
+	},
+	oauthError: {
+		id: "fluximporter.home-sources.oauth-error",
+		message: "The sign-in couldn't be finished. Try again.",
+	},
+	oauthProRequired: {
+		id: "fluximporter.home-sources.oauth-pro-required",
+		message: "Signing in with OAuth 2.0 needs Flux Importer Pro, with an active licence.",
+	},
+	fieldCredentialPick: {
+		id: "fluximporter.home-sources.field-credential-pick",
+		message: "Choose a credential",
+	},
+	fieldCredentialNone: {
+		id: "fluximporter.home-sources.field-credential-none",
+		message: "No matching credential yet. Add one under Credentials on this tab.",
 	},
 } satisfies Record<string, Msg>;
 

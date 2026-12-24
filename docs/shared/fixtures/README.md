@@ -64,6 +64,7 @@ since its free core only marks schedules due (`connectors.md` §11.6).
 | `ai-suggest-cases.json` | What a mapping suggestion sends an AI provider and how its answer is read (`plugin/ai/*`): the prompt, the reply schema, the payload with its cuts and size cap, the reply validation, and each provider's request and envelope. |
 | `agent-tools.json` | The MCP tools an AI agent calls (`plugin/mcp.ts`): each tool's name, route, whether it is destructive, and its input schema. |
 | `published-at-cases.json` | The top-level `publishedAt` (`template-format.md` §11) read from one value: the UTC instant written (to the whole second), empty, or the record's error code, and whether the value named no timezone. |
+| `slug-cases.json` | The top-level `slug` (`template-format.md` §1) read from one value and planned against a new or an existing entry: the slug written or none, the plan's action and slug change, or the record's error code. |
 | `presets/<feed>.xml` | **Hand-written.** Sample feeds for the shared presets (`docs/shared/presets/`): `rss2-basic`, `rss2-no-guid`, `rss2-dates`, `rss2-podcast`, `rss1-rdf`, `atom-basic`, `atom-xhtml` and `not-a-feed` for `rss`; `merchant-rss`, `merchant-atom` and `merchant-prices` for `google-merchant`. |
 | `presets/<case>.jsonl` | **Hand-written.** Sample connector outputs (API records, one per line) for the Wave 6 presets: `contentful-blog`, `contentful-custom` and `contentful-markdown-body` for `contentful`; `sanity-blog` and `sanity-custom` for `sanity`; `strapi-blog` and `strapi-markdown` for `strapi`; `ghost-posts`, `ghost-pages`, `ghost-members-hidden` and `ghost-single-public-tag` for `ghost`; and `not-a-cms`, tried against all four. |
 | `presets/<feed>.expected.json` | Generated: for each feed or `.jsonl` sample and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target) or error code, an image role's alt text when its mapping has `alt`, and each taxonomy role's terms. |
@@ -441,6 +442,28 @@ zero time `0001-01-01T00:00:00Z` is below the floor; milliseconds are dropped (`
 refused, also when `now` has milliseconds; the floor is judged on the instant, so `1000-01-01T10:00` in a zone 14
 hours ahead of UTC is refused; and a local time ahead of UTC (`Pacific/Kiritimati`) is judged by the instant it names.
 
+### `slug-cases.json`
+
+An array of `{ slug, input?, entry, output | error, action?, change? }`, one value each (`template-format.md` §1,
+ruling 12-24). The template reads `{ "k": "K1", "title": "Desk", "v": <input> }` with key `k`, the case's `slug` and
+one `text` mapping `title`.
+
+- `slug`: the top-level `slug` as a template writes it, `{ "from": "v" }` or an `expr`;
+- `input`: the value read at `v`; a case without `input` reads a missing path;
+- `entry`: `null` for a new entry (a create), or `{ "slug": "kept-slug" }` for an existing entry whose `title` is
+  already `Desk` (an update);
+- `output`: the slug the record writes, or `null` when it writes none; or `error.code`: the record's error for the
+  field `slug` (`empty_slug`, `not_scalar`), the same for both entries;
+- `action` (only with `output`): `create`, `update` or `unchanged`;
+- `change` (only with `output`): the plan's slug change, `{ before, after }`, or `null` when the plan changes no slug.
+
+The script reads each value with `applyTemplate` (`engine/template.ts`) and plans it with `planRecord`
+(`engine/diff.ts`). A missing, `null` or blank value (blank after trimming, whitespace included) writes no slug, as a
+`slug` mapping reads it empty (`value-cases.json`): a create sends none, so the platform makes the entry's slug as it
+does for an entry created without one, and an update keeps the entry's slug (`unchanged` here). An expression that
+gives `null`, nothing or blank text is the same. Non-blank text with nothing left after slugify (`---`, ` ! `, `日本語`)
+still fails `empty_slug`. The cases' whitespace is ASCII.
+
 ### `media-cases.json`
 
 An array of `{ input, output }`, one `image` or `file` mapping value each (`template-format.md` §12.2). There is no
@@ -571,7 +594,8 @@ it. `form` is compared as pairs in any order. `expected.json` is exactly one of:
   Reconnect) and `messageExcludes`, texts the message must not contain (tokens, secrets, an HTML body's text).
 - `{ "result": "<completion result>" }`: the completion answer a code exchange gives (`invalid_grant`).
 
-It may also hold `answer`, for the protocol layer.
+It may also hold `answer`, for the protocol layer, and for a `revoke` case `revoke`: what the core reports for the
+revoke on a delete (`revoked` or `failed`, `connectors.md` §10.5).
 
 **Which layer checks what.** A token case is replayed at two layers, and each compares its own keys:
 
@@ -579,7 +603,9 @@ It may also hold `answer`, for the protocol layer.
   `@fluximporter/connectors` and WordPress Pro) checks `requests`, including the client-credentials retry, and
   `answer`: the `TokenAnswer` it returns, `{ accessToken, refreshToken?, expiresAt?, refreshExpiresAt?, scope? }` taken
   from the body alone, with nothing stored or requested filled in. `{ "invalidGrant": true }` means it throws its
-  invalid-grant error; `null` means it returns nothing (`revoke`, whatever the answer). Without `answer`, the protocol
+  invalid-grant error; `null` means it returns nothing (`revoke`, on a `200` or a `400` with `error=invalid_token`:
+  the grant is already gone); `{ "revokeFailed": true }` means `revoke` throws its masked error (no answer, a
+  timeout or any other status). The core deletes the tokens either way. Without `answer`, the protocol
   returns `tokens` (a success), or throws `error` with its `messageIncludes` and `messageExcludes`, which the core
   passes through.
 - **The core** (the token source, `oauth/complete` and disconnect, on EmDash and WordPress free) replays the case
@@ -603,7 +629,9 @@ refresh token echoed), `refresh-rotation`, `refresh-keeps-old-when-absent` (the 
 `token_type`), `shopify-no-token-type` (an answer with neither `token_type` nor `expires_in`), `shopify-code-expiring`
 (`expiring=1`; `refresh_token_expires_in` 7776000), `shopify-refresh-rotation`, `google-code-offline` (with the
 WordPress redirect URL), `google-revoke` (the refresh token, in the form body), `google-revoke-access-token` (no
-refresh token stored: the access token), `google-revoke-fails` (a `400` from Google: the tokens are deleted anyway).
+refresh token stored: the access token), `google-revoke-fails` (a `400` with `error=invalid_token`: the grant is
+already gone, so it counts as revoked), `google-revoke-server-error` (a `500` from Google: `revoke` throws, the core
+reports `failed`, and the tokens are deleted anyway).
 
 ### `push/`
 

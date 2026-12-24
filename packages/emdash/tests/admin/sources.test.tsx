@@ -1422,3 +1422,127 @@ describe("sizeLabel", () => {
 		expect(sizeLabel(606, "")).toBe("606 bytes");
 	});
 });
+
+describe("file fields (connectors.md §2.8, Wave 5)", () => {
+	const FILE_ID = `01JFXR3W2Q4M8N6P7R9S0T1V2W${"a".repeat(32)}`;
+	const NEXT_ID = `01JFXR3W2Q4M8N6P7R9S0T1V2X${"b".repeat(32)}`;
+	const SHA = "c".repeat(64);
+	const WXR_KINDS = {
+		kinds: [
+			{
+				kind: "wxr",
+				label: "WordPress",
+				form: {
+					label: "WordPress",
+					fields: [
+						{
+							name: "file",
+							label: "Export file",
+							type: "file",
+							accept: [".xml"],
+							help: "Tools → Export in WordPress.",
+						},
+						{ name: "postType", label: "Post type", type: "text", default: "post" },
+					],
+				},
+			},
+		],
+	};
+	const fileOf = (uploadId: string, name: string, bytes: number) => ({
+		uploadId,
+		name,
+		bytes,
+		sha256: SHA,
+	});
+	const wxrRow = (over: Partial<SourceRow> = {}): SourceRow => {
+		const { url: _url, ...base } = sourceRow();
+		return {
+			...base,
+			id: "S7",
+			name: "Blog export",
+			kind: "wxr",
+			config: { file: fileOf(FILE_ID, "blog.xml", 2048), postType: "post" },
+			...over,
+		};
+	};
+
+	it("the dialog uploads a file, shows its name and size, and offers Replace", async () => {
+		const { calls, user } = setup({
+			"sources/kinds": () => WXR_KINDS,
+			upload: (_body, call) => {
+				const name = new URL(call.path, "http://x").searchParams.get("filename") ?? "";
+				return name === "export.xml"
+					? fileOf(FILE_ID, "export.xml", 2048)
+					: fileOf(NEXT_ID, name, 3 * 1024 * 1024);
+			},
+			"sources/create": () => wxrRow(),
+		});
+		const dialog = await addOfKind(user, "WordPress");
+		const input = within(dialog).getByLabelText("Export file", { selector: "input" });
+		expect(input).toHaveAttribute("type", "file");
+		expect(input).toHaveAttribute("accept", ".xml");
+		expect(within(dialog).getByText("Tools → Export in WordPress.")).toBeVisible();
+		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Blog export");
+		await user.upload(input, new File(["x".repeat(2048)], "export.xml", { type: "text/xml" }));
+		// The upload goes through the wizard's upload route, in the file field's mode.
+		const upload = calls.find((c) => c.route === "upload");
+		expect(upload?.path).toBe("/_emdash/api/fluximporter/uploads?filename=export.xml&accept=.xml");
+		expect(await within(dialog).findByText("export.xml")).toBeVisible();
+		expect(within(dialog).getByText(sizeLabel(2048, "en"))).toBeVisible();
+		// Replace uploads another file in its place.
+		await user.click(within(dialog).getByRole("button", { name: "Replace Export file" }));
+		await user.upload(
+			within(dialog).getByLabelText("Export file", { selector: "input" }),
+			new File(["y"], "other.xml", { type: "text/xml" }),
+		);
+		expect(await within(dialog).findByText("other.xml")).toBeVisible();
+		expect(within(dialog).getByText(sizeLabel(3 * 1024 * 1024, "en"))).toBeVisible();
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "sources/create")).toEqual([
+			{
+				name: "Blog export",
+				kind: "wxr",
+				config: { file: fileOf(NEXT_ID, "other.xml", 3 * 1024 * 1024), postType: "post" },
+			},
+		]);
+	});
+
+	it("shows a saved source's file and keeps it on save", async () => {
+		const row = wxrRow();
+		const { calls, user } = setup({
+			"sources/list": () => page([row]),
+			"sources/kinds": () => WXR_KINDS,
+			"sources/update": (body) => ({ ...row, ...(body as object) }),
+		});
+		await screen.findByText("Blog export");
+		await waitFor(() => expect(bodies(calls, "sources/kinds")).toHaveLength(1));
+		await pick(user, "Blog export", "Edit");
+		const dialog = await screen.findByRole("dialog", { name: "Edit Blog export" });
+		expect(within(dialog).getByText("blog.xml")).toBeVisible();
+		expect(within(dialog).getByText(sizeLabel(2048, "en"))).toBeVisible();
+		expect(within(dialog).getByRole("button", { name: "Replace Export file" })).toBeVisible();
+		const postType = within(dialog).getByRole("textbox", { name: "Post type" });
+		await user.clear(postType);
+		await user.type(postType, "page");
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "sources/update")).toEqual([
+			{ id: "S7", config: { file: fileOf(FILE_ID, "blog.xml", 2048), postType: "page" } },
+		]);
+	});
+
+	it("shows the route's refusal of a file, and uploads nothing more", async () => {
+		const { user } = setup({
+			"sources/kinds": () => WXR_KINDS,
+			upload: () => fail("BAD_CONFIG", "The file's name must end in .xml", 400),
+		});
+		const dialog = await addOfKind(user, "WordPress");
+		await user.upload(
+			within(dialog).getByLabelText("Export file", { selector: "input" }),
+			new File(["a"], "export.xml", { type: "text/xml" }),
+		);
+		expect(await within(dialog).findByText("The file's name must end in .xml")).toBeVisible();
+		expect(within(dialog).queryByRole("button", { name: /Replace/ })).toBeNull();
+	});
+});

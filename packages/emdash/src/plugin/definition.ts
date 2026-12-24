@@ -3,6 +3,7 @@ import { definePlugin } from "emdash";
 import { FLUX_IMPORTER_ID, FLUX_IMPORTER_VERSION } from "../meta.js";
 import {
 	type FluxImporterExtensions,
+	type OAuthProtocol,
 	providerRegistry,
 	type SettingField,
 	type SourceProviders,
@@ -175,6 +176,45 @@ function assertChoiceRoutes(providers: SourceProviders, extensionRoutes: readonl
 	}
 }
 
+const OAUTH_FUNCTIONS = [
+	"fixedScope",
+	"issuer",
+	"authorizeUrl",
+	"exchange",
+	"refresh",
+	"clientCredentials",
+	"require",
+] as const;
+
+/**
+ * The extension's OAuth protocol (connectors.md §10), checked once: its required functions and
+ * its profiles. Frozen, so a request can't swap a function.
+ */
+function checkOAuth(oauth: OAuthProtocol | undefined): OAuthProtocol | undefined {
+	if (oauth === undefined) return undefined;
+	for (const name of OAUTH_FUNCTIONS) {
+		if (typeof oauth[name] !== "function") {
+			throw new Error(`fluximporter: the OAuth protocol has no ${name} function`);
+		}
+	}
+	for (const name of ["verifyCallback", "revoke"] as const) {
+		if (oauth[name] !== undefined && typeof oauth[name] !== "function") {
+			throw new Error(`fluximporter: the OAuth protocol's ${name} isn't a function`);
+		}
+	}
+	const profiles = oauth.profiles as Partial<OAuthProtocol["profiles"]> | undefined;
+	const known = ["generic", "google", "shopify"];
+	for (const kind of ["oauth2-client", "oauth2-code"] as const) {
+		const list = profiles?.[kind];
+		if (!Array.isArray(list) || !list.every((p) => known.includes(p))) {
+			throw new Error(
+				`fluximporter: the OAuth protocol's ${kind} profiles aren't a list of profiles`,
+			);
+		}
+	}
+	return Object.freeze({ ...oauth });
+}
+
 /**
  * The plugin. `extensions` comes only from code: a package that wraps this one (Flux Importer
  * Pro) passes its source providers, routes and admin additions here, as EmDash passes only the
@@ -201,16 +241,20 @@ export function createPlugin(
 	assertFree("setting", Object.keys(extraSettings), Object.keys(SETTINGS));
 	// Only the settings an extension declares are readable by its providers.
 	const settingKeys = new Set(Object.keys(extraSettings));
+	const oauth = checkOAuth(extensions.oauth);
 	// Each route and cron call reaches the services with this plugin's providers. An extension
 	// route keeps its own permission (licence routes need plugins:manage), else the core's.
 	const bound: Record<string, PluginRoute> = {};
 	for (const [name, route] of Object.entries({ ...routes, ...extraRoutes })) {
 		bound[name] = {
 			...route,
-			// A public route (Task 33's push trigger) is checked by its own token, never a role.
+			// A public route (Task 33's push trigger, the OAuth callback, push) is checked by its
+			// own token or state, never a role.
 			...(route.public ? {} : { permission: route.permission ?? PERMISSION }),
 			handler: (ctx) =>
-				route.handler(bindPresets(bindSourceProviders(ctx, providers, settingKeys), presets)),
+				route.handler(
+					bindPresets(bindSourceProviders(ctx, providers, settingKeys, oauth), presets),
+				),
 		};
 	}
 	return definePlugin({
@@ -276,7 +320,8 @@ export function createPlugin(
 			},
 			cron: {
 				timeout: CRON_HOOK_TIMEOUT_MS,
-				handler: (event, ctx) => cronHook(event, bindSourceProviders(ctx, providers, settingKeys)),
+				handler: (event, ctx) =>
+					cronHook(event, bindSourceProviders(ctx, providers, settingKeys, oauth)),
 			},
 		},
 	});

@@ -27,6 +27,9 @@ const ROUTES = [
 	"sources/overview",
 	"sources/kinds",
 	"credentials/set",
+	"oauth/start",
+	"oauth/complete",
+	"oauth/disconnect",
 	"credentials/delete",
 	"credentials/list",
 	"jobs/create",
@@ -53,6 +56,7 @@ const ROUTES = [
 	"templates/get",
 	"templates/create",
 	"templates/update",
+	"templates/dismiss-publish-warning",
 	"templates/delete",
 	"templates/export",
 	"templates/import",
@@ -153,8 +157,15 @@ describe("createPlugin", () => {
 	});
 
 	it("declares every API route with import:execute, but for the public push trigger", () => {
-		expect(Object.keys(plugin.routes).sort()).toEqual([...ROUTES, "schedules/trigger"].sort());
+		expect(Object.keys(plugin.routes).sort()).toEqual(
+			[...ROUTES, "schedules/trigger", "oauth/callback", "push"].sort(),
+		);
 		for (const name of ROUTES) expect(plugin.routes[name]?.permission).toBe("import:execute");
+		// Wave 5: the sign-in callback and the dormant push route are public, with no permission.
+		for (const name of ["oauth/callback", "push"]) {
+			expect(plugin.routes[name]).toMatchObject({ public: true, response: "raw" });
+			expect(plugin.routes[name]).not.toHaveProperty("permission");
+		}
 		// Task 33: checked by its token alone; no role, so no permission.
 		expect(plugin.routes["schedules/trigger"]).toMatchObject({ public: true, methods: ["POST"] });
 		expect(plugin.routes["schedules/trigger"]).not.toHaveProperty("permission");
@@ -601,7 +612,8 @@ describe("createPlugin", () => {
 	});
 
 	it("declares the M6a routes as JSON POST routes that pass definePlugin's MCP route checks (spec F10)", () => {
-		const names = ROUTES.filter((r) => r.startsWith("templates/") && r !== "templates/suggest");
+		const later = ["templates/suggest", "templates/dismiss-publish-warning"];
+		const names = ROUTES.filter((r) => r.startsWith("templates/") && !later.includes(r));
 		expect(names).toHaveLength(7);
 		for (const name of names) {
 			expect(plugin.routes[name], name).toMatchObject({

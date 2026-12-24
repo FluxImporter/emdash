@@ -107,6 +107,82 @@ describe("template routes (M6a)", () => {
 		expect(missing.check.problems).toEqual(['Collection "nope" does not exist']);
 	});
 
+	it("records the filter the wizard inserted beside the template, until source.filter is edited (§2.18.5, D43)", async () => {
+		const FILTER = "status = 'publish' and protected = false";
+		const wordpress = {
+			...template,
+			source: { format: "jsonl", filter: FILTER },
+			rules: { owner: "blog", missing: { action: "unpublish" } },
+		};
+		const { template: row } = await call<SavedResult>("templates/create", {
+			name: "Blog",
+			template: wordpress,
+			wizardFilter: true,
+		});
+		expect(row).toMatchObject({ wizardFilter: FILTER, revision: 1 });
+		// Beside the template: an export doesn't carry it.
+		const out = await call<{ file: Record<string, unknown> }>("templates/export", { id: row.id });
+		expect(JSON.stringify(out.file)).not.toContain("wizardFilter");
+		// Kept while the filter is the one inserted.
+		const named = await call<SavedResult>("templates/update", {
+			id: row.id,
+			revision: 1,
+			name: "Blog posts",
+		});
+		expect(named.template.wizardFilter).toBe(FILTER);
+		// A filter the user writes, even a stricter one, lapses it.
+		const stricter = `${FILTER} and type = 'post'`;
+		const edited = await call<SavedResult>("templates/update", {
+			id: row.id,
+			revision: 2,
+			template: { ...wordpress, source: { format: "jsonl", filter: stricter } },
+		});
+		expect(edited.template).not.toHaveProperty("wizardFilter");
+		// The wizard inserting it again records it again.
+		const again = await call<SavedResult>("templates/update", {
+			id: row.id,
+			revision: 3,
+			template: wordpress,
+			wizardFilter: true,
+		});
+		expect(again.template.wizardFilter).toBe(FILTER);
+		// Nothing is recorded for a template without a filter.
+		const plain = await call<SavedResult>("templates/create", {
+			name: "Plain",
+			template,
+			wizardFilter: true,
+		});
+		expect(plain.template).not.toHaveProperty("wizardFilter");
+	});
+
+	it("dismisses the publish warning for a template without changing its revision (§2.18.5, D43)", async () => {
+		const { template: row } = await call<SavedResult>("templates/create", {
+			name: "Blog",
+			template,
+		});
+		expect(await call("templates/dismiss-publish-warning", { id: row.id })).toEqual({
+			dismissed: true,
+		});
+		const stored = await call<SavedTemplate>("templates/get", { id: row.id });
+		expect(stored).toEqual({ ...row, publishWarningDismissed: true });
+		// An update keeps it, and a template saved with it dismissed in the wizard has it.
+		const updated = await call<SavedResult>("templates/update", {
+			id: row.id,
+			revision: 1,
+			description: "Posts",
+		});
+		expect(updated.template.publishWarningDismissed).toBe(true);
+		const created = await call<SavedResult>("templates/create", {
+			name: "Other",
+			template,
+			publishWarningDismissed: true,
+		});
+		expect(created.template.publishWarningDismissed).toBe(true);
+		await expect(
+			call("templates/dismiss-publish-warning", { id: "01JFXR3W2Q4M8N6P7R9S0T1V2W" }),
+		).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+	});
+
 	it("reads, updates and deletes at a revision, and maps a stale revision to a 409 route error with the current revision", async () => {
 		const { template: row } = await call<SavedResult>("templates/create", {
 			name: "Feed",

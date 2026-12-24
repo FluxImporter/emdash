@@ -1,0 +1,7 @@
+{
+	"config": {
+		"mode": "wxr"
+	},
+	"error": "BAD_CONFIG",
+	"message": "nest more than 64 deep"
+}

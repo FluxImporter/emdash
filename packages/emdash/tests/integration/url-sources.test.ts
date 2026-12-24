@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { UPLOAD_PREFIX } from "../../src/emdash/uploads.js";
@@ -561,6 +562,46 @@ describe("URL sources on Node", () => {
 		const error = await failure(client.plugin("sources/get", { id: plain.id }));
 		expect(error).toMatchObject({ status: 404, code: "NOT_FOUND" });
 		expect(await stagedFilesFor(uploadId)).toEqual([]);
+	});
+});
+
+describe("a provider form's file field's upload (connectors.md §2.8, Wave 5)", () => {
+	const uploadField = (body: string, filename: string, accept: string) =>
+		fetch(
+			`${server.baseUrl}/_emdash/api/fluximporter/uploads?filename=${encodeURIComponent(filename)}&accept=${encodeURIComponent(accept)}`,
+			{
+				method: "POST",
+				headers: { Authorization: `Bearer ${client.token}`, "Content-Type": "text/xml" },
+				body,
+			},
+		);
+
+	it("stages the file with its staged record and answers its id, name, bytes and sha256", async () => {
+		const text = '<?xml version="1.0"?><rss version="2.0"></rss>';
+		const res = await uploadField(text, "blog.WordPress.2026-12-01.xml", ".xml");
+		expect(res.status).toBe(201);
+		const { data } = (await res.json()) as {
+			data: { uploadId: string; name: string; bytes: number; sha256: string };
+		};
+		expect(data).toEqual({
+			uploadId: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}[0-9a-f]{32}$/),
+			name: "blog.WordPress.2026-12-01.xml",
+			bytes: text.length,
+			sha256: createHash("sha256").update(text).digest("hex"),
+		});
+		const files = (await readdir(server.uploadsDir)).filter((f) => f.includes(data.uploadId));
+		expect(files.sort()).toEqual([
+			`fluximporter-file-${data.uploadId}.json`,
+			`${UPLOAD_PREFIX}${data.uploadId}.csv`,
+		]);
+	});
+
+	it("refuses a name its accept doesn't take with BAD_CONFIG, and stages nothing", async () => {
+		const before = await readdir(server.uploadsDir).catch(() => [] as string[]);
+		const res = await uploadField("a,b\n1,2\n", "export.csv", ".xml");
+		expect(res.status).toBe(400);
+		expect(await res.json()).toMatchObject({ success: false, error: { code: "BAD_CONFIG" } });
+		expect(await readdir(server.uploadsDir).catch(() => [] as string[])).toEqual(before);
 	});
 });
 

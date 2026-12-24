@@ -130,6 +130,54 @@ describe("createSchedule", () => {
 		});
 	});
 
+	it("defaults publish to false for a wordpress source, and keeps a publish it is given (§2.18.5, D43)", async () => {
+		const { deps } = await scheduleDeps();
+		await deps.sources.put("S1", sourceRow("S1", { kind: "wordpress", config: { site: "x" } }));
+		expect((await createSchedule(deps, "admin", base)).publish).toBe(false);
+		const asked = await createSchedule(deps, "admin", { ...base, name: "Two", publish: true });
+		expect(asked.publish).toBe(true);
+		await deps.sources.put("S1", sourceRow("S1", { kind: "ghost", config: {} }));
+		expect((await createSchedule(deps, "admin", { ...base, name: "Three" })).publish).toBe(true);
+	});
+
+	it("drafts once moved to a wordpress source, unless publish is given (§2.18.5, D43)", async () => {
+		const { deps } = await scheduleDeps();
+		await deps.sources.put("S2", sourceRow("S2", { kind: "wordpress", config: {} }));
+		const made = await createSchedule(deps, "admin", base);
+		expect(made.publish).toBe(true);
+		const moved = await updateSchedule(deps, "admin", { id: made.id, revision: 1, sourceId: "S2" });
+		expect(moved.publish).toBe(false);
+		const asked = await updateSchedule(deps, "admin", {
+			id: made.id,
+			revision: moved.revision,
+			sourceId: "S1",
+			publish: true,
+		});
+		expect(asked.publish).toBe(true);
+		const kept = await updateSchedule(deps, "admin", {
+			id: made.id,
+			revision: asked.revision,
+			name: "Renamed",
+		});
+		expect(kept.publish).toBe(true);
+		// An explicit publish on the move is kept (re-review N1).
+		const explicit = await updateSchedule(deps, "admin", {
+			id: made.id,
+			revision: kept.revision,
+			sourceId: "S2",
+			publish: true,
+		});
+		expect(explicit.publish).toBe(true);
+		// A move between two sources of the same kind isn't a change of kind: publish stays.
+		await deps.sources.put("S3", sourceRow("S3", { kind: "wordpress", config: { x: 1 } }));
+		const sameKind = await updateSchedule(deps, "admin", {
+			id: made.id,
+			revision: explicit.revision,
+			sourceId: "S3",
+		});
+		expect(sameKind.publish).toBe(true);
+	});
+
 	it("keeps minRecords, and leaves it out when unset", async () => {
 		const { deps } = await scheduleDeps();
 		const view = await createSchedule(deps, "admin", { ...base, minRecords: 50 });
