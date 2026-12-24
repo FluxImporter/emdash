@@ -545,6 +545,28 @@ describe("the M6c agent routes", () => {
 			expect(await warningsOf(off.id)).toContain(WORDPRESS_PUBLISH_WARNING);
 		});
 
+		it("a one-key re-import of a guarded template counts as guarded (Task 12 N4, parity with WordPress)", async () => {
+			const guarded = await saveGuarded();
+			const one = await create({
+				sourceId: "S1",
+				templateId: guarded,
+				dryRun: true,
+				publish: true,
+				onlyKey: "1",
+			});
+			// The filter still keeps private posts out, and the template's own runs unpublish.
+			expect(await warningsOf(one.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+			const plain = await saveTemplate();
+			const unguarded = await create({
+				sourceId: "S1",
+				templateId: plain,
+				dryRun: true,
+				publish: true,
+				onlyKey: "1",
+			});
+			expect(await warningsOf(unguarded.id)).toContain(WORDPRESS_PUBLISH_WARNING);
+		});
+
 		it("a template is guarded only by the filter the wizard inserted, until it is edited", async () => {
 			const guarded = await saveGuarded();
 			const safe = await create({

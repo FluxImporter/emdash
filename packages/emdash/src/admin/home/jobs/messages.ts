@@ -141,6 +141,11 @@ export const M = {
 		id: "fluximporter.home-jobs.scheduled",
 		message: "The schedule runs this job; its status updates here.",
 	},
+	/** After a row's first warnings, how many more the job has. */
+	moreWarnings: {
+		id: "fluximporter.home-jobs.more-warnings",
+		message: "And {count} more",
+	},
 } satisfies Record<string, Msg>;
 
 /** The summary line's counts (Jobs.dc.html: "23 imports · 1 running · 1 failed"). */
@@ -170,5 +175,11 @@ export const N = {
 		id: "fluximporter.home-jobs.read-of",
 		one: "{done} of {count} record read",
 		other: "{done} of {count} records read",
+	},
+	/** A row's warnings toggle (connectors.md D49). */
+	warnings: {
+		id: "fluximporter.home-jobs.warnings",
+		one: "{count} warning",
+		other: "{count} warnings",
 	},
 } satisfies Record<string, PluralMsg>;

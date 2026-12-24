@@ -253,7 +253,9 @@ export async function createJobFrom(
 		sourceIds: [request.sourceId, request.linkSourceId, request.feedSourceId],
 		template,
 		marks: resolved.marks,
-		missing: request.onlyKey === undefined ? request.missing : false,
+		// Task 12 N4 (as on WordPress): a one-key re-import, which runs no missing phase, still
+		// counts as guarded: the filter keeps hidden records out, and the template's runs unpublish.
+		missing: request.missing,
 	});
 	// connectors.md D49: `fetched` are the warnings of the fetch that staged `upload`.
 	const start = (upload: string, fromSource?: string, fetched: readonly string[] = []) => {

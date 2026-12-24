@@ -3,7 +3,7 @@ import { rollbackRefusal } from "../../src/engine/rollback.js";
 import type { Job } from "../../src/engine/types.js";
 import { createPlugin, STORAGE } from "../../src/plugin/definition.js";
 import { JOB_PAGE, listJobSummaries } from "../../src/plugin/service.js";
-import { childCountsOf, listItem } from "../../src/plugin/summaries.js";
+import { childCountsOf, listItem, TEXT_PREVIEW } from "../../src/plugin/summaries.js";
 import { MemoryKv, makeDeps } from "./fakes.js";
 import { jobRow } from "./schedule-fakes.js";
 
@@ -304,6 +304,18 @@ describe("listItem (M7b)", () => {
 		expect(listItem(job("N", 1), undefined, NOW)).not.toHaveProperty("missingAction");
 	});
 
+	it("carries the first warnings and their count, so the Jobs tab shows them (connectors.md D49)", () => {
+		const warnings = ["one", "two", "three", "four", "x".repeat(400)];
+		const listed = listItem(job("W", 1, { warnings }), undefined, NOW);
+		expect(listed.warnings).toEqual(["one", "two", "three"]);
+		expect(listed.warningCount).toBe(5);
+		const long = listItem(job("L", 1, { warnings: ["x".repeat(400)] }), undefined, NOW);
+		expect(long.warnings?.[0]?.length).toBeLessThanOrEqual(TEXT_PREVIEW + 1);
+		const none = listItem(job("N", 1, { warnings: [] }), undefined, NOW);
+		expect(none).not.toHaveProperty("warnings");
+		expect(none).not.toHaveProperty("warningCount");
+	});
+
 	it("counts children apart, naming the maps, only for a template with children (Task 42)", () => {
 		const children = {
 			sessions: {
@@ -406,6 +418,8 @@ describe("listItem (M7b)", () => {
 			"status",
 			"templateId",
 			"updatedAt",
+			"warningCount",
+			"warnings",
 		]);
 		expect(listItem(fullJob, "completed", NOW)).toEqual({
 			id: "J1",
@@ -434,6 +448,9 @@ describe("listItem (M7b)", () => {
 				removed: 0,
 			},
 			errorCode: "source_missing",
+			// Redacted as `summarize` shows them (connectors.md D49).
+			warnings: [expect.any(String)],
+			warningCount: 1,
 			createdAt: at(1),
 			updatedAt: at(2),
 		});

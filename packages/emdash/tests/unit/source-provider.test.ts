@@ -1471,6 +1471,10 @@ describe("fetch warnings (connectors.md D49)", () => {
 		expect(warnings?.[0]).toBe("a".repeat(500));
 		expect(warnings?.[1]).toBe("warning 0");
 		expect(warnings?.[19]).toBe("warning 18");
+		// Cut by code point, as WordPress's mb_substr cuts: no half of a surrogate pair is left.
+		fake.behave.fetch = async (input) =>
+			({ ...(await stagingFetch("z")(input)), warnings: ["😀".repeat(600)] }) as never;
+		expect((await fetchSource(deps, "S1")).warnings).toEqual(["😀".repeat(500)]);
 		// A list that isn't one gives none, and never fails the fetch.
 		fake.behave.fetch = async (input) =>
 			({ ...(await stagingFetch("y")(input)), warnings: "Collection a" }) as never;

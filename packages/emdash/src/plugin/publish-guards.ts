@@ -136,7 +136,10 @@ export interface JobPublishing {
 	template: unknown;
 	/** The saved template's record and dismissal; none for an inline template. */
 	marks: PublishMarks | undefined;
-	/** The job's `missing` override, `false` when the missing phase is off for it. */
+	/**
+	 * The job's `missing` override, `false` when it turns the missing phase off. A one-key
+	 * re-import's own off doesn't count (Task 12 N4).
+	 */
 	missing: unknown;
 }
 

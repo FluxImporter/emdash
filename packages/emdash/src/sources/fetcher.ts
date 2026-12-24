@@ -93,7 +93,7 @@ export interface LastFetch {
 
 /** The most warnings a fetch keeps (connectors.md D49). */
 export const FETCH_WARNINGS_MAX = 20;
-/** The longest fetch warning kept, in characters (connectors.md D49). */
+/** The longest fetch warning kept, in code points, as WordPress counts (connectors.md D49). */
 export const FETCH_WARNING_MAX_CHARS = 500;
 
 /**
@@ -106,7 +106,9 @@ export function fetchWarningsOf(value: unknown): string[] {
 	return value
 		.filter((w): w is string => typeof w === "string" && w.trim() !== "")
 		.slice(0, FETCH_WARNINGS_MAX)
-		.map((w) => w.slice(0, FETCH_WARNING_MAX_CHARS));
+		.map((w) =>
+			w.length <= FETCH_WARNING_MAX_CHARS ? w : [...w].slice(0, FETCH_WARNING_MAX_CHARS).join(""),
+		);
 }
 
 /** A `Content-Type`'s media type, lowercased and without parameters; undefined when blank. */
