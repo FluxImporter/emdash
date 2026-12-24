@@ -291,8 +291,13 @@ export const api = {
 	listTemplates: (i: { collection?: string; cursor?: string }, signal?: AbortSignal) =>
 		callRoute<Page<TemplateSummary>>("templates/list", i, signal),
 	getTemplate: (i: ById) => callRoute<SavedTemplate>("templates/get", i),
-	createTemplate: (i: { name: string; template: unknown }) =>
-		callRoute<SavedResult>("templates/create", i),
+	/** With what the wizard records beside the template (connectors.md §2.18.5, D43). */
+	createTemplate: (i: {
+		name: string;
+		template: unknown;
+		wizardFilter?: true;
+		publishWarningDismissed?: true;
+	}) => callRoute<SavedResult>("templates/create", i),
 	/** The wizard sends `template`; the Templates tab renames and describes (`null` clears). */
 	updateTemplate: (i: {
 		id: string;
@@ -300,7 +305,11 @@ export const api = {
 		name?: string;
 		description?: string | null;
 		template?: unknown;
+		wizardFilter?: true;
 	}) => callRoute<SavedResult>("templates/update", i),
+	/** The WordPress publish warning, dismissed for one template (connectors.md §2.18.5, D43). */
+	dismissPublishWarning: (i: ById) =>
+		callRoute<{ dismissed: true }>("templates/dismiss-publish-warning", i),
 	deleteTemplate: (i: { id: string; revision: number }) =>
 		callRoute<{ deleted: true }>("templates/delete", i),
 	exportTemplate: (i: ById) =>

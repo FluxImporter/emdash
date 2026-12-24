@@ -130,6 +130,16 @@ describe("createSchedule", () => {
 		});
 	});
 
+	it("defaults publish to false for a wordpress source, and keeps a publish it is given (§2.18.5, D43)", async () => {
+		const { deps } = await scheduleDeps();
+		await deps.sources.put("S1", sourceRow("S1", { kind: "wordpress", config: { site: "x" } }));
+		expect((await createSchedule(deps, "admin", base)).publish).toBe(false);
+		const asked = await createSchedule(deps, "admin", { ...base, name: "Two", publish: true });
+		expect(asked.publish).toBe(true);
+		await deps.sources.put("S1", sourceRow("S1", { kind: "ghost", config: {} }));
+		expect((await createSchedule(deps, "admin", { ...base, name: "Three" })).publish).toBe(true);
+	});
+
 	it("keeps minRecords, and leaves it out when unset", async () => {
 		const { deps } = await scheduleDeps();
 		const view = await createSchedule(deps, "admin", { ...base, minRecords: 50 });

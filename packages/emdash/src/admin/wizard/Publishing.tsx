@@ -1,6 +1,14 @@
+import { Banner } from "@cloudflare/kumo";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api } from "../api.js";
+import { describeError } from "../errors.js";
 import { type Msg, useT, type Values } from "../i18n.js";
+import { queryKeys } from "../queries.js";
+import { PublishWarning } from "../ui/PublishWarning.js";
+import { useWizard } from "./context.js";
 import { M } from "./messages.js";
-import type { Publishing } from "./state.js";
+import { type Publishing, publishWarnedIn } from "./state.js";
 
 /**
  * The sentence for how the entries go live. A Schedule status with no schedule writes no
@@ -28,4 +36,48 @@ export function PublishingLine(props: { publishing: Publishing }) {
 	const t = useT();
 	const { msg, values } = sentenceOf(props.publishing);
 	return <p className="text-sm">{t(msg, values)}</p>;
+}
+
+/**
+ * The WordPress publish warning for the draft's job (connectors.md §2.18.5, D43), shown while
+ * `publishWarnedIn` holds. Dismissing it stores it beside a saved template at once; a template not
+ * saved yet records it when the wizard saves it. `onAlternative` is the Options step's button.
+ */
+export function WizardPublishWarning(props: { onAlternative?: () => void }) {
+	const t = useT();
+	const { state, dispatch } = useWizard();
+	const queryClient = useQueryClient();
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<unknown>(null);
+	if (!publishWarnedIn(state)) return null;
+	const { base } = state;
+	const dismiss = async () => {
+		setError(null);
+		if (base !== null) {
+			setBusy(true);
+			try {
+				await api.dismissPublishWarning({ id: base.id });
+				void queryClient.invalidateQueries({ queryKey: queryKeys.template(base.id) });
+			} catch (e) {
+				setError(e);
+				return;
+			} finally {
+				setBusy(false);
+			}
+		}
+		dispatch({ type: "publishWarningDismissed" });
+	};
+	const failure = error === null ? null : describeError(error);
+	return (
+		<>
+			<PublishWarning
+				busy={busy}
+				onDismiss={() => void dismiss()}
+				{...(props.onAlternative === undefined ? {} : { onAlternative: props.onAlternative })}
+			/>
+			{failure === null ? null : (
+				<Banner variant="error" role="alert" title={t(failure.msg, failure.values)} />
+			)}
+		</>
+	);
 }

@@ -81,6 +81,7 @@ vi.mock("../../src/plugin/sources.js", async (importOriginal) => ({
 
 const plugin = createPlugin();
 let templates: MemoryKv<unknown>;
+let sources: MemoryKv<unknown>;
 let storage: FakeStorage;
 const UPLOAD_ID = /[0-9A-HJKMNP-TV-Z]{26}[0-9a-f]{32}/;
 const CSV = "sku,Name\nA,One\nB,Two\nC,Three\n";
@@ -89,7 +90,7 @@ function context(input: unknown) {
 	return {
 		input,
 		user: { id: "admin", role: 50 },
-		storage: { templates, sources: new MemoryKv() },
+		storage: { templates, sources },
 		settings: { get: async () => undefined },
 		taxonomies: { getAll: async () => [] },
 		bylines: {},
@@ -151,6 +152,7 @@ describe("the M6c agent routes", () => {
 		state.fromSource = [];
 		state.statusThrows = undefined;
 		templates = new MemoryKv(STORAGE.templates.indexes);
+		sources = new MemoryKv();
 	});
 
 	it("plans pasted text as an agent dry run, drives it and reads its records", async () => {
@@ -413,6 +415,28 @@ describe("the M6c agent routes", () => {
 		expect(state.fromSource).toEqual([{ sourceId: "S1", dryRun: true }]);
 		expect(job).toMatchObject({ dryRun: true, origin: "agent" });
 		expect(job).not.toHaveProperty("sourceId");
+	});
+
+	it("defaults publish to false for a wordpress source's jobs, unless given (§2.18.5, D43)", async () => {
+		state.feedUpload = (await stagePaste(storage, CSV)).uploadId;
+		await sources.put("S1", { id: "S1", name: "Blog", kind: "wordpress", config: {} });
+		const templateId = await saveTemplate();
+		const plan = await call<{ job: JobSummary }>("jobs/plan", { templateId, sourceId: "S1" });
+		expect((await storedJob(plan.job.id))?.publish).toBe(false);
+		const asked = await call<{ job: JobSummary }>("jobs/plan", {
+			templateId,
+			sourceId: "S1",
+			publish: true,
+		});
+		expect((await storedJob(asked.job.id))?.publish).toBe(true);
+		const created = (await plugin.routes["jobs/create"]!.handler(
+			context({ sourceId: "S1", templateId, dryRun: true }),
+		)) as Job;
+		expect(created.publish).toBe(false);
+		// Another kind keeps the engine's default.
+		await sources.put("S1", { id: "S1", name: "Feed", url: "https://feeds.example/a.csv" });
+		const feed = await call<{ job: JobSummary }>("jobs/plan", { templateId, sourceId: "S1" });
+		expect((await storedJob(feed.job.id))?.publish).toBe(true);
 	});
 
 	it("stores jobs/create's minRecords on the job", async () => {

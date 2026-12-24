@@ -121,6 +121,7 @@ import { exportTemplate, importTemplate } from "./template-files.js";
 import {
 	createTemplate,
 	deleteTemplate,
+	dismissPublishWarning,
 	getTemplate,
 	listTemplates,
 	siteCheck,
@@ -862,6 +863,8 @@ const templateUpdateInput = z
 		/** `null` (or "") removes the description. */
 		description: templateDescription.nullable().optional(),
 		template: z.unknown().optional(),
+		/** The wizard inserted the template's `source.filter` (connectors.md §2.18.5, D43). */
+		wizardFilter: z.literal(true).optional(),
 	})
 	.refine(
 		(input) =>
@@ -1480,14 +1483,19 @@ export const routes: Record<string, PluginRoute> = {
 				name: templateName,
 				description: templateDescription.optional(),
 				template: z.unknown(),
+				// What the wizard records beside the template (connectors.md §2.18.5, D43).
+				wizardFilter: z.literal(true).optional(),
+				publishWarningDismissed: z.literal(true).optional(),
 			}),
 			(ctx) =>
 				withServices(ctx, (services) => {
-					const { name, description, template } = ctx.input;
+					const { name, description, template, wizardFilter, publishWarningDismissed } = ctx.input;
 					return createTemplate(templateDeps(ctx, services), services.actor.id, {
 						name,
 						...(description === undefined ? {} : { description }),
 						template,
+						...(wizardFilter === undefined ? {} : { wizardFilter }),
+						...(publishWarningDismissed === undefined ? {} : { publishWarningDismissed }),
 					});
 				}),
 		),
@@ -1496,13 +1504,14 @@ export const routes: Record<string, PluginRoute> = {
 	"templates/update": withTemplateBody(
 		route(templateUpdateInput, (ctx) =>
 			withServices(ctx, async (services) => {
-				const { id, revision, name, description, template } = ctx.input;
+				const { id, revision, name, description, template, wizardFilter } = ctx.input;
 				const saved = await updateTemplate(templateDeps(ctx, services), services.actor.id, {
 					id,
 					revision,
 					...(name === undefined ? {} : { name }),
 					...(description === undefined ? {} : { description }),
 					...(template === undefined ? {} : { template }),
+					...(wizardFilter === undefined ? {} : { wizardFilter }),
 				});
 				// M6b (spec Ruling 11): the schedules still pinned to another revision. Best effort:
 				// the template is already saved (preflight F11).
@@ -1525,6 +1534,13 @@ export const routes: Record<string, PluginRoute> = {
 					check: { ...saved.check, warnings: [...saved.check.warnings, ...pinned] },
 				};
 			}),
+		),
+	),
+
+	// connectors.md §2.18.5 (D43): the WordPress publish warning, dismissed for one template.
+	"templates/dismiss-publish-warning": route(z.object({ id: templateId }), (ctx) =>
+		withServices(ctx, (services) =>
+			dismissPublishWarning(templateDeps(ctx, services), ctx.input.id),
 		),
 	),
 

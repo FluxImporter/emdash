@@ -3,6 +3,7 @@ import type { SuggestReply } from "../../plugin/suggest.js";
 import type { ProviderSuggest } from "../../sources/provider.js";
 import type { Msg, Values } from "../i18n.js";
 import { COMPATIBLE, MAX_UPDATE_FIELDS, TEMPLATE_NAME_MAX } from "../limits.js";
+import { publishWarned, WORDPRESS_KIND, WORDPRESS_PUBLIC_FILTER } from "../publish-warning.js";
 import type { CreateJobInput, SampleColumn, SchemaField, SourceBlock } from "../types.js";
 import { M } from "./messages.js";
 import { M as OPTIONS } from "./options/messages.js";
@@ -126,7 +127,15 @@ export interface WizardState {
 	source: SourceChoice | null;
 	sourceBlock: SourceBlock;
 	columns: SampleColumn[] | null;
-	base: { id: string; revision: number; name: string; template: Template } | null;
+	base: {
+		id: string;
+		revision: number;
+		name: string;
+		template: Template;
+		/** What the template's row records beside it (connectors.md §2.18.5, D43). */
+		wizardFilter?: string | undefined;
+		publishWarningDismissed?: boolean | undefined;
+	} | null;
 	target: { collection: string; locale: string; translationLocale: string | null } | null;
 	rows: Partial<Record<RowId, RowMapping>>;
 	meta: Partial<Record<RowId, RowMeta>>;
@@ -156,6 +165,14 @@ export interface WizardState {
 	 */
 	optionsInputInvalid: boolean;
 	dirty: boolean;
+	/**
+	 * The `source.filter` the wizard inserted for a WordPress source, while the draft's filter is
+	 * still that one (connectors.md §2.18.5, D43): loaded from the template's record, or set by
+	 * the alternative. Saving the template records it.
+	 */
+	wizardFilter: string | null;
+	/** The WordPress publish warning was dismissed for this draft's template (§2.18.5, D43). */
+	publishWarningDismissed: boolean;
 	/**
 	 * The draft's generation: every action that changes the draft adds one. A dry run is started
 	 * under the generation read when its `jobs/create` was sent (review ruling 2).
@@ -201,6 +218,13 @@ export type WizardAction =
 	| { type: "fieldRemoved"; slug: string }
 	| { type: "fieldsApplied"; slugs: string[] }
 	| { type: "optionsChanged"; patch: Partial<Options> }
+	/**
+	 * The alternative for a WordPress source (connectors.md §2.18.5, D43): the filter of public
+	 * posts, `rules.missing` unpublish, and Publish.
+	 */
+	| { type: "publicFilterInserted" }
+	/** The WordPress publish warning, dismissed for the draft's template; changes no draft. */
+	| { type: "publishWarningDismissed" }
 	/** Options' report of its own checks (`optionsInputInvalid`); changes no draft. */
 	| { type: "optionsInputChecked"; invalid: boolean }
 	| {
@@ -258,8 +282,49 @@ export const initialState: WizardState = {
 	run: null,
 	optionsInputInvalid: false,
 	dirty: false,
+	wizardFilter: null,
+	publishWarningDismissed: false,
 	generation: 0,
 };
+
+/** Whether the draft reads a WordPress source (connectors.md §2.18). */
+const isWordPress = (source: SourceChoice | null) => source?.providerKind === WORDPRESS_KIND;
+
+/**
+ * The status a draft starts with: Draft for a WordPress source, so its private, protected and
+ * draft posts aren't published unless the user chooses to (connectors.md §2.18.5, D43); else
+ * Publish.
+ */
+export function statusDefaultOf(source: SourceChoice | null): Options["status"] {
+	return isWordPress(source) ? "draft" : "publish";
+}
+
+/** Whether the draft's job shows the WordPress publish warning (connectors.md §2.18.5, D43). */
+export function publishWarnedIn(state: WizardState): boolean {
+	return publishWarned({
+		kind: state.source?.providerKind,
+		publish: state.options.status !== "draft",
+		filter: state.sourceBlock.filter,
+		wizardFilter: state.wizardFilter,
+		missingAction: state.options.missing?.action,
+		dismissed: state.publishWarningDismissed,
+	});
+}
+
+/**
+ * What a save of the draft's template records beside it (connectors.md §2.18.5, D43): that the
+ * wizard inserted its filter, and, for a new template, that the warning was dismissed.
+ */
+export function templateMarksOf(state: WizardState): {
+	wizardFilter?: true;
+	publishWarningDismissed?: true;
+} {
+	const inserted = state.wizardFilter !== null && state.sourceBlock.filter === state.wizardFilter;
+	return {
+		...(inserted ? { wizardFilter: true as const } : {}),
+		...(state.publishWarningDismissed ? { publishWarningDismissed: true as const } : {}),
+	};
+}
 
 /** The actions that leave the draft as it is; every other one invalidates the dry run. */
 const KEEPS_DRAFT = new Set<WizardAction["type"]>([
@@ -272,6 +337,7 @@ const KEEPS_DRAFT = new Set<WizardAction["type"]>([
 	"jobReopened",
 	"templateSaved",
 	"optionsInputChecked",
+	"publishWarningDismissed",
 	// Only the row's check changes: the draft template stays the same.
 	"rowKept",
 ]);
@@ -432,9 +498,15 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 			// Whatever sent it: a step bar or button that rendered before the draft changed, or a
 			// step left while its request was in flight (final review 5).
 			return reachable(state, action.step) ? { ...state, step: action.step } : state;
-		case "sourceReady":
+		case "sourceReady": {
+			// A source of the other kind puts back its default status, unless one was chosen.
+			const status =
+				state.options.status === statusDefaultOf(state.source)
+					? statusDefaultOf(action.source)
+					: state.options.status;
 			return {
 				...state,
+				options: { ...state.options, status },
 				source: action.source,
 				sourceBlock: action.sourceBlock,
 				columns: action.columns,
@@ -443,6 +515,7 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				suggestion: IDLE,
 				preset: null,
 			};
+		}
 		case "sourceFetched": {
 			if (state.source === null) return state;
 			const { paged: _old, ...source } = state.source;
@@ -459,6 +532,8 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 		case "sourceBlockChanged":
 			return {
 				...state,
+				// A filter edited by hand is no longer the one the wizard inserted (§2.18.5).
+				...(action.sourceBlock.filter === state.wizardFilter ? {} : { wizardFilter: null }),
 				sourceBlock: action.sourceBlock,
 				columns: action.columns,
 				meta:
@@ -482,7 +557,9 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				rows,
 				meta,
 				children,
-				options: { ...DEFAULT_OPTIONS, ...options },
+				options: { ...DEFAULT_OPTIONS, status: statusDefaultOf(state.source), ...options },
+				wizardFilter: action.base.wizardFilter ?? null,
+				publishWarningDismissed: action.base.publishWarningDismissed ?? false,
 				// Options' inputs start again from the template's values.
 				optionsInputInvalid: false,
 				newFields: [],
@@ -559,9 +636,11 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 				meta: {},
 				children: {},
 				newFields: [],
-				options: DEFAULT_OPTIONS,
+				options: { ...DEFAULT_OPTIONS, status: statusDefaultOf(state.source) },
 				optionsInputInvalid: false,
 				suggestion: IDLE,
+				wizardFilter: null,
+				publishWarningDismissed: false,
 			};
 		case "presetApplied": {
 			if (state.preset === null) return state;
@@ -620,6 +699,22 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 		}
 		case "optionsChanged":
 			return { ...state, options: { ...state.options, ...action.patch } };
+		case "publicFilterInserted":
+			return {
+				...state,
+				sourceBlock: { ...state.sourceBlock, filter: WORDPRESS_PUBLIC_FILTER },
+				wizardFilter: WORDPRESS_PUBLIC_FILTER,
+				options: {
+					...state.options,
+					status: state.options.status === "draft" ? "publish" : state.options.status,
+					missing: {
+						action: "unpublish",
+						maxPercent: state.options.missing?.maxPercent ?? MISSING_MAX_PERCENT_DEFAULT,
+					},
+				},
+			};
+		case "publishWarningDismissed":
+			return { ...state, publishWarningDismissed: true };
 		case "optionsInputChecked":
 			return state.optionsInputInvalid === action.invalid
 				? state
@@ -632,6 +727,8 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 					revision: action.revision,
 					name: action.name,
 					template: action.template,
+					...(state.wizardFilter === null ? {} : { wizardFilter: state.wizardFilter }),
+					...(state.publishWarningDismissed ? { publishWarningDismissed: true } : {}),
 				},
 				saved: { warnings: action.warnings },
 				options: { ...state.options, save: { kind: "none" } },

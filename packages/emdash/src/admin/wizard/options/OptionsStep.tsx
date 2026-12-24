@@ -8,6 +8,7 @@ import { BATCH_SIZE_MAX, MAX_UPDATE_FIELDS, OWNER_PATTERN } from "../../limits.j
 import { queryKeys, useAllTemplates, useFields, useSite } from "../../queries.js";
 import { useWizard } from "../context.js";
 import { SUMMARY } from "../messages.js";
+import { WizardPublishWarning } from "../Publishing.js";
 import { StepHeader } from "../StepHeader.js";
 import {
 	defaultTemplateName,
@@ -18,6 +19,7 @@ import {
 	optionsBlockers,
 	ownerOf,
 	saveOffered,
+	templateMarksOf,
 	templateNameRule,
 	toTemplate,
 } from "../state.js";
@@ -205,6 +207,14 @@ export function OptionsStep() {
 		else set({ save: { kind: "none" }, ...(base === null ? { missing: null } : {}) });
 	};
 
+	// --- WordPress (connectors.md §2.18.5, D43) ---
+	// The alternative needs `rules.missing`, which only a saved template can run: a one-off draft
+	// is saved as a new template.
+	const insertPublicFilter = () => {
+		if (!missingAllowed) chooseSave("new");
+		dispatch({ type: "publicFilterInserted" });
+	};
+
 	// --- Advanced ---
 	const [ownerText, setOwnerText] = useState<string | null>(null);
 	// An unedited saved template with no owner runs as saved, so the import stamps none. (Unedited,
@@ -286,10 +296,13 @@ export function OptionsStep() {
 		if (base !== null && edited && save.kind === "update") {
 			setBusy(true);
 			try {
+				const { wizardFilter } = templateMarksOf(state);
 				const reply = await api.updateTemplate({
 					id: base.id,
 					revision: base.revision,
 					template: toTemplate(state, ownerOf(state)),
+					// connectors.md §2.18.5 (D43): the filter the wizard inserted, recorded beside it.
+					...(wizardFilter === undefined ? {} : { wizardFilter }),
 				});
 				// The saved templates hold its new revision (final review 3).
 				void queryClient.invalidateQueries({ queryKey: queryKeys.allTemplates });
@@ -380,6 +393,7 @@ export function OptionsStep() {
 				<Radio.Item label={t(M.statusDraft)} value="draft" />
 				<Radio.Item label={t(M.statusSchedule)} value="schedule" />
 			</Radio.Group>
+			<WizardPublishWarning onAlternative={insertPublicFilter} />
 
 			{options.status === "schedule" ? (
 				<div className="space-y-4">

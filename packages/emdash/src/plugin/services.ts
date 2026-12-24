@@ -40,6 +40,7 @@ import {
 	sourcesCollection,
 } from "./sources.js";
 import { templatesCollection } from "./templates.js";
+import { defaultedPublish } from "./wordpress.js";
 import { fetchLimitsFor, startImport, XLSX_WORKERS_BUFFER, type XlsxStaging } from "./xlsx.js";
 
 export interface Services {
@@ -199,6 +200,12 @@ export async function createJobFrom(
 	const own = await readPublishAtCollection(runtime.schemaRegistry, template);
 	const revisions = own === null ? undefined : own.revisions;
 	const scheduling = own?.scheduling;
+	// connectors.md §2.18.5 (D43): a WordPress source's job drafts unless it is told to publish.
+	const publish = await defaultedPublish(sources.sources, request.publish, [
+		request.sourceId,
+		request.linkSourceId,
+		request.feedSourceId,
+	]);
 	const start = (upload: string, fromSource?: string) => {
 		const feed = fromSource ?? request.feedSourceId;
 		const options: StartJobInput = {
@@ -222,7 +229,7 @@ export async function createJobFrom(
 			...(siteTimezone === undefined ? {} : { siteTimezone }),
 			...(revisions === undefined ? {} : { revisions }),
 			...(scheduling === undefined ? {} : { scheduling }),
-			...(request.publish === undefined ? {} : { publish: request.publish }),
+			...(publish === undefined ? {} : { publish }),
 			...(request.batchSize === undefined ? {} : { batchSize: request.batchSize }),
 			...(request.budgetMs === undefined ? {} : { budgetMs: request.budgetMs }),
 		};

@@ -132,6 +132,10 @@ const ROUTE_INPUTS: Record<string, [method: keyof typeof api, call: () => Promis
 		() => api.entriesInfo({ collection: "books", locale: "en", ids: ["E1", "E2"] }),
 	],
 	"templates/delete": ["deleteTemplate", () => api.deleteTemplate({ id: "T1", revision: 3 })],
+	"templates/dismiss-publish-warning": [
+		"dismissPublishWarning",
+		() => api.dismissPublishWarning({ id: "T1" }),
+	],
 	"templates/export": ["exportTemplate", () => api.exportTemplate({ id: "T1" })],
 	"templates/import": [
 		"importTemplate",

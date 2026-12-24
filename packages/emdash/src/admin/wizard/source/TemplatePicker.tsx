@@ -83,6 +83,9 @@ export function TemplatePicker(
 						revision: saved.revision,
 						name: saved.name,
 						template: saved.template,
+						// Recorded beside the template (connectors.md §2.18.5, D43).
+						...(saved.wizardFilter === undefined ? {} : { wizardFilter: saved.wizardFilter }),
+						...(saved.publishWarningDismissed ? { publishWarningDismissed: true } : {}),
 					},
 				});
 			}, describeLoad);

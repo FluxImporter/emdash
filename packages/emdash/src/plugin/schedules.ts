@@ -27,6 +27,7 @@ import {
 	type SavedTemplate,
 	templateForSave,
 } from "./templates.js";
+import { publishDefaultOf } from "./wordpress.js";
 
 /** One page holds every schedule for the pump and the list (spec Ruling 17). */
 export const MAX_SCHEDULES = 20;
@@ -766,7 +767,8 @@ export async function createSchedule(
 		sourceId: input.sourceId,
 		sourcePin: await sourcePinOf(source),
 		cron: input.cron,
-		publish: input.publish ?? SCHEDULE_DEFAULTS.publish,
+		// connectors.md §2.18.5 (D43): a WordPress source's schedule drafts unless told to publish.
+		publish: input.publish ?? (SCHEDULE_DEFAULTS.publish && publishDefaultOf(source)),
 		batchSize: input.batchSize ?? SCHEDULE_DEFAULTS.batchSize,
 		budgetMs: input.budgetMs ?? SCHEDULE_DEFAULTS.budgetMs,
 		...(input.missing === undefined ? {} : { missing: input.missing }),

@@ -9,8 +9,10 @@ import {
 	initialState,
 	isEdited,
 	ownerOf,
+	publishWarnedIn,
 	reachable,
 	reducer,
+	templateMarksOf,
 	toTemplate,
 	type WizardAction,
 	type WizardState,
@@ -883,5 +885,149 @@ describe("the Options step", () => {
 		await user.clear(batch);
 		expect(seen.state.options.batchSize).toBeNull();
 		expect(next()).toBeEnabled();
+	});
+});
+
+describe("a WordPress source on the Options step (connectors.md §2.18.5, D43)", () => {
+	const WARNING =
+		"This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off.";
+	const FILTER = "status = 'publish' and protected = false";
+	const BLOG = {
+		kind: "saved" as const,
+		uploadId: UPLOAD_ID,
+		label: "Blog",
+		sourceId: "SRC3",
+		providerKind: "wordpress",
+	};
+
+	/** A one-off draft of a WordPress source's posts, on the Options step. */
+	function blog(extra: WizardAction[] = []): WizardState {
+		return run(initialState, [
+			{ type: "sourceReady", source: BLOG, sourceBlock: { format: "jsonl" }, columns: COLUMNS },
+			{ type: "targetChosen", collection: "posts", locale: "en", translationLocale: null },
+			{ type: "rowSet", row: "key", mapping: { from: "id" } },
+			{ type: "rowSet", row: "field:title", mapping: { from: "title", type: "text" } },
+			...extra,
+			{ type: "stepChanged", step: "options" },
+		]);
+	}
+
+	it("defaults the status to draft for a WordPress source, and to publish for another", () => {
+		expect(blog().options.status).toBe("draft");
+		expect(oneOff().options.status).toBe("publish");
+		// A loaded template and a preset start from the source's default too.
+		const loaded = run(blog(), [
+			{
+				type: "templateLoaded",
+				base: { id: "T1", revision: 1, name: "Blog", template: BASE_TEMPLATE },
+			},
+		]);
+		expect(loaded.options.status).toBe("draft");
+		// Choosing another source puts back its default, unless the status was chosen.
+		const other = run(blog(), [
+			{
+				type: "sourceReady",
+				source: { kind: "upload", uploadId: UPLOAD_ID, label: "feed.csv" },
+				sourceBlock: { format: "csv" },
+				columns: COLUMNS,
+			},
+		]);
+		expect(other.options.status).toBe("publish");
+	});
+
+	it("warns once publish is chosen, and the filter and unpublish rule end the warning until the filter is edited", async () => {
+		const { user, seen } = renderOptions(blog());
+		expect(screen.queryByText(WARNING)).toBeNull();
+		await user.click(screen.getByRole("radio", { name: "Publish" }));
+		expect(screen.getByText(WARNING)).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "Use the filter and unpublish rule" }));
+		expect(screen.queryByText(WARNING)).toBeNull();
+		const state = seen.state;
+		expect(state.options).toMatchObject({
+			status: "publish",
+			missing: { action: "unpublish", maxPercent: 25 },
+			save: { kind: "new" },
+		});
+		expect(state.wizardFilter).toBe(FILTER);
+		expect(toTemplate(state, ownerOf(state))).toMatchObject({
+			source: { format: "jsonl", filter: FILTER },
+			rules: { owner: ownerOf(state), missing: { action: "unpublish", maxPercent: 25 } },
+		});
+		expect(templateMarksOf(state)).toEqual({ wizardFilter: true });
+		// A filter the user writes, even a stricter one, is no longer the one inserted.
+		const edited = reducer(state, {
+			type: "sourceBlockChanged",
+			sourceBlock: { format: "jsonl", filter: `${FILTER} and type = 'post'` },
+			columns: null,
+		});
+		expect(edited.wizardFilter).toBeNull();
+		expect(publishWarnedIn(edited)).toBe(true);
+		expect(templateMarksOf(edited)).toEqual({});
+	});
+
+	it("dismisses the warning for the loaded template, storing it beside the template", async () => {
+		const loaded = run(blog(), [
+			{
+				type: "templateLoaded",
+				base: { id: "T1", revision: 1, name: "Blog", template: BASE_TEMPLATE },
+			},
+			{ type: "optionsChanged", patch: { status: "publish" } },
+			{ type: "stepChanged", step: "options" },
+		]);
+		const { user, calls, seen } = renderOptions(loaded, {
+			routes: { "templates/dismiss-publish-warning": () => ({ dismissed: true }) },
+		});
+		await user.click(screen.getByRole("button", { name: "Dismiss the warning for this template" }));
+		await waitFor(() => expect(screen.queryByText(WARNING)).toBeNull());
+		expect(calls.filter((c) => c.route === "templates/dismiss-publish-warning")).toEqual([
+			expect.objectContaining({ body: { id: "T1" } }),
+		]);
+		expect(seen.state.publishWarningDismissed).toBe(true);
+	});
+
+	it("dismisses it for a template not saved yet, and says so when the template is saved", async () => {
+		const { user, calls, seen } = renderOptions(
+			blog([{ type: "optionsChanged", patch: { status: "publish" } }]),
+		);
+		await user.click(screen.getByRole("button", { name: "Dismiss the warning for this template" }));
+		expect(screen.queryByText(WARNING)).toBeNull();
+		expect(calls.some((c) => c.route === "templates/dismiss-publish-warning")).toBe(false);
+		expect(templateMarksOf(seen.state)).toEqual({ publishWarningDismissed: true });
+	});
+
+	it("doesn't warn for a saved template with the wizard's filter and rule, or dismissed", () => {
+		const template = templateSchema.parse({
+			...BASE_TEMPLATE,
+			source: { format: "jsonl", filter: FILTER },
+			rules: { owner: "blog", missing: { action: "unpublish" } },
+		});
+		const publish: WizardAction = { type: "optionsChanged", patch: { status: "publish" } };
+		const withRecord = run(blog(), [
+			{
+				type: "templateLoaded",
+				base: { id: "T1", revision: 1, name: "Blog", template, wizardFilter: FILTER },
+			},
+			publish,
+		]);
+		expect(publishWarnedIn(withRecord)).toBe(false);
+		const withoutRecord = run(blog(), [
+			{ type: "templateLoaded", base: { id: "T1", revision: 1, name: "Blog", template } },
+			publish,
+		]);
+		expect(publishWarnedIn(withoutRecord)).toBe(true);
+		const dismissed = run(blog(), [
+			{
+				type: "templateLoaded",
+				base: {
+					id: "T1",
+					revision: 1,
+					name: "Blog",
+					template: BASE_TEMPLATE,
+					publishWarningDismissed: true,
+				},
+			},
+			publish,
+		]);
+		expect(publishWarnedIn(dismissed)).toBe(false);
 	});
 });

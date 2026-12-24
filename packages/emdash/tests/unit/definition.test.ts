@@ -53,6 +53,7 @@ const ROUTES = [
 	"templates/get",
 	"templates/create",
 	"templates/update",
+	"templates/dismiss-publish-warning",
 	"templates/delete",
 	"templates/export",
 	"templates/import",
@@ -601,7 +602,8 @@ describe("createPlugin", () => {
 	});
 
 	it("declares the M6a routes as JSON POST routes that pass definePlugin's MCP route checks (spec F10)", () => {
-		const names = ROUTES.filter((r) => r.startsWith("templates/") && r !== "templates/suggest");
+		const later = ["templates/suggest", "templates/dismiss-publish-warning"];
+		const names = ROUTES.filter((r) => r.startsWith("templates/") && !later.includes(r));
 		expect(names).toHaveLength(7);
 		for (const name of names) {
 			expect(plugin.routes[name], name).toMatchObject({

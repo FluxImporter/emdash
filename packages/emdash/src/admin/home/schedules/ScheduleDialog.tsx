@@ -23,7 +23,9 @@ import {
 	TEMPLATE_NAME_MAX,
 } from "../../limits.js";
 import { M as PAGE } from "../../messages.js";
+import { publishWarned, WORDPRESS_KIND } from "../../publish-warning.js";
 import { queryKeys, useTemplate } from "../../queries.js";
+import { PublishWarning } from "../../ui/PublishWarning.js";
 import { useHome } from "../Home.js";
 import { M as SHARED } from "../shared/messages.js";
 import { clock, fromCron, type Timing, toCron } from "./cron.js";
@@ -85,7 +87,10 @@ type FieldName =
 	| "recipients";
 type Said = { msg: Msg; values?: Values; detail?: string };
 
-/** A new schedule runs daily at 06:00 UTC and publishes, as the server's defaults do. */
+/**
+ * A new schedule runs daily at 06:00 UTC and publishes, as the server's defaults do; choosing a
+ * WordPress source turns publishing off (connectors.md §2.18.5, D43).
+ */
 function initialForm(s: ScheduleView | null): Form {
 	const base: Form = {
 		name: "",
@@ -356,6 +361,45 @@ function ScheduleForm(props: {
 	const [reloading, setReloading] = useState(false);
 	const detail = useTemplate(form.templateId);
 	const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
+	const queryClient = useQueryClient();
+
+	// connectors.md §2.18.5 (D43): a new schedule for a WordPress source drafts unless Publish is
+	// chosen, and a schedule that publishes one warns unless its template is safe or dismissed.
+	const [publishChosen, setPublishChosen] = useState(false);
+	const kindOf = (id: string | null) => props.sources.find((s) => s.id === id)?.kind;
+	const chooseSource = (sourceId: string | null) =>
+		set({
+			sourceId,
+			...(base === null && !publishChosen ? { publish: kindOf(sourceId) !== WORDPRESS_KIND } : {}),
+		});
+	const [dismissing, setDismissing] = useState(false);
+	const [dismissError, setDismissError] = useState<unknown>(null);
+	const body = detail.data;
+	const warned =
+		body !== undefined &&
+		publishWarned({
+			kind: kindOf(form.sourceId),
+			publish: form.publish,
+			// A body read before `source` had its default may lack it.
+			filter: body.template.source?.filter,
+			wizardFilter: body.wizardFilter,
+			// A schedule that turns the template's rule off runs no missing phase.
+			missingAction: form.missing === "off" ? undefined : body.template.rules?.missing?.action,
+			dismissed: body.publishWarningDismissed === true,
+		});
+	const dismissWarning = async (id: string) => {
+		setDismissing(true);
+		setDismissError(null);
+		try {
+			await api.dismissPublishWarning({ id });
+			await queryClient.invalidateQueries({ queryKey: queryKeys.template(id) });
+			void queryClient.invalidateQueries({ queryKey: queryKeys.allTemplates });
+		} catch (e) {
+			setDismissError(e);
+		} finally {
+			setDismissing(false);
+		}
+	};
 	const say = (s: Said | undefined) =>
 		s === undefined ? undefined : [t(s.msg, s.values), s.detail].filter(Boolean).join(" ");
 
@@ -544,7 +588,7 @@ function ScheduleForm(props: {
 					value={form.sourceId}
 					disabled={props.busy}
 					{...field("source")}
-					onValueChange={(v: unknown) => set({ sourceId: typeof v === "string" ? v : null })}
+					onValueChange={(v: unknown) => chooseSource(typeof v === "string" ? v : null)}
 					items={sourceItems}
 				>
 					{sourceItems.map((item) => (
@@ -622,11 +666,23 @@ function ScheduleForm(props: {
 				legend={t(M.entries)}
 				orientation="horizontal"
 				value={form.publish ? "publish" : "draft"}
-				onValueChange={(v: "publish" | "draft") => set({ publish: v === "publish" })}
+				onValueChange={(v: "publish" | "draft") => {
+					setPublishChosen(true);
+					set({ publish: v === "publish" });
+				}}
 			>
 				<Radio.Item label={t(M.publish)} value="publish" disabled={props.busy} />
 				<Radio.Item label={t(M.draft)} value="draft" disabled={props.busy} />
 			</Radio.Group>
+			{warned && form.templateId !== null ? (
+				<PublishWarning
+					busy={props.busy || dismissing}
+					onDismiss={() => void dismissWarning(form.templateId!)}
+				/>
+			) : null}
+			{dismissError === null ? null : (
+				<Banner variant="error" role="alert" title={say(describeError(dismissError)) ?? ""} />
+			)}
 			<Input
 				type="number"
 				inputMode="numeric"

@@ -465,6 +465,112 @@ describe("the Schedules tab", () => {
 		expect(live()).toHaveTextContent("Created Nightly products.");
 	});
 
+	describe("a WordPress source (connectors.md §2.18.5, D43)", () => {
+		const BLOG = sourceRow({ id: "SRC3", name: "Blog", kind: "wordpress", config: {} });
+		const WARNING =
+			"This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off.";
+		const FILTER = "status = 'publish' and protected = false";
+		/** T1's body, as the wizard saves it with its alternative, or `over`. */
+		function blogTemplate(over: Partial<SavedTemplate> = {}): SavedTemplate {
+			return {
+				...saved(T1),
+				template: templateSchema.parse({
+					version: 1,
+					collection: "posts",
+					locale: "en",
+					key: { from: "id" },
+					source: { format: "jsonl", filter: FILTER },
+					fields: { title: { from: "title", type: "text" } },
+					rules: { owner: "blog", missing: { action: "unpublish" } },
+				}),
+				...over,
+			};
+		}
+
+		async function openNew(user: UserEvent) {
+			await screen.findByText("No schedules yet");
+			await user.click(screen.getByRole("button", { name: "New schedule" }));
+			const dialog = await screen.findByRole("dialog", { name: "New schedule" });
+			await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Blog");
+			await choose(user, "Template", "Products feed");
+			await choose(user, "Source", "Blog");
+			return dialog;
+		}
+
+		it("defaults publish off, and warns once publish is chosen; dismissing it is stored for the template", async () => {
+			const data: Data = { schedules: [], sources: [SRC1, BLOG] };
+			const { calls } = routes(data, {
+				"templates/dismiss-publish-warning": () => {
+					data.bodies = { T1: { ...saved(T1), publishWarningDismissed: true } };
+					return { dismissed: true };
+				},
+				"schedules/create": (b) => ({ schedule: schedule({ ...(b as object), id: "SC9" }) }),
+			});
+			const { user } = renderTab();
+			const dialog = await openNew(user);
+			expect(within(dialog).getByRole("radio", { name: "Save them as drafts" })).toBeChecked();
+			expect(within(dialog).queryByText(WARNING)).toBeNull();
+			await user.click(within(dialog).getByRole("radio", { name: "Publish them" }));
+			expect(await within(dialog).findByText(WARNING)).toBeVisible();
+			await user.click(
+				within(dialog).getByRole("button", { name: "Dismiss the warning for this template" }),
+			);
+			await waitFor(() => expect(within(dialog).queryByText(WARNING)).toBeNull());
+			expect(bodyOf(calls, "templates/dismiss-publish-warning")).toEqual([{ id: "T1" }]);
+			await user.click(within(dialog).getByRole("button", { name: "Create schedule" }));
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+			expect(bodyOf(calls, "schedules/create")).toEqual([
+				expect.objectContaining({ sourceId: "SRC3", publish: true }),
+			]);
+		});
+
+		it("keeps publish on by default for another source", async () => {
+			routes({ schedules: [], sources: [SRC1, BLOG] });
+			const { user } = renderTab();
+			await screen.findByText("No schedules yet");
+			await user.click(screen.getByRole("button", { name: "New schedule" }));
+			const dialog = await screen.findByRole("dialog", { name: "New schedule" });
+			await choose(user, "Source", "Feed");
+			expect(within(dialog).getByRole("radio", { name: "Publish them" })).toBeChecked();
+		});
+
+		it("doesn't warn for a template with the wizard's filter and unpublish rule, or one dismissed", async () => {
+			const data: Data = {
+				schedules: [],
+				sources: [SRC1, BLOG],
+				bodies: { T1: blogTemplate({ wizardFilter: FILTER }) },
+			};
+			routes(data);
+			const { user } = renderTab();
+			const dialog = await openNew(user);
+			await user.click(within(dialog).getByRole("radio", { name: "Publish them" }));
+			// The rule turned off for this schedule no longer unpublishes: the warning shows.
+			await user.click(within(dialog).getByRole("radio", { name: "Off" }));
+			expect(await within(dialog).findByText(WARNING)).toBeVisible();
+			await user.click(within(dialog).getByRole("radio", { name: "As the template sets" }));
+			await waitFor(() => expect(within(dialog).queryByText(WARNING)).toBeNull());
+		});
+
+		it("warns for a filter the wizard didn't insert", async () => {
+			routes({ schedules: [], sources: [SRC1, BLOG], bodies: { T1: blogTemplate() } });
+			const { user } = renderTab();
+			const dialog = await openNew(user);
+			await user.click(within(dialog).getByRole("radio", { name: "Publish them" }));
+			expect(await within(dialog).findByText(WARNING)).toBeVisible();
+		});
+
+		it("doesn't warn for a template the warning was dismissed for", async () => {
+			const dismissed = { ...saved(T1), publishWarningDismissed: true as const };
+			const { calls } = routes({ schedules: [], sources: [SRC1, BLOG], bodies: { T1: dismissed } });
+			const { user } = renderTab();
+			const dialog = await openNew(user);
+			await user.click(within(dialog).getByRole("radio", { name: "Publish them" }));
+			await waitFor(() => expect(bodyOf(calls, "templates/get")).toContainEqual({ id: "T1" }));
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(within(dialog).queryByText(WARNING)).toBeNull();
+		});
+	});
+
 	it.each([
 		["the empty state", []],
 		["the summary line", [schedule({ sourceId: "SRC1" })]],

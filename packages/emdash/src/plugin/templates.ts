@@ -49,6 +49,14 @@ export interface SavedTemplate {
 	updatedAt: string;
 	createdBy: string;
 	updatedBy: string;
+	/**
+	 * The `source.filter` the wizard inserted for a WordPress source (connectors.md §2.18.5, D43),
+	 * recorded when it inserts it and dropped once `source.filter` is anything else. Kept beside
+	 * the template, never in it, so a template file doesn't carry it.
+	 */
+	wizardFilter?: string;
+	/** The admin dismissed the WordPress publish warning for this template (§2.18.5, D43). */
+	publishWarningDismissed?: true;
 }
 
 export type TemplateSummary = Omit<SavedTemplate, "template">;
@@ -153,13 +161,21 @@ export interface OwnerUse {
 	links: boolean;
 }
 
-export interface CreateTemplateInput {
+/** What the wizard records beside a template as it saves it (connectors.md §2.18.5, D43). */
+export interface TemplateMarks {
+	/** The wizard inserted the template's `source.filter`: it is recorded as `wizardFilter`. */
+	wizardFilter?: true | undefined;
+	/** The admin dismissed the publish warning before the template was saved. */
+	publishWarningDismissed?: true | undefined;
+}
+
+export interface CreateTemplateInput extends TemplateMarks {
 	name: string;
 	description?: string | undefined;
 	template: unknown;
 }
 
-export interface UpdateTemplateInput {
+export interface UpdateTemplateInput extends Pick<TemplateMarks, "wizardFilter"> {
 	id: string;
 	revision: number;
 	name?: string | undefined;
@@ -178,6 +194,20 @@ export function templatesCollection(
 }
 
 type CopiedFields = Pick<SavedTemplate, "collection" | "locale" | "owner" | "format">;
+
+/**
+ * The wizard's record of the filter it inserted, for a template saved with `filter`: recorded
+ * when `inserted`, kept while the filter is still the recorded one, else none (§2.18.5, D43).
+ */
+function wizardFilterOf(
+	t: Template,
+	inserted: boolean,
+	recorded: string | undefined,
+): Pick<SavedTemplate, "wizardFilter"> {
+	const filter = t.source.filter;
+	if (typeof filter !== "string" || filter === "") return {};
+	return inserted || filter === recorded ? { wizardFilter: filter } : {};
+}
 
 /** The fields copied out of the template on every write, for queries and listings. */
 function copied(t: Template): CopiedFields {
@@ -351,6 +381,7 @@ export async function insertTemplate(
 	user: string,
 	fields: { name: string; description?: string | undefined; template: Template },
 	check: TemplateCheck,
+	marks: TemplateMarks = {},
 ): Promise<SavedResult> {
 	const id = deps.newId();
 	const at = new Date(deps.now()).toISOString();
@@ -361,6 +392,8 @@ export async function insertTemplate(
 		template: fields.template,
 		revision: 1,
 		...copied(fields.template),
+		...wizardFilterOf(fields.template, marks.wizardFilter === true, undefined),
+		...(marks.publishWarningDismissed ? { publishWarningDismissed: true as const } : {}),
 		createdAt: at,
 		updatedAt: at,
 		createdBy: user,
@@ -404,7 +437,10 @@ export async function createTemplate(
 	const name = input.name.normalize("NFC");
 	await assertNameFree(deps, name);
 	const { check } = await siteCheck(deps, template);
-	return insertTemplate(deps, user, { name, description: input.description, template }, check);
+	return insertTemplate(deps, user, { name, description: input.description, template }, check, {
+		wizardFilter: input.wizardFilter,
+		publishWarningDismissed: input.publishWarningDismissed,
+	});
 }
 
 /**
@@ -430,7 +466,7 @@ export async function updateTemplate(
 	// with its code; sending a template in the same update repairs it.
 	const template = given ?? templateForSave(readSavedTemplate(row));
 	const { check } = await siteCheck(deps, template, row);
-	const { description: _, ...rest } = withoutCopied(row);
+	const { description: _, wizardFilter: recorded, ...rest } = withoutCopied(row);
 	const description = input.description === undefined ? row.description : input.description;
 	const next: SavedTemplate = {
 		...rest,
@@ -438,6 +474,7 @@ export async function updateTemplate(
 		...(description ? { description } : {}),
 		template,
 		...copied(template),
+		...wizardFilterOf(template, input.wizardFilter === true, recorded),
 		revision: row.revision + 1,
 		updatedAt: new Date(deps.now()).toISOString(),
 		updatedBy: user,
@@ -445,6 +482,30 @@ export async function updateTemplate(
 	const written = await deps.templates.compareAndSet(input.id, stored.revision, next);
 	if (!written.applied) throw changedWhileSaving(input.id, await deps.templates.get(input.id));
 	return { template: next, check };
+}
+
+/** Attempts of the compare-and-set that dismisses the publish warning. */
+const DISMISS_ATTEMPTS = 5;
+
+/**
+ * Dismisses the WordPress publish warning for a template (connectors.md §2.18.5, D43): stored
+ * beside it, so neither its revision nor its `updatedAt` changes, and a schedule pinned to the
+ * template's revision still runs it. Retries a write that lands meanwhile.
+ */
+export async function dismissPublishWarning(
+	deps: Pick<TemplateDeps, "templates">,
+	id: string,
+): Promise<{ dismissed: true }> {
+	for (let attempt = 0; attempt < DISMISS_ATTEMPTS; attempt++) {
+		const stored = await deps.templates.getVersioned(id);
+		if (!stored) throw templateNotFound("NOT_FOUND", id);
+		if (stored.value.publishWarningDismissed) return { dismissed: true };
+		const next: SavedTemplate = { ...stored.value, publishWarningDismissed: true };
+		if ((await deps.templates.compareAndSet(id, stored.revision, next)).applied) {
+			return { dismissed: true };
+		}
+	}
+	throw changedWhileSaving(id, await deps.templates.get(id));
 }
 
 /** Deletes a template at the revision the caller read (spec Ruling 37). */
