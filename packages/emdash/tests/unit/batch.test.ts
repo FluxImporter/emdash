@@ -154,10 +154,29 @@ describe("runBatch", () => {
 		const rows = (await deps.records.query({ where: { jobId: created.id, status: "failed" } }))
 			.items;
 		expect(rows[0]?.data.errors?.map((e) => [e.field, e.code])).toEqual([
-			["slug", "empty_slug"],
 			["title", "required"],
 			["price", "invalid_integer"],
 		]);
+	});
+
+	it("writes no slug for a blank value: a create sends none and an update keeps the entry's", async () => {
+		const { deps } = makeDeps();
+		const handled = { ...template, slug: { from: "Handle" } };
+		deps.source.add("u1", "sku,Name,Price,Handle\nS0,Desk,1,\nS1,Chair,2,Chair One\n");
+		const first = await createJob(deps, { uploadId: "u1", template: handled, schemaFields });
+		const done = await runToEnd(deps, first.id);
+		expect(done.counters).toMatchObject({ created: 2, failed: 0 });
+		const slugs = () =>
+			Object.fromEntries([...deps.content.entries.values()].map((e) => [e.data.title, e.slug]));
+		expect(slugs()).toEqual({ Desk: null, Chair: "chair-one" });
+		deps.source.add("u2", "sku,Name,Price,Handle\nS0,Desk,1,  \nS1,Chair,3,\n");
+		const second = await createJob(deps, { uploadId: "u2", template: handled, schemaFields });
+		const again = await runToEnd(deps, second.id);
+		expect(again.counters).toMatchObject({ created: 0, updated: 1, unchanged: 1, failed: 0 });
+		expect(slugs()).toEqual({ Desk: null, Chair: "chair-one" });
+		const rows = (await deps.records.query({ where: { jobId: second.id, status: "updated" } }))
+			.items;
+		expect(rows[0]?.data.changes?.map((c) => c.field)).toEqual(["price"]);
 	});
 
 	it("skips locked entries and records rev conflicts", async () => {

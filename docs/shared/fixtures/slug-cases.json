@@ -1,0 +1,487 @@
+[
+	{
+		"slug": {
+			"from": "v"
+		},
+		"entry": null,
+		"output": null,
+		"action": "create",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": null,
+		"action": "unchanged",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": null,
+		"entry": null,
+		"output": null,
+		"action": "create",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": null,
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": null,
+		"action": "unchanged",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "",
+		"entry": null,
+		"output": null,
+		"action": "create",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": null,
+		"action": "unchanged",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "   ",
+		"entry": null,
+		"output": null,
+		"action": "create",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "   ",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": null,
+		"action": "unchanged",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": " \t\n ",
+		"entry": null,
+		"output": null,
+		"action": "create",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": " \t\n ",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": null,
+		"action": "unchanged",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "Hello, World!",
+		"entry": null,
+		"output": "hello-world",
+		"action": "create",
+		"change": {
+			"before": null,
+			"after": "hello-world"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "Hello, World!",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": "hello-world",
+		"action": "update",
+		"change": {
+			"before": "kept-slug",
+			"after": "hello-world"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "  Padded Slug  ",
+		"entry": null,
+		"output": "padded-slug",
+		"action": "create",
+		"change": {
+			"before": null,
+			"after": "padded-slug"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "  Padded Slug  ",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": "padded-slug",
+		"action": "update",
+		"change": {
+			"before": "kept-slug",
+			"after": "padded-slug"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "Kept Slug",
+		"entry": null,
+		"output": "kept-slug",
+		"action": "create",
+		"change": {
+			"before": null,
+			"after": "kept-slug"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "Kept Slug",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": "kept-slug",
+		"action": "unchanged",
+		"change": null
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "---",
+		"entry": null,
+		"error": {
+			"code": "empty_slug"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "---",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"error": {
+			"code": "empty_slug"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": " ! ",
+		"entry": null,
+		"error": {
+			"code": "empty_slug"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": " ! ",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"error": {
+			"code": "empty_slug"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "日本語",
+		"entry": null,
+		"error": {
+			"code": "empty_slug"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": "日本語",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"error": {
+			"code": "empty_slug"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": 42,
+		"entry": null,
+		"output": "42",
+		"action": "create",
+		"change": {
+			"before": null,
+			"after": "42"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": 42,
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": "42",
+		"action": "update",
+		"change": {
+			"before": "kept-slug",
+			"after": "42"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": true,
+		"entry": null,
+		"output": "true",
+		"action": "create",
+		"change": {
+			"before": null,
+			"after": "true"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": true,
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": "true",
+		"action": "update",
+		"change": {
+			"before": "kept-slug",
+			"after": "true"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": false,
+		"entry": null,
+		"output": "false",
+		"action": "create",
+		"change": {
+			"before": null,
+			"after": "false"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": false,
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": "false",
+		"action": "update",
+		"change": {
+			"before": "kept-slug",
+			"after": "false"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": {
+			"a": 1
+		},
+		"entry": null,
+		"error": {
+			"code": "not_scalar"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": {
+			"a": 1
+		},
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"error": {
+			"code": "not_scalar"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": [
+			"a"
+		],
+		"entry": null,
+		"error": {
+			"code": "not_scalar"
+		}
+	},
+	{
+		"slug": {
+			"from": "v"
+		},
+		"input": [
+			"a"
+		],
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"error": {
+			"code": "not_scalar"
+		}
+	},
+	{
+		"slug": {
+			"expr": "$trim(v)"
+		},
+		"input": "   ",
+		"entry": null,
+		"output": null,
+		"action": "create",
+		"change": null
+	},
+	{
+		"slug": {
+			"expr": "$trim(v)"
+		},
+		"input": "   ",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": null,
+		"action": "unchanged",
+		"change": null
+	},
+	{
+		"slug": {
+			"expr": "$trim(v)"
+		},
+		"input": " Trimmed ",
+		"entry": null,
+		"output": "trimmed",
+		"action": "create",
+		"change": {
+			"before": null,
+			"after": "trimmed"
+		}
+	},
+	{
+		"slug": {
+			"expr": "$trim(v)"
+		},
+		"input": " Trimmed ",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": "trimmed",
+		"action": "update",
+		"change": {
+			"before": "kept-slug",
+			"after": "trimmed"
+		}
+	},
+	{
+		"slug": {
+			"expr": "null"
+		},
+		"input": "ignored",
+		"entry": null,
+		"output": null,
+		"action": "create",
+		"change": null
+	},
+	{
+		"slug": {
+			"expr": "null"
+		},
+		"input": "ignored",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": null,
+		"action": "unchanged",
+		"change": null
+	},
+	{
+		"slug": {
+			"expr": "nothing.here"
+		},
+		"input": "ignored",
+		"entry": null,
+		"output": null,
+		"action": "create",
+		"change": null
+	},
+	{
+		"slug": {
+			"expr": "nothing.here"
+		},
+		"input": "ignored",
+		"entry": {
+			"slug": "kept-slug"
+		},
+		"output": null,
+		"action": "unchanged",
+		"change": null
+	}
+]
