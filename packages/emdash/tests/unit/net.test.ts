@@ -1076,6 +1076,14 @@ describe("allowPrivateNetwork", () => {
 		expect(allowPrivateNetwork(false, true)).toBe(false);
 	});
 
+	it("takes only a DEV of true as development, never a string Astro inlined (Task 11 review I1)", () => {
+		for (const dev of ["1", "0", "false", "true", "development"]) {
+			expect(allowPrivateNetwork(true, dev)).toBe(false);
+		}
+		expect(allowPrivateNetwork(true, 1)).toBe(false);
+		expect(allowPrivateNetwork(true, null)).toBe(false);
+	});
+
 	it("is off when fluxImporterRoutes() did not set it", () => {
 		expect(allowPrivateNetwork()).toBe(false);
 	});

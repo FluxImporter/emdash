@@ -52,10 +52,18 @@ export interface DevServer extends AstroProcess {
  * The environment Vitest runs in (`NODE_ENV=test`, `VITEST*`) leaves `astro dev` answering every
  * request with 404, so the child gets the parent environment without them.
  */
+/**
+ * Vitest copies `import.meta.env` into `process.env` (`DEV`, `PROD`, `SSR`, `MODE`, `BASE_URL`).
+ * Astro would inline a `DEV` from the environment as a string, so they are left out and the dev
+ * site runs as a real `astro dev` (Task 11 review I1).
+ */
+const VITEST_SYNCED = new Set(["DEV", "PROD", "SSR", "MODE", "BASE_URL"]);
+
 function serverEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
 	const env: NodeJS.ProcessEnv = {};
 	for (const [key, value] of Object.entries(process.env)) {
 		if (key === "NODE_ENV" || key === "TEST" || key.startsWith("VITEST")) continue;
+		if (VITEST_SYNCED.has(key)) continue;
 		env[key] = value;
 	}
 	return { ...env, ...extra };
