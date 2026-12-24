@@ -2208,6 +2208,32 @@ describe("a provider's OAuth credential field (connectors.md §2.8)", () => {
 		expect(JSON.stringify(input?.secrets)).not.toContain("not-real");
 	});
 
+	it("a shopify credential's token source carries its shop; others carry none", async () => {
+		const fake = withField(field());
+		let input: ProviderFetchInput | undefined;
+		fake.behave.fetch = async (i) => {
+			input = i;
+			throw new ProviderError("BAD_CONFIG", "stop");
+		};
+		const { deps } = setup({ providers: [fake.provider] });
+		deps.context = { ...deps.context, oauth: stubProtocol() };
+		await saveOAuth(deps.settings as MemorySettings, "store", SHOPIFY_CREDENTIAL, fixtureTokens());
+		await createSource(deps, {
+			name: "A",
+			kind: "fake",
+			config: { body: "x", credentials: { credential: "store" } },
+		});
+		await fetchSource(deps, "S1").catch(() => {});
+		expect(input?.tokens.credential).toMatchObject({
+			profile: "shopify",
+			shop: SHOPIFY_CREDENTIAL.shop,
+		});
+		await saveOAuth(deps.settings as MemorySettings, "store", CODE_CREDENTIAL, fixtureTokens());
+		await fetchSource(deps, "S1").catch(() => {});
+		expect(input?.tokens.credential).toMatchObject({ profile: "generic" });
+		expect(input?.tokens.credential).not.toHaveProperty("shop");
+	});
+
 	it("a credential field refuses a credential of another kind or profile", async () => {
 		const { deps } = setup({
 			providers: [withField(field({ kinds: ["oauth2-code"], profile: "google" })).provider],

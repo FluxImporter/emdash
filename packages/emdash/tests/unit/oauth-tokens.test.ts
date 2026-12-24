@@ -253,7 +253,7 @@ describe("the token source", () => {
 		expect(protocol.require).toHaveBeenCalledTimes(2);
 	});
 
-	it("carries the credential's kind and profile, read when it is opened (Task 3 ruling)", async () => {
+	it("carries the credential's kind, profile and Shopify shop, read when it is opened", async () => {
 		await saveOAuth(settings, "client", CLIENT_CREDENTIAL);
 		await saveOAuth(settings, "store", {
 			kind: "oauth2-code",
@@ -262,12 +262,15 @@ describe("the token source", () => {
 			clientId: "test-shopify-client-id-not-real",
 			clientSecret: "test-shopify-client-secret-not-real",
 		});
-		expect(await openTokenSource(deps(), "client")).toMatchObject({
-			kind: "oauth2-client",
-			profile: "generic",
-		});
+		const client = await openTokenSource(deps(), "client");
+		expect(client).toMatchObject({ kind: "oauth2-client", profile: "generic" });
+		expect(client).not.toHaveProperty("shop");
 		const store = await openTokenSource(deps(), "store");
-		expect(store).toMatchObject({ kind: "oauth2-code", profile: "shopify" });
+		expect(store).toMatchObject({
+			kind: "oauth2-code",
+			profile: "shopify",
+			shop: "flux-fixture.myshopify.com",
+		});
 		expect(Object.isFrozen(store)).toBe(true);
 		await expect(openTokenSource(deps({ protocol: undefined }), "store")).rejects.toMatchObject({
 			code: "PRO_REQUIRED",

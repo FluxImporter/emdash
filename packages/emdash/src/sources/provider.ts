@@ -187,6 +187,12 @@ export interface TokenSource {
 	readonly kind: "oauth2-client" | "oauth2-code";
 	/** The credential's profile: a GraphQL source refuses `shopify`, whose token is the shop's. */
 	readonly profile: OAuthProfile;
+	/**
+	 * A `shopify` credential's shop (`<name>.myshopify.com`, lower-cased as stored), so the Shopify
+	 * connector can refuse a credential made for another store; absent for the other profiles
+	 * (connectors.md §2.8, §2.19.8).
+	 */
+	readonly shop?: string;
 	get(): Promise<string>;
 	invalidate(): Promise<string>;
 }

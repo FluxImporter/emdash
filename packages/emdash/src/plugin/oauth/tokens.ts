@@ -350,7 +350,7 @@ const CLIENT_CONNECTED_BY = "client-credentials";
 export function createTokenSource(
 	deps: TokenDeps,
 	name: string,
-	credential: Pick<OAuthCredential, "kind" | "profile">,
+	credential: Pick<OAuthCredential, "kind" | "profile" | "shop">,
 ): TokenSource {
 	const now = deps.now ?? Date.now;
 	const sleep = deps.sleep ?? defaultSleep;
@@ -492,6 +492,9 @@ export function createTokenSource(
 	return Object.freeze({
 		kind: credential.kind,
 		profile: credential.profile,
+		...(credential.profile === "shopify" && credential.shop !== undefined
+			? { shop: credential.shop }
+			: {}),
 		async get() {
 			const protocol = requireProtocol(deps.protocol);
 			await askGate(protocol, deps.context());

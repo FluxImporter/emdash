@@ -1029,7 +1029,7 @@ function tokenDeps(
 function tokenSourceOf(
 	deps: SourceDeps,
 	name: string,
-	credential: Pick<OAuthCredential, "kind" | "profile">,
+	credential: Pick<OAuthCredential, "kind" | "profile" | "shop">,
 	deadline: number,
 ): TokenSource {
 	const opts = { deadline, now: deps.now, credentials: deps.settings };
