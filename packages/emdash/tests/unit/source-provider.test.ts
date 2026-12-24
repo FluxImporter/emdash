@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "astro/zod";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { stageFileUpload } from "../../src/emdash/file-uploads.js";
+import { stageFileUpload, UNSAVED_FILE_MS } from "../../src/emdash/file-uploads.js";
 import { stageUpload, uploadKey } from "../../src/emdash/uploads.js";
 import type { Job } from "../../src/engine/types.js";
 import {
@@ -1666,6 +1666,67 @@ describe("file fields (connectors.md §2.8 and §4.2, Wave 5)", () => {
 			createSource(deps, { name: "Blog", kind: "wxr", config: { file: csv } }),
 		).rejects.toMatchObject({ code: "BAD_CONFIG", status: 400, message: /\.xml/ });
 		expect((await deps.sources.query({ limit: 10 })).items).toEqual([]);
+	});
+
+	it("refuses an unsaved upload staged over 24 hours ago, but keeps one the source already names", async () => {
+		const wxr = fileProvider();
+		const { deps, storage, clock } = setup({ providers: [wxr.provider] });
+		const kept = await staged(storage, "<rss>kept</rss>");
+		const late = await staged(storage, "<rss>late</rss>");
+		await createSource(deps, { name: "Blog", kind: "wxr", config: { file: kept } });
+		clock.t += UNSAVED_FILE_MS + 1;
+		// The retention's sweep may be deleting it: a save never names it.
+		await expect(
+			createSource(deps, { name: "Late", kind: "wxr", config: { file: late } }),
+		).rejects.toMatchObject({ code: "BAD_CONFIG", status: 400 });
+		await expect(updateSource(deps, { id: "S1", config: { file: late } })).rejects.toMatchObject({
+			code: "BAD_CONFIG",
+		});
+		// The source's own file stays savable whatever its age.
+		const saved = await updateSource(deps, { id: "S1", config: { file: kept, other: "y" } });
+		expect(saved.config).toEqual({ file: kept, other: "y" });
+	});
+
+	it("readFile hands over the stored file chunk by chunk, never as one buffer", async () => {
+		const wxr = fileProvider();
+		const { deps, storage } = setup({ providers: [wxr.provider] });
+		const file = await staged(storage, "<rss>abcd</rss>");
+		await createSource(deps, { name: "Blog", kind: "wxr", config: { file } });
+		const CHUNKS = 4;
+		let produced = 0;
+		const download = storage.download.bind(storage);
+		storage.download = async (key, options) => {
+			if (key !== uploadKey(file.uploadId)) return download(key, options);
+			const body = new ReadableStream<Uint8Array>(
+				{
+					pull(controller) {
+						produced++;
+						controller.enqueue(new TextEncoder().encode(`chunk${produced};`));
+						if (produced === CHUNKS) controller.close();
+					},
+				},
+				{ highWaterMark: 0 },
+			);
+			return { body, contentType: "text/csv", size: file.bytes };
+		};
+		const seen: { first: string; producedThen: number; rest: string }[] = [];
+		wxr.behave.fetch = async (input) => {
+			const reader = (await input.readFile("file")).getReader();
+			const first = await reader.read();
+			const producedThen = produced;
+			let rest = "";
+			for (let r = await reader.read(); !r.done; r = await reader.read()) {
+				rest += new TextDecoder().decode(r.value);
+			}
+			seen.push({ first: new TextDecoder().decode(first.value), producedThen, rest });
+			return stagingFetch("x")(input);
+		};
+		await fetchSource(deps, "S1");
+		expect(seen).toEqual([
+			{ first: "chunk1;", producedThen: expect.any(Number), rest: "chunk2;chunk3;chunk4;" },
+		]);
+		// The first chunk arrived before the storage had produced the last one.
+		expect(seen[0]!.producedThen).toBeLessThan(CHUNKS);
 	});
 
 	it("readFile answers the same bytes twice, and BAD_CONFIG for a field with no upload", async () => {

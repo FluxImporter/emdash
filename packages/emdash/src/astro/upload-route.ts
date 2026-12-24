@@ -47,6 +47,12 @@ function fieldFileRefusal(filename: string, acceptParam: string): string | null 
  * Wave 5): any extension the list names, within `maxSourceBytes`, with the file's staged record
  * beside it (`stageFileUpload`), and answers `{ uploadId, name, bytes, sha256 }`. A name the list
  * doesn't take, or a malformed list, is `400 BAD_CONFIG`, and nothing is staged.
+ *
+ * The list is the caller's, not the registered form's (this route can't reach the provider
+ * registry), so it only spares a bad name a round trip. The check that counts is the source's
+ * save (`checkedFileFields`), which tests the record's name against the field's own `accept`.
+ * A picker reads an upload before any save, so a provider's picker must not trust the file's
+ * name or type, only its bytes.
  */
 export const POST: APIRoute = async ({ request, locals, url }) => {
 	if (!hasPermission(locals.user, "import:execute")) {

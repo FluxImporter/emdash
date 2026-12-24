@@ -890,7 +890,7 @@ describe("the Options step", () => {
 
 describe("a WordPress source on the Options step (connectors.md §2.18.5, D43)", () => {
 	const WARNING =
-		"This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off.";
+		"This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).";
 	const FILTER = "status = 'publish' and protected = false";
 	const BLOG = {
 		kind: "saved" as const,
@@ -989,6 +989,12 @@ describe("a WordPress source on the Options step (connectors.md §2.18.5, D43)",
 		const { user, calls, seen } = renderOptions(
 			blog([{ type: "optionsChanged", patch: { status: "publish" } }]),
 		);
+		// A one-off run has no template to store a dismissal for.
+		expect(screen.getByText(WARNING)).toBeVisible();
+		expect(
+			screen.queryByRole("button", { name: "Dismiss the warning for this template" }),
+		).toBeNull();
+		await user.click(screen.getByRole("checkbox", { name: "Save as template" }));
 		await user.click(screen.getByRole("button", { name: "Dismiss the warning for this template" }));
 		expect(screen.queryByText(WARNING)).toBeNull();
 		expect(calls.some((c) => c.route === "templates/dismiss-publish-warning")).toBe(false);

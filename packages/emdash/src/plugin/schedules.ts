@@ -858,7 +858,12 @@ export async function updateSchedule(
 				sourceId,
 				sourcePin,
 				cron,
-				publish: input.publish ?? row.publish,
+				// §2.18.5 (D43): moved to a source that drafts by default, it drafts unless told.
+				publish:
+					input.publish ??
+					(source !== null && sourceId !== first.sourceId && !publishDefaultOf(source)
+						? false
+						: row.publish),
 				batchSize: input.batchSize ?? row.batchSize,
 				budgetMs: input.budgetMs ?? row.budgetMs,
 				...(missing === undefined ? {} : { missing }),

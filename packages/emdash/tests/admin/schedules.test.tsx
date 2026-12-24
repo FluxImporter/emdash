@@ -468,7 +468,7 @@ describe("the Schedules tab", () => {
 	describe("a WordPress source (connectors.md §2.18.5, D43)", () => {
 		const BLOG = sourceRow({ id: "SRC3", name: "Blog", kind: "wordpress", config: {} });
 		const WARNING =
-			"This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off.";
+			"This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).";
 		const FILTER = "status = 'publish' and protected = false";
 		/** T1's body, as the wizard saves it with its alternative, or `over`. */
 		function blogTemplate(over: Partial<SavedTemplate> = {}): SavedTemplate {
@@ -522,6 +522,17 @@ describe("the Schedules tab", () => {
 			expect(bodyOf(calls, "schedules/create")).toEqual([
 				expect.objectContaining({ sourceId: "SRC3", publish: true }),
 			]);
+		});
+
+		it("turns publish off when an existing schedule moves to a WordPress source", async () => {
+			const row = schedule({ id: "SC1", name: "Nightly", sourceId: "SRC1", publish: true });
+			routes({ schedules: [row], sources: [SRC1, BLOG] });
+			const { user } = renderTab();
+			await pick(user, "Nightly", "Edit");
+			const dialog = await screen.findByRole("dialog", { name: "Edit Nightly" });
+			expect(within(dialog).getByRole("radio", { name: "Publish them" })).toBeChecked();
+			await choose(user, "Source", "Blog");
+			expect(within(dialog).getByRole("radio", { name: "Save them as drafts" })).toBeChecked();
 		});
 
 		it("keeps publish on by default for another source", async () => {

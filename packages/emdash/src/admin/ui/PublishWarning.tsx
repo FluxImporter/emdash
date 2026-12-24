@@ -8,7 +8,8 @@ import { M } from "../messages.js";
  */
 export function PublishWarning(props: {
 	busy?: boolean;
-	onDismiss(): void;
+	/** Absent where there is no template to store a dismissal for. */
+	onDismiss?: () => void;
 	onAlternative?: () => void;
 }) {
 	const t = useT();
@@ -30,14 +31,16 @@ export function PublishWarning(props: {
 							{t(M.publishWarningAlternative)}
 						</Button>
 					)}
-					<Button
-						variant="secondary"
-						size="sm"
-						disabled={props.busy === true}
-						onClick={props.onDismiss}
-					>
-						{t(M.publishWarningDismiss)}
-					</Button>
+					{props.onDismiss === undefined ? null : (
+						<Button
+							variant="secondary"
+							size="sm"
+							disabled={props.busy === true}
+							onClick={props.onDismiss}
+						>
+							{t(M.publishWarningDismiss)}
+						</Button>
+					)}
 				</div>
 			}
 		/>

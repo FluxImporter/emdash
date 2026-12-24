@@ -5,6 +5,7 @@ import {
 	fileValueOf,
 	matchesRecord,
 	openFileValue,
+	UNSAVED_FILE_MS,
 } from "../emdash/file-uploads.js";
 import { kvCollection } from "../emdash/storage.js";
 import { EmDashUploads, type UploadStorage } from "../emdash/uploads.js";
@@ -148,8 +149,11 @@ export interface ProviderContextSource {
 	readonly siteUrl: string;
 	/** The settings `extensions.admin.settings` declares: the only ones a provider may read. */
 	settingKeys: ReadonlySet<string>;
-	/** Where file fields' uploads are staged, for the picker reader (`ProviderContext.readFile`). */
-	storage?: UploadStorage;
+	/**
+	 * Where file fields' uploads are staged, for the picker reader (`ProviderContext.readFile`).
+	 * Required, so a context built without it fails the typecheck rather than every read.
+	 */
+	storage: UploadStorage;
 }
 
 /** A URL source takes `url` and `credential`; a provider's source (`kind`) takes `config`. */
@@ -350,7 +354,12 @@ async function checkedFileFields(
 	deps: SourceDeps,
 	provider: SourceProvider,
 	config: Record<string, unknown>,
+	stored?: Readonly<Record<string, unknown>>,
 ): Promise<Record<string, unknown>> {
+	// A file the source already names is kept whatever its age; a new one must be staged within
+	// the last UNSAVED_FILE_MS, before the retention's sweep may delete it.
+	const kept = new Set(fileUploadsOf(stored));
+	const stagedSince = deps.now() - UNSAVED_FILE_MS;
 	let checked = config;
 	for (const field of provider.form?.fields ?? []) {
 		if (field.type !== "file") continue;
@@ -358,7 +367,8 @@ async function checkedFileFields(
 		if (value === undefined || value === null) continue;
 		const label = JSON.stringify(field.label);
 		const file = fileValueOf(value);
-		if (!file || !(await matchesRecord(deps.storage, file, true))) {
+		const fresh = file !== null && kept.has(file.uploadId) ? {} : { stagedSince };
+		if (!file || !(await matchesRecord(deps.storage, file, { withName: true, ...fresh }))) {
 			throw badConfig(`The file for ${label} isn't one uploaded here; upload the file again`);
 		}
 		const accept = field.accept ?? [];
@@ -546,7 +556,7 @@ export async function updateSource(deps: SourceDeps, input: UpdateSourceInput): 
 		await assertCredential(deps, input.credential);
 	}
 	if (config !== undefined && provider !== undefined) {
-		config = await checkedFileFields(deps, provider, config);
+		config = await checkedFileFields(deps, provider, config, first.value.config);
 	}
 	if (config !== undefined) await assertConfigCredentials(deps, config);
 	// Each attempt rebuilds the row from the newest one, so a fetch or rename that landed meanwhile
@@ -915,11 +925,8 @@ export function providerContext(source: ProviderContextSource, net: NetOptions):
 		}),
 		siteUrl: source.siteUrl,
 		fetch: extensionFetch(net),
-		// The picker reader (connectors.md §2.8); without storage there is nothing to open.
-		readFile: async (value: unknown) => {
-			if (storage === undefined) throw uploadAgain();
-			return openFileField(storage, value);
-		},
+		// The picker reader (connectors.md §2.8).
+		readFile: (value: unknown) => openFileField(storage, value),
 	});
 }
 

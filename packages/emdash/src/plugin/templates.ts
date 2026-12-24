@@ -466,21 +466,34 @@ export async function updateTemplate(
 	// with its code; sending a template in the same update repairs it.
 	const template = given ?? templateForSave(readSavedTemplate(row));
 	const { check } = await siteCheck(deps, template, row);
-	const { description: _, wizardFilter: recorded, ...rest } = withoutCopied(row);
 	const description = input.description === undefined ? row.description : input.description;
-	const next: SavedTemplate = {
-		...rest,
-		name,
-		...(description ? { description } : {}),
-		template,
-		...copied(template),
-		...wizardFilterOf(template, input.wizardFilter === true, recorded),
-		revision: row.revision + 1,
-		updatedAt: new Date(deps.now()).toISOString(),
-		updatedBy: user,
+	const nextOf = (from: SavedTemplate): SavedTemplate => {
+		const { description: _, wizardFilter: recorded, ...rest } = withoutCopied(from);
+		return {
+			...rest,
+			name,
+			...(description ? { description } : {}),
+			template,
+			...copied(template),
+			...wizardFilterOf(template, input.wizardFilter === true, recorded),
+			revision: from.revision + 1,
+			updatedAt: new Date(deps.now()).toISOString(),
+			updatedBy: user,
+		};
 	};
-	const written = await deps.templates.compareAndSet(input.id, stored.revision, next);
-	if (!written.applied) throw changedWhileSaving(input.id, await deps.templates.get(input.id));
+	let next = nextOf(row);
+	let written = await deps.templates.compareAndSet(input.id, stored.revision, next);
+	if (!written.applied) {
+		// A write beside the template (a dismissal, D43) moves the stored row but not `revision`:
+		// that is no edit, so the update is made once more on the newer row, keeping the write.
+		const current = await deps.templates.getVersioned(input.id);
+		if (current?.value.revision !== row.revision) {
+			throw changedWhileSaving(input.id, current?.value ?? null);
+		}
+		next = nextOf(current.value);
+		written = await deps.templates.compareAndSet(input.id, current.revision, next);
+		if (!written.applied) throw changedWhileSaving(input.id, await deps.templates.get(input.id));
+	}
 	return { template: next, check };
 }
 

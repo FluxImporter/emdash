@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { M } from "../../src/admin/messages.js";
 import * as admin from "../../src/admin/publish-warning.js";
@@ -23,6 +24,15 @@ describe("the WordPress publish default and warning (connectors.md §2.18.5, D43
 		expect(GUARD_FILTERS).toEqual({ wordpress: WORDPRESS_PUBLIC_FILTER });
 		expect(WORDPRESS_PUBLIC_FILTER).toBe("status = 'publish' and protected = false");
 		expect(M.publishWarning.message).toBe(WORDPRESS_PUBLISH_WARNING);
+	});
+
+	it("says the warning as connectors.md §2.18.5 words it", () => {
+		const doc = readFileSync(
+			new URL("../../../../docs/shared/connectors.md", import.meta.url),
+			"utf8",
+		);
+		const said = /The text\s+says: "([^"]+)"/.exec(doc)?.[1]?.replace(/\s+/g, " ");
+		expect(said).toBe(WORDPRESS_PUBLISH_WARNING);
 	});
 
 	it("defaults publish to false only for a wordpress source", async () => {

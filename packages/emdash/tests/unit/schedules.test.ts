@@ -140,6 +140,28 @@ describe("createSchedule", () => {
 		expect((await createSchedule(deps, "admin", { ...base, name: "Three" })).publish).toBe(true);
 	});
 
+	it("drafts once moved to a wordpress source, unless publish is given (§2.18.5, D43)", async () => {
+		const { deps } = await scheduleDeps();
+		await deps.sources.put("S2", sourceRow("S2", { kind: "wordpress", config: {} }));
+		const made = await createSchedule(deps, "admin", base);
+		expect(made.publish).toBe(true);
+		const moved = await updateSchedule(deps, "admin", { id: made.id, revision: 1, sourceId: "S2" });
+		expect(moved.publish).toBe(false);
+		const asked = await updateSchedule(deps, "admin", {
+			id: made.id,
+			revision: moved.revision,
+			sourceId: "S1",
+			publish: true,
+		});
+		expect(asked.publish).toBe(true);
+		const kept = await updateSchedule(deps, "admin", {
+			id: made.id,
+			revision: asked.revision,
+			name: "Renamed",
+		});
+		expect(kept.publish).toBe(true);
+	});
+
 	it("keeps minRecords, and leaves it out when unset", async () => {
 		const { deps } = await scheduleDeps();
 		const view = await createSchedule(deps, "admin", { ...base, minRecords: 50 });

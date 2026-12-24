@@ -12,7 +12,7 @@ export const M = {
 	publishWarning: {
 		id: "fluximporter.common.publish-warning",
 		message:
-			"This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off.",
+			"This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
 	},
 	publishWarningTitle: {
 		id: "fluximporter.common.publish-warning-title",

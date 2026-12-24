@@ -39,7 +39,7 @@ export function publishDefaultOf(source: Pick<SourceRow, "kind"> | null | undefi
 
 /** The warning a job for a WordPress source that publishes carries (§2.18.5, D43), verbatim. */
 export const WORDPRESS_PUBLISH_WARNING =
-	"This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off.";
+	"This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).";
 
 /** What a saved template records beside it about the warning (`SavedTemplate`). */
 export interface PublishMarks {

@@ -180,7 +180,13 @@ describe("upload route: a file field's upload (connectors.md §2.8, Wave 5)", ()
 		["export.xml", ""],
 		["export.xml", ".XML"],
 		["export.xml", Array.from({ length: 11 }, (_, i) => `.e${i}`).join(",")],
-	])("refuses %s for accept %j with BAD_CONFIG and stages nothing", async (name, accept) => {
+		// Control and bidirectional characters (review Minor 4): this one reads as "…lmx.php".
+		["export\u202Elmx.php.xml", ".xml"],
+		["export\u2067.xml", ".xml"],
+		["bell\u0007.xml", ".xml"],
+		["next\u0085line.xml", ".xml"],
+		["del\u007F.xml", ".xml"],
+	])("refuses %j for accept %j with BAD_CONFIG and stages nothing", async (name, accept) => {
 		const { res, body, storage } = await post(
 			{ body: streamOf("<rss/>"), duplex: "half" },
 			fieldUrl(name, accept),

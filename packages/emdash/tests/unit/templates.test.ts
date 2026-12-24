@@ -4,6 +4,7 @@ import type { SavedTemplate } from "../../src/plugin/templates.js";
 import {
 	createTemplate,
 	deleteTemplate,
+	dismissPublishWarning,
 	getTemplate,
 	listTemplates,
 	siteCheck,
@@ -303,6 +304,30 @@ describe("templates/update and templates/delete", () => {
 			details: { revision: 2 },
 		});
 		expect(await getTemplate(deps, row.id)).toMatchObject({ name: "Other" });
+	});
+
+	it("makes an update once more when only a dismissal landed after the read (§2.18.5, D43)", async () => {
+		const { deps, templates } = templateSetup();
+		const { template: row } = await createTemplate(deps, "u1", {
+			name: "A",
+			template: productTemplate(),
+		});
+		const write = templates.compareAndSet.bind(templates);
+		let raced = false;
+		templates.compareAndSet = async (id, expected, data) => {
+			if (!raced) {
+				raced = true;
+				await dismissPublishWarning(deps, id);
+			}
+			return write(id, expected, data);
+		};
+		const saved = await updateTemplate(deps, "u2", { id: row.id, revision: 1, description: "x" });
+		expect(saved.template).toMatchObject({
+			revision: 2,
+			description: "x",
+			publishWarningDismissed: true,
+		});
+		expect(await getTemplate(deps, row.id)).toEqual(saved.template);
 	});
 
 	it("deletes at the named revision only, also when a write lands before the delete (spec Ruling 37)", async () => {

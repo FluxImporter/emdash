@@ -72,7 +72,10 @@ export function WizardPublishWarning(props: { onAlternative?: () => void }) {
 		<>
 			<PublishWarning
 				busy={busy}
-				onDismiss={() => void dismiss()}
+				// A one-off run saves no template, so there is nothing to store a dismissal for.
+				{...(base === null && state.options.save.kind !== "new"
+					? {}
+					: { onDismiss: () => void dismiss() })}
 				{...(props.onAlternative === undefined ? {} : { onAlternative: props.onAlternative })}
 			/>
 			{failure === null ? null : (

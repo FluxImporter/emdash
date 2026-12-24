@@ -22,8 +22,8 @@ import {
 export const FILE_RECORD_PREFIX = "fluximporter-file-";
 /** An upload a dialog made but no source saved is deleted this long after it was staged. */
 export const UNSAVED_FILE_MS = 24 * 60 * 60 * 1000;
-/** A file's name as uploaded: 1-255 characters, no path separator or NUL. */
-const FILE_NAME = /^[^/\\\0]{1,255}$/;
+/** A file name's most characters (UTF-16 code units). */
+const FILE_NAME_MAX = 255;
 const SHA256 = /^[0-9a-f]{64}$/;
 const PAGE = 100;
 
@@ -39,9 +39,30 @@ function recordKey(uploadId: string): string | null {
 	return isUploadId(uploadId) ? `${FILE_RECORD_PREFIX}${uploadId}.json` : null;
 }
 
-/** Whether `name` is a file name an upload may carry. */
+/**
+ * Whether a character can't be in a file name: a path separator, a C0 or C1 control (NUL
+ * included) or DEL, or a bidirectional embedding, override or isolate, which would show the name
+ * reversed ("export\u202Elmx.php" ends in ".xml" but reads as ".php").
+ */
+function refusedInName(code: number): boolean {
+	return (
+		code === 0x2f ||
+		code === 0x5c ||
+		code <= 0x1f ||
+		(code >= 0x7f && code <= 0x9f) ||
+		(code >= 0x202a && code <= 0x202e) ||
+		(code >= 0x2066 && code <= 0x2069)
+	);
+}
+
+/**
+ * Whether `name` is a file name an upload may carry: 1-255 characters, none of them a path
+ * separator, a control character or a bidirectional control.
+ */
 export function isFileName(name: string): boolean {
-	return FILE_NAME.test(name);
+	if (name.length === 0 || name.length > FILE_NAME_MAX) return false;
+	for (let i = 0; i < name.length; i++) if (refusedInName(name.charCodeAt(i))) return false;
+	return true;
 }
 
 /** Saves the staged record of a file field's upload, which `stageUpload` just staged. */
@@ -145,19 +166,24 @@ export function fileUploadsOf(config: Readonly<Record<string, unknown>> | undefi
 /**
  * Whether `value` names a file field's upload as its staged record has it: the same `bytes` and
  * `sha256`, and with `withName` the same `name` too (a source's save checks the name, which its
- * `accept` is checked against).
+ * `accept` is checked against). With `stagedSince`, a record staged before it doesn't match: a
+ * save never names an unsaved upload the retention's sweep may be deleting (`UNSAVED_FILE_MS`).
  */
 export async function matchesRecord(
 	storage: UploadStorage,
 	value: ProviderFileValue,
-	withName = false,
+	opts: { withName?: boolean; stagedSince?: number } = {},
 ): Promise<boolean> {
 	const record = await readRecord(storage, value.uploadId);
+	if (record === null) return false;
+	if (opts.stagedSince !== undefined) {
+		const staged = Date.parse(record.stagedAt);
+		if (!Number.isFinite(staged) || staged < opts.stagedSince) return false;
+	}
 	return (
-		record !== null &&
 		record.bytes === value.bytes &&
 		record.sha256 === value.sha256 &&
-		(!withName || record.name === value.name)
+		(opts.withName !== true || record.name === value.name)
 	);
 }
 
@@ -171,10 +197,9 @@ export async function openFileValue(
 ): Promise<ReadableStream<Uint8Array> | null> {
 	const file = fileValueOf(value);
 	if (!file || !(await matchesRecord(storage, file))) return null;
-	const uploads = new EmDashUploads(storage);
-	if (!(await uploads.exists(file.uploadId))) return null;
 	try {
-		return await uploads.open(file.uploadId, 0);
+		// A file that is gone is `SourceMissingError`, so no `exists` call first.
+		return await new EmDashUploads(storage).open(file.uploadId, 0);
 	} catch (e) {
 		if (e instanceof SourceMissingError) return null;
 		throw e;
