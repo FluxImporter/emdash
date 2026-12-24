@@ -36,6 +36,7 @@ export {
 	OAUTH_TOKEN_SKEW_MS,
 	OAUTH_WAIT_MS,
 	OAUTH_WRITE_MARGIN_MS,
+	openTokenSource,
 	type TokenDeps,
 } from "./plugin/oauth/tokens.js";
 export { createFileReader, providerRouteError, readPickerInput } from "./plugin/pickers.js";
