@@ -698,6 +698,7 @@ const WAVE_5_WORDPRESS_CASES = [
 	"name-collision",
 	"incremental-reuse",
 	"incremental-new-and-gone",
+	"incremental-skipped-confirmed",
 	"incremental-within-minute",
 	"full-refresh-due",
 	"unchanged",
@@ -760,6 +761,7 @@ const WAVE_5_MIRROR_CASES = [
 	"refetched-identical",
 	"state-malformed-full",
 	"hint-only-250",
+	"gone-confirmed-kept",
 ];
 
 type MirrorListing = {
@@ -770,6 +772,7 @@ type MirrorListing = {
 	plan: {
 		kind: "full" | "list" | "hint-only";
 		fetch: "all" | (number | string)[];
+		confirm: (number | string)[];
 		unchanged: boolean;
 	};
 	state: { count: number };
@@ -847,6 +850,16 @@ describe("connectors/ (Wave 5: WordPress, WXR, list and reuse)", () => {
 			expect(listing.plan.fetch === "all", name).toBe(listing.plan.kind === "full");
 			// A forced fetch is never unchanged (connectors.md section 4.3).
 			if (listing.force) expect(listing.plan.unchanged, name).toBe(false);
+			// The IDs to confirm are the previous ones the listing doesn't have, ascending, and none
+			// without a listing (section 4.3, "Confirming").
+			const previousIds = readFileSync(join(dir, name, "previous.jsonl"), "utf8")
+				.split("\n")
+				.filter((l) => l !== "")
+				.map((l) => JSON.parse(l)[listing.keys.id] as number);
+			const listed = new Set((listing.listing ?? []).map((item) => item.id));
+			const confirm =
+				listing.plan.kind === "list" ? previousIds.filter((id) => !listed.has(id)) : [];
+			expect(listing.plan.confirm, name).toEqual(confirm.sort((a, b) => a - b));
 		}
 	});
 

@@ -270,6 +270,46 @@
 					}
 				]
 			}
+		},
+		{
+			"method": "GET",
+			"host": "blog.example.com",
+			"path": "/wp-json/wp/v2/posts",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				],
+				[
+					"include",
+					"6"
+				],
+				[
+					"_embed",
+					"author,wp:featuredmedia,wp:term"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "0",
+					"x-wp-totalpages": "0"
+				},
+				"body": []
+			}
 		}
 	]
 }
