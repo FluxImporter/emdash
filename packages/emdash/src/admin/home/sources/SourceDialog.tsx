@@ -239,9 +239,10 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 		if (failures.length > 0) {
 			setSavedName(row.name);
 			setFailed(failures);
-		} else if (row.pushSecret !== undefined || row.hookWarning !== undefined) {
-			setAfter(row);
-		} else props.onClose();
+		}
+		// A secret is shown once: also beside the schedules that couldn't be updated (Minor 6).
+		if (row.pushSecret !== undefined || row.hookWarning !== undefined) setAfter(row);
+		else if (failures.length === 0) props.onClose();
 	};
 
 	const close = () => {
@@ -269,6 +270,7 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 				</Dialog.Description>
 				{after !== null ? (
 					<div className="space-y-4">
+						{saved ? <PinnedFailures failed={failed} /> : null}
 						{after.hookWarning === undefined ? null : (
 							<Banner variant="alert" description={after.hookWarning.message} />
 						)}

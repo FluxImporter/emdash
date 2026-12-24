@@ -52,6 +52,7 @@ import {
 import { clearDryRuns } from "./dry-runs.js";
 import { ENTRY_INFO_MAX_IDS, entriesInfo } from "./entry-info.js";
 import { resolveJobTemplate } from "./job-templates.js";
+import { remarkAfterJob } from "./launch.js";
 import { NOTIFY_MAX_RECIPIENTS, recipientsProblem } from "./notify.js";
 import { grantRevoker, oauthRoutes, type SignInDeps } from "./oauth/routes.js";
 import { oauthRedirectUri } from "./oauth/state.js";
@@ -1346,7 +1347,12 @@ export const routes: Record<string, PluginRoute> = {
 				sourceId: ctx.input.id,
 			});
 			if (using.length > 0) throw inUse("Source", ctx.input.id, using);
-			return deleteSource(sources, ctx.input.id);
+			const deleted = await deleteSource(sources, ctx.input.id);
+			// The hook's text is a ProviderError message or fixed text, never a secret (§11.6).
+			for (const warning of deleted.warnings ?? []) {
+				ctx.log.warn(`fluximporter: source ${ctx.input.id} deleted: ${redact(warning)}`);
+			}
+			return deleted;
 		}),
 	),
 
@@ -1447,6 +1453,7 @@ export const routes: Record<string, PluginRoute> = {
 			const next = await nextBatch(deps, uploads, ctx.input.id, holder, keep);
 			// Best effort: the batch is done whether or not its source's record count is saved.
 			await noteFetchRecords(services.sources, next).catch(() => {});
+			await remarkAfterJob(ctx, services, next);
 			return withoutPlannedTerms(next);
 		}),
 	),
@@ -1603,13 +1610,15 @@ export const routes: Record<string, PluginRoute> = {
 		return { job: summarize(job, services.deps.now()) };
 	}),
 
-	"jobs/step": agentRoute(STEP_INPUT, async (ctx, { deps, uploads, actor, keep, sources }) => {
+	"jobs/step": agentRoute(STEP_INPUT, async (ctx, services) => {
+		const { deps, uploads, actor, keep, sources } = services;
 		const { id } = ctx.input;
 		// As jobs/next: a unique holder per call, so two calls never share a lease.
 		const job = await stepAgentJob(deps.jobs, id, () =>
 			nextBatch(deps, uploads, id, `${actor.id}:${ulid()}`, keep),
 		);
 		await noteFetchRecords(sources, job).catch(() => {});
+		await remarkAfterJob(ctx, services, job);
 		return step(job, deps.now());
 	}),
 

@@ -7,10 +7,23 @@ import type { SourceRow } from "../../src/plugin/sources.js";
 import { ProviderError, type SourceProvider } from "../../src/sources/provider.js";
 import { FakeStorage, MemoryKv, MemoryPluginKv, MemorySettings } from "./fakes.js";
 import { signShopify, wooReceiver } from "./push-fixtures.js";
-import { FakeCron, scheduleRow } from "./schedule-fakes.js";
+import { FakeCron, jobRow, scheduleRow } from "./schedule-fakes.js";
 
 // The plugin's routes over fakes, as source-provider.test.ts runs them.
-const state = vi.hoisted(() => ({ storage: undefined as unknown, jobs: undefined as unknown }));
+const state = vi.hoisted(() => ({
+	storage: undefined as unknown,
+	jobs: undefined as unknown,
+	// A batch that ends the job: what jobs/next and jobs/step answer, without an engine run.
+	finish: undefined as undefined | ((id: string) => Promise<unknown>),
+}));
+vi.mock("../../src/plugin/service.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../src/plugin/service.js")>();
+	return {
+		...actual,
+		nextBatch: (...args: Parameters<typeof actual.nextBatch>) =>
+			state.finish ? state.finish(args[2]) : actual.nextBatch(...args),
+	};
+});
 vi.mock("../../src/plugin/runtime.js", () => ({
 	withRuntime: async (run: (runtime: unknown) => Promise<unknown>) =>
 		run({ storage: state.storage, config: { maxUploadSize: 1000 }, db: {}, schemaRegistry: {} }),
@@ -165,6 +178,92 @@ describe("push through the plugin's routes (connectors.md §11.2, §11.3)", () =
 		})) as SourceRow;
 		await expect(call("sources/push", { id: created.id, action: "status" })).rejects.toMatchObject({
 			status: 409,
+		});
+	});
+
+	it("logs an onSourceDeleted warning and answers it (review Minor 6)", async () => {
+		const warned: string[] = [];
+		ctx.log = { warn: (m: string) => warned.push(m), info: () => {}, error: () => {} };
+		const withHook = createPlugin(
+			{},
+			{
+				sourceProviders: [woo],
+				pushReceivers: { woocommerce: wooReceiver },
+				licenceCached: async () => licence,
+				onSourceDeleted: async () => {
+					throw new ProviderError("X", "Couldn't delete the subscriptions");
+				},
+			},
+		);
+		const run = (name: string, input: unknown) => {
+			const route = withHook.routes[name]!;
+			return route.handler({ ...ctx, input: route.input!.parse(input) } as never);
+		};
+		const created = (await run("sources/create", {
+			name: "Shop",
+			kind: "woocommerce",
+			config: { store: "https://shop.example.com", push: true },
+		})) as SourceRow;
+		expect(await run("sources/delete", { id: created.id })).toEqual({
+			deleted: true,
+			warnings: ["Couldn't delete the subscriptions"],
+		});
+		expect(warned.some((w) => w.includes("Couldn't delete the subscriptions"))).toBe(true);
+	});
+
+	describe("the end-of-run re-mark after a job the routes drive (review I1)", () => {
+		async function busySource(origin: "wizard" | "agent") {
+			const created = (await call("sources/create", {
+				name: "Shop",
+				kind: "woocommerce",
+				config: { store: "https://shop.example.com", push: true },
+			})) as SourceRow & { pushSecret: string };
+			await schedules.put("A", scheduleRow("A", { sourceId: created.id }));
+			const jobs = state.jobs as MemoryKv<Job>;
+			await jobs.put("J1", jobRow("J1", { status: "running", origin, feedSourceId: created.id }));
+			return { created, jobs };
+		}
+		const finishAs = (jobs: MemoryKv<Job>, status: Job["status"]) => {
+			state.finish = async (id) => {
+				const job = (await jobs.get(id)) as Job;
+				const done = { ...job, status };
+				await jobs.put(id, done);
+				return done;
+			};
+		};
+		beforeEach(() => {
+			state.finish = undefined;
+		});
+
+		it("a manual job is running, a delivery arrives, the job completes, and the schedule is due", async () => {
+			const { created, jobs } = await busySource("wizard");
+			expect((await deliver(created.pushId as string, created.pushSecret, 7)).status).toBe(202);
+			// The source is busy: the delivery waits for the end of the run.
+			expect((await schedules.get("A"))?.due).toBeUndefined();
+			finishAs(jobs, "completed");
+			await call("jobs/next", { id: "J1" });
+			expect((await schedules.get("A"))?.due).toBeDefined();
+		});
+
+		it("an agent's job re-marks when it completes through jobs/step", async () => {
+			const { created, jobs } = await busySource("agent");
+			await deliver(created.pushId as string, created.pushSecret, 7);
+			finishAs(jobs, "completed");
+			await call("jobs/step", { id: "J1" });
+			expect((await schedules.get("A"))?.due).toBeDefined();
+		});
+
+		it("never re-marks after a failed run, or with the licence inactive", async () => {
+			const { created, jobs } = await busySource("wizard");
+			await deliver(created.pushId as string, created.pushSecret, 7);
+			finishAs(jobs, "failed");
+			await call("jobs/next", { id: "J1" });
+			expect((await schedules.get("A"))?.due).toBeUndefined();
+			await jobs.put("J1", jobRow("J1", { status: "running", feedSourceId: created.id }));
+			licence = "inactive";
+			finishAs(jobs, "completed");
+			await call("jobs/next", { id: "J1" });
+			expect((await schedules.get("A"))?.due).toBeUndefined();
 		});
 	});
 });

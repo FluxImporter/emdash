@@ -341,7 +341,7 @@ export const api = {
 					? { secret: string; rotatedAt: string }
 					: { revoked: true }
 		>("sources/push", i),
-	deleteSource: (i: ById) => callRoute<{ deleted: true }>("sources/delete", i),
+	deleteSource: (i: ById) => callRoute<{ deleted: true; warnings?: string[] }>("sources/delete", i),
 	setCredential: (
 		i:
 			| { name: string; header: string; value: string }

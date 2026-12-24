@@ -23,6 +23,7 @@ import { PUSH_ID, type PushHooks, pushOn, receiverOf, resolvePushSecrets } from 
 import { cronOf, markDueSoon, schedulesCollection } from "./schedules.js";
 import { boundPushOf, pushLicenceOf } from "./services.js";
 import { type SourceRow, sourcesCollection } from "./sources.js";
+import { redact } from "./summaries.js";
 
 /**
  * The webhook push route (connectors.md §11.3, §11.6): public, `POST` only, bytes up to 8 MiB.
@@ -137,36 +138,90 @@ export async function receivePush(deps: PushRouteDeps, request: PushRequest): Pr
 		await noteFailedVerification(deps.inbox, sourceId);
 		return UNAUTHORIZED;
 	}
-	// 5. From here every answer is 2xx. Replays, then stale Shopify deliveries.
+	// From here every answer is 2xx (review I2): a storage failure takes an overflow when it
+	// can, or is logged, so a sender never disables the webhook over our own errors.
+	const hide = [secrets.current, secrets.previous ?? "", to];
+	let recorded: PushAnswer | "recorded";
+	try {
+		recorded = await record(deps, { sourceId, row, receiver, headers, body, config, now, hide });
+	} catch (e) {
+		await recordOverflow(deps.inbox, sourceId, null).catch(() => {});
+		deps.warn(
+			`fluximporter: a push delivery to source ${sourceId} couldn't be recorded (${failureOf(e)}); its next fetch is a full refresh`,
+		);
+		recorded = "recorded";
+	}
+	if (recorded !== "recorded") return recorded;
+	try {
+		// 8. The cached licence: while inactive the hints wait and nothing is marked.
+		if ((await deps.licence()) !== "active") return ACCEPTED;
+		// 9. Mark due.
+		await deps.markDueSoon(sourceId);
+	} catch (e) {
+		deps.warn(
+			`fluximporter: a push delivery to source ${sourceId} was recorded, but its schedules couldn't be marked (${failureOf(e)}); the next delivery or run marks them`,
+		);
+	}
+	return ACCEPTED;
+}
+
+/** A storage failure's text for a log line: its name and message, without secrets or IDs. */
+function failureOf(e: unknown): string {
+	const text = e instanceof Error ? `${e.name}: ${e.message}` : "unknown error";
+	return redact(text).slice(0, 200);
+}
+
+/** A record ID a receiver may give: a string, or a number that JSON keeps exactly. */
+const isRecordId = (id: unknown): id is string | number =>
+	(typeof id === "string" && id !== "") || (typeof id === "number" && Number.isSafeInteger(id));
+
+/**
+ * Steps 5 to 7 of a verified delivery: replays and stale Shopify deliveries (200), the receiver's
+ * cap and a body it can't read (an overflow), a delivery naming no record (202, nothing
+ * recorded), else the hints. Answers "recorded" when steps 8 and 9 follow.
+ */
+async function record(
+	deps: PushRouteDeps,
+	d: {
+		sourceId: string;
+		row: SourceRow;
+		receiver: PushReceiver;
+		headers: Record<string, string>;
+		body: Uint8Array;
+		config: Readonly<Record<string, unknown>>;
+		now: number;
+		hide: readonly string[];
+	},
+): Promise<PushAnswer | "recorded"> {
+	const { sourceId, receiver, headers, body } = d;
+	// 5. Replays, then stale Shopify deliveries.
 	const bodySha256 = await sha256HexOf(body);
 	const key = receiver.deliveryId({ headers, bodySha256 });
 	if (isReplay(await readMeta(deps.inbox, sourceId), key)) return NOTHING_DONE;
 	const triggered = receiver.triggeredAt?.(headers) ?? null;
-	if (triggered !== null && now - triggered > SHOPIFY_PUSH_MAX_AGE_MS) return NOTHING_DONE;
+	if (triggered !== null && d.now - triggered > SHOPIFY_PUSH_MAX_AGE_MS) return NOTHING_DONE;
 	// 6. The receiver's cap, and a body it can't read: an overflow, which still marks.
 	let ids: readonly (string | number)[] | null = null;
 	if (body.byteLength <= receiver.maxBytes) {
 		try {
-			ids = receiver.hints({ body, headers, config });
+			const read: unknown = receiver.hints({ body, headers, config: d.config });
+			if (!Array.isArray(read) || !read.every(isRecordId)) throw new Error("not record IDs");
+			ids = read;
 		} catch {
 			// Any throw is a body it can't read; the message may quote the body, so it isn't kept.
 			deps.warn(
-				`fluximporter: a push delivery to source ${sourceId} (${row.kind}) couldn't be read (topic ${quotedTopic(headers, [secrets.current, secrets.previous ?? "", to])}); its next fetch is a full refresh`,
+				`fluximporter: a push delivery to source ${sourceId} (${d.row.kind}) couldn't be read (topic ${quotedTopic(headers, d.hide)}); its next fetch is a full refresh`,
 			);
 		}
 	}
 	if (ids === null) {
 		await recordOverflow(deps.inbox, sourceId, key);
-	} else {
-		// 7. A delivery naming no record of the feed records and marks nothing.
-		if (ids.length === 0) return ACCEPTED;
-		await recordHints(deps.inbox, sourceId, ids, { deliveryId: key });
+		return "recorded";
 	}
-	// 8. The cached licence: while inactive the hints wait and nothing is marked.
-	if ((await deps.licence()) !== "active") return ACCEPTED;
-	// 9. Mark due.
-	await deps.markDueSoon(sourceId);
-	return ACCEPTED;
+	// 7. A delivery naming no record of the feed records and marks nothing.
+	if (ids.length === 0) return ACCEPTED;
+	await recordHints(deps.inbox, sourceId, ids, { deliveryId: key });
+	return "recorded";
 }
 
 function answer(a: PushAnswer) {
@@ -211,7 +266,11 @@ export const pushRoute: PluginRoute = {
 		// A site without Pro (no receivers) answers every delivery the same, reading nothing.
 		const push = boundPushOf(ctx);
 		if (!push || Object.keys(push.receivers).length === 0) return answer(UNAUTHORIZED);
-		const body = ctx.input instanceof Uint8Array ? ctx.input : new Uint8Array();
+		// `isView`, not `instanceof`: bytes made in another realm are bytes too.
+		const input = ctx.input as unknown;
+		const body = ArrayBuffer.isView(input)
+			? new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+			: new Uint8Array();
 		const { request } = ctx;
 		return answer(
 			await receivePush(routeDeps(ctx, push), {

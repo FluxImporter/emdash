@@ -470,7 +470,45 @@ describe("receivePush", () => {
 		};
 		expect((await sendWoo(s, delivery(1))).status).toBe(202);
 		expect((await readMeta(s.inbox.deps, WOO_SOURCE)).overflow).toBe(true);
-		expect((await s.schedules.get("A"))?.due).toEqual({ at: NOW });
+		expect((await s.schedules.get("A"))?.due).toEqual({ at: NOW, push: true });
+	});
+
+	it("a verified delivery answers 202 when the inbox kept changing, taking an overflow when it can (review I2)", async () => {
+		const s = await wooSite();
+		const cas = s.inbox.kv.compareAndSet.bind(s.inbox.kv);
+		s.inbox.kv.compareAndSet = async () => ({ applied: false });
+		const res = await sendWoo(s, delivery(1));
+		expect(res).toEqual({ status: 202, body: '{"accepted":1}' });
+		expect(s.warnings.some((w) => w.includes("couldn't be recorded"))).toBe(true);
+		expect(s.warnings.join("\n")).not.toContain(WOO_SECRET);
+		// The schedule is still marked, so the full refresh comes soon.
+		expect((await s.schedules.get("A"))?.due).toEqual({ at: NOW, push: true });
+		s.inbox.kv.compareAndSet = cas;
+	});
+
+	it("a verified delivery answers 202 when the schedules can't be read, and logs it (review I2)", async () => {
+		const s = await wooSite();
+		s.schedules.query = async () => {
+			throw new Error("the schedules table is locked");
+		};
+		const res = await sendWoo(s, delivery(1));
+		expect(res).toEqual({ status: 202, body: '{"accepted":1}' });
+		expect(s.inbox.hints.rowsOf(WOO_SOURCE)).toHaveLength(1);
+		expect(s.warnings.some((w) => w.includes("couldn't be marked"))).toBe(true);
+	});
+
+	it("a receiver answering something other than record IDs is an unreadable body", async () => {
+		const s = await wooSite();
+		s.deps = {
+			...s.deps,
+			receivers: {
+				...s.deps.receivers,
+				woocommerce: { ...wooReceiver, hints: () => [{ id: 1 }] as never },
+			},
+		};
+		expect((await sendWoo(s, delivery(1))).status).toBe(202);
+		expect((await readMeta(s.inbox.deps, WOO_SOURCE)).overflow).toBe(true);
+		expect(s.inbox.hints.rowsOf(WOO_SOURCE)).toEqual([]);
 	});
 
 	it("an unreadable body's warning names the source, the receiver and the topic only", async () => {

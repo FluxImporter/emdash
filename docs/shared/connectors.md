@@ -5114,7 +5114,8 @@ Rows are **append-only**, so a drain can never delete a hint that arrived after 
 - **The meta record per source** (core KV `push:meta:<sourceId>`, updated by compare-and-set):
   `{ count, seq, readMark, inflight, overflow, overflowSeq, lastDeliveryAt, lastFailedVerificationAt, recent }`
   (D54 adds `lastFailedVerificationAt`, section 11.7). `recent` is the ring of step 5, and `inflight` lists the `seq` values reserved but not yet written, each with its time. A delivery does its
-  checks with single-key reads and writes, and no list or query:
+  inbox checks with single-key reads and writes, and no list or query (marking the source's schedules afterwards, step
+  9, is an indexed lookup of its schedules, outside the inbox):
   1. read the meta record and the record ID's marker;
   2. if the marker's `seq` is above `readMark`, the hint is pending: compare-and-set only `recent` and
      `lastDeliveryAt`, and store nothing;
@@ -5402,7 +5403,11 @@ leaves markers alone. A failed or refused fetch commits nothing, so the next dra
 **The sweep** deletes the rows whose `receivedAt` is more than 604,800,000 ms before `now` (exactly 7 days stays), the
 markers whose `seq` is at or below `readMark`, and the marker of each row it deletes when it still holds that row's
 `seq`. When a deleted row's `seq` is above the committed `state.inboxMark`, it takes an `overflow` as above. Then it
-recomputes `count`.
+recomputes `count`. The sweep is bounded per run: EmDash gives each part (the inboxes, the push keys, the counters and the
+previous secrets) a fixed budget of storage operations, reads a source's markers a sixteenth of the listing at a time
+(by the hash's first hex digit), keeps where the inbox part stopped in KV (`push:sweep`) so the next run continues there,
+and sweeps each source and each part on its own, so one failure is logged and the rest still run. Cut short, it leaves
+the inbox consistent: an overflow is taken before unread rows are deleted. WordPress sweeps with SQL and needs no budget.
 
 **Turning push off** (D54) deletes the source's rows and keeps the meta record: `readMark` becomes `seq`, `count` 0,
 `overflow` `false`, `overflowSeq` 0, `inflight` and `recent` empty, and `lastDeliveryAt` and
@@ -5416,13 +5421,18 @@ the `inboxMark` that run committed. That covers a row stored during the run and 
 has a `seq` but no row (`overflow-during-busy-run-remarked`); a committed run with `seq` equal to its `inboxMark` re-marks
 nothing (`remark-only-when-seq-above-mark`). A failed or refused run re-marks nothing, whatever the
 inbox holds, so a failing source waits for its next cron time or delivery (`failed-run-remarks-nothing`).
+"A run" is any committed job that reads the source, whatever started it: a schedule, an Admin, an agent or a re-run.
+A real job of any origin makes every schedule of its source busy, so a delivery during a manual run waits for this
+re-mark.
 
 **Marks.** For each schedule of the source, in the source's order: a paused one is `paused` (not marked); a busy one is
 `busy` (deferred to the end-of-run re-mark); one whose `lastTriggerAt` is less than 60 s before `now` is `deferred`,
 due at `lastTriggerAt` + 60 s; any other is `marked`, due at `now`. With an inactive licence, none is marked. The
 fixtures list each schedule's result and due time; `markDueSoon` keeps returning a count on both cores, so an
 implementation asserts them through each schedule's stored state and next due time (paused and busy unchanged,
-deferred due at `lastTriggerAt` + 60 s, marked due at `now`).
+deferred due at `lastTriggerAt` + 60 s, marked due at `now`). A push mark that falls due while the source is busy
+stays: the launch records `busy` and keeps the mark, so a deferred mark survives a manual run started before it was
+due, and launches once that run ends.
 
 **Configuration.** Shopify's `push` and `webhookSecret` are section 2.19.8's, WooCommerce's `push` section 2.20.6's.
 The receiver's `toggleField` is `push`.

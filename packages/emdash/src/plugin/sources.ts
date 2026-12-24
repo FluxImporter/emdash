@@ -645,17 +645,21 @@ export async function updateSource(
 		config = await checkedFileFields(deps, provider, config, first.value.config);
 	}
 	if (config !== undefined && provider) await assertConfigCredentials(deps, config, provider);
-	// Wave 5: the receiver's toggle field turned push on or off (connectors.md §11.2).
+	// Wave 5: the receiver's toggle field turned push on or off (connectors.md §11.2). Planned
+	// against the first read (review Minor 4): a save that toggles push between that read and the
+	// write below loses to this one; its push key is swept and the secret name is the same.
 	const push =
 		config === undefined ? undefined : await preparePush(deps, input.id, kind, config, first.value);
+	let saved: Awaited<ReturnType<typeof writeUpdate>>;
 	try {
-		const saved = await writeUpdate(deps, input, first, url, config, push);
-		if (provider === undefined) return saved.next;
-		return await afterProviderSave(deps, saved.next, saved.previous ?? null, push);
+		saved = await writeUpdate(deps, input, first, url, config, push);
 	} catch (e) {
 		await push?.rollback();
 		throw e;
 	}
+	// Outside the rollback (review Minor 3): the row is saved and names the new secret.
+	if (provider === undefined) return saved.next;
+	return afterProviderSave(deps, saved.next, saved.previous ?? null, push);
 }
 
 /** `updateSource`'s compare-and-set loop. */

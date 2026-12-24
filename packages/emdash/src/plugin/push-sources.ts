@@ -26,7 +26,7 @@ import {
 	forgetInbox,
 	type InboxDeps,
 	inboxMarkOf,
-	metaKey,
+	metered,
 	needsRemark,
 	PUSH_META_PREFIX,
 	PUSH_PREVIOUS_SECRET_MS,
@@ -35,6 +35,8 @@ import {
 	pushOff,
 	pushToKey,
 	readMeta,
+	SweepBudgetSpent,
+	type SweepProgress,
 	sweepCounters,
 	sweepInbox,
 	wasFull,
@@ -222,11 +224,19 @@ export async function preparePush(
 	const previousPushId = before?.pushId;
 	const on = receiver !== undefined && pushOn(receiver, config);
 	if (on === wasOn) {
+		// Push stays on: the key is written again, so saving again repairs a key an earlier save
+		// couldn't write (review Minor 2).
+		const kept = on ? previousPushId : undefined;
 		return {
 			changed: false,
 			previousPushId,
 			fields: pushFieldsOf(before),
-			afterSave: NOTHING,
+			afterSave:
+				kept === undefined
+					? NOTHING
+					: async () => {
+							await deps.inbox?.kv.set(pushToKey(kept), sourceId);
+						},
 			rollback: NOTHING,
 		};
 	}
@@ -370,10 +380,12 @@ export async function rotatePushSecret(
 			value: current.value,
 		});
 	}
-	const secret = newPushSecret();
-	await setCredential(deps.settings, name, { kind: "secret", value: secret });
+	// The stamp before the new secret (review Minor 5): a rotation that fails at any step leaves
+	// the current secret working, and the new one is live only once it can be answered.
 	const rotatedAt = new Date(deps.now()).toISOString();
 	await changeSource(deps, id, (r) => ({ ...r, pushRotatedAt: rotatedAt }));
+	const secret = newPushSecret();
+	await setCredential(deps.settings, name, { kind: "secret", value: secret });
 	return { secret, rotatedAt };
 }
 
@@ -532,11 +544,8 @@ export async function remarkAfterRun(deps: RemarkDeps, sourceId: string): Promis
 		if (!row || row.pushId === undefined) return false;
 		if (!pushOn(receiverOf(deps.push, row.kind), row.config)) return false;
 		const mark = inboxMarkOf(row.lastFetch?.state as CommittedState | undefined);
-		const meta =
-			(await deps.inbox.kv.get(metaKey(sourceId))) === null
-				? null
-				: await readMeta(deps.inbox, sourceId);
-		if (!needsRemark(meta, mark)) return false;
+		// One read: a missing record reads as `seq` 0, which never needs a re-mark.
+		if (!needsRemark(await readMeta(deps.inbox, sourceId), mark)) return false;
 		if ((await deps.licence()) !== "active") return false;
 		await deps.markDueSoon(sourceId);
 		return true;
@@ -548,47 +557,138 @@ export async function remarkAfterRun(deps: RemarkDeps, sourceId: string): Promis
 export interface PushSweepDeps extends InboxDeps {
 	sources: KvCollection<SourceRow>;
 	settings: CredentialSettings;
+	/** A part that failed, logged without secrets; the rest of the sweep goes on. */
+	warn?: (message: string) => void;
 }
 
 /**
- * The retention sweep's push share (§11.4 "Bounds", §11.7 "The sweep"): each source's inbox
- * against its committed `inboxMark`; the inbox of a source that is gone; push keys naming no
- * source with that push ID; the per-minute counters; and previous secrets past 24 hours.
+ * The storage operations each part of one run's push sweep may make (§11.7 "The sweep"), well
+ * inside a Worker's subrequest limit. Each part has its own, so one large inbox never stops the
+ * counters or the previous secrets being swept.
+ */
+export const PUSH_SWEEP_BUDGET = { inboxes: 3_000, keys: 500, counters: 1_000, secrets: 500 };
+/** Where the inbox part of the last sweep stopped: KV, so the next run continues there. */
+export const PUSH_SWEEP_CURSOR = "push:sweep";
+
+interface SweepCursor extends SweepProgress {
+	sourceId: string;
+}
+
+function cursorOf(value: unknown): SweepCursor | null {
+	const c = value as Partial<SweepCursor> | null;
+	if (typeof c?.sourceId !== "string") return null;
+	const slice = Number.isInteger(c.slice) && Number(c.slice) >= 0 ? Number(c.slice) : 0;
+	return { sourceId: c.sourceId, step: c.step === "markers" ? "markers" : "rows", slice };
+}
+
+/** One part of the sweep, with its own budget and its own failure. */
+async function part<T>(
+	deps: PushSweepDeps,
+	name: string,
+	budget: number,
+	run: (deps: PushSweepDeps) => Promise<T>,
+): Promise<T | "spent" | "failed"> {
+	const left = { left: budget };
+	// `hints` is read only when used: a site's storage may lack the collection until push is on.
+	const metered_: PushSweepDeps = {
+		kv: metered(deps.kv, left),
+		get hints() {
+			return metered(deps.hints, left);
+		},
+		sources: metered(deps.sources, left),
+		settings: metered(deps.settings, left),
+		now: deps.now,
+		...(deps.warn ? { warn: deps.warn } : {}),
+	};
+	try {
+		return await run(metered_);
+	} catch (e) {
+		if (e instanceof SweepBudgetSpent) return "spent";
+		deps.warn?.(`fluximporter: the push sweep's ${name} failed: ${messageOf(e)}`);
+		return "failed";
+	}
+}
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * The retention sweep's push share (§11.4 "Bounds", §11.7 "The sweep"), bounded per run:
+ * - the inboxes, in source order from where the last run stopped: each source's against its
+ *   committed `inboxMark` (its own failure is logged and the next source swept), and the inbox of
+ *   a source that is gone; cut short by its budget, the place is kept in `push:sweep`;
+ * - push keys naming no source with that push ID;
+ * - the per-minute counters;
+ * - previous secrets past 24 hours.
+ * Each part has its own budget (`PUSH_SWEEP_BUDGET`) and runs whatever another part did.
  */
 export async function sweepPush(deps: PushSweepDeps): Promise<{
 	sources: number;
 	forgotten: number;
+	finished: boolean;
 	keys: number;
 	counters: number;
 	secrets: number;
 }> {
 	let sources = 0;
 	let forgotten = 0;
-	for (const { key } of await deps.kv.list(PUSH_META_PREFIX)) {
-		const id = key.slice(PUSH_META_PREFIX.length);
-		const row = await deps.sources.get(id);
-		if (!row) {
-			await forgetInbox(deps, id);
-			forgotten++;
-			continue;
+	const inboxes = await part(deps, "inboxes", PUSH_SWEEP_BUDGET.inboxes, async (d) => {
+		const cursor = cursorOf(await d.kv.get(PUSH_SWEEP_CURSOR));
+		const ids = (await d.kv.list(PUSH_META_PREFIX))
+			.map(({ key }) => key.slice(PUSH_META_PREFIX.length))
+			.filter((id) => cursor === null || id >= cursor.sourceId)
+			.sort();
+		for (const id of ids) {
+			const progress: SweepProgress =
+				cursor !== null && id === cursor.sourceId
+					? { step: cursor.step, slice: cursor.slice }
+					: { step: "rows", slice: 0 };
+			try {
+				const row = await d.sources.get(id);
+				if (!row) {
+					await forgetInbox(d, id);
+					forgotten++;
+				} else {
+					const state = row.lastFetch?.state as CommittedState | undefined;
+					await sweepInbox(d, id, inboxMarkOf(state) ?? 0, progress);
+					sources++;
+				}
+			} catch (e) {
+				if (!(e instanceof SweepBudgetSpent)) {
+					deps.warn?.(`fluximporter: the push sweep of source ${id} failed: ${messageOf(e)}`);
+					continue;
+				}
+				// Kept outside the budget: one write, so the next run continues here.
+				await deps.kv.set(PUSH_SWEEP_CURSOR, { sourceId: id, ...progress });
+				throw e;
+			}
 		}
-		await sweepInbox(
-			deps,
-			id,
-			inboxMarkOf(row.lastFetch?.state as CommittedState | undefined) ?? 0,
-		);
-		sources++;
-	}
-	let keys = 0;
-	for (const { key, value } of await deps.kv.list(PUSH_TO_PREFIX)) {
-		const pushId = key.slice(PUSH_TO_PREFIX.length);
-		const row = typeof value === "string" ? await deps.sources.get(value) : null;
-		if (row?.pushId !== pushId) {
-			await deps.kv.delete(key);
-			keys++;
+		await d.kv.delete(PUSH_SWEEP_CURSOR);
+	});
+	const keys = await part(deps, "push keys", PUSH_SWEEP_BUDGET.keys, async (d) => {
+		let n = 0;
+		for (const { key, value } of await d.kv.list(PUSH_TO_PREFIX)) {
+			const pushId = key.slice(PUSH_TO_PREFIX.length);
+			const row = typeof value === "string" ? await d.sources.get(value) : null;
+			if (row?.pushId !== pushId) {
+				await d.kv.delete(key);
+				n++;
+			}
 		}
-	}
-	const counters = await sweepCounters(deps);
-	const secrets = await sweepPreviousSecrets(deps);
-	return { sources, forgotten, keys, counters, secrets };
+		return n;
+	});
+	const counters = await part(deps, "counters", PUSH_SWEEP_BUDGET.counters, (d) =>
+		sweepCounters(d),
+	);
+	const secrets = await part(deps, "previous secrets", PUSH_SWEEP_BUDGET.secrets, (d) =>
+		sweepPreviousSecrets(d),
+	);
+	const count = (n: unknown) => (typeof n === "number" ? n : 0);
+	return {
+		sources,
+		forgotten,
+		finished: inboxes !== "spent" && inboxes !== "failed",
+		keys: count(keys),
+		counters: count(counters),
+		secrets: count(secrets),
+	};
 }

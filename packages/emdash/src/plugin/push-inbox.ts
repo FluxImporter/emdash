@@ -521,59 +521,90 @@ export function wasFull(state: CommittedState | undefined): boolean {
 	return state?.fullAt !== undefined && state.fullAt === state.startedAt;
 }
 
+/** The hex digits a marker's hash starts with: the marker listing is read a digit at a time. */
+const HEX_DIGITS = "0123456789abcdef";
+
+/** The listing of a source's markers whose hash starts with `HEX_DIGITS[i]`: a sixteenth of them. */
+const markerSlice = (sourceId: string, i: number) => `${markerPrefix(sourceId)}${HEX_DIGITS[i]}`;
+
+/** Where a source's sweep got to, so a sweep cut short by its budget resumes there. */
+export interface SweepProgress {
+	step: "rows" | "markers";
+	/** The next marker slice (0-15) in the "markers" step. */
+	slice: number;
+}
+
 /**
- * The retention sweep of one source (§11.4, §11.7 "The sweep"): deletes rows received more than
- * 7 days ago, the markers at or below `readMark`, and the marker of each row deleted that still
- * holds its `seq`; takes an overflow when a deleted row is above the committed `inboxMark`; then
- * recomputes `count`. Rows are read in `seq` order and the scan stops at the first row received
- * `PUSH_ROW_WRITE_LIMIT_MS` after the cutoff: no later row can be older than the cutoff.
+ * The retention sweep of one source (§11.4, §11.7 "The sweep"), in two steps that each leave a
+ * consistent inbox when the sweep's budget cuts them short (`SweepBudgetSpent`), resuming from
+ * `progress`:
+ * 1. rows received more than 7 days ago, 100 at a time in `seq` order: an overflow is taken
+ *    before a chunk holding a row above the committed `inboxMark` is deleted, then the markers
+ *    still holding the chunk's `seq` values, then its rows; `count` is recomputed at the end;
+ * 2. the markers at or below `readMark`, a sixteenth of the listing at a time.
+ * The row scan stops at the first row received `PUSH_ROW_WRITE_LIMIT_MS` after the cutoff: no
+ * later row can be older than the cutoff.
  */
 export async function sweepInbox(
 	deps: InboxDeps,
 	sourceId: string,
 	committedMark: number,
+	progress: SweepProgress = { step: "rows", slice: 0 },
 ): Promise<{ deleted: number; count: number; overflow: boolean }> {
-	const now = deps.now();
-	const cutoff = now - INBOX_MAX_AGE_MS;
-	const old: PushHintRow[] = [];
-	let after = 0;
-	scan: for (;;) {
-		const page = await deps.hints.query({
-			where: { sourceId, seq: { gt: after } },
-			orderBy: { seq: "asc" },
-			limit: INBOX_PAGE,
-		});
-		for (const { data } of page.items) {
-			const received = Date.parse(data.receivedAt);
-			if (received < cutoff) old.push(data);
-			else if (received >= cutoff + PUSH_ROW_WRITE_LIMIT_MS) break scan;
-		}
-		if (page.items.length < INBOX_PAGE) break;
-		after = page.items[page.items.length - 1]?.data.seq ?? after;
-	}
 	let deleted = 0;
-	for (let i = 0; i < old.length; i += INBOX_PAGE) {
-		const chunk = old.slice(i, i + INBOX_PAGE);
-		deleted += await deps.hints.deleteMany(chunk.map((r) => rowId(sourceId, r.seq)));
+	if (progress.step === "rows") {
+		const cutoff = deps.now() - INBOX_MAX_AGE_MS;
+		const old: PushHintRow[] = [];
+		let after = 0;
+		scan: for (;;) {
+			const page = await deps.hints.query({
+				where: { sourceId, seq: { gt: after } },
+				orderBy: { seq: "asc" },
+				limit: INBOX_PAGE,
+			});
+			for (const { data } of page.items) {
+				const received = Date.parse(data.receivedAt);
+				if (received < cutoff) old.push(data);
+				else if (received >= cutoff + PUSH_ROW_WRITE_LIMIT_MS) break scan;
+			}
+			if (page.items.length < INBOX_PAGE) break;
+			after = page.items[page.items.length - 1]?.data.seq ?? after;
+		}
+		for (let i = 0; i < old.length; i += INBOX_PAGE) {
+			const chunk = old.slice(i, i + INBOX_PAGE);
+			// Unread rows: the overflow first, so a sweep cut short never loses a hint silently.
+			if (chunk.some((r) => r.seq > committedMark)) {
+				await changeMeta(deps, sourceId, (m) => withOverflow(m), false);
+			}
+			// The markers before their rows: cut short between the two, a row without its marker is
+			// at worst read twice, while a marker without its row would hold back a later hint.
+			for (const row of chunk) {
+				const key = markerKey(sourceId, await markerHash(row.recordId));
+				const read = await deps.kv.getVersioned<{ seq?: unknown }>(key);
+				if (read && read.value?.seq === row.seq) {
+					await deps.kv.compareAndDelete(key, read.revision);
+				}
+			}
+			deleted += await deps.hints.deleteMany(chunk.map((r) => rowId(sourceId, r.seq)));
+		}
+		if (old.length > 0) await recount(deps, sourceId);
+		progress.step = "markers";
+		progress.slice = 0;
 	}
-	for (const row of old) {
-		const key = markerKey(sourceId, await markerHash(row.recordId));
-		const read = await deps.kv.getVersioned<{ seq?: unknown }>(key);
-		if (read && read.value?.seq === row.seq) await deps.kv.compareAndDelete(key, read.revision);
+	const { readMark } = await readMeta(deps, sourceId);
+	for (; progress.slice < HEX_DIGITS.length; progress.slice++) {
+		for (const item of await deps.kv.list(markerSlice(sourceId, progress.slice))) {
+			const seq = (item.value as { seq?: unknown } | null)?.seq;
+			if (typeof seq === "number" && seq > readMark) continue;
+			const read = await deps.kv.getVersioned<{ seq?: unknown }>(item.key);
+			const held = read?.value?.seq;
+			if (read && !(typeof held === "number" && held > readMark)) {
+				await deps.kv.compareAndDelete(item.key, read.revision);
+			}
+		}
 	}
 	const meta = await readMeta(deps, sourceId);
-	for (const item of await deps.kv.list(markerPrefix(sourceId))) {
-		const seq = (item.value as { seq?: unknown } | null)?.seq;
-		if (typeof seq === "number" && seq > meta.readMark) continue;
-		const read = await deps.kv.getVersioned<{ seq?: unknown }>(item.key);
-		const held = read?.value?.seq;
-		if (read && !(typeof held === "number" && held > meta.readMark)) {
-			await deps.kv.compareAndDelete(item.key, read.revision);
-		}
-	}
-	const unread = old.some((r) => r.seq > committedMark);
-	const next = await recount(deps, sourceId, (m) => (unread ? withOverflow(m) : m));
-	return { deleted, count: next?.count ?? 0, overflow: next?.overflow ?? false };
+	return { deleted, count: meta.count, overflow: meta.overflow };
 }
 
 /**
@@ -606,14 +637,47 @@ export async function pushOff(deps: InboxDeps, sourceId: string): Promise<number
  */
 export async function forgetInbox(deps: InboxDeps, sourceId: string): Promise<void> {
 	await deleteUpTo(deps, sourceId, Number.MAX_SAFE_INTEGER);
-	for (const prefix of [
-		markerPrefix(sourceId),
+	// The markers a sixteenth at a time; the meta record last, so a forget cut short resumes.
+	const prefixes = [
+		...Array.from(HEX_DIGITS, (_, i) => markerSlice(sourceId, i)),
 		`${PUSH_RATE_PREFIX}${sourceId}:`,
 		`${PUSH_UNVERIFIED_PREFIX}${sourceId}:`,
-	]) {
+	];
+	for (const prefix of prefixes) {
 		for (const item of await deps.kv.list(prefix)) await deps.kv.delete(item.key);
 	}
 	await deps.kv.delete(metaKey(sourceId));
+}
+
+/** Thrown by a metered port once its sweep's budget is spent. */
+export class SweepBudgetSpent extends Error {
+	constructor() {
+		super("fluximporter: the push sweep's budget for this run is spent");
+		this.name = "SweepBudgetSpent";
+	}
+}
+
+/** A count of storage operations a sweep may still make. */
+export interface SweepBudget {
+	left: number;
+}
+
+/**
+ * `port` with each method call counted against `budget`: a call past it throws
+ * `SweepBudgetSpent` before it runs, so a sweep makes at most `budget.left` calls (§11.7).
+ */
+export function metered<T extends object>(port: T, budget: SweepBudget): T {
+	return new Proxy(port, {
+		get(target, name, receiver) {
+			const value = Reflect.get(target, name, receiver);
+			if (typeof value !== "function") return value;
+			return (...args: unknown[]) => {
+				if (budget.left <= 0) throw new SweepBudgetSpent();
+				budget.left--;
+				return value.apply(target, args);
+			};
+		},
+	});
 }
 
 /** Deletes per-minute counters older than 120 s (EmDash's KV has no expiry); the count deleted. */

@@ -323,10 +323,12 @@ export async function launch(deps: LaunchDeps, due: ScheduleRow): Promise<Launch
 	const busy = (await busyJob(deps.jobs, due.sourceId)) ?? (await openJobOf(deps.jobs, due.id));
 	if (busy !== null) {
 		const lastLaunch = { at: iso(deps.now()), outcome: "busy" as const, jobId: busy.id };
-		// Only over the mark this launch was for: a launch that consumed it keeps its record.
+		// Only over the mark this launch was for: a launch that consumed it keeps its record. A push
+		// mark stays, so the hints it stands for launch once the source is free (review I1).
 		await writeSchedule(deps.schedules, due.id, due.current?.jobId, (r) => {
 			const { due: mark, ...rest } = r;
-			return mark ? { ...rest, lastLaunch } : null;
+			if (!mark) return null;
+			return mark.push ? { ...r, lastLaunch } : { ...rest, lastLaunch };
 		});
 		return "busy";
 	}
@@ -501,6 +503,25 @@ export function launchDeps(ctx: PluginContext, services: Services): LaunchDeps {
 		mail: mailerOf(ctx),
 		...remarkOf(ctx, services),
 	};
+}
+
+/**
+ * The end-of-run re-mark after a batch the routes ran (review I1): a completed import of a push
+ * source re-marks its schedules whatever started it (an Admin, an agent or a re-run), with the
+ * same gates as after a scheduled run (`remarkAfterRun`). Never after a failed, cancelled or dry
+ * run, or a rollback. Best effort: never throws.
+ */
+export async function remarkAfterJob(
+	ctx: PluginContext,
+	services: Services,
+	job: Job,
+): Promise<void> {
+	if (job.status !== "completed" || job.dryRun || job.kind === "rollback") return;
+	const sourceId = job.feedSourceId;
+	if (sourceId === undefined) return;
+	await remarkOf(ctx, services)
+		.remark?.(sourceId)
+		.catch(() => {});
 }
 
 /**

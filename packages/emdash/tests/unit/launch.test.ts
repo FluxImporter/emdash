@@ -213,6 +213,15 @@ describe('launch (spec "Launch")', () => {
 		expect(t.requests).toEqual([]);
 	});
 
+	it("is busy over a push mark and keeps it, so the mark launches once the source is free (review I1)", async () => {
+		const t = await setup({ due: { at: AT, push: true } });
+		await t.base.jobs.put("J9", jobRow("J9", { status: "running", feedSourceId: "S1" }));
+		expect(await launch(t.deps, await t.row())).toBe("busy");
+		const row = await t.row();
+		expect(row.lastLaunch).toEqual({ at: AT, outcome: "busy", jobId: "J9" });
+		expect(row.due).toEqual({ at: AT, push: true });
+	});
+
 	it("is busy while the schedule's own job waits for finalization, whatever its status", async () => {
 		const t = await setup();
 		// Failed, so busyJob passes it, but still open: the pump has not finalized it yet.

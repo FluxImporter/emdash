@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { HomeProvider } from "../../src/admin/home/Home.js";
 import { SourcesTab } from "../../src/admin/home/sources/SourcesTab.js";
 import type { SourceRow } from "../../src/plugin/sources.js";
-import { mockRoutes, type RouteHandler, renderAdmin } from "./harness.js";
-import { sourceRow } from "./home-fixtures.js";
+import { fail, mockRoutes, type RouteHandler, renderAdmin } from "./harness.js";
+import { schedule, sourceRow } from "./home-fixtures.js";
 
 const page = <T,>(items: T[]) => ({ items, hasMore: false });
 const PUSH_ID = "Zml4dHVyZS1wdXNoLWlkMg";
@@ -124,6 +124,25 @@ describe("the push section (connectors.md §11.2)", () => {
 		expect(await navigator.clipboard.readText()).toBe(SECRET);
 		await user.click(within(dialog).getByRole("button", { name: "Close" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
+	it("shows the secret beside the schedules a save couldn't update (review Minor 6)", async () => {
+		const { user } = setup({
+			"sources/list": () => {
+				const { pushId: _pushId, ...off } = wooRow({
+					config: { store: "https://shop.example.com" },
+				});
+				return page([off]);
+			},
+			"schedules/list": () => page([schedule({ sourceId: "S2" })]),
+			"sources/update": () => ({ ...wooRow(), pushSecret: SECRET }),
+			"schedules/update": () => fail("SCHEDULE_BUSY", "busy", 409),
+		});
+		const dialog = await edit(user);
+		await user.click(within(dialog).getByRole("checkbox", { name: "Push changes" }));
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		expect(await within(dialog).findByText(/Couldn't update Nightly/)).toBeVisible();
+		expect(await within(dialog).findByRole("textbox", { name: "Secret" })).toHaveValue(SECRET);
 	});
 
 	it("shows a hook's warning after a save, and keeps the dialog open to read it", async () => {

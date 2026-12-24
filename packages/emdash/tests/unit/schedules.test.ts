@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fingerprint } from "../../src/engine/fingerprints.js";
 import { CRON_RULE } from "../../src/plugin/cron-syntax.js";
 import { RETENTION_SCHEDULE, RETENTION_TASK } from "../../src/plugin/retention.js";
@@ -1168,7 +1168,7 @@ describe("markDueSoon (connectors.md §11.3 step 9, §11.7 Marks)", () => {
 		await deps.schedules.put("A", scheduleRow("A"));
 		expect(await markDueSoon(deps, "S1")).toBe(1);
 		const a = (await rows(deps)).A as ScheduleRow;
-		expect(a.due).toEqual({ at: AT });
+		expect(a.due).toEqual({ at: AT, push: true });
 		expect(a.lastTriggerAt).toBe(AT);
 		expect(deps.cron.tasks.has(PUMP_TASK)).toBe(true);
 	});
@@ -1179,7 +1179,7 @@ describe("markDueSoon (connectors.md §11.3 step 9, §11.7 Marks)", () => {
 		await deps.schedules.put("A", scheduleRow("A", { lastTriggerAt: last }));
 		expect(await markDueSoon(deps, "S1")).toBe(1);
 		const a = (await rows(deps)).A as ScheduleRow;
-		expect(a.due).toEqual({ at: new Date(NOW + 40_000).toISOString() });
+		expect(a.due).toEqual({ at: new Date(NOW + 40_000).toISOString(), push: true });
 	});
 
 	it("a delivery within 60 s of the last, or during a run, is deferred, not refused", async () => {
@@ -1194,6 +1194,7 @@ describe("markDueSoon (connectors.md §11.3 step 9, §11.7 Marks)", () => {
 		await markDueSoon(deps, "S1");
 		expect((await deps.schedules.get("A"))?.due).toEqual({
 			at: new Date(lastTrigger + 60_000).toISOString(),
+			push: true,
 		});
 	});
 
@@ -1210,6 +1211,16 @@ describe("markDueSoon (connectors.md §11.3 step 9, §11.7 Marks)", () => {
 		expect(all.B?.due).toBeUndefined();
 		expect(all.D?.due).toEqual(older);
 		expect(all.X?.due).toBeUndefined();
+	});
+
+	it("a burst over a schedule already due checks and writes nothing, and leaves the pump alone (review Minor 1)", async () => {
+		const { deps } = await scheduleDeps();
+		const older = { at: new Date(NOW - 5_000).toISOString(), push: true as const };
+		await deps.schedules.put("D", scheduleRow("D", { due: older }));
+		const queries = vi.spyOn(deps.jobs, "query");
+		expect(await markDueSoon(deps, "S1")).toBe(1);
+		expect(queries).not.toHaveBeenCalled();
+		expect(deps.cron.tasks.has(PUMP_TASK)).toBe(false);
 	});
 
 	it("a schedule whose own job is still open is busy", async () => {

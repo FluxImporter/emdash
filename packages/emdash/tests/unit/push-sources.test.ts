@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { Job } from "../../src/engine/types.js";
 import { getCredential, setCredential } from "../../src/plugin/credentials.js";
@@ -12,6 +13,8 @@ import {
 } from "../../src/plugin/push-inbox.js";
 import {
 	checkPushHooks,
+	PUSH_SWEEP_BUDGET,
+	PUSH_SWEEP_CURSOR,
 	type PushHooks,
 	pushSecretName,
 	pushStatus,
@@ -178,6 +181,42 @@ describe("push on a source's save (connectors.md §11.2, §11.6)", () => {
 			kind: "secret",
 			value: saved.pushSecret,
 		});
+	});
+
+	it("saving again with push on writes the push key again, so a lost key is repaired (review Minor 2)", async () => {
+		const { deps, inbox } = setup();
+		const saved = await create(deps, true);
+		await inbox.kv.delete(pushToKey(saved.pushId as string));
+		await updateSource(deps, {
+			id: saved.id,
+			config: { store: "https://shop.example.com", push: true },
+		});
+		expect(await inbox.kv.get(pushToKey(saved.pushId as string))).toBe(saved.id);
+	});
+
+	it("a save whose hook warning can't be stored keeps the new secret (review Minor 3)", async () => {
+		const { deps } = setup({
+			onSourceSaved: async () => {
+				throw new ProviderError("X", "refused");
+			},
+		});
+		const saved = await create(deps, false);
+		const cas = deps.sources.compareAndSet.bind(deps.sources);
+		let writes = 0;
+		deps.sources.compareAndSet = async (...args) => {
+			// The save's own write goes through; the hook warning's write fails.
+			if (++writes > 1) throw new Error("storage is down");
+			return cas(...args);
+		};
+		await expect(
+			updateSource(deps, {
+				id: saved.id,
+				config: { store: "https://shop.example.com", push: true },
+			}),
+		).rejects.toThrow("storage is down");
+		const stored = await getSource(deps, saved.id);
+		expect(stored.pushSecretName).toBe(pushSecretName(saved.id));
+		expect(await getCredential(deps.settings, pushSecretName(saved.id))).not.toBeNull();
 	});
 
 	it("turning push off clears the push ID, its key and the secrets, and keeps the meta record read", async () => {
@@ -526,6 +565,24 @@ describe("Rotate and Revoke the old secret now (connectors.md §11.2)", () => {
 		expect(await getSource(deps, saved.id)).not.toHaveProperty("pushRotatedAt");
 	});
 
+	it("a rotation whose stamp can't be written leaves the current secret in place (review Minor 5)", async () => {
+		const { deps, inbox } = setup();
+		const saved = await create(deps, true);
+		const service = {
+			sources: deps.sources,
+			settings: deps.settings,
+			inbox: inbox.deps,
+			siteUrl: "https://site.example",
+			now: inbox.clock.now,
+		};
+		deps.sources.compareAndSet = async () => ({ applied: false });
+		await expect(rotatePushSecret(service, saved.id)).rejects.toMatchObject({ status: 409 });
+		expect(await getCredential(deps.settings, pushSecretName(saved.id))).toEqual({
+			kind: "secret",
+			value: saved.pushSecret,
+		});
+	});
+
 	it("reports the URL, the last delivery and the last failed verification", async () => {
 		const { deps, inbox } = setup();
 		const saved = await create(deps, true);
@@ -576,5 +633,101 @@ describe("the retention sweep's push share (connectors.md §11.4, §11.7 'The sw
 		expect(await inbox.kv.get(pushToKey("Zml4dHVyZS1wdXNoLWlkOQ"))).toBeNull();
 		expect(await inbox.kv.get(pushToKey(kept.pushId as string))).toBe(kept.id);
 		expect(await inbox.kv.get(`push:rate:${kept.id}:1`)).toBeNull();
+	});
+
+	/** Each port's method calls, counted, so a test sees what one run of the sweep costs. */
+	function counted<T extends object>(port: T, tally: { n: number }): T {
+		return new Proxy(port, {
+			get(target, name, receiver) {
+				const value = Reflect.get(target, name, receiver);
+				if (typeof value !== "function") return value;
+				return (...args: unknown[]) => {
+					tally.n++;
+					return value.apply(target, args);
+				};
+			},
+		});
+	}
+
+	it("sweeps 10,000 stale markers over several runs, within the budget each run (review I3)", async () => {
+		const { deps, inbox } = setup();
+		const saved = await create(deps, true);
+		await inbox.kv.set(metaKey(saved.id), {
+			...(await readMeta(inbox.deps, saved.id)),
+			seq: 20_000,
+			readMark: 20_000,
+		});
+		for (let i = 0; i < 10_000; i++) {
+			const hash = createHash("sha256").update(String(i)).digest("hex");
+			await inbox.kv.set(`push:pending:${saved.id}:${hash}`, { seq: i + 1 });
+		}
+		const markers = async () => (await inbox.kv.list(`push:pending:${saved.id}:`)).length;
+		const cap =
+			PUSH_SWEEP_BUDGET.inboxes +
+			PUSH_SWEEP_BUDGET.keys +
+			PUSH_SWEEP_BUDGET.counters +
+			PUSH_SWEEP_BUDGET.secrets +
+			1; // the cursor's write
+		let runs = 0;
+		let finished = false;
+		while (!finished) {
+			const tally = { n: 0 };
+			const swept = await sweepPush({
+				kv: counted(inbox.kv, tally),
+				hints: counted(inbox.deps.hints, tally),
+				sources: counted(deps.sources, tally),
+				settings: counted(deps.settings, tally),
+				now: inbox.clock.now,
+			});
+			runs++;
+			expect(tally.n).toBeLessThanOrEqual(cap);
+			finished = swept.finished;
+			if (!finished) expect(await inbox.kv.get(PUSH_SWEEP_CURSOR)).not.toBeNull();
+			expect(runs).toBeLessThan(20);
+		}
+		expect(runs).toBeGreaterThan(2);
+		expect(await markers()).toBe(0);
+		expect(await inbox.kv.get(PUSH_SWEEP_CURSOR)).toBeNull();
+	}, 60_000);
+
+	it("one source that fails is logged and skipped, and the other parts still run (review I3)", async () => {
+		const { deps, inbox } = setup();
+		const broken = await create(deps, true);
+		const fine = await createSource(deps, {
+			name: "Fine",
+			kind: "woocommerce",
+			config: { store: "https://fine.example.com", push: true },
+		});
+		for (const id of [broken.id, fine.id]) {
+			await recordHints(inbox.deps, id, [1], { deliveryId: "d1" });
+			await beginRead(inbox.deps, id);
+			await inbox.kv.set(`push:pending:${id}:${"0".repeat(64)}`, { seq: 1 });
+		}
+		await inbox.kv.set(`push:rate:${fine.id}:1`, 3);
+		const warnings: string[] = [];
+		const sources = new Proxy(deps.sources, {
+			get(target, name, receiver) {
+				const value = Reflect.get(target, name, receiver);
+				if (name !== "get") return typeof value === "function" ? value.bind(target) : value;
+				return async (id: string) => {
+					if (id === broken.id) throw new Error("storage is down for this row");
+					return target.get(id);
+				};
+			},
+		});
+		const swept = await sweepPush({
+			kv: inbox.kv,
+			hints: inbox.deps.hints,
+			sources,
+			settings: deps.settings,
+			now: inbox.clock.now,
+			warn: (m) => warnings.push(m),
+		});
+		expect(warnings.some((w) => w.includes(broken.id))).toBe(true);
+		expect(swept.sources).toBe(1);
+		expect(swept.finished).toBe(true);
+		expect(await inbox.kv.get(`push:pending:${fine.id}:${"0".repeat(64)}`)).toBeNull();
+		expect(await inbox.kv.get(`push:pending:${broken.id}:${"0".repeat(64)}`)).not.toBeNull();
+		expect(await inbox.kv.get(`push:rate:${fine.id}:1`)).toBeNull();
 	});
 });

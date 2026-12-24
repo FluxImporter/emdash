@@ -101,6 +101,8 @@ async function retention(ctx: PluginContext): Promise<void> {
 			sources: sourcesCollection(ctx.storage),
 			settings: ctx.settings,
 			now: Date.now,
+			// Each part and each source fails on its own; the message never holds a secret.
+			warn: (message) => ctx.log.warn(redact(message)),
 		});
 	} catch (error) {
 		failure ??= { error };

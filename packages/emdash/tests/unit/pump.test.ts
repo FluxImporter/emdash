@@ -431,6 +431,22 @@ describe('pumpTick (spec "The pump")', () => {
 		expect((await pumpTick(t.deps)).launch?.scheduleId).toBe("A");
 	});
 
+	it("a deferred push mark survives a manual job starting before it falls due (review I1)", async () => {
+		const later = new Date(NOW + 40_000).toISOString();
+		const t = await setup({ due: { at: later, push: true } });
+		await t.base.jobs.put(
+			"J9",
+			jobRow("J9", { status: "running", origin: "wizard", feedSourceId: "S1" }),
+		);
+		expect((await pumpTick(t.deps)).launch).toBeUndefined();
+		t.clock.t = NOW + 40_000;
+		expect((await pumpTick(t.deps)).launch?.outcome).toBe("busy");
+		expect((await t.base.schedules.get("A"))?.due).toEqual({ at: later, push: true });
+		// The manual run ends: the next tick launches the mark that waited.
+		await t.base.jobs.put("J9", jobRow("J9", { status: "completed", feedSourceId: "S1" }));
+		expect((await pumpTick(t.deps)).launch?.outcome).toBe("started");
+	});
+
 	it("re-marks a push source's schedules once a completed run is finalized, never after a failed one (§11.7)", async () => {
 		const t = await setup();
 		const remarked: string[] = [];
