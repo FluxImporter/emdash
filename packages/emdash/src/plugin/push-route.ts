@@ -145,9 +145,14 @@ export async function receivePush(deps: PushRouteDeps, request: PushRequest): Pr
 	try {
 		recorded = await record(deps, { sourceId, row, receiver, headers, body, config, now, hide });
 	} catch (e) {
-		await recordOverflow(deps.inbox, sourceId, null).catch(() => {});
+		const overflow = await recordOverflow(deps.inbox, sourceId, null).then(
+			() => true,
+			() => false,
+		);
 		deps.warn(
-			`fluximporter: a push delivery to source ${sourceId} couldn't be recorded (${failureOf(e)}); its next fetch is a full refresh`,
+			overflow
+				? `fluximporter: a push delivery to source ${sourceId} couldn't be recorded (${failureOf(e, hide)}); its next fetch is a full refresh`
+				: `fluximporter: a push delivery to source ${sourceId} couldn't be recorded, nor its overflow taken (${failureOf(e, hide)}); the hint is lost until the next delivery or scheduled run`,
 		);
 		recorded = "recorded";
 	}
@@ -159,15 +164,20 @@ export async function receivePush(deps: PushRouteDeps, request: PushRequest): Pr
 		await deps.markDueSoon(sourceId);
 	} catch (e) {
 		deps.warn(
-			`fluximporter: a push delivery to source ${sourceId} was recorded, but its schedules couldn't be marked (${failureOf(e)}); the next delivery or run marks them`,
+			`fluximporter: a push delivery to source ${sourceId} was recorded, but its schedules couldn't be marked (${failureOf(e, hide)}); the next delivery or run marks them`,
 		);
 	}
 	return ACCEPTED;
 }
 
-/** A storage failure's text for a log line: its name and message, without secrets or IDs. */
-function failureOf(e: unknown): string {
-	const text = e instanceof Error ? `${e.name}: ${e.message}` : "unknown error";
+/**
+ * A storage failure's text for a log line: its name and message, with the `hide` values (the
+ * source's secrets and push ID) masked as `quotedTopic` masks them, then `redact`ed (staged
+ * upload IDs and keys), cut to 200 characters.
+ */
+function failureOf(e: unknown, hide: readonly string[]): string {
+	let text = e instanceof Error ? `${e.name}: ${e.message}` : "unknown error";
+	for (const secret of hide) if (secret !== "") text = text.split(secret).join("***");
 	return redact(text).slice(0, 200);
 }
 

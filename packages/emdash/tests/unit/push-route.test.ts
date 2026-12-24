@@ -486,6 +486,19 @@ describe("receivePush", () => {
 		s.inbox.kv.compareAndSet = cas;
 	});
 
+	it("says so when the overflow couldn't be taken either, and masks the secret and push ID (re-review Minors 1, 3)", async () => {
+		const s = await wooSite();
+		s.inbox.kv.compareAndSet = async () => {
+			throw new Error(`write refused for ${WOO_SECRET} at ${WOO_PUSH_ID}`);
+		};
+		expect(await sendWoo(s, delivery(1))).toEqual({ status: 202, body: '{"accepted":1}' });
+		const line = s.warnings.find((w) => w.includes("couldn't be recorded"));
+		expect(line).toContain("nor its overflow taken");
+		expect(line).not.toContain("full refresh");
+		expect(s.warnings.join("\n")).not.toContain(WOO_SECRET);
+		expect(s.warnings.join("\n")).not.toContain(WOO_PUSH_ID);
+	});
+
 	it("a verified delivery answers 202 when the schedules can't be read, and logs it (review I2)", async () => {
 		const s = await wooSite();
 		s.schedules.query = async () => {

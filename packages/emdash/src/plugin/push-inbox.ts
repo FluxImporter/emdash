@@ -532,6 +532,8 @@ export interface SweepProgress {
 	step: "rows" | "markers";
 	/** The next marker slice (0-15) in the "markers" step. */
 	slice: number;
+	/** The rows step deleted rows and `count` isn't recomputed yet (re-review Minor 2). */
+	recount?: true;
 }
 
 /**
@@ -570,6 +572,8 @@ export async function sweepInbox(
 			if (page.items.length < INBOX_PAGE) break;
 			after = page.items[page.items.length - 1]?.data.seq ?? after;
 		}
+		// Kept in the cursor before any row goes, so a run cut short recounts when it resumes.
+		if (old.length > 0) progress.recount = true;
 		for (let i = 0; i < old.length; i += INBOX_PAGE) {
 			const chunk = old.slice(i, i + INBOX_PAGE);
 			// Unread rows: the overflow first, so a sweep cut short never loses a hint silently.
@@ -587,7 +591,10 @@ export async function sweepInbox(
 			}
 			deleted += await deps.hints.deleteMany(chunk.map((r) => rowId(sourceId, r.seq)));
 		}
-		if (old.length > 0) await recount(deps, sourceId);
+		if (progress.recount) {
+			await recount(deps, sourceId);
+			delete progress.recount;
+		}
 		progress.step = "markers";
 		progress.slice = 0;
 	}

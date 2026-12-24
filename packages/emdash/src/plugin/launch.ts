@@ -33,6 +33,7 @@ import {
 	schedulesCollection,
 	scheduleTask,
 	sourcePinOf,
+	TRIGGER_INTERVAL_MS,
 	UNFINISHED,
 	WRITE_ATTEMPTS,
 	writeSchedule,
@@ -324,11 +325,14 @@ export async function launch(deps: LaunchDeps, due: ScheduleRow): Promise<Launch
 	if (busy !== null) {
 		const lastLaunch = { at: iso(deps.now()), outcome: "busy" as const, jobId: busy.id };
 		// Only over the mark this launch was for: a launch that consumed it keeps its record. A push
-		// mark stays, so the hints it stands for launch once the source is free (review I1).
+		// mark stays, so the hints it stands for launch once the source is free (review I1), and
+		// waits a minute, so it neither blocks the other due schedules nor is written each tick
+		// (review C1).
 		await writeSchedule(deps.schedules, due.id, due.current?.jobId, (r) => {
 			const { due: mark, ...rest } = r;
 			if (!mark) return null;
-			return mark.push ? { ...r, lastLaunch } : { ...rest, lastLaunch };
+			if (!mark.push) return { ...rest, lastLaunch };
+			return { ...r, due: { ...mark, at: iso(deps.now() + TRIGGER_INTERVAL_MS) }, lastLaunch };
 		});
 		return "busy";
 	}
@@ -508,14 +512,18 @@ export function launchDeps(ctx: PluginContext, services: Services): LaunchDeps {
 /**
  * The end-of-run re-mark after a batch the routes ran (review I1): a completed import of a push
  * source re-marks its schedules whatever started it (an Admin, an agent or a re-run), with the
- * same gates as after a scheduled run (`remarkAfterRun`). Never after a failed, cancelled or dry
- * run, or a rollback. Best effort: never throws.
+ * same gates as after a scheduled run (`remarkAfterRun`). Only when this call ended the job
+ * (`wasUnfinished`: it was unfinished before the batch), so a finished job called again marks
+ * nothing (re-review I1). Never after a failed, cancelled or dry run, or a rollback. Best effort:
+ * never throws.
  */
 export async function remarkAfterJob(
 	ctx: PluginContext,
 	services: Services,
 	job: Job,
+	wasUnfinished: boolean,
 ): Promise<void> {
+	if (!wasUnfinished) return;
 	if (job.status !== "completed" || job.dryRun || job.kind === "rollback") return;
 	const sourceId = job.feedSourceId;
 	if (sourceId === undefined) return;

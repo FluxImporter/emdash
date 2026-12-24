@@ -253,6 +253,30 @@ describe("push through the plugin's routes (connectors.md §11.2, §11.3)", () =
 			expect((await schedules.get("A"))?.due).toBeDefined();
 		});
 
+		it("re-marks once, when the call ends the job: a second jobs/next or jobs/step marks nothing (re-review I1)", async () => {
+			for (const [origin, name] of [
+				["wizard", "jobs/next"],
+				["agent", "jobs/step"],
+			] as const) {
+				const { created, jobs } = await busySource(origin);
+				await deliver(created.pushId as string, created.pushSecret, 7);
+				finishAs(jobs, "completed");
+				const writes = vi.spyOn(schedules, "compareAndSet");
+				await call(name, { id: "J1" });
+				expect((await schedules.get("A"))?.due).toBeDefined();
+				// The pump launched the mark; the finished job is called again.
+				const { due: _due, ...launched } = (await schedules.get("A")) as ScheduleRow;
+				await schedules.put("A", launched);
+				await call(name, { id: "J1" });
+				expect((await schedules.get("A"))?.due).toBeUndefined();
+				expect(writes).toHaveBeenCalledTimes(1);
+				writes.mockRestore();
+				await jobs.delete("J1");
+				await schedules.delete("A");
+				await call("sources/delete", { id: created.id });
+			}
+		});
+
 		it("never re-marks after a failed run, or with the licence inactive", async () => {
 			const { created, jobs } = await busySource("wizard");
 			await deliver(created.pushId as string, created.pushSecret, 7);

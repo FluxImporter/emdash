@@ -578,7 +578,12 @@ function cursorOf(value: unknown): SweepCursor | null {
 	const c = value as Partial<SweepCursor> | null;
 	if (typeof c?.sourceId !== "string") return null;
 	const slice = Number.isInteger(c.slice) && Number(c.slice) >= 0 ? Number(c.slice) : 0;
-	return { sourceId: c.sourceId, step: c.step === "markers" ? "markers" : "rows", slice };
+	return {
+		sourceId: c.sourceId,
+		step: c.step === "markers" ? "markers" : "rows",
+		slice,
+		...(c.recount === true ? { recount: true as const } : {}),
+	};
 }
 
 /** One part of the sweep, with its own budget and its own failure. */
@@ -640,7 +645,11 @@ export async function sweepPush(deps: PushSweepDeps): Promise<{
 		for (const id of ids) {
 			const progress: SweepProgress =
 				cursor !== null && id === cursor.sourceId
-					? { step: cursor.step, slice: cursor.slice }
+					? {
+							step: cursor.step,
+							slice: cursor.slice,
+							...(cursor.recount ? { recount: true as const } : {}),
+						}
 					: { step: "rows", slice: 0 };
 			try {
 				const row = await d.sources.get(id);

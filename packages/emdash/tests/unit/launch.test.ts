@@ -219,7 +219,8 @@ describe('launch (spec "Launch")', () => {
 		expect(await launch(t.deps, await t.row())).toBe("busy");
 		const row = await t.row();
 		expect(row.lastLaunch).toEqual({ at: AT, outcome: "busy", jobId: "J9" });
-		expect(row.due).toEqual({ at: AT, push: true });
+		// It waits a minute (review C1), so other due schedules launch meanwhile.
+		expect(row.due).toEqual({ at: new Date(NOW + 60_000).toISOString(), push: true });
 	});
 
 	it("is busy while the schedule's own job waits for finalization, whatever its status", async () => {

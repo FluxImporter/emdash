@@ -18,6 +18,8 @@ import {
 	recordHint,
 	recordHints,
 	reserveHint,
+	SweepBudgetSpent,
+	type SweepProgress,
 	settleHint,
 	sweepCounters,
 	sweepInbox,
@@ -263,6 +265,25 @@ describe("push inbox (connectors.md §11.4)", () => {
 		clock.advance(INBOX_MAX_AGE_MS + 1);
 		await sweepInbox(deps, "s", 0);
 		expect(await readMeta(deps, "s")).toMatchObject({ overflow: true, count: 0 });
+	});
+
+	it("a recount the budget cut short is redone when the sweep resumes (re-review Minor 2)", async () => {
+		const { deps, clock, hints } = testInbox();
+		await recordHint(deps, "s", 1, "d1");
+		await recordHint(deps, "s", 2, "d2");
+		await beginRead(deps, "s");
+		clock.advance(INBOX_MAX_AGE_MS + 1);
+		const count = hints.count.bind(hints);
+		hints.count = async () => {
+			throw new SweepBudgetSpent();
+		};
+		const progress: SweepProgress = { step: "rows", slice: 0 };
+		await expect(sweepInbox(deps, "s", 2, progress)).rejects.toBeInstanceOf(SweepBudgetSpent);
+		expect((await readMeta(deps, "s")).count).toBe(2);
+		hints.count = count;
+		// The next run resumes where the cursor stopped: the rows are gone, the count is redone.
+		await sweepInbox(deps, "s", 2, progress);
+		expect((await readMeta(deps, "s")).count).toBe(0);
 	});
 
 	it("pages() yields 100 IDs at a time in seq order, up to the seq it started at", async () => {

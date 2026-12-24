@@ -101,6 +101,7 @@ import {
 	TRIGGER_HEADER,
 	templateWarnings,
 	triggerSchedule,
+	UNFINISHED,
 	updateSchedule,
 	withRollback,
 } from "./schedules.js";
@@ -1453,7 +1454,7 @@ export const routes: Record<string, PluginRoute> = {
 			const next = await nextBatch(deps, uploads, ctx.input.id, holder, keep);
 			// Best effort: the batch is done whether or not its source's record count is saved.
 			await noteFetchRecords(services.sources, next).catch(() => {});
-			await remarkAfterJob(ctx, services, next);
+			await remarkAfterJob(ctx, services, next, UNFINISHED.includes(job.status));
 			return withoutPlannedTerms(next);
 		}),
 	),
@@ -1614,11 +1615,14 @@ export const routes: Record<string, PluginRoute> = {
 		const { deps, uploads, actor, keep, sources } = services;
 		const { id } = ctx.input;
 		// As jobs/next: a unique holder per call, so two calls never share a lease.
-		const job = await stepAgentJob(deps.jobs, id, () =>
-			nextBatch(deps, uploads, id, `${actor.id}:${ulid()}`, keep),
-		);
+		// `stepAgentJob` runs a batch only for an unfinished job: one that ran was unfinished before.
+		let ran = false;
+		const job = await stepAgentJob(deps.jobs, id, () => {
+			ran = true;
+			return nextBatch(deps, uploads, id, `${actor.id}:${ulid()}`, keep);
+		});
 		await noteFetchRecords(sources, job).catch(() => {});
-		await remarkAfterJob(ctx, services, job);
+		await remarkAfterJob(ctx, services, job, ran);
 		return step(job, deps.now());
 	}),
 

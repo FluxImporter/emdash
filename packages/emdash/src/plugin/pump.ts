@@ -73,6 +73,8 @@ export interface PumpTick {
 	closed?: string[];
 	batch?: string;
 	launch?: { scheduleId: string; outcome: LaunchOutcome };
+	/** Due schedules whose launch answered busy, passed over this tick (review C1). */
+	busy?: string[];
 	idle?: "cancelled" | "rearmed";
 }
 
@@ -321,6 +323,9 @@ async function dueSchedules(
 		.sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
 }
 
+/** The due schedules one tick tries, passing over those that answer busy (review C1). */
+export const LAUNCH_TRIES = 5;
+
 /** One pump tick (spec "The pump"). An expected failure is recorded, never thrown. */
 export async function pumpTick(deps: PumpDeps): Promise<PumpTick> {
 	// 1. Stand down while the site is fenced.
@@ -369,12 +374,16 @@ export async function pumpTick(deps: PumpDeps): Promise<PumpTick> {
 		tick.batch = job.id;
 		return tick;
 	}
-	// 4. At most one launch.
-	const [due] = await dueSchedules(deps.schedules, deps.now());
-	if (due !== undefined) {
-		tick.launch = { scheduleId: due.id, outcome: await launch(deps, due) };
-		return tick;
+	// 4. At most one launch. A busy schedule is passed over for the next due one, up to
+	// `LAUNCH_TRIES` (review C1): a source a paused job holds never stops the other schedules.
+	const due = await dueSchedules(deps.schedules, deps.now());
+	for (const row of due.slice(0, LAUNCH_TRIES)) {
+		const outcome = await launch(deps, row);
+		tick.launch = { scheduleId: row.id, outcome };
+		if (outcome !== "busy") return tick;
+		tick.busy = [...(tick.busy ?? []), row.id];
 	}
+	if (tick.launch !== undefined) return tick;
 	// 5. Idle: cancel, then re-arm if a schedule became due or a job was reopened meanwhile (spec
 	// Rulings 36, 88).
 	if (tick.finalized.length > 0) return tick;

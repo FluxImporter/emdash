@@ -5407,7 +5407,8 @@ recomputes `count`. The sweep is bounded per run: EmDash gives each part (the in
 previous secrets) a fixed budget of storage operations, reads a source's markers a sixteenth of the listing at a time
 (by the hash's first hex digit), keeps where the inbox part stopped in KV (`push:sweep`) so the next run continues there,
 and sweeps each source and each part on its own, so one failure is logged and the rest still run. Cut short, it leaves
-the inbox consistent: an overflow is taken before unread rows are deleted. WordPress sweeps with SQL and needs no budget.
+the inbox consistent: an overflow is taken before unread rows are deleted, and a recount cut short is redone when the
+sweep resumes. WordPress sweeps with SQL and needs no budget.
 
 **Turning push off** (D54) deletes the source's rows and keeps the meta record: `readMark` becomes `seq`, `count` 0,
 `overflow` `false`, `overflowSeq` 0, `inflight` and `recent` empty, and `lastDeliveryAt` and
@@ -5431,8 +5432,9 @@ due at `lastTriggerAt` + 60 s; any other is `marked`, due at `now`. With an inac
 fixtures list each schedule's result and due time; `markDueSoon` keeps returning a count on both cores, so an
 implementation asserts them through each schedule's stored state and next due time (paused and busy unchanged,
 deferred due at `lastTriggerAt` + 60 s, marked due at `now`). A push mark that falls due while the source is busy
-stays: the launch records `busy` and keeps the mark, so a deferred mark survives a manual run started before it was
-due, and launches once that run ends.
+stays: the launch records `busy` and moves the mark to `now` + 60 s, so a deferred mark survives a manual run started
+before it was due and launches within a minute of that run ending. The pump then goes on to the next due schedule in
+the same tick (EmDash tries up to 5), so a source held by a paused or abandoned job never stops the other schedules.
 
 **Configuration.** Shopify's `push` and `webhookSecret` are section 2.19.8's, WooCommerce's `push` section 2.20.6's.
 The receiver's `toggleField` is `push`.
