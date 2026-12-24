@@ -3,13 +3,18 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	CREDENTIALS_SETTING,
+	deleteCredential,
 	getCredential,
 	type OAuthProfile,
 	type OAuthTokens,
 	oauthIdentity,
 	setOAuthTokens,
 } from "../../src/plugin/credentials.js";
-import { completeSignIn, disconnectCredential } from "../../src/plugin/oauth/routes.js";
+import {
+	completeSignIn,
+	disconnectCredential,
+	grantRevoker,
+} from "../../src/plugin/oauth/routes.js";
 import { stateKey } from "../../src/plugin/oauth/state.js";
 import {
 	createTokenSource,
@@ -481,6 +486,7 @@ interface TokenExpected {
 	messageIncludes?: string;
 	needsReconnect?: boolean;
 	result?: string;
+	revoke?: "revoked" | "failed";
 }
 
 const time = (iso: string | undefined) => (iso === undefined ? undefined : Date.parse(iso));
@@ -559,26 +565,36 @@ describe("token fixtures, the core's layer", () => {
 			};
 
 			if (fixture.grant === "revoke") {
-				await disconnectCredential(
-					{
-						kv,
-						settings,
-						protocol,
-						context: noContext,
-						fetch: vi.fn(),
-						siteUrl: "https://cms.example.com",
-						dev: false,
-						now: clock.now,
-						sleep: clock.sleep,
-					},
-					{ credential: fixture.name },
-				);
-				expect(protocol.revoke).toHaveBeenCalledWith(
-					expect.objectContaining({
-						token: fixture.stored?.refreshToken ?? fixture.stored?.accessToken,
-					}),
-				);
+				// connectors.md §10.5: the protocol's revoke throws unless the grant is gone.
+				const revokeFails = expected.answer?.revokeFailed === true;
+				protocol.revoke.mockImplementation(async () => {
+					if (revokeFails) throw new Error("Couldn't revoke the sign-in");
+				});
+				const signInDeps = {
+					kv,
+					settings,
+					protocol,
+					context: noContext,
+					fetch: vi.fn(),
+					siteUrl: "https://cms.example.com",
+					dev: false,
+					now: clock.now,
+					sleep: clock.sleep,
+				};
+				const token = fixture.stored?.refreshToken ?? fixture.stored?.accessToken;
+				// Disconnect deletes the tokens either way.
+				expect(await disconnectCredential(signInDeps, { credential: fixture.name })).toEqual({
+					disconnected: true,
+				});
+				expect(protocol.revoke).toHaveBeenCalledWith(expect.objectContaining({ token }));
 				expect(await tokensOf(settings, fixture.name)).toBeUndefined();
+				// Deleting the connected sign-in reports what the revoke did, and deletes either way.
+				await saveOAuth(settings, fixture.name, credential as never, stored);
+				expect(await deleteCredential(settings, fixture.name, grantRevoker(signInDeps))).toEqual({
+					deleted: true,
+					revoke: expected.revoke,
+				});
+				expect(await getCredential(settings, fixture.name)).toBeNull();
 				return;
 			}
 

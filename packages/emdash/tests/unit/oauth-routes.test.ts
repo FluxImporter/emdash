@@ -482,7 +482,7 @@ describe("oauth/complete", () => {
 });
 
 describe("oauth/disconnect", () => {
-	it("revokes a google sign-in first, whatever the answer, then deletes the tokens", async () => {
+	it("revokes a google sign-in first, then deletes the tokens even when the revoke throws", async () => {
 		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
 		protocol.revoke.mockRejectedValueOnce(new Error("400 invalid_token"));
 		expect(await disconnectCredential(deps(), { credential: "sheets" })).toEqual({

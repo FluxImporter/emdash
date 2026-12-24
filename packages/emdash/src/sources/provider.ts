@@ -262,7 +262,11 @@ export interface OAuthProtocol {
 		clientSecret: string;
 		fetch: ExtensionFetch;
 	}): Promise<TokenAnswer>;
-	/** Google only in Wave 5. */
+	/**
+	 * Google only in Wave 5. Returns on a `200`, or a `400` with `error=invalid_token` (the grant
+	 * is already gone); throws a masked error on anything else, which the core reports as
+	 * `failed`. The core deletes the tokens either way (connectors.md §10.5).
+	 */
 	revoke?(input: {
 		credential: OAuthCodeFields;
 		clientSecret?: string;

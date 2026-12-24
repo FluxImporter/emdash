@@ -646,11 +646,11 @@ Wave 5 adds (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations
   `"oauth2-code"`, section 10.2) and `profile?: string` (`"generic"`, `"google"` or `"shopify"`). The source dialog
   shows a select of the existing credentials of those kinds and, when `profile` is set, that profile, with a way to
   add one: an "Add a credential" button beside it (EmDash, while the OAuth kinds can be offered), or a hint naming the
-  Credentials section (WordPress; EmDash when no credential matches). The config stores the name in `credentials` like any secret (`config.credentials.<field>`),
-  so it counts as a stored secret for `after` (above) and goes in the picker request's `credentials`, never in
-  `secrets`. A field without `profile` accepts every profile of its kinds; the connector refuses a profile it can't
-  use with `BAD_CONFIG` (GraphQL and a `shopify` credential, section 2.10). A free core lists the field and keeps the
-  name, and refuses to use it with `PRO_REQUIRED` (section 7).
+  Credentials section (WordPress; EmDash when no credential matches). The config stores the name in `credentials` like
+  any secret (`config.credentials.<field>`), so it counts as a stored secret for `after` (above) and goes in the
+  picker request's `credentials`, never in `secrets`. A field without `profile` accepts every profile of its kinds;
+  the connector refuses a profile it can't use with `BAD_CONFIG` (GraphQL and a `shopify` credential, section 2.10). A
+  free core lists the field and keeps the name, and refuses to use it with `PRO_REQUIRED` (section 7).
 - **Token sources.** The connector never reads an OAuth credential's fields or tokens.
   - EmDash: `ProviderFetchInput.tokens: Record<string, TokenSource>`, one per `credential` field whose credential is
     an OAuth kind, keyed by the field's name. `ProviderContext.tokenSource(name)` serves picker routes; it answers a
@@ -4758,8 +4758,12 @@ Rules around those steps:
 - **`invalid_grant`** on refresh sets `needsReconnect`. Every source using the credential then fails with `AUTH_FAILED`:
   "Reconnect <name>: the provider no longer accepts the saved sign-in".
 - **Disconnect** deletes the tokens. For `google` it first posts the token to `https://oauth2.googleapis.com/revoke`
-  (RFC 7009), whatever the answer: the refresh token when one is stored, else the access token, in the form body
-  (`token=<token>`), never in the URL. Revocation for `generic` is later (design appendix §18).
+  (RFC 7009): the refresh token when one is stored, else the access token, in the form body (`token=<token>`), never
+  in the URL. Revocation for `generic` is later (design appendix §18).
+  - The protocol's `revoke` returns nothing when Google answers `200`, or `400` with `error=invalid_token` (the grant
+    is already gone, so that counts as revoked). No answer, a timeout or any other status makes it throw a masked
+    error, which the core reports as `failed`, with the remove-access notice below. The core deletes the tokens either
+    way.
 - **Deleting or re-identifying a connected sign-in.** Deleting a connected `oauth2-code` credential, or saving it with
   changed identity fields (or as another kind), first revokes the grant, as Disconnect does, where the profile has a
   revoke endpoint and the protocol is registered: today `google` only. `shopify` and `generic` have none. It is
