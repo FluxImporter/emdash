@@ -23,7 +23,7 @@ import {
 	TEMPLATE_NAME_MAX,
 } from "../../limits.js";
 import { M as PAGE } from "../../messages.js";
-import { draftsByDefault, publishWarned } from "../../publish-warning.js";
+import { draftsByDefault, publishWarningOf, resourceOf } from "../../publish-warning.js";
 import { queryKeys, useTemplate } from "../../queries.js";
 import { PublishWarning } from "../../ui/PublishWarning.js";
 import { useHome } from "../Home.js";
@@ -366,7 +366,8 @@ function ScheduleForm(props: {
 	// connectors.md §2.18.5 (D43): a new schedule for a WordPress source drafts unless Publish is
 	// chosen, and a schedule that publishes one warns unless its template is safe or dismissed.
 	const [publishChosen, setPublishChosen] = useState(false);
-	const kindOf = (id: string | null) => props.sources.find((s) => s.id === id)?.kind;
+	const sourceOf = (id: string | null) => props.sources.find((s) => s.id === id);
+	const kindOf = (id: string | null) => sourceOf(id)?.kind;
 	// Unless Publish was chosen here (§2.18.5, D43): a new schedule drafts for a source that drafts
 	// by default and publishes for another. A saved one gets its own `publish` back on its own
 	// source or on one that publishes by default, drafts only when moved from a kind that publishes
@@ -385,17 +386,19 @@ function ScheduleForm(props: {
 	const [dismissError, setDismissError] = useState<unknown>(null);
 	const body = detail.data;
 	const warned =
-		body !== undefined &&
-		publishWarned({
-			kind: kindOf(form.sourceId),
-			publish: form.publish,
-			// A body read before `source` had its default may lack it.
-			filter: body.template.source?.filter,
-			wizardFilter: body.wizardFilter,
-			// A schedule that turns the template's rule off runs no missing phase.
-			missingAction: form.missing === "off" ? undefined : body.template.rules?.missing?.action,
-			dismissed: body.publishWarningDismissed === true,
-		});
+		body === undefined
+			? undefined
+			: publishWarningOf({
+					kind: kindOf(form.sourceId),
+					resource: resourceOf(sourceOf(form.sourceId)?.config),
+					publish: form.publish,
+					// A body read before `source` had its default may lack it.
+					filter: body.template.source?.filter,
+					wizardFilter: body.wizardFilter,
+					// A schedule that turns the template's rule off runs no missing phase.
+					missingAction: form.missing === "off" ? undefined : body.template.rules?.missing?.action,
+					dismissed: body.publishWarningDismissed === true,
+				});
 	const dismissWarning = async (id: string) => {
 		setDismissing(true);
 		setDismissError(null);
@@ -687,8 +690,9 @@ function ScheduleForm(props: {
 				<Radio.Item label={t(M.publish)} value="publish" disabled={props.busy} />
 				<Radio.Item label={t(M.draft)} value="draft" disabled={props.busy} />
 			</Radio.Group>
-			{warned && form.templateId !== null ? (
+			{warned !== undefined && form.templateId !== null ? (
 				<PublishWarning
+					guard={warned}
 					busy={props.busy || dismissing}
 					onDismiss={() => void dismissWarning(form.templateId!)}
 				/>

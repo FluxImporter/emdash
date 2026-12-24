@@ -625,7 +625,8 @@ export const PLAN_INPUT = z
 			.optional()
 			// Kept as worded: a tool's text is in the MCP consent snapshot, and changing it disables
 			// the tools on every site until an Administrator enables them again (spec F3). A
-			// WordPress source's job defaults to false (§2.18.5, D43); say so with the next tool change.
+			// WordPress, Shopify or WooCommerce source's job defaults to false (§2.18.5, D43, D50); say
+			// so with the next tool change.
 			.describe("Publish written entries (default true); false keeps them as drafts"),
 		batchSize: pace.batchSize
 			.optional()
@@ -1655,7 +1656,7 @@ export const routes: Record<string, PluginRoute> = {
 		),
 	),
 
-	// connectors.md §2.18.5 (D43): the WordPress publish warning, dismissed for one template.
+	// connectors.md §2.18.5 (D43, D50): the publish warning, dismissed for one template.
 	"templates/dismiss-publish-warning": route(z.object({ id: templateId }), (ctx) =>
 		withServices(ctx, (services) =>
 			dismissPublishWarning(templateDeps(ctx, services), ctx.input.id),

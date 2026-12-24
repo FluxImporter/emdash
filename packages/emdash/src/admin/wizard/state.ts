@@ -3,7 +3,12 @@ import type { SuggestReply } from "../../plugin/suggest.js";
 import type { ProviderSuggest } from "../../sources/provider.js";
 import type { Msg, Values } from "../i18n.js";
 import { COMPATIBLE, MAX_UPDATE_FIELDS, TEMPLATE_NAME_MAX } from "../limits.js";
-import { draftsByDefault, GUARD_FILTERS, publishWarned } from "../publish-warning.js";
+import {
+	type AdminPublishGuard,
+	draftsByDefault,
+	publishGuardOf,
+	publishWarningOf,
+} from "../publish-warning.js";
 import type { CreateJobInput, SampleColumn, SchemaField, SourceBlock } from "../types.js";
 import { M } from "./messages.js";
 import { M as OPTIONS } from "./options/messages.js";
@@ -45,6 +50,11 @@ export interface SourceChoice {
 	sourceId?: string;
 	/** A saved source's provider kind (`sftp`, `ghost`); absent for a URL source. */
 	providerKind?: string;
+	/**
+	 * A saved provider source's `config.resource` (Shopify, WooCommerce), which picks its publish
+	 * guard (connectors.md §2.18.5, D50); absent when the config names none.
+	 */
+	providerResource?: string;
 	/** A saved source's provider form's `suggest` (connectors.md §2.8), sent with each ask. */
 	suggest?: ProviderSuggest;
 	/**
@@ -287,13 +297,12 @@ export const initialState: WizardState = {
 	generation: 0,
 };
 
-/** Whether the draft's source drafts by default, as a WordPress one does (§2.18.5, D43). */
+/** Whether the draft's source drafts by default, as a WordPress one does (§2.18.5, D43, D50). */
 const isDraftKind = (source: SourceChoice | null) => draftsByDefault(source?.providerKind);
 
 /** The guard filter the wizard can insert for the draft's source, if its kind has one. */
 export function guardFilterOf(source: SourceChoice | null): string | undefined {
-	const kind = source?.providerKind;
-	return kind === undefined ? undefined : GUARD_FILTERS[kind];
+	return publishGuardOf(source?.providerKind, source?.providerResource ?? "products")?.filter;
 }
 
 /**
@@ -305,16 +314,25 @@ export function statusDefaultOf(source: SourceChoice | null): Options["status"] 
 	return isDraftKind(source) ? "draft" : "publish";
 }
 
-/** Whether the draft's job shows the WordPress publish warning (connectors.md §2.18.5, D43). */
-export function publishWarnedIn(state: WizardState): boolean {
-	return publishWarned({
+/**
+ * The guard whose publish warning the draft's job shows, if any (connectors.md §2.18.5, D43,
+ * D50).
+ */
+export function publishWarningIn(state: WizardState): AdminPublishGuard | undefined {
+	return publishWarningOf({
 		kind: state.source?.providerKind,
+		resource: state.source?.providerResource,
 		publish: state.options.status !== "draft",
 		filter: state.sourceBlock.filter,
 		wizardFilter: state.wizardFilter,
 		missingAction: state.options.missing?.action,
 		dismissed: state.publishWarningDismissed,
 	});
+}
+
+/** Whether the draft's job shows the publish warning (`publishWarningIn`). */
+export function publishWarnedIn(state: WizardState): boolean {
+	return publishWarningIn(state) !== undefined;
 }
 
 /**

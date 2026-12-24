@@ -1037,3 +1037,68 @@ describe("a WordPress source on the Options step (connectors.md §2.18.5, D43)",
 		expect(publishWarnedIn(dismissed)).toBe(false);
 	});
 });
+
+describe("a Shopify or WooCommerce source on the Options step (connectors.md §2.18.5, D50)", () => {
+	const ADVICE =
+		"Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).";
+	const ARTICLES = `This job publishes Shopify articles. Articles that are hidden at the source, now or later, can be published here. ${ADVICE}`;
+	const PRODUCTS = `This job publishes WooCommerce products. Products that are private, drafts or pending at the source, now or later, can be published here. ${ADVICE}`;
+
+	/** A one-off draft of a store source's `resource`, on the Options step. */
+	function store(providerKind: string, providerResource?: string): WizardState {
+		return run(initialState, [
+			{
+				type: "sourceReady",
+				source: {
+					kind: "saved",
+					uploadId: UPLOAD_ID,
+					label: "Store",
+					sourceId: "SRC4",
+					providerKind,
+					...(providerResource === undefined ? {} : { providerResource }),
+				},
+				sourceBlock: { format: "jsonl" },
+				columns: COLUMNS,
+			},
+			{ type: "targetChosen", collection: "posts", locale: "en", translationLocale: null },
+			{ type: "rowSet", row: "key", mapping: { from: "id" } },
+			{ type: "rowSet", row: "field:title", mapping: { from: "title", type: "text" } },
+			{ type: "stepChanged", step: "options" },
+		]);
+	}
+
+	it("starts at draft, warns with the resource's words, and inserts its own filter", async () => {
+		const articles = store("shopify", "articles");
+		expect(articles.options.status).toBe("draft");
+		const { user, seen } = renderOptions(articles);
+		await user.click(screen.getByRole("radio", { name: "Publish" }));
+		expect(screen.getByText(ARTICLES)).toBeVisible();
+		expect(screen.getByText("Hidden articles can be published")).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "Use the filter and unpublish rule" }));
+		expect(screen.queryByText(ARTICLES)).toBeNull();
+		expect(seen.state.wizardFilter).toBe("isPublished = true");
+		expect(seen.state.options.missing).toMatchObject({ action: "unpublish" });
+	});
+
+	it("reads WooCommerce products, and a source without a resource, as products", async () => {
+		const woo = store("woocommerce");
+		const { user, seen } = renderOptions(woo);
+		await user.click(screen.getByRole("radio", { name: "Publish" }));
+		expect(screen.getByText(PRODUCTS)).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "Use the filter and unpublish rule" }));
+		expect(seen.state.wizardFilter).toBe("status = 'publish'");
+	});
+
+	it("drafts Shopify collections without a warning or a filter to insert", () => {
+		const collections = store("shopify", "collections");
+		expect(collections.options.status).toBe("draft");
+		const publishing = reducer(collections, {
+			type: "optionsChanged",
+			patch: { status: "publish" },
+		});
+		expect(publishWarnedIn(publishing)).toBe(false);
+		const inserted = reducer(publishing, { type: "publicFilterInserted" });
+		expect(inserted.wizardFilter).toBeNull();
+		expect(inserted.sourceBlock).toEqual(publishing.sourceBlock);
+	});
+});

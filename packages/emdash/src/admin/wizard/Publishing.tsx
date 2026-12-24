@@ -8,7 +8,7 @@ import { queryKeys } from "../queries.js";
 import { PublishWarning } from "../ui/PublishWarning.js";
 import { useWizard } from "./context.js";
 import { M } from "./messages.js";
-import { type Publishing, publishWarnedIn } from "./state.js";
+import { type Publishing, publishWarningIn } from "./state.js";
 
 /**
  * The sentence for how the entries go live. A Schedule status with no schedule writes no
@@ -39,8 +39,8 @@ export function PublishingLine(props: { publishing: Publishing }) {
 }
 
 /**
- * The WordPress publish warning for the draft's job (connectors.md §2.18.5, D43), shown while
- * `publishWarnedIn` holds. Dismissing it stores it beside a saved template at once; a template not
+ * The publish warning for the draft's job (connectors.md §2.18.5, D43, D50), shown while
+ * `publishWarningIn` names a guard. Dismissing it stores it beside a saved template at once; a template not
  * saved yet records it when the wizard saves it. `onAlternative` is the Options step's button.
  */
 export function WizardPublishWarning(props: { onAlternative?: () => void }) {
@@ -49,7 +49,8 @@ export function WizardPublishWarning(props: { onAlternative?: () => void }) {
 	const queryClient = useQueryClient();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<unknown>(null);
-	if (!publishWarnedIn(state)) return null;
+	const guard = publishWarningIn(state);
+	if (guard === undefined) return null;
 	const { base } = state;
 	const dismiss = async () => {
 		setError(null);
@@ -71,6 +72,7 @@ export function WizardPublishWarning(props: { onAlternative?: () => void }) {
 	return (
 		<>
 			<PublishWarning
+				guard={guard}
 				busy={busy}
 				// A one-off run saves no template, so there is nothing to store a dismissal for.
 				{...(base === null && state.options.save.kind !== "new"

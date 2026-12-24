@@ -654,6 +654,53 @@ describe("the Schedules tab", () => {
 		});
 	});
 
+	describe("a Shopify source (connectors.md §2.18.5, D50)", () => {
+		const ARTICLES = sourceRow({
+			id: "SRC5",
+			name: "Journal",
+			kind: "shopify",
+			config: { resource: "articles" },
+		});
+		const COLLECTIONS = sourceRow({
+			id: "SRC6",
+			name: "Collections",
+			kind: "shopify",
+			config: { resource: "collections" },
+		});
+		const WARNING =
+			"This job publishes Shopify articles. Articles that are hidden at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).";
+
+		async function openNew(user: UserEvent, source: string) {
+			await screen.findByText("No schedules yet");
+			await user.click(screen.getByRole("button", { name: "New schedule" }));
+			const dialog = await screen.findByRole("dialog", { name: "New schedule" });
+			await choose(user, "Template", "Products feed");
+			await choose(user, "Source", source);
+			return dialog;
+		}
+
+		it("defaults publish off, and warns with the articles' words once publish is chosen", async () => {
+			routes({ schedules: [], sources: [SRC1, ARTICLES, COLLECTIONS] });
+			const { user } = renderTab();
+			const dialog = await openNew(user, "Journal");
+			expect(within(dialog).getByRole("radio", { name: "Save them as drafts" })).toBeChecked();
+			await user.click(within(dialog).getByRole("radio", { name: "Publish them" }));
+			expect(await within(dialog).findByText(WARNING)).toBeVisible();
+			expect(within(dialog).getByText("Hidden articles can be published")).toBeVisible();
+		});
+
+		it("defaults collections to drafts, and never warns for them", async () => {
+			const { calls } = routes({ schedules: [], sources: [SRC1, ARTICLES, COLLECTIONS] });
+			const { user } = renderTab();
+			const dialog = await openNew(user, "Collections");
+			expect(within(dialog).getByRole("radio", { name: "Save them as drafts" })).toBeChecked();
+			await user.click(within(dialog).getByRole("radio", { name: "Publish them" }));
+			await waitFor(() => expect(bodyOf(calls, "templates/get")).toContainEqual({ id: "T1" }));
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(within(dialog).queryByRole("status")).toBeNull();
+		});
+	});
+
 	it.each([
 		["the empty state", []],
 		["the summary line", [schedule({ sourceId: "SRC1" })]],

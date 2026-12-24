@@ -431,11 +431,25 @@ export interface ProviderFetchInput {
 
 /**
  * Unchanged: `fetch` names the previous staged file. Changed: a file staged by this fetch.
- * `pin`: values to keep in the source's config (see the header).
+ * `pin`: values to keep in the source's config (see the header). `warnings` (connectors.md D49):
+ * what the run should tell the admin (an answered API version that differs, a list cut short),
+ * each a plain sentence with quoted text through `quoteSafely`. The core keeps at most 20, each
+ * cut to 500 characters, stores them with the fetch (`LastFetch.warnings`, never in `state`), and
+ * adds them to every job made from it. They never change whether the fetch is unchanged.
  */
 export type ProviderFetchResult =
-	| { changed: false; fetch: LastFetch; pin?: Record<string, string> }
-	| { changed: true; fetch: LastFetch; pin?: Record<string, string> };
+	| {
+			changed: false;
+			fetch: LastFetch;
+			pin?: Record<string, string>;
+			warnings?: readonly string[];
+	  }
+	| {
+			changed: true;
+			fetch: LastFetch;
+			pin?: Record<string, string>;
+			warnings?: readonly string[];
+	  };
 
 /**
  * A provider's expected failure. Its code and message are saved as the source's `lastError` and

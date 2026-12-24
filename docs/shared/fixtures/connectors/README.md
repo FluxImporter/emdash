@@ -564,8 +564,9 @@ cases' rules (`previous.sha256` is the SHA-256 of `previous.jsonl`, and `previou
 configuration's hash).
 
 **`expected.warnings.json`** (new, optional): a JSON array of strings, one per warning the fetch must give, in order,
-each contained in that warning's text (`connectors.md` D49). A case without it gives no warning. The replay helpers
-check it once their core has the warnings channel; until then they ignore the file.
+each contained in that warning's text (`connectors.md` D49). A case without it gives no warning. Both cores have the
+warnings channel (the 5C core releases), so every replay helper checks it: the warnings in order, each containing its
+entry. The cores' own tests check that each file's warnings pass their channel unchanged.
 
 ### `shopify/<case>/`
 

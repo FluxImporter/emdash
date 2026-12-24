@@ -23,12 +23,14 @@ import {
 	type ResolvedTemplate,
 	resolveJobTemplate,
 } from "./job-templates.js";
+import { publishingOf } from "./publish-guards.js";
 import { ensureRetentionScheduled } from "./retention.js";
 import { type EmDashRuntime, withRuntime } from "./runtime.js";
 import { mediaMaxBytes, type StartJobInput, type UploadKeeper } from "./service.js";
 import {
 	assertWholeFeed,
 	attachmentRefreshOf,
+	fetchWarningsFor,
 	formatOfTemplate,
 	hasMissingRule,
 	jobFromSource,
@@ -41,7 +43,6 @@ import {
 	sourcesCollection,
 } from "./sources.js";
 import { templatesCollection } from "./templates.js";
-import { WORDPRESS_PUBLISH_WARNING, wordpressPublishing } from "./wordpress.js";
 import { fetchLimitsFor, startImport, XLSX_WORKERS_BUFFER, type XlsxStaging } from "./xlsx.js";
 
 export interface Services {
@@ -244,16 +245,19 @@ export async function createJobFrom(
 	const own = await readPublishAtCollection(runtime.schemaRegistry, template);
 	const revisions = own === null ? undefined : own.revisions;
 	const scheduling = own?.scheduling;
-	// connectors.md §2.18.5 (D43): a WordPress source's job drafts unless it is told to publish,
-	// and one that publishes carries the warning unless its template is guarded or dismissed.
-	const { publish, warned } = await wordpressPublishing(sources.sources, {
+	// connectors.md §2.18.5 (D43, D50): a WordPress, Shopify or WooCommerce source's job drafts
+	// unless it is told to publish, and one that publishes carries its resource's warning unless
+	// its template is guarded or dismissed.
+	const { publish, warning } = await publishingOf(sources.sources, {
 		publish: request.publish,
 		sourceIds: [request.sourceId, request.linkSourceId, request.feedSourceId],
 		template,
 		marks: resolved.marks,
 		missing: request.onlyKey === undefined ? request.missing : false,
 	});
-	const start = (upload: string, fromSource?: string) => {
+	// connectors.md D49: `fetched` are the warnings of the fetch that staged `upload`.
+	const start = (upload: string, fromSource?: string, fetched: readonly string[] = []) => {
+		const warnings = [...(warning === undefined ? [] : [warning]), ...fetched];
 		const feed = fromSource ?? request.feedSourceId;
 		const options: StartJobInput = {
 			uploadId: upload,
@@ -277,7 +281,7 @@ export async function createJobFrom(
 			...(revisions === undefined ? {} : { revisions }),
 			...(scheduling === undefined ? {} : { scheduling }),
 			...(publish === undefined ? {} : { publish }),
-			...(warned ? { warnings: [WORDPRESS_PUBLISH_WARNING] } : {}),
+			...(warnings.length === 0 ? {} : { warnings }),
 			...(request.batchSize === undefined ? {} : { batchSize: request.batchSize }),
 			...(request.budgetMs === undefined ? {} : { budgetMs: request.budgetMs }),
 		};
@@ -322,7 +326,11 @@ export async function createJobFrom(
 	const link = request.linkSourceId;
 	if (link === undefined) return start(request.uploadId);
 	// Task 34 fix 1: a source dry run imported for real keeps its source, as jobFromSource's job.
-	const job = await start(request.uploadId, link);
+	const job = await start(
+		request.uploadId,
+		link,
+		await fetchWarningsFor(sources.sources, link, request.uploadId),
+	);
 	if (!request.dryRun && request.onlyKey === undefined) {
 		// Best effort: the job exists, so a storage error here must not fail the request.
 		await recordPinnedImport(

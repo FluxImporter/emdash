@@ -69,9 +69,19 @@ const counted = (c: Counters) => Object.values(c).reduce<number>((sum, n) => sum
  */
 export function logEvents(prev: Job | null, next: Job): LogEvent[] {
 	if (prev === null || prev.id !== next.id) {
-		// A job reopened part way has no start to show; its next batch says what it does.
+		// A job reopened part way has no start to show; its next batch says what it does. A new
+		// job says the warnings it was created with (a fetch's, connectors.md D49; a conversion's).
 		return counted(next.counters) === 0 && next.status !== "completed"
-			? [{ tone: "subtle", parts: [{ msg: LOG.started }] }]
+			? [
+					{ tone: "subtle", parts: [{ msg: LOG.started }] },
+					...(next.warnings ?? []).map(
+						(w): LogEvent => ({
+							tone: "warning",
+							parts: [{ msg: LOG.jobWarning }],
+							detail: redact(w),
+						}),
+					),
+				]
 			: [];
 	}
 	const events: LogEvent[] = [];
