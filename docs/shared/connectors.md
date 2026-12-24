@@ -713,6 +713,14 @@ Wave 5 train 5B adds (design appendix §10.3, whose text the first three items k
   `wordpress` form's `file` in `rest` mode). The core never refuses a source or a fetch for that: the provider's own
   configuration check decides (`wordpress` requires `file` in `wxr` mode, section 2.18.6), and `readFile` /
   `file()` raise the error when called (section 4.2).
+- **Lists in text fields** (Task 11 review I3, WordPress Task 13 M7). A form has no list field type, so a provider
+  whose config holds a list of strings asks it in a `text` field (the `wordpress` form's `statuses` and `meta`). On
+  an edit, the dialog shows a stored list of strings as its items joined with `, ` (`["publish", "private"]` shows
+  `publish, private`). An unchanged field keeps the stored list as it is. A changed field is saved as a list: the text
+  split on commas, each piece trimmed, empty pieces dropped (`publish, private, draft` saves all three). A field
+  blanked from a shown list saves `[]`, and the provider's own check decides: an empty `meta` clears the keys, and an
+  empty `statuses` is `BAD_CONFIG` (section 2.18.6). A new source, and a field whose stored value isn't a list of
+  strings, keep the rules for text: the dialog sends the text, and the provider splits it (as `wordpress` does).
 - **The picker reader.** Pickers read an upload with `ProviderContext.readFile(value)` on EmDash, given the object
   from the picker request's `config`, and `FileFields::pickerPath($value)` on WordPress (a core class the 5B free
   release adds for Pro's picker routes; the 5B free task fixes its namespace), which give the same read-only stream

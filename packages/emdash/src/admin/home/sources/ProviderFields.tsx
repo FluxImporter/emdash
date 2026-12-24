@@ -59,6 +59,17 @@ function storedFile(value: unknown): ProviderFileValue | null {
 		: null;
 }
 
+/** A stored list of strings, which a text field shows as its items joined with ", ". */
+const isTextList = (value: unknown): value is string[] =>
+	Array.isArray(value) && value.every((item) => typeof item === "string");
+
+/** A shown list's text as a list: the pieces between commas, trimmed, without empty ones. */
+const listOf = (text: string) =>
+	text
+		.split(",")
+		.map((piece) => piece.trim())
+		.filter((piece) => piece !== "");
+
 /** A file field's upload in the form, or null. */
 const fileOf = (values: ProviderValues, f: ProviderFormField) => values.files?.[f.name] ?? null;
 /** An OAuth credential field (connectors.md §2.8): its value is a stored credential's name. */
@@ -77,7 +88,9 @@ function credentialMap(
 
 /**
  * The form's first values: each field's default, or for an edit the stored config's value where
- * it has one (a source made over the API may leave out a field that has a default).
+ * it has one (a source made over the API may leave out a field that has a default). A text
+ * field's stored list of strings (WordPress's `statuses` and `meta`) shows as its items joined
+ * with ", ".
  */
 export function initialValues(
 	form: ProviderForm,
@@ -102,7 +115,9 @@ export function initialValues(
 				? value === true
 				: typeof value === "string" || typeof value === "number"
 					? String(value)
-					: "";
+					: f.type === "text" && isTextList(value)
+						? value.join(", ")
+						: "";
 	}
 	return {
 		fields,
@@ -140,8 +155,11 @@ function typedValue(f: ProviderFormField, value: string): string | number | unde
 /**
  * The config the form describes, without `credentials`. An edit starts from the stored config and
  * writes only the fields changed since it opened, so keys the form doesn't show stay as they are.
- * A blank text or number field is left out. A forgotten read-only value is dropped, and so is
- * every read-only value when `host` or `port` changes: a pin belongs to the server it came from.
+ * A blank text or number field is left out. A text field that shows a stored list of strings
+ * saves a list when it changes: the pieces between commas, and `[]` when it is blanked, so the
+ * provider's own check decides (connectors.md §2.8). A forgotten read-only value is dropped, and
+ * so is every read-only value when `host` or `port` changes: a pin belongs to the server it came
+ * from.
  */
 function configOf(
 	form: ProviderForm,
@@ -168,6 +186,7 @@ function configOf(
 		const value = values.fields[f.name] ?? "";
 		if (initial !== undefined && value === initial.fields[f.name]) continue;
 		if (typeof value === "boolean") config[f.name] = value;
+		else if (f.type === "text" && isTextList(stored?.[f.name])) config[f.name] = listOf(value);
 		else {
 			const typed = typedValue(f, value);
 			if (typed === undefined) delete config[f.name];
