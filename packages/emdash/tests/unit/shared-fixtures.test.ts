@@ -741,6 +741,9 @@ const WAVE_5_WXR_CASES = [
 	"encoding-not-utf8",
 	"utf8-bom",
 	"picker-post-types",
+	"undeclared-prefix",
+	"leading-whitespace",
+	"control-characters",
 ];
 const WAVE_5_MIRROR_CASES = [
 	"first-fetch",

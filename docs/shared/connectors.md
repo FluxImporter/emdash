@@ -2148,7 +2148,10 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
   another `encoding` (compared case-insensitively with `UTF-8`), a UTF-16 or UTF-32 byte order mark, and bytes that
   aren't UTF-8 are `BAD_CONFIG`: "This isn't a WordPress export file (WXR)" (`encoding-not-utf8`). So the prolog is
   always read as UTF-8 bytes, and a DOCTYPE can't hide from it in another encoding. WordPress writes its exports in
-  the site's charset, which is UTF-8 on every site since 3.5's default.
+  the site's charset, which is UTF-8 on every site since 3.5's default. Whitespace before the XML declaration is
+  skipped (`leading-whitespace`): a theme or plugin that prints a blank line before WordPress's output puts one
+  there, and WordPress's importer reads such a file. Anything else before `<?xml` still makes the declaration a parse
+  error.
 - **The prolog.** Before parsing, the bytes before the root element are read: a `<!DOCTYPE` with an internal subset
   (`[`), an external identifier (`SYSTEM` or `PUBLIC`), or both is `BAD_CONFIG`: "This export file declares a DOCTYPE
   with entities; Flux doesn't read it". Each refusal is pinned on its own: an internal subset with nested entities
@@ -2156,9 +2159,21 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
   (`doctype-external-dtd`), and both (`external-entity-refused`). No entity is resolved and no other file or URL is
   opened. Only XML's five predefined entities and character references are read; any other entity reference is a
   parse error. A DOCTYPE with neither is read as if absent.
+- **Characters XML doesn't allow.** The C0 controls other than tab, line feed and carriage return (U+0000 to U+0008,
+  U+000B, U+000C and U+000E to U+001F), and U+FFFE and U+FFFF, written as themselves in text, CDATA or an attribute
+  value, are dropped: the output never has them, and the rest of the value is kept (`control-characters`: a U+000B in
+  a post's content and a U+0008 in a comment). A post pasted from a word processor can hold them, WordPress's
+  `wxr_cdata()` doesn't strip them, and its importer reads such a file. A character reference to one (`&#11;`) is
+  still a parse error.
 - **Is it WXR.** The root element is `rss` and the document binds a namespace to `http://wordpress.org/export/1.0/`,
   `1.1/` or `1.2/`, which is how elements are matched (by namespace, not by prefix). Anything else, and any XML parse
   error, is `BAD_CONFIG`: "This isn't a WordPress export file (WXR)" (`not-wxr`).
+- **An undeclared prefix isn't a parse error.** An element whose prefix no declaration in scope binds is in no known
+  namespace and matches nothing, and an attribute with such a prefix is ignored (`undeclared-prefix`: a channel-level
+  `<atom:link>` and an item's `<itunes:…>` elements and `itunes:` attribute). WordPress's exporter fires
+  `rss2_head` inside `<channel>` but never `rss2_ns`, so a plugin that prints namespaced elements there (a WebSub
+  `<atom:link rel="hub">`, a podcast plugin's `<itunes:…>`) leaves their prefixes undeclared, and WordPress's importer
+  reads the file.
 - **Pass 1** reads the attachments: each item whose `wp:post_type` is `attachment` maps its `wp:post_id` to its
   `wp:attachment_url` and its first `_wp_attachment_image_alt` meta value (`""` without one). It also collects the
   term domains of the selected items, in order of first appearance, which the taxonomy keys need before the first

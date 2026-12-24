@@ -480,7 +480,7 @@ reader opens it). The others:
   exactly `items`, and the case has no `.jsonl`.
 - `<case>.jsonl`: the staged output, byte for byte, as `expected.jsonl` above (0 bytes for no records).
 
-The cases, 25: `wxr-1.2-posts` (the container's own export, whole), `wxr-1.1`, `wxr-1.0` (no `wp:author`, each term
+The cases, 28: `wxr-1.2-posts` (the container's own export, whole), `wxr-1.1`, `wxr-1.0` (no `wp:author`, each term
 twice), `pages-and-custom-type` (`page`, from a file with posts and books), `statuses-filter` (a pending post left out),
 `featured-from-thumbnail-id` (the attachment after the post), `thumbnail-id-missing-attachment`, `terms-domains`
 (keys in order of first appearance, `post_format` included, empty lists where a post has none), `custom-domain`
@@ -493,8 +493,13 @@ title in entities, a title in CDATA kept as written, `]]>` split across CDATA se
 `doctype-internal-entities-only` (nested entities, no external identifier), `doctype-external-dtd` (an external DTD,
 no subset), `encoding-not-utf8` (`encoding="ISO-8859-1"`: `not-wxr`'s error), `utf8-bom` (a UTF-8 byte order mark and
 `encoding="utf-8"`: read), `protected-post` (a non-empty `wp:post_password`: `protected: true`, and the password not
-output), `no-items-of-type`, and the picker's `picker-post-types` (`post`, `page` and `book`; the attachment, a
-`wp_navigation` and a `nav_menu_item` left out). A WXR case's state isn't pinned: `{ upload, configHash }` needs no fixture.
+output), `no-items-of-type`, `undeclared-prefix` (`wxr-1.2-posts` with a channel-level `<atom:link rel="hub">`, two
+`<itunes:…>` elements in an item and an `itunes:order` attribute on one of its terms, none declared: read, and
+`wxr-1.2-posts`'s output), `leading-whitespace` (`wxr-1.2-posts` after a blank line and a line of spaces, before
+`<?xml`: read, and its output), `control-characters` (`comments-approved-only` with a U+000B in the post's content
+and a U+0008 in a comment, both written as themselves: dropped, and `comments-approved-only`'s output), and the
+picker's `picker-post-types` (`post`, `page` and `book`; the attachment, a `wp_navigation` and a `nav_menu_item` left
+out). A WXR case's state isn't pinned: `{ upload, configHash }` needs no fixture.
 
 ### `mirror/<case>/`
 
