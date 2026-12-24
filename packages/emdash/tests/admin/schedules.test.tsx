@@ -524,10 +524,12 @@ describe("the Schedules tab", () => {
 			]);
 		});
 
-		/** Edits Nightly (on SRC1, publishing), with `schedules/update` answering its body. */
-		async function editNightly() {
-			const row = schedule({ id: "SC1", name: "Nightly", sourceId: "SRC1", publish: true });
-			const data: Data = { schedules: [row], sources: [SRC1, BLOG] };
+		const BLOG2 = sourceRow({ id: "SRC4", name: "Other blog", kind: "wordpress", config: {} });
+
+		/** Edits Nightly (on `sourceId`, publishing), with `schedules/update` answering its body. */
+		async function editNightly(sourceId = "SRC1") {
+			const row = schedule({ id: "SC1", name: "Nightly", sourceId, publish: true });
+			const data: Data = { schedules: [row], sources: [SRC1, BLOG, BLOG2] };
 			const { calls } = routes(data, {
 				"schedules/update": (body) => {
 					const b = body as Partial<ScheduleView> & { revision: number };
@@ -577,6 +579,31 @@ describe("the Schedules tab", () => {
 			await save();
 			expect(bodyOf(calls, "schedules/update")).toEqual([
 				{ id: "SC1", revision, name: "Nightly blog" },
+			]);
+		});
+
+		it("keeps a publishing WordPress schedule publishing on a pick that is undone (re-review 2 R1)", async () => {
+			const { user, dialog, calls, save, revision } = await editNightly("SRC3");
+			expect(within(dialog).getByRole("radio", { name: "Publish them" })).toBeChecked();
+			await choose(user, "Source", "Feed");
+			expect(within(dialog).getByRole("radio", { name: "Publish them" })).toBeChecked();
+			await choose(user, "Source", "Blog");
+			expect(within(dialog).getByRole("radio", { name: "Publish them" })).toBeChecked();
+			await user.clear(within(dialog).getByRole("textbox", { name: "Name" }));
+			await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Nightly blog");
+			await save();
+			expect(bodyOf(calls, "schedules/update")).toEqual([
+				{ id: "SC1", revision, name: "Nightly blog" },
+			]);
+		});
+
+		it("keeps a publishing WordPress schedule publishing when it moves to another WordPress source (re-review 2 R1)", async () => {
+			const { user, dialog, calls, save, revision } = await editNightly("SRC3");
+			await choose(user, "Source", "Other blog");
+			expect(within(dialog).getByRole("radio", { name: "Publish them" })).toBeChecked();
+			await save();
+			expect(bodyOf(calls, "schedules/update")).toEqual([
+				{ id: "SC1", revision, sourceId: "SRC4", publish: true },
 			]);
 		});
 

@@ -367,12 +367,18 @@ function ScheduleForm(props: {
 	// chosen, and a schedule that publishes one warns unless its template is safe or dismissed.
 	const [publishChosen, setPublishChosen] = useState(false);
 	const kindOf = (id: string | null) => props.sources.find((s) => s.id === id)?.kind;
-	// A source that drafts by default turns Publish off, on a new schedule or a moved one, unless
-	// Publish was chosen here; another source puts back the default: a new schedule's, or the
-	// saved one's own, so a mis-pick undone leaves it as it was.
-	const chooseSource = (sourceId: string | null) => {
+	// Unless Publish was chosen here (§2.18.5, D43): a new schedule drafts for a source that drafts
+	// by default and publishes for another. A saved one gets its own `publish` back on its own
+	// source or on one that publishes by default, drafts only when moved from a kind that publishes
+	// by default to one that drafts, and keeps what the form shows between two such sources.
+	const publishFor = (sourceId: string | null): boolean | undefined => {
 		const drafts = draftsByDefault(kindOf(sourceId));
-		const publish = publishChosen ? undefined : drafts ? false : (base?.publish ?? true);
+		if (base === null) return !drafts;
+		if (sourceId === base.sourceId || !drafts) return base.publish;
+		return draftsByDefault(kindOf(base.sourceId)) ? undefined : false;
+	};
+	const chooseSource = (sourceId: string | null) => {
+		const publish = publishChosen ? undefined : publishFor(sourceId);
 		set({ sourceId, ...(publish === undefined ? {} : { publish }) });
 	};
 	const [dismissing, setDismissing] = useState(false);
