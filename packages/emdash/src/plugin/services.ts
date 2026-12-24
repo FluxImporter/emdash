@@ -40,7 +40,7 @@ import {
 	sourcesCollection,
 } from "./sources.js";
 import { templatesCollection } from "./templates.js";
-import { defaultedPublish } from "./wordpress.js";
+import { WORDPRESS_PUBLISH_WARNING, wordpressPublishing } from "./wordpress.js";
 import { fetchLimitsFor, startImport, XLSX_WORKERS_BUFFER, type XlsxStaging } from "./xlsx.js";
 
 export interface Services {
@@ -200,12 +200,15 @@ export async function createJobFrom(
 	const own = await readPublishAtCollection(runtime.schemaRegistry, template);
 	const revisions = own === null ? undefined : own.revisions;
 	const scheduling = own?.scheduling;
-	// connectors.md §2.18.5 (D43): a WordPress source's job drafts unless it is told to publish.
-	const publish = await defaultedPublish(sources.sources, request.publish, [
-		request.sourceId,
-		request.linkSourceId,
-		request.feedSourceId,
-	]);
+	// connectors.md §2.18.5 (D43): a WordPress source's job drafts unless it is told to publish,
+	// and one that publishes carries the warning unless its template is guarded or dismissed.
+	const { publish, warned } = await wordpressPublishing(sources.sources, {
+		publish: request.publish,
+		sourceIds: [request.sourceId, request.linkSourceId, request.feedSourceId],
+		template,
+		marks: resolved.marks,
+		missing: request.onlyKey === undefined ? request.missing : false,
+	});
 	const start = (upload: string, fromSource?: string) => {
 		const feed = fromSource ?? request.feedSourceId;
 		const options: StartJobInput = {
@@ -230,6 +233,7 @@ export async function createJobFrom(
 			...(revisions === undefined ? {} : { revisions }),
 			...(scheduling === undefined ? {} : { scheduling }),
 			...(publish === undefined ? {} : { publish }),
+			...(warned ? { warnings: [WORDPRESS_PUBLISH_WARNING] } : {}),
 			...(request.batchSize === undefined ? {} : { batchSize: request.batchSize }),
 			...(request.budgetMs === undefined ? {} : { budgetMs: request.budgetMs }),
 		};

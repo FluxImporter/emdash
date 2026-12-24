@@ -23,7 +23,7 @@ import {
 	TEMPLATE_NAME_MAX,
 } from "../../limits.js";
 import { M as PAGE } from "../../messages.js";
-import { publishWarned, WORDPRESS_KIND } from "../../publish-warning.js";
+import { draftsByDefault, publishWarned } from "../../publish-warning.js";
 import { queryKeys, useTemplate } from "../../queries.js";
 import { PublishWarning } from "../../ui/PublishWarning.js";
 import { useHome } from "../Home.js";
@@ -370,7 +370,7 @@ function ScheduleForm(props: {
 	const chooseSource = (sourceId: string | null) =>
 		set({
 			sourceId,
-			...(base === null && !publishChosen ? { publish: kindOf(sourceId) !== WORDPRESS_KIND } : {}),
+			...(base === null && !publishChosen ? { publish: !draftsByDefault(kindOf(sourceId)) } : {}),
 		});
 	const [dismissing, setDismissing] = useState(false);
 	const [dismissError, setDismissError] = useState<unknown>(null);

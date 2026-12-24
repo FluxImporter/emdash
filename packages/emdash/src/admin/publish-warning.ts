@@ -10,6 +10,21 @@ export const WORDPRESS_KIND = "wordpress";
 /** The filter the wizard inserts, with `rules.missing` unpublish, as the alternative. */
 export const WORDPRESS_PUBLIC_FILTER = "status = 'publish' and protected = false";
 
+/**
+ * The source kinds whose jobs draft unless told to publish, and warn when they publish, as the
+ * server's `DRAFT_BY_DEFAULT_KINDS`. Wave 5C adds the store kinds (ruling 12-24).
+ */
+export const DRAFT_BY_DEFAULT_KINDS: readonly string[] = [WORDPRESS_KIND];
+
+/** Each such kind's guard filter, as the server's `GUARD_FILTERS`. */
+export const GUARD_FILTERS: Readonly<Partial<Record<string, string>>> = {
+	[WORDPRESS_KIND]: WORDPRESS_PUBLIC_FILTER,
+};
+
+/** Whether a source of `kind` drafts by default and warns when its job publishes. */
+export const draftsByDefault = (kind: string | undefined): boolean =>
+	kind !== undefined && DRAFT_BY_DEFAULT_KINDS.includes(kind);
+
 /** What decides the warning for one job. */
 export interface PublishWarningInput {
 	/** The source's provider kind; absent for a URL source or a file. */
@@ -32,7 +47,7 @@ export interface PublishWarningInput {
  * nor has the warning dismissed.
  */
 export function publishWarned(p: PublishWarningInput): boolean {
-	if (p.kind !== WORDPRESS_KIND || !p.publish || p.dismissed) return false;
+	if (!draftsByDefault(p.kind) || !p.publish || p.dismissed) return false;
 	const inserted =
 		p.wizardFilter !== null && p.wizardFilter !== undefined && p.filter === p.wizardFilter;
 	return !(inserted && p.missingAction === "unpublish");

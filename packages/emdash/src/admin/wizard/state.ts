@@ -3,7 +3,7 @@ import type { SuggestReply } from "../../plugin/suggest.js";
 import type { ProviderSuggest } from "../../sources/provider.js";
 import type { Msg, Values } from "../i18n.js";
 import { COMPATIBLE, MAX_UPDATE_FIELDS, TEMPLATE_NAME_MAX } from "../limits.js";
-import { publishWarned, WORDPRESS_KIND, WORDPRESS_PUBLIC_FILTER } from "../publish-warning.js";
+import { draftsByDefault, GUARD_FILTERS, publishWarned } from "../publish-warning.js";
 import type { CreateJobInput, SampleColumn, SchemaField, SourceBlock } from "../types.js";
 import { M } from "./messages.js";
 import { M as OPTIONS } from "./options/messages.js";
@@ -287,8 +287,14 @@ export const initialState: WizardState = {
 	generation: 0,
 };
 
-/** Whether the draft reads a WordPress source (connectors.md §2.18). */
-const isWordPress = (source: SourceChoice | null) => source?.providerKind === WORDPRESS_KIND;
+/** Whether the draft's source drafts by default, as a WordPress one does (§2.18.5, D43). */
+const isDraftKind = (source: SourceChoice | null) => draftsByDefault(source?.providerKind);
+
+/** The guard filter the wizard can insert for the draft's source, if its kind has one. */
+export function guardFilterOf(source: SourceChoice | null): string | undefined {
+	const kind = source?.providerKind;
+	return kind === undefined ? undefined : GUARD_FILTERS[kind];
+}
 
 /**
  * The status a draft starts with: Draft for a WordPress source, so its private, protected and
@@ -296,7 +302,7 @@ const isWordPress = (source: SourceChoice | null) => source?.providerKind === WO
  * Publish.
  */
 export function statusDefaultOf(source: SourceChoice | null): Options["status"] {
-	return isWordPress(source) ? "draft" : "publish";
+	return isDraftKind(source) ? "draft" : "publish";
 }
 
 /** Whether the draft's job shows the WordPress publish warning (connectors.md §2.18.5, D43). */
@@ -699,11 +705,13 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 		}
 		case "optionsChanged":
 			return { ...state, options: { ...state.options, ...action.patch } };
-		case "publicFilterInserted":
+		case "publicFilterInserted": {
+			const filter = guardFilterOf(state.source);
+			if (filter === undefined) return state;
 			return {
 				...state,
-				sourceBlock: { ...state.sourceBlock, filter: WORDPRESS_PUBLIC_FILTER },
-				wizardFilter: WORDPRESS_PUBLIC_FILTER,
+				sourceBlock: { ...state.sourceBlock, filter },
+				wizardFilter: filter,
 				options: {
 					...state.options,
 					status: state.options.status === "draft" ? "publish" : state.options.status,
@@ -713,6 +721,7 @@ function reduce(state: WizardState, action: WizardAction): WizardState {
 					},
 				},
 			};
+		}
 		case "publishWarningDismissed":
 			return { ...state, publishWarningDismissed: true };
 		case "optionsInputChecked":

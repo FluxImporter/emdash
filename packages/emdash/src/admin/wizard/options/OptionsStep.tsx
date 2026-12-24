@@ -13,6 +13,7 @@ import { StepHeader } from "../StepHeader.js";
 import {
 	defaultTemplateName,
 	fromTemplate,
+	guardFilterOf,
 	isEdited,
 	mappingNamesOf,
 	type Options,
@@ -393,7 +394,11 @@ export function OptionsStep() {
 				<Radio.Item label={t(M.statusDraft)} value="draft" />
 				<Radio.Item label={t(M.statusSchedule)} value="schedule" />
 			</Radio.Group>
-			<WizardPublishWarning onAlternative={insertPublicFilter} />
+			<WizardPublishWarning
+				{...(guardFilterOf(state.source) === undefined
+					? {}
+					: { onAlternative: insertPublicFilter })}
+			/>
 
 			{options.status === "schedule" ? (
 				<div className="space-y-4">

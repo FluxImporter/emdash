@@ -83,7 +83,7 @@ export type CreateJobInput = {
 	sourceUploadId?: string;
 	/** XLSX: the converted sheet's header names, checked like CSV columns. */
 	columns?: string[];
-	/** XLSX: warnings from the conversion, stored before the job's own. */
+	/** Warnings stored before the job's own: an XLSX conversion's, a WordPress job's (D43). */
 	warnings?: string[];
 	/** The site's timezone setting, for templates with `tz: "site"`; UTC when absent. */
 	siteTimezone?: string;

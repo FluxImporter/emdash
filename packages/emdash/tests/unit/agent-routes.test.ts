@@ -6,6 +6,7 @@ import { PASTE_MAX_BYTES, ServiceError, stagePaste } from "../../src/plugin/serv
 import { createJobFrom, withScheduledServices } from "../../src/plugin/services.js";
 import type { JobSummary, StepReply } from "../../src/plugin/summaries.js";
 import type { SavedResult } from "../../src/plugin/templates.js";
+import { WORDPRESS_PUBLIC_FILTER, WORDPRESS_PUBLISH_WARNING } from "../../src/plugin/wordpress.js";
 import { FakeStorage, MemoryKv, makeDeps } from "./fakes.js";
 
 // As template-routes.test.ts: the runtime and plugin storage are the engine's fakes. The batch
@@ -437,6 +438,156 @@ describe("the M6c agent routes", () => {
 		await sources.put("S1", { id: "S1", name: "Feed", url: "https://feeds.example/a.csv" });
 		const feed = await call<{ job: JobSummary }>("jobs/plan", { templateId, sourceId: "S1" });
 		expect((await storedJob(feed.job.id))?.publish).toBe(true);
+	});
+
+	describe("the WordPress publish warning, on every job (connectors.md §2.18.5, D43)", () => {
+		const FILTER = WORDPRESS_PUBLIC_FILTER;
+		const guardedTemplate = {
+			...template,
+			source: { format: "csv", filter: FILTER },
+			rules: { owner: "blog", missing: { action: "unpublish" } },
+		};
+		const warningsOf = async (id: string) => (await storedJob(id))?.warnings ?? [];
+
+		beforeEach(async () => {
+			state.feedUpload = (await stagePaste(storage, CSV)).uploadId;
+			await sources.put("S1", { id: "S1", name: "Blog", kind: "wordpress", config: {} });
+		});
+
+		/** A template saved with the wizard's filter and unpublish rule, as the wizard saves it. */
+		const saveGuarded = async () =>
+			(
+				await call<SavedResult>("templates/create", {
+					name: "Blog",
+					template: guardedTemplate,
+					wizardFilter: true,
+				})
+			).template.id;
+
+		const create = (input: Record<string, unknown>) =>
+			plugin.routes["jobs/create"]!.handler(
+				context(plugin.routes["jobs/create"]!.input!.parse(input)),
+			) as Promise<Job>;
+
+		it("jobs/create (the wizard and the CLI) warns for a publishing job, never for a draft", async () => {
+			const templateId = await saveTemplate();
+			const published = await create({ sourceId: "S1", templateId, dryRun: true, publish: true });
+			expect(await warningsOf(published.id)).toContain(WORDPRESS_PUBLISH_WARNING);
+			const drafted = await create({ sourceId: "S1", templateId, dryRun: true });
+			expect(drafted.publish).toBe(false);
+			expect(await warningsOf(drafted.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+			// An upload of another source's data, or a URL source, never warns.
+			await sources.put("S1", { id: "S1", name: "Feed", url: "https://feeds.example/a.csv" });
+			const feed = await create({ sourceId: "S1", templateId, dryRun: true, publish: true });
+			expect(await warningsOf(feed.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+		});
+
+		it("a re-run of a source's staged file warns as well", async () => {
+			const templateId = await saveTemplate();
+			const rerun = await create({
+				sourceId: "S1",
+				reuseStaged: true,
+				dryRun: true,
+				templateId,
+				publish: true,
+			});
+			expect(await warningsOf(rerun.id)).toContain(WORDPRESS_PUBLISH_WARNING);
+		});
+
+		it("the agent's jobs/plan and jobs/start (the MCP tools) warn, and its dry run runs no missing phase", async () => {
+			const guarded = await saveGuarded();
+			// The agent's dry run turns the missing phase off, so even a guarded template warns.
+			const { job } = await call<{ job: JobSummary }>("jobs/plan", {
+				templateId: guarded,
+				sourceId: "S1",
+				publish: true,
+			});
+			expect(await warningsOf(job.id)).toContain(WORDPRESS_PUBLISH_WARNING);
+			const plain = await saveTemplate();
+			const dry = await call<{ job: JobSummary }>("jobs/plan", {
+				templateId: plain,
+				sourceId: "S1",
+				publish: true,
+			});
+			await drive(dry.job.id);
+			const started = await call<{ job: JobSummary }>("jobs/start", { dryRunId: dry.job.id });
+			expect(await warningsOf(started.job.id)).toContain(WORDPRESS_PUBLISH_WARNING);
+		});
+
+		it("a schedule's launch warns, and its override that turns missing off unguards the template", async () => {
+			const templateId = await saveGuarded();
+			const ctx = context({});
+			const launch = (extra: Record<string, unknown>) =>
+				withScheduledServices(ctx, (services) =>
+					createJobFrom(ctx, services, {
+						sourceId: "S1",
+						templateId,
+						dryRun: false,
+						origin: "schedule",
+						scheduleId: "SCH1",
+						scheduled: "open",
+						publish: true,
+						...extra,
+					}),
+				) as Promise<Job>;
+			const guarded = await launch({});
+			expect(await warningsOf(guarded.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+			const lowered = await launch({ missing: { maxPercent: 10 } });
+			expect(await warningsOf(lowered.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+			const off = await launch({ missing: false });
+			expect(await warningsOf(off.id)).toContain(WORDPRESS_PUBLISH_WARNING);
+		});
+
+		it("a template is guarded only by the filter the wizard inserted, until it is edited", async () => {
+			const guarded = await saveGuarded();
+			const safe = await create({
+				sourceId: "S1",
+				templateId: guarded,
+				dryRun: true,
+				publish: true,
+			});
+			expect(await warningsOf(safe.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+			// The same template saved without the wizard's record isn't guarded.
+			const { template: typed } = await call<SavedResult>("templates/create", {
+				name: "Typed",
+				template: guardedTemplate,
+			});
+			const unrecorded = await create({
+				sourceId: "S1",
+				templateId: typed.id,
+				dryRun: true,
+				publish: true,
+			});
+			expect(await warningsOf(unrecorded.id)).toContain(WORDPRESS_PUBLISH_WARNING);
+			// An inline template has no record either.
+			const inline = await create({
+				sourceId: "S1",
+				template: guardedTemplate,
+				dryRun: true,
+				publish: true,
+			});
+			expect(await warningsOf(inline.id)).toContain(WORDPRESS_PUBLISH_WARNING);
+		});
+
+		it("a dismissal persists for the template without any other edit, and silences every job", async () => {
+			const templateId = await saveTemplate();
+			const before = (await templates.get(templateId)) as { revision: number };
+			expect(await call("templates/dismiss-publish-warning", { id: templateId })).toEqual({
+				dismissed: true,
+			});
+			expect(await templates.get(templateId)).toMatchObject({
+				revision: before.revision,
+				publishWarningDismissed: true,
+			});
+			const job = await create({ sourceId: "S1", templateId, dryRun: true, publish: true });
+			expect(await warningsOf(job.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+			const { job: planned } = await call<{ job: JobSummary }>("jobs/plan", {
+				templateId,
+				sourceId: "S1",
+				publish: true,
+			});
+			expect(await warningsOf(planned.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+		});
 	});
 
 	it("stores jobs/create's minRecords on the job", async () => {
