@@ -1086,25 +1086,57 @@ describe("allowPrivateNetwork", () => {
 		expect(allowPrivateNetwork(true, null)).toBe(false);
 	});
 
-	it("isDev takes only true as development, for every route that asks (ruling 12-24)", () => {
+	it("isDev takes only true as development (ruling 12-24)", () => {
 		expect(isDev(true)).toBe(true);
 		for (const dev of [false, "1", "0", "false", "true", "development", 1, null]) {
 			expect(isDev(dev)).toBe(false);
 		}
-		// The sign-in routes, sources/kinds and credentials/set read development through isDev,
-		// never import.meta.env.DEV itself, so a DEV string a build inlined opens none of them.
+	});
+
+	it("says once, in development, why a DEV that isn't a boolean keeps the dev-only paths closed (review M8)", () => {
+		const warn = vi.fn();
+		expect(isDev("1", "production", warn)).toBe(false);
+		expect(isDev(true, "development", warn)).toBe(true);
+		expect(isDev(false, "development", warn)).toBe(false);
+		expect(warn).not.toHaveBeenCalled();
+		expect(isDev("1", "development", warn)).toBe(false);
+		expect(isDev("true", "development", warn)).toBe(false);
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(warn.mock.calls[0]?.[0]).toMatch(/import\.meta\.env\.DEV is "1".*Unset DEV/s);
+	});
+
+	it("reads import.meta only in astro/config.ts, so every route asks isDev (review M6)", () => {
+		// Comments are dropped first; then any reach for import.meta counts: a property, a bracket,
+		// optional chaining, destructuring or an alias, across lines too. Only .url, .dirname and
+		// .filename are harmless.
 		const src = join(import.meta.dirname, "../../src");
 		const reads = readdirSync(src, { recursive: true, encoding: "utf8" })
-			.filter((f) => /\.tsx?$/.test(f))
-			.filter((f) =>
-				readFileSync(join(src, f), "utf8")
-					.split("\n")
-					.some(
-						(line) => !/^\s*(\*|\/\/|\/\*)/.test(line) && /import\.meta\.env\.DEV\b/.test(line),
-					),
-			)
-			.map((f) => f.split(sep).join("/"));
-		expect(reads).toEqual(["astro/config.ts"]);
+			.filter((f) => /\.(m?[jt]sx?|astro)$/.test(f))
+			.filter((f) => f.split(sep).join("/") !== "astro/config.ts")
+			.filter((f) => {
+				const code = readFileSync(join(src, f), "utf8")
+					.replace(/\/\*[\s\S]*?\*\//g, "")
+					.replace(/\/\/[^\n]*/g, "");
+				return /\bimport\s*\.\s*meta\b(?!\s*\.\s*(url|dirname|filename)\b)/.test(code);
+			});
+		expect(reads).toEqual([]);
+		// The check itself catches the forms the review listed.
+		const caught = (code: string) =>
+			/\bimport\s*\.\s*meta\b(?!\s*\.\s*(url|dirname|filename)\b)/.test(code);
+		for (const code of [
+			"import.meta.env.DEV",
+			'import.meta.env["DEV"]',
+			"import.meta.env?.DEV",
+			"const { DEV } = import.meta.env",
+			"const env = import.meta.env",
+			"const m = import.meta",
+			"import\n\t.meta\n\t.env.PROD",
+			"!import.meta.env.PROD",
+			"import.meta.env.MODE",
+		]) {
+			expect(caught(code)).toBe(true);
+		}
+		expect(caught("new URL('.', import.meta.url)")).toBe(false);
 	});
 
 	it("is off when fluxImporterRoutes() did not set it", () => {

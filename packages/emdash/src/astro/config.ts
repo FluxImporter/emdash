@@ -22,13 +22,27 @@ export function maxXlsxBytes(): number {
 	return Math.min(XLSX_MAX_BYTES, maxSourceBytes());
 }
 
+let devWarned = false;
+
 /**
  * Whether the code runs in development. A production build replaces `import.meta.env.DEV` with
  * `false`. Only `true` counts: a `DEV` variable in the build's environment (`DEV=0`, or Vitest's
  * `DEV=1`) is inlined as a string, which is never development (Task 11 review I1). Every check
- * that relaxes a rule in development reads it here, never `import.meta.env.DEV` itself.
+ * that relaxes a rule in development reads it here, never `import.meta.env.DEV` itself. In
+ * development (`mode`), a `DEV` that isn't a boolean is reported once with `warn`, since the
+ * errors it causes name the rule, not the cause (dialog-lists review M8).
  */
-export function isDev(dev: unknown = import.meta.env.DEV): boolean {
+export function isDev(
+	dev: unknown = import.meta.env.DEV,
+	mode: unknown = import.meta.env.MODE,
+	warn: (message: string) => void = console.warn,
+): boolean {
+	if (!devWarned && mode === "development" && dev !== undefined && typeof dev !== "boolean") {
+		devWarned = true;
+		warn(
+			`Flux Importer: import.meta.env.DEV is ${JSON.stringify(dev)}, not true, usually because a DEV variable is set in the environment or a .env file. Flux Importer treats only true as development, so its development-only rules stay off, such as fluxImporterRoutes({ allowPrivateNetwork: true }). Unset DEV to turn them on.`,
+		);
+	}
 	return dev === true;
 }
 
