@@ -719,11 +719,12 @@ Wave 5 train 5B adds (design appendix §10.3, whose text the first three items k
   `publish, private`). An unchanged field keeps the stored list as it is. A changed field is saved as a list: the text
   split on commas, each piece trimmed, empty pieces dropped (`publish, private, draft` saves all three). A blank
   field (nothing left once split) removes the key from the config, so the provider's default applies: `statuses`
-  falls back to `["publish"]`, and no `meta` means no meta keys. The removal wins over keeping an unchanged field: a
-  stored `[]` that showed blank is removed too (ruling 12-24). Items are separated by commas, so an item that
-  contains a comma can't be edited in the dialog; an unchanged field keeps it exactly. A new source, and a field
-  whose stored value isn't a list of strings, keep the rules for text: the dialog sends the text, and the provider
-  splits it (as `wordpress` does).
+  falls back to `["publish"]`, and no `meta` means no meta keys (ruling 12-24). An untouched field whose stored list
+  is empty stays as stored, since providers store `meta: []` by default; typing a blank (`" , "`) into it still
+  removes the key. Items are separated by commas, so an item that contains a comma can't be edited in the dialog;
+  an unchanged field keeps it exactly. A required field that shows a stored list counts as filled only when
+  something is left once split. A new source, and a field whose stored value isn't a list of strings (`[1, 2]`), keep
+  the rules for text: the dialog sends the text, and the provider splits it (as `wordpress` does).
 - **The picker reader.** Pickers read an upload with `ProviderContext.readFile(value)` on EmDash, given the object
   from the picker request's `config`, and `FileFields::pickerPath($value)` on WordPress (a core class the 5B free
   release adds for Pro's picker routes; the 5B free task fixes its namespace), which give the same read-only stream

@@ -157,9 +157,9 @@ function typedValue(f: ProviderFormField, value: string): string | number | unde
  * writes only the fields changed since it opened, so keys the form doesn't show stay as they are.
  * A blank text or number field is left out. A text field that shows a stored list of strings
  * saves a list when it changes, the pieces between commas, and removes the key when it is blank,
- * so the provider's default applies (connectors.md §2.8). A forgotten read-only value is dropped, and
- * so is every read-only value when `host` or `port` changes: a pin belongs to the server it came
- * from.
+ * so the provider's default applies; an untouched empty list stays as stored (connectors.md §2.8).
+ * A forgotten read-only value is dropped, and so is every read-only value when `host` or `port`
+ * changes: a pin belongs to the server it came from.
  */
 function configOf(
 	form: ProviderForm,
@@ -184,14 +184,18 @@ function configOf(
 			continue;
 		}
 		const value = values.fields[f.name] ?? "";
-		const storedList = f.type === "text" && isTextList(stored?.[f.name]);
-		// A blank field that showed a stored list removes it, even when it showed blank (ruling
-		// 12-24), so the provider's default applies.
+		const unchanged = initial !== undefined && value === initial.fields[f.name];
+		const storedValue = stored?.[f.name];
+		const storedList = f.type === "text" && isTextList(storedValue);
+		// A blank field that showed a stored list removes it, so the provider's default applies
+		// (ruling 12-24). An untouched empty list stays as stored: Pro's parsers always store
+		// `meta: []`, which must not look edited (dialog-lists review I1).
 		if (storedList && typeof value === "string" && listOf(value).length === 0) {
+			if (unchanged && storedValue.length === 0) continue;
 			delete config[f.name];
 			continue;
 		}
-		if (initial !== undefined && value === initial.fields[f.name]) continue;
+		if (unchanged) continue;
 		if (typeof value === "boolean") config[f.name] = value;
 		else if (storedList) config[f.name] = listOf(value as string);
 		else {
@@ -315,6 +319,10 @@ export function providerReady(
 			const typed = typedValue(f, value);
 			if (typed === undefined) return !f.required;
 			return typeof typed === "string" || Number.isFinite(typed);
+		}
+		// A field that shows a stored list is blank when nothing is left once split (" , ").
+		if (f.type === "text" && isTextList(stored?.[f.name])) {
+			return !f.required || listOf(value).length > 0;
 		}
 		return !f.required || value.trim() !== "";
 	});

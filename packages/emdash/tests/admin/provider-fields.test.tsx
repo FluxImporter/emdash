@@ -941,7 +941,7 @@ describe("ProviderFields: stored lists in text fields (connectors.md section 2.8
 		expect(save(seen.values)).toEqual(withoutLists);
 	});
 
-	it("removes a blank list field even when it showed blank: an empty or comma-only list", () => {
+	it("keeps an untouched empty list as stored, and removes it once typed blank (dialog-lists review I1)", () => {
 		const empty = { ...STORED, meta: [] };
 		const values = initialValues(WORDPRESS, empty);
 		expect(values.fields.meta).toBe("");
@@ -952,10 +952,25 @@ describe("ProviderFields: stored lists in text fields (connectors.md section 2.8
 				credentials: [],
 				sources: [],
 			}).config;
+		// Pro's parsers always store meta: [], so an untouched field must not look edited.
+		expect(config(initialValues(WORDPRESS, empty))).toEqual(empty);
+		values.fields.meta = " , ";
 		const { meta: _meta, ...withoutMeta } = STORED;
 		expect(config(values)).toEqual(withoutMeta);
-		values.fields.meta = " , ";
-		expect(config(values)).toEqual(withoutMeta);
+	});
+
+	it("doesn't count a comma-only stored-list field as filled for a required field (review M3)", () => {
+		const required: ProviderForm = {
+			label: "WordPress",
+			fields: [{ name: "statuses", label: "Statuses", type: "text", required: true }],
+		};
+		const stored = { statuses: ["publish"] };
+		const values = initialValues(required, stored);
+		expect(providerReady(required, values, stored)).toBe(true);
+		values.fields.statuses = " , ";
+		expect(providerReady(required, values, stored)).toBe(false);
+		values.fields.statuses = "draft";
+		expect(providerReady(required, values, stored)).toBe(true);
 	});
 
 	it("keeps an unchanged item that holds a comma exactly", () => {
