@@ -568,14 +568,18 @@ function CredentialForm(props: {
 		setError(null);
 		let saved = false;
 		try {
+			// The entry this save replaces, as listed: an Add under a taken name replaces it too, and
+			// its notice names that sign-in's provider, not the form's.
+			const replaced = queryClient
+				.getQueryData<readonly CredentialInfo[]>(queryKeys.credentials)
+				?.find((c) => c.name === name);
 			const answer = await api.setCredential(input() as Parameters<typeof api.setCredential>[0]);
 			void queryClient.invalidateQueries({ queryKey: queryKeys.credentials });
 			announce(t(M.credSaved, { name }));
 			// A save that dropped a connected sign-in whose grant couldn't be revoked (§10.5).
 			if (answer.revoke === "failed" || answer.revoke === "unavailable") {
-				props.onNotRevoked(
-					t(M.credNotRevoked, { name, instruction: removeAccess(t, props.initial.profile) }),
-				);
+				const profile = replaced?.profile ?? props.initial.profile;
+				props.onNotRevoked(t(M.credNotRevoked, { name, instruction: removeAccess(t, profile) }));
 			}
 			saved = true;
 		} catch (err) {

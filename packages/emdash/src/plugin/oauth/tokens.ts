@@ -374,14 +374,15 @@ export function createTokenSource(
 		// Past the write's deadline the lock is kept, so no second refresh starts with the old token.
 		let keepLock = false;
 		try {
-			// Step 2: another holder may have refreshed while this one waited.
+			// Step 2: another holder may have refreshed while this one waited. A sign-in marked for
+			// Reconnect meanwhile (a 401 with no refresh token keeps its tokens) gives none of them.
 			const c = await oauthCredentialOf(deps.settings, name);
+			if (c.kind === "oauth2-code" && c.needsReconnect) throw reconnect(name);
 			if (c.tokens && c.tokens.accessToken !== stale && fresh(c.tokens, now())) {
 				return give(c.tokens.accessToken);
 			}
 			const identity = await oauthIdentity(c);
 			if (c.kind === "oauth2-code") {
-				if (c.needsReconnect) throw reconnect(name);
 				if (!c.tokens?.refreshToken) {
 					// A sign-in with no refresh token, expiring or refused (a 401): the listing shows
 					// Reconnect. The tokens are kept, so a later delete can still revoke the grant and

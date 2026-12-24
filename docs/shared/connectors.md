@@ -4720,14 +4720,16 @@ touches storage.
 
 **`get()`** first calls the protocol's `require(context)`, the licence gate, so the free URL source can't use or refresh
 a token without an active licence. It then answers the stored access token while `expiresAt` is more than 60 s away
-(`OAUTH_TOKEN_SKEW_MS`). Otherwise it runs these steps, in order:
+(`OAUTH_TOKEN_SKEW_MS`), or, when the fetch has too little time left to refresh (under 40 s, section 10.4), while it
+hasn't expired yet. Otherwise it runs these steps, in order:
 
 1. Take the credential's lock.
    - EmDash: `oauth:lock:<name>` in the core's KV, by `compareAndSet`.
    - WordPress: `OptionLock`, constructed with a 90 s TTL.
    - The lock lasts 90 s with no renewal. A token request is capped at 30 s, and the write has until 10 s before the
      lock expires, so the holder always finishes or gives up first.
-2. Re-read the token state. If another holder refreshed while this one waited, use its token and stop.
+2. Re-read the token state. A sign-in marked `needsReconnect` stops here with Reconnect. If another holder refreshed
+   while this one waited, use its token and stop.
 3. Call the extension: `refresh({ credential, clientSecret, refreshToken, fetch })` for `oauth2-code`, or
    `clientCredentials({ credential, clientSecret, fetch })` for `oauth2-client`. `fetch` is the core's guarded fetch.
 4. Write the answer (section 10.4). The write retries until it lands; only a changed identity drops it. The new state
