@@ -482,11 +482,21 @@ describe("oauth/complete", () => {
 });
 
 describe("oauth/disconnect", () => {
-	it("revokes a google sign-in first, then deletes the tokens even when the revoke throws", async () => {
+	it("revokes a google sign-in first and says so", async () => {
 		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
-		protocol.revoke.mockRejectedValueOnce(new Error("400 invalid_token"));
 		expect(await disconnectCredential(deps(), { credential: "sheets" })).toEqual({
 			disconnected: true,
+			revoke: "revoked",
+		});
+		expect(await tokensOf(settings, "sheets")).toBeUndefined();
+	});
+
+	it("deletes the tokens even when the revoke throws, and reports it failed", async () => {
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
+		protocol.revoke.mockRejectedValueOnce(new Error("Couldn't revoke the sign-in"));
+		expect(await disconnectCredential(deps(), { credential: "sheets" })).toEqual({
+			disconnected: true,
+			revoke: "failed",
 		});
 		expect(protocol.revoke).toHaveBeenCalledWith(
 			expect.objectContaining({ token: "fixture-refresh" }),
@@ -508,11 +518,22 @@ describe("oauth/disconnect", () => {
 		);
 	});
 
-	it("deletes a generic sign-in's tokens without revoking", async () => {
+	it("deletes a generic sign-in's tokens without revoking, and reports it unavailable", async () => {
 		await saveOAuth(settings, "api", CODE_CREDENTIAL, fixtureTokens());
-		await disconnectCredential(deps(), { credential: "api" });
+		expect(await disconnectCredential(deps(), { credential: "api" })).toEqual({
+			disconnected: true,
+			revoke: "unavailable",
+		});
 		expect(protocol.revoke).not.toHaveBeenCalled();
 		expect(await tokensOf(settings, "api")).toBeUndefined();
+	});
+
+	it("says nothing of a revoke when there was no sign-in", async () => {
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL);
+		expect(await disconnectCredential(deps(), { credential: "sheets" })).toEqual({
+			disconnected: true,
+		});
+		expect(protocol.revoke).not.toHaveBeenCalled();
 	});
 });
 

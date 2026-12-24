@@ -97,8 +97,14 @@ export function Credentials(props: {
 	const [busy, setBusy] = useState(false);
 	const [rowError, setRowError] = useState<unknown>(null);
 	const [working, setWorking] = useState<string | null>(null);
-	// A sign-in deleted or re-identified without its grant revoked (connectors.md §10.5).
+	// A sign-in deleted, disconnected or re-identified without its grant revoked (§10.5).
 	const [notice, setNotice] = useState<string | null>(null);
+	const showNotice = (message: string) => {
+		setRowError(null);
+		setNotice(message);
+	};
+	const notRevoked = (name: string, profile: string | undefined) =>
+		showNotice(t(M.credNotRevoked, { name, instruction: removeAccess(t, profile) }));
 
 	const usedBy = (credential: string) =>
 		props.sources.filter((s) => credentialsOf(s).includes(credential)).map((s) => s.name);
@@ -113,10 +119,7 @@ export function Credentials(props: {
 			announce(t(M.credDeleted, { name: deleting }));
 			const row = props.rows.find((c) => c.name === deleting);
 			if (answer.revoke === "failed" || answer.revoke === "unavailable") {
-				setRowError(null);
-				setNotice(
-					t(M.credNotRevoked, { name: deleting, instruction: removeAccess(t, row?.profile) }),
-				);
+				notRevoked(deleting, row?.profile);
 			}
 			setDeleting(null);
 		} catch (err) {
@@ -145,9 +148,12 @@ export function Credentials(props: {
 		setRowError(null);
 		setWorking(name);
 		try {
-			await api.oauthDisconnect({ credential: name });
+			const answer = await api.oauthDisconnect({ credential: name });
 			void queryClient.invalidateQueries({ queryKey: queryKeys.credentials });
 			announce(t(M.disconnected, { name }));
+			if (answer.revoke === "failed" || answer.revoke === "unavailable") {
+				notRevoked(name, props.rows.find((c) => c.name === name)?.profile);
+			}
 		} catch (err) {
 			setRowError(err);
 		} finally {
@@ -289,6 +295,7 @@ export function Credentials(props: {
 			<CredentialDialog
 				{...dialog}
 				oauth={oauth}
+				onNotRevoked={showNotice}
 				onClose={() => setDialog((d) => ({ ...d, open: false }))}
 			/>
 			{deleting === null ? null : (
@@ -410,6 +417,11 @@ export function CredentialDialog(props: {
 	/** Counts the openings: each one starts an empty form. */
 	opening: number;
 	oauth: OAuthAvailability | null;
+	/**
+	 * Shows, where the opener can (a visible banner), that a save dropped a connected sign-in
+	 * whose grant wasn't revoked, with how to remove its access (connectors.md §10.5).
+	 */
+	onNotRevoked(message: string): void;
 	onClose(): void;
 }) {
 	const t = useT();
@@ -438,6 +450,7 @@ export function CredentialDialog(props: {
 					oauth={props.oauth}
 					busy={busy}
 					setBusy={setBusy}
+					onNotRevoked={props.onNotRevoked}
 					onClose={props.onClose}
 				/>
 			</Dialog>
@@ -461,6 +474,7 @@ function CredentialForm(props: {
 	oauth: OAuthAvailability | null;
 	busy: boolean;
 	setBusy(busy: boolean): void;
+	onNotRevoked(message: string): void;
 	onClose(): void;
 }) {
 	const t = useT();
@@ -559,7 +573,7 @@ function CredentialForm(props: {
 			announce(t(M.credSaved, { name }));
 			// A save that dropped a connected sign-in whose grant couldn't be revoked (§10.5).
 			if (answer.revoke === "failed" || answer.revoke === "unavailable") {
-				announce(
+				props.onNotRevoked(
 					t(M.credNotRevoked, { name, instruction: removeAccess(t, props.initial.profile) }),
 				);
 			}

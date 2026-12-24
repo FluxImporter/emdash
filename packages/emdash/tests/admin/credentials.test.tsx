@@ -28,6 +28,14 @@ const SIGN_IN = {
 	connected: false,
 };
 
+/** Shown on screen, not only in the screen-reader live region (jsdom has no CSS to hide it). */
+async function shownText(text: string): Promise<HTMLElement> {
+	const matches = await screen.findAllByText(text);
+	const shown = matches.filter((el) => el.closest(".sr-only") === null);
+	expect(shown).toHaveLength(1);
+	return shown[0] as HTMLElement;
+}
+
 function setup(table: Record<string, RouteHandler>) {
 	const routes = mockRoutes({
 		"sources/list": () => page([sourceRow()]),
@@ -347,10 +355,115 @@ describe("OAuth credentials", () => {
 			expect(bodies(calls, "credentials/delete")).toEqual([{ name: "sheets-login" }]),
 		);
 		expect(
-			await screen.findByText(
+			await shownText(
 				"The sign-in of sheets-login wasn't revoked. Remove its access in your Google account.",
 			),
 		).toBeVisible();
+	});
+
+	it("Disconnect shows the remove-access notice when the grant wasn't revoked", async () => {
+		const { user } = setup({
+			"credentials/list": () => [{ ...SIGN_IN, connected: true }],
+			"oauth/disconnect": () => ({ disconnected: true, revoke: "failed" }),
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Disconnect the credential sheets-login" }),
+		);
+		expect(
+			await shownText(
+				"The sign-in of sheets-login wasn't revoked. Remove its access in your Google account.",
+			),
+		).toBeVisible();
+	});
+
+	it("Disconnect shows no notice when the grant was revoked", async () => {
+		const { user, calls } = setup({
+			"credentials/list": () => [{ ...SIGN_IN, connected: true }],
+			"oauth/disconnect": () => ({ disconnected: true, revoke: "revoked" }),
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Disconnect the credential sheets-login" }),
+		);
+		await waitFor(() => expect(bodies(calls, "oauth/disconnect")).toHaveLength(1));
+		expect(
+			await screen.findByText("Disconnected the credential sheets-login."),
+		).toBeInTheDocument();
+		expect(screen.queryByText(/wasn't revoked/)).toBeNull();
+	});
+
+	it("an edit that drops a sign-in shows its remove-access notice visibly", async () => {
+		const shop = {
+			name: "shop-login",
+			kind: "oauth2-code",
+			profile: "shopify",
+			shop: "flux-fixture.myshopify.com",
+			connected: true,
+		};
+		const { user, calls } = setup({
+			"credentials/list": () => [shop],
+			"credentials/set": () => ({ ...shop, connected: false, revoke: "unavailable" }),
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Replace the credential shop-login" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.type(within(dialog).getByLabelText("Client ID"), "flux-fixture-client");
+		await user.type(within(dialog).getByLabelText("Client secret"), "test-secret-not-real");
+		await user.click(within(dialog).getByRole("button", { name: "Save credential" }));
+		await waitFor(() => expect(bodies(calls, "credentials/set")).toHaveLength(1));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(
+			await shownText(
+				"The sign-in of shop-login wasn't revoked. Uninstall the app in your Shopify admin to remove its access.",
+			),
+		).toBeVisible();
+	});
+
+	it("a credential saved from the source dialog shows its remove-access notice there", async () => {
+		const sheets = {
+			kind: "sheets",
+			label: "Google Sheets",
+			form: {
+				label: "Google Sheets",
+				format: "jsonl",
+				fields: [
+					{
+						name: "login",
+						label: "Google account",
+						type: "credential",
+						kinds: ["oauth2-code"],
+						profile: "google",
+						required: true,
+					},
+				],
+			},
+		};
+		const { user, calls } = setup({
+			"sources/kinds": () => ({ ...PRO_KINDS, kinds: [sheets] }),
+			"credentials/list": () => [{ ...SIGN_IN, connected: true }],
+			// Added under a taken name, so it replaced a connected sign-in (connectors.md §10.5).
+			"credentials/set": () => ({ ...SIGN_IN, revoke: "failed" }),
+		});
+		await user.click(await screen.findByRole("button", { name: "Add a source" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.click(within(dialog).getByRole("combobox", { name: "Kind" }));
+		await user.click(await screen.findByRole("option", { name: "Google Sheets" }));
+		await user.click(within(dialog).getByRole("button", { name: "Add a credential" }));
+		const nested = await screen.findByRole("dialog", { name: "Add a credential" });
+		await user.type(within(nested).getByLabelText("Name"), "sheets-login");
+		await user.type(within(nested).getByLabelText("Client ID"), "flux-fixture-client");
+		await user.type(within(nested).getByLabelText("Client secret"), "test-secret-not-real");
+		await user.click(within(nested).getByRole("button", { name: "Save credential" }));
+		await waitFor(() => expect(bodies(calls, "credentials/set")).toHaveLength(1));
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Add a credential" })).toBeNull(),
+		);
+		const notice = await shownText(
+			"The sign-in of sheets-login wasn't revoked. Remove its access in your Google account.",
+		);
+		expect(within(await screen.findByRole("dialog")).getByText(notice.textContent ?? "")).toBe(
+			notice,
+		);
 	});
 
 	it("shows a failed callback's result and strips the query", async () => {

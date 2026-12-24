@@ -84,6 +84,9 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 	const [taken, setTaken] = useState(false);
 	const [savedName, setSavedName] = useState("");
 	const [failed, setFailed] = useState<{ name: string; error: unknown }[]>([]);
+	// Adding a credential here under a taken name replaces it; when that drops a connected
+	// sign-in whose grant wasn't revoked, the nested dialog's notice shows here (§10.5).
+	const [notRevoked, setNotRevoked] = useState<string | null>(null);
 
 	const trimmedName = name.trim();
 	const trimmedUrl = url.trim();
@@ -359,6 +362,17 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 							checked={alsoUpdate}
 							onCheckedChange={setAlsoUpdate}
 						/>
+						{notRevoked === null ? null : (
+							<Banner
+								variant="alert"
+								description={notRevoked}
+								action={
+									<Button variant="secondary" size="sm" onClick={() => setNotRevoked(null)}>
+										{t(M.close)}
+									</Button>
+								}
+							/>
+						)}
 						{taken ? <Banner variant="alert" description={t(M.nameTaken)} /> : null}
 						{error === null ? null : (
 							<Banner
@@ -398,6 +412,7 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 					open={adding.open}
 					opening={adding.opening}
 					oauth={oauth.data}
+					onNotRevoked={setNotRevoked}
 					onClose={() => setAdding((a) => ({ ...a, open: false }))}
 				/>
 			) : null}

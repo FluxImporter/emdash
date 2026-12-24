@@ -383,9 +383,11 @@ export function createTokenSource(
 			if (c.kind === "oauth2-code") {
 				if (c.needsReconnect) throw reconnect(name);
 				if (!c.tokens?.refreshToken) {
-					// An expired sign-in with no refresh token: the listing shows Reconnect.
+					// A sign-in with no refresh token, expiring or refused (a 401): the listing shows
+					// Reconnect. The tokens are kept, so a later delete can still revoke the grant and
+					// tells the admin how to remove its access (connectors.md §10.5).
 					if (c.tokens) {
-						await setOAuthTokens(deps.settings, name, null, identity, {
+						await setOAuthTokens(deps.settings, name, c.tokens, identity, {
 							deadline: writeDeadline(lock),
 							needsReconnect: true,
 							now,
@@ -502,6 +504,16 @@ export function createTokenSource(
 			if (c.kind === "oauth2-code" && c.needsReconnect) throw reconnect(name);
 			const tokens = c.tokens;
 			if (tokens && fresh(tokens, now())) return give(tokens.accessToken);
+			// Too late in the fetch to refresh, but not yet expired (the 60 s skew aside): it may
+			// still outlast the fetch. `invalidate()` never takes this path.
+			if (
+				tokens &&
+				tokens.expiresAt !== undefined &&
+				tokens.expiresAt > now() &&
+				refreshTooLate(deps.deadline, now())
+			) {
+				return give(tokens.accessToken);
+			}
 			if (c.kind === "oauth2-code" && !tokens) {
 				throw new ServiceError(
 					"AUTH_FAILED",

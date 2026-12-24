@@ -343,7 +343,7 @@ export const api = {
 	oauthComplete: (i: { state: string; tabSecret: string }) =>
 		callRoute<{ result: OAuthResult; code?: string; message?: string }>("oauth/complete", i),
 	oauthDisconnect: (i: { credential: string }) =>
-		callRoute<{ disconnected: true }>("oauth/disconnect", i),
+		callRoute<{ disconnected: true; revoke?: RevokeResult }>("oauth/disconnect", i),
 	/** A connected sign-in's grant is revoked first, best-effort (`revoke`, connectors.md §10.5). */
 	deleteCredential: (i: { name: string }) =>
 		callRoute<{ deleted: true; revoke?: RevokeResult }>("credentials/delete", i),

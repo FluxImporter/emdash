@@ -230,8 +230,10 @@ describe("OAuth 2.0 on Node", () => {
 	});
 
 	it("disconnects a sign-in", async () => {
+		// A generic profile has no revoke endpoint (connectors.md §10.5).
 		expect(await client.plugin("oauth/disconnect", { credential: "crm-login" })).toEqual({
 			disconnected: true,
+			revoke: "unavailable",
 		});
 		expect(await client.plugin("credentials/list", {})).toEqual(
 			expect.arrayContaining([expect.objectContaining({ name: "crm-login", connected: false })]),

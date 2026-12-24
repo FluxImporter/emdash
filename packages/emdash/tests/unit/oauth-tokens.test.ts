@@ -150,13 +150,58 @@ describe("the token source", () => {
 		expect(await needsReconnectOf(settings, "api")).toBe(false);
 	});
 
-	it("marks an expired sign-in with no refresh token as needing to reconnect", async () => {
+	it("marks an expired sign-in with no refresh token as needing to reconnect, keeping its tokens", async () => {
 		const { refreshToken: _r, ...noRefresh } = expired();
 		await saveOAuth(settings, "api", CODE_CREDENTIAL, noRefresh as OAuthTokens);
 		await expect(tokenSource("api", deps()).get()).rejects.toMatchObject({ code: "AUTH_FAILED" });
 		expect(protocol.refresh).not.toHaveBeenCalled();
 		expect(await needsReconnectOf(settings, "api")).toBe(true);
+		expect(await tokensOf(settings, "api")).toMatchObject(noRefresh);
 		expect(await kv.get("oauth:lock:api")).toBeNull();
+	});
+
+	it("a 401 on an unexpired sign-in with no refresh token marks Reconnect and keeps the tokens", async () => {
+		const { refreshToken: _r, ...noRefresh } = fixtureTokens({
+			expiresAt: FIXTURE_NOW + 3_600_000,
+		});
+		await saveOAuth(settings, "api", CODE_CREDENTIAL, noRefresh as OAuthTokens);
+		const source = tokenSource("api", deps());
+		expect(await source.get()).toBe("fixture-access");
+		await expect(source.invalidate()).rejects.toMatchObject({ code: "AUTH_FAILED" });
+		expect(protocol.refresh).not.toHaveBeenCalled();
+		expect(await needsReconnectOf(settings, "api")).toBe(true);
+		// Kept, so a later delete can still revoke the grant (connectors.md §10.5).
+		expect(await tokensOf(settings, "api")).toMatchObject(noRefresh);
+		expect(await getCredential(settings, "api")).toMatchObject({ tokens: noRefresh });
+	});
+
+	it("get() keeps an unexpired token too late in the fetch to refresh; invalidate() doesn't", async () => {
+		// 50 s left on the token (inside the 60 s skew), 30 s left in the fetch.
+		await saveOAuth(
+			settings,
+			"api",
+			CODE_CREDENTIAL,
+			fixtureTokens({ expiresAt: FIXTURE_NOW + 50_000 }),
+		);
+		const source = tokenSource("api", deps({ deadline: FIXTURE_NOW + 30_000 }));
+		expect(await source.get()).toBe("fixture-access");
+		await expect(source.invalidate()).rejects.toMatchObject({
+			code: "CONNECT_FAILED",
+			status: 503,
+		});
+		expect(protocol.refresh).not.toHaveBeenCalled();
+	});
+
+	it("get() still refuses an expired token too late in the fetch to refresh", async () => {
+		await saveOAuth(
+			settings,
+			"api",
+			CODE_CREDENTIAL,
+			fixtureTokens({ expiresAt: FIXTURE_NOW - 1 }),
+		);
+		const source = tokenSource("api", deps({ deadline: FIXTURE_NOW + 30_000 }));
+		await expect(source.get()).rejects.toMatchObject({ code: "CONNECT_FAILED", status: 503 });
+		expect(protocol.refresh).not.toHaveBeenCalled();
 	});
 
 	it("a refresh answered after the fetch's deadline still writes the rotated token", async () => {
@@ -174,7 +219,13 @@ describe("the token source", () => {
 	});
 
 	it("no refresh starts within 40 s of the fetch's deadline; protocol.refresh isn't called", async () => {
-		await saveOAuth(settings, "api", CODE_CREDENTIAL, expired());
+		// Expired, so get() can't fall back on it (an unexpired one would be answered as it is).
+		await saveOAuth(
+			settings,
+			"api",
+			CODE_CREDENTIAL,
+			fixtureTokens({ expiresAt: FIXTURE_NOW - 1 }),
+		);
 		const deadline = FIXTURE_NOW + 39_999;
 		await expect(tokenSource("api", deps({ deadline })).get()).rejects.toMatchObject({
 			code: "CONNECT_FAILED",
@@ -585,9 +636,10 @@ describe("token fixtures, the core's layer", () => {
 					sleep: clock.sleep,
 				};
 				const token = fixture.stored?.refreshToken ?? fixture.stored?.accessToken;
-				// Disconnect deletes the tokens either way.
+				// Disconnect deletes the tokens either way, and reports the revoke as delete does.
 				expect(await disconnectCredential(signInDeps, { credential: fixture.name })).toEqual({
 					disconnected: true,
+					revoke: expected.revoke,
 				});
 				expect(protocol.revoke).toHaveBeenCalledWith(expect.objectContaining({ token }));
 				expect(await tokensOf(settings, fixture.name)).toBeUndefined();

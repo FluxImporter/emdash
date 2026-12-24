@@ -319,14 +319,15 @@ export async function completeSignIn(
 }
 
 /**
- * Disconnect (connectors.md §10.5): for `google`, the protocol's `revoke` first, whatever it
- * answers (the refresh token, else the access token); then the tokens are deleted, under the
- * credential's lock.
+ * Disconnect (connectors.md §10.5): for `google`, the protocol's `revoke` first (the refresh
+ * token, else the access token); then the tokens are deleted either way, under the credential's
+ * lock. For a connected sign-in the answer reports the revoke as delete does (`revoked`, `failed`
+ * or `unavailable`), so the admin can say how to remove the access when it wasn't revoked.
  */
 export async function disconnectCredential(
 	deps: SignInDeps,
 	input: { credential: string },
-): Promise<{ disconnected: true }> {
+): Promise<{ disconnected: true; revoke?: RevokeResult }> {
 	const now = deps.now ?? Date.now;
 	const sleep = deps.sleep ?? sleeper;
 	const protocol = requireProtocol(deps.protocol);
@@ -339,7 +340,8 @@ export async function disconnectCredential(
 	let keepLock = false;
 	try {
 		const c = await oauthCredentialOf(deps.settings, input.credential);
-		await revokeWith(protocol, deps.fetch, c);
+		const signedIn = c.kind === "oauth2-code" && c.tokens !== undefined;
+		const revoke = await revokeWith(protocol, deps.fetch, c);
 		try {
 			await setOAuthTokens(deps.settings, input.credential, null, await oauthIdentity(c), {
 				deadline: writeDeadline(lock),
@@ -351,7 +353,7 @@ export async function disconnectCredential(
 			keepLock = true;
 			throw e;
 		}
-		return { disconnected: true };
+		return signedIn ? { disconnected: true, revoke } : { disconnected: true };
 	} finally {
 		if (!keepLock) await releaseLock(deps.kv, lock);
 	}

@@ -4693,6 +4693,8 @@ a local development site can connect to a provider that accepts a `localhost` re
     still held then, so no second refresh can start with the old token.
   - The fetch's deadline stops a refresh from starting (none starts with less than 40 s left: the 30 s token request
     plus the 10 s write margin, `CONNECT_FAILED` before sending); it never discards a refresh that was answered.
+    Then `get()` answers the stored token if it hasn't expired yet (the 60 s skew aside), since it may outlast the
+    fetch; `invalidate()` never does.
 - **WordPress.** The free `CredentialStore` reads and writes the whole credential list without a lock (`update_option`),
   so a concurrent edit could write back stale tokens. Tokens therefore live apart, in one option per credential:
   - the option is `flux_importer_oauth_<sha256(name)>`, holding `SecretBox::seal(json)`, autoload off;
@@ -4757,6 +4759,9 @@ Rules around those steps:
   future. If it fails again, the source fails with `AUTH_FAILED`.
 - **`invalid_grant`** on refresh sets `needsReconnect`. Every source using the credential then fails with `AUTH_FAILED`:
   "Reconnect <name>: the provider no longer accepts the saved sign-in".
+- **A sign-in with no refresh token** that expires, or gets a `401` (`invalidate()`, even before `expiresAt`), sets
+  `needsReconnect` and keeps its tokens, so a later delete or Disconnect can still revoke the grant and show the
+  remove-access notice.
 - **Disconnect** deletes the tokens. For `google` it first posts the token to `https://oauth2.googleapis.com/revoke`
   (RFC 7009): the refresh token when one is stored, else the access token, in the form body (`token=<token>`), never
   in the URL. Revocation for `generic` is later (design appendix §18).
@@ -4764,6 +4769,9 @@ Rules around those steps:
     is already gone, so that counts as revoked). No answer, a timeout or any other status makes it throw a masked
     error, which the core reports as `failed`, with the remove-access notice below. The core deletes the tokens either
     way.
+  - For a connected sign-in, Disconnect reports the revoke as delete does: `revoked`, `failed` or `unavailable`
+    (EmDash: `revoke` on the `oauth/disconnect` answer). Whenever it isn't `revoked`, the admin shows the same visible
+    remove-access notice as after a delete.
 - **Deleting or re-identifying a connected sign-in.** Deleting a connected `oauth2-code` credential, or saving it with
   changed identity fields (or as another kind), first revokes the grant, as Disconnect does, where the profile has a
   revoke endpoint and the protocol is registered: today `google` only. `shopify` and `generic` have none. It is
@@ -4776,6 +4784,8 @@ Rules around those steps:
   - without the protocol (any profile): "Flux Importer can't revoke this sign-in without Pro. Remove its access in your
     <provider> account." (for `shopify`, "… without Pro. Uninstall the app in your Shopify admin to remove its access.");
   - after a failed revoke: the result says the sign-in wasn't revoked, with the same instruction.
+  - The result's notice is visible (EmDash: the Credentials section's notice banner, or the source dialog's when the
+    credential was saved from there), not only announced to screen readers.
 - **Undecryptable tokens** (a changed `EMDASH_ENCRYPTION_KEY` or WordPress salts) are treated as none. A client
   credential fetches a new token; a sign-in credential shows Reconnect.
 
