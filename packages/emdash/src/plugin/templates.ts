@@ -50,12 +50,12 @@ export interface SavedTemplate {
 	createdBy: string;
 	updatedBy: string;
 	/**
-	 * The `source.filter` the wizard inserted for a WordPress source (connectors.md §2.18.5, D43),
+	 * The `source.filter` the wizard inserted for a draft-by-default source (§2.18.5, D43, D50),
 	 * recorded when it inserts it and dropped once `source.filter` is anything else. Kept beside
 	 * the template, never in it, so a template file doesn't carry it.
 	 */
 	wizardFilter?: string;
-	/** The admin dismissed the WordPress publish warning for this template (§2.18.5, D43). */
+	/** The admin dismissed the publish warning for this template (§2.18.5, D43). */
 	publishWarningDismissed?: true;
 }
 
@@ -501,7 +501,7 @@ export async function updateTemplate(
 const DISMISS_ATTEMPTS = 5;
 
 /**
- * Dismisses the WordPress publish warning for a template (connectors.md §2.18.5, D43): stored
+ * Dismisses the publish warning for a template (connectors.md §2.18.5, D43): stored
  * beside it, so neither its revision nor its `updatedAt` changes, and a schedule pinned to the
  * template's revision still runs it. Retries a write that lands meanwhile.
  */

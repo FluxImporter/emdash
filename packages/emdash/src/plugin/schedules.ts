@@ -16,6 +16,7 @@ import { FLUX_IMPORTER_ID } from "../meta.js";
 import { isUrlKind } from "../sources/provider.js";
 import { CRON_RULE, cronProblem } from "./cron-syntax.js";
 import type { ScheduleNotify } from "./notify.js";
+import { publishDefaultOf } from "./publish-guards.js";
 import { syncRetentionTask } from "./retention.js";
 import { type Page, page, ServiceError } from "./service.js";
 import type { SourceRow } from "./sources.js";
@@ -27,7 +28,6 @@ import {
 	type SavedTemplate,
 	templateForSave,
 } from "./templates.js";
-import { publishDefaultOf } from "./wordpress.js";
 
 /** One page holds every schedule for the pump and the list (spec Ruling 17). */
 export const MAX_SCHEDULES = 20;
@@ -767,7 +767,8 @@ export async function createSchedule(
 		sourceId: input.sourceId,
 		sourcePin: await sourcePinOf(source),
 		cron: input.cron,
-		// connectors.md §2.18.5 (D43): a WordPress source's schedule drafts unless told to publish.
+		// connectors.md §2.18.5 (D43, D50): a WordPress, Shopify or WooCommerce source's schedule
+		// drafts unless told to publish.
 		publish: input.publish ?? (SCHEDULE_DEFAULTS.publish && publishDefaultOf(source)),
 		batchSize: input.batchSize ?? SCHEDULE_DEFAULTS.batchSize,
 		budgetMs: input.budgetMs ?? SCHEDULE_DEFAULTS.budgetMs,

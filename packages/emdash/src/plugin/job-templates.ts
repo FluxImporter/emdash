@@ -2,10 +2,10 @@
 import { fingerprint } from "../engine/fingerprints.js";
 import type { KvCollection } from "../engine/ports.js";
 import { templateSchema } from "../engine/template.js";
+import type { PublishMarks } from "./publish-guards.js";
 import type { ImportTemplate } from "./sources.js";
 import { assertRevision, templateNotFound } from "./template-errors.js";
 import { readSavedTemplate, type SavedTemplate } from "./templates.js";
-import type { PublishMarks } from "./wordpress.js";
 
 /** The template a job is created from, and the saved template it was read from, if any. */
 export interface ResolvedTemplate {

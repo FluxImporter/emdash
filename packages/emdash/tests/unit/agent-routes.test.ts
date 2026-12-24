@@ -2,11 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "../../src/engine/types.js";
 import type { StatusReply } from "../../src/plugin/agent.js";
 import { createPlugin, STORAGE } from "../../src/plugin/definition.js";
+import {
+	PUBLISH_GUARDS,
+	WORDPRESS_PUBLIC_FILTER,
+	WORDPRESS_PUBLISH_WARNING,
+} from "../../src/plugin/publish-guards.js";
 import { PASTE_MAX_BYTES, ServiceError, stagePaste } from "../../src/plugin/service.js";
 import { createJobFrom, withScheduledServices } from "../../src/plugin/services.js";
 import type { JobSummary, StepReply } from "../../src/plugin/summaries.js";
 import type { SavedResult } from "../../src/plugin/templates.js";
-import { WORDPRESS_PUBLIC_FILTER, WORDPRESS_PUBLISH_WARNING } from "../../src/plugin/wordpress.js";
 import { FakeStorage, MemoryKv, makeDeps } from "./fakes.js";
 
 // As template-routes.test.ts: the runtime and plugin storage are the engine's fakes. The batch
@@ -16,6 +20,8 @@ const state = vi.hoisted(() => ({
 	storage: undefined as unknown,
 	feedUpload: "",
 	fromSource: [] as { sourceId: string; dryRun: boolean }[],
+	/** The warnings the faked fetch gives (connectors.md D49). */
+	fetchWarnings: [] as string[],
 	/** When set, jobs/status's rule throws it synchronously, before returning a promise. */
 	statusThrows: undefined as unknown,
 }));
@@ -73,10 +79,10 @@ vi.mock("../../src/plugin/sources.js", async (importOriginal) => ({
 		_deps: unknown,
 		sourceId: string,
 		options: { dryRun: boolean },
-		create: (uploadId: string, sourceId: string) => Promise<Job>,
+		create: (uploadId: string, sourceId: string, warnings: readonly string[]) => Promise<Job>,
 	) => {
 		state.fromSource.push({ sourceId, dryRun: options.dryRun });
-		return create(state.feedUpload, sourceId);
+		return create(state.feedUpload, sourceId, state.fetchWarnings);
 	},
 }));
 
@@ -151,6 +157,7 @@ describe("the M6c agent routes", () => {
 		storage = new FakeStorage();
 		state.storage = storage;
 		state.fromSource = [];
+		state.fetchWarnings = [];
 		state.statusThrows = undefined;
 		templates = new MemoryKv(STORAGE.templates.indexes);
 		sources = new MemoryKv();
@@ -538,6 +545,47 @@ describe("the M6c agent routes", () => {
 			expect(await warningsOf(off.id)).toContain(WORDPRESS_PUBLISH_WARNING);
 		});
 
+		it("a one-key re-import of a guarded template counts as guarded (Task 12 N4, parity with WordPress)", async () => {
+			const guarded = await saveGuarded();
+			const one = await create({
+				sourceId: "S1",
+				templateId: guarded,
+				dryRun: true,
+				publish: true,
+				onlyKey: "1",
+			});
+			// The filter still keeps private posts out, and the template's own runs unpublish.
+			expect(await warningsOf(one.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+			const plain = await saveTemplate();
+			const unguarded = await create({
+				sourceId: "S1",
+				templateId: plain,
+				dryRun: true,
+				publish: true,
+				onlyKey: "1",
+			});
+			expect(await warningsOf(unguarded.id)).toContain(WORDPRESS_PUBLISH_WARNING);
+		});
+
+		it("the real run of a guarded template's one-key dry run counts as guarded too", async () => {
+			const guarded = await saveGuarded();
+			const dry = await create({
+				sourceId: "S1",
+				templateId: guarded,
+				dryRun: true,
+				publish: true,
+				onlyKey: "A",
+			});
+			for (let i = 0; i < 20 && (await storedJob(dry.id))?.status !== "completed"; i++) {
+				await plugin.routes["jobs/next"]!.handler(context({ id: dry.id }));
+			}
+			expect((await storedJob(dry.id))?.status).toBe("completed");
+			// The engine stores the dry run's missing limit as false; the real run is still guarded.
+			const real = await create({ dryRunOf: dry.id, dryRun: false });
+			expect(real.onlyKey).toBe("A");
+			expect(await warningsOf(real.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+		});
+
 		it("a template is guarded only by the filter the wizard inserted, until it is edited", async () => {
 			const guarded = await saveGuarded();
 			const safe = await create({
@@ -587,6 +635,154 @@ describe("the M6c agent routes", () => {
 				publish: true,
 			});
 			expect(await warningsOf(planned.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+		});
+	});
+
+	describe("a fetch's warnings, on the job (connectors.md D49)", () => {
+		const VERSION =
+			"Shopify answered with API version 2027-01, not 2026-10: update Flux Importer Pro";
+		const warningsOf = async (id: string) => (await storedJob(id))?.warnings ?? [];
+
+		beforeEach(async () => {
+			state.feedUpload = (await stagePaste(storage, CSV)).uploadId;
+		});
+
+		it("carries a source fetch's warnings after the publish warning", async () => {
+			await sources.put("S1", { id: "S1", name: "Store", kind: "shopify", config: {} });
+			state.fetchWarnings = [VERSION];
+			const templateId = await saveTemplate();
+			const drafted = (await plugin.routes["jobs/create"]!.handler(
+				context({ sourceId: "S1", templateId, dryRun: true }),
+			)) as Job;
+			expect(await warningsOf(drafted.id)).toEqual([VERSION]);
+			const { job } = await call<{ job: JobSummary }>("jobs/plan", {
+				templateId,
+				sourceId: "S1",
+				publish: true,
+			});
+			const warnings = await warningsOf(job.id);
+			expect(warnings.slice(0, 2)).toEqual([PUBLISH_GUARDS.shopify?.products?.warning, VERSION]);
+		});
+
+		it("carries them on a job made from the file the wizard fetched, and only that file", async () => {
+			const templateId = await saveTemplate();
+			const fetched = state.feedUpload;
+			await sources.put("S1", {
+				id: "S1",
+				name: "Store",
+				kind: "fake",
+				config: {},
+				lastFetch: { uploadId: fetched, warnings: [VERSION] },
+			});
+			const linked = (await plugin.routes["jobs/create"]!.handler(
+				context({ uploadId: fetched, linkSourceId: "S1", templateId, dryRun: true }),
+			)) as Job;
+			expect(await warningsOf(linked.id)).toEqual([VERSION]);
+			const other = (await stagePaste(storage, CSV)).uploadId;
+			const unlinked = (await plugin.routes["jobs/create"]!.handler(
+				context({ uploadId: other, linkSourceId: "S1", templateId, dryRun: true }),
+			)) as Job;
+			expect(await warningsOf(unlinked.id)).toEqual([]);
+		});
+	});
+
+	describe("the store kinds' publish warnings, by resource (connectors.md §2.18.5, D50)", () => {
+		const warningsOf = async (id: string) => (await storedJob(id))?.warnings ?? [];
+		const ARTICLES = PUBLISH_GUARDS.shopify?.articles?.warning as string;
+		const PRODUCTS = PUBLISH_GUARDS.shopify?.products?.warning as string;
+		const WOO = PUBLISH_GUARDS.woocommerce?.products?.warning as string;
+		const create = (input: Record<string, unknown>) =>
+			plugin.routes["jobs/create"]!.handler(
+				context(plugin.routes["jobs/create"]!.input!.parse(input)),
+			) as Promise<Job>;
+		/** A template saved with `filter` and the unpublish rule, as the wizard saves it. */
+		const saveGuarded = async (filter: string) =>
+			(
+				await call<SavedResult>("templates/create", {
+					name: `Guarded ${filter}`,
+					template: {
+						...template,
+						source: { format: "csv", filter },
+						rules: { owner: "shop", missing: { action: "unpublish" } },
+					},
+					wizardFilter: true,
+				})
+			).template.id;
+		const store = (kind: string, resource?: string) =>
+			sources.put("S1", {
+				id: "S1",
+				name: "Store",
+				kind,
+				config: resource === undefined ? {} : { resource },
+			});
+
+		beforeEach(async () => {
+			state.feedUpload = (await stagePaste(storage, CSV)).uploadId;
+		});
+
+		it("drafts every store resource by default, and warns with its resource's text", async () => {
+			const templateId = await saveTemplate();
+			for (const [kind, resource, warning] of [
+				["shopify", undefined, PRODUCTS],
+				["shopify", "articles", ARTICLES],
+				["woocommerce", "products", WOO],
+			] as const) {
+				await store(kind, resource);
+				const drafted = await create({ sourceId: "S1", templateId, dryRun: true });
+				expect(drafted.publish, `${kind} ${resource}`).toBe(false);
+				expect(await warningsOf(drafted.id)).toEqual([]);
+				const published = await create({ sourceId: "S1", templateId, dryRun: true, publish: true });
+				expect(await warningsOf(published.id), `${kind} ${resource}`).toContain(warning);
+			}
+		});
+
+		it("never warns for Shopify collections or WooCommerce categories, which still draft", async () => {
+			const templateId = await saveTemplate();
+			for (const [kind, resource] of [
+				["shopify", "collections"],
+				["woocommerce", "categories"],
+			] as const) {
+				await store(kind, resource);
+				const drafted = await create({ sourceId: "S1", templateId, dryRun: true });
+				expect(drafted.publish).toBe(false);
+				const published = await create({ sourceId: "S1", templateId, dryRun: true, publish: true });
+				expect(await warningsOf(published.id), `${kind} ${resource}`).toEqual([]);
+			}
+		});
+
+		it("is guarded only by its own resource's filter, run with the unpublish rule", async () => {
+			await store("shopify", "articles");
+			const articles = await saveGuarded("isPublished = true");
+			const safe = await create({
+				sourceId: "S1",
+				templateId: articles,
+				dryRun: true,
+				publish: true,
+			});
+			expect(await warningsOf(safe.id)).not.toContain(ARTICLES);
+			const products = await saveGuarded("status = 'ACTIVE'");
+			const other = await create({
+				sourceId: "S1",
+				templateId: products,
+				dryRun: true,
+				publish: true,
+			});
+			expect(await warningsOf(other.id)).toContain(ARTICLES);
+			// A schedule's override that turns missing off unguards it.
+			const ctx = context({});
+			const off = (await withScheduledServices(ctx, (services) =>
+				createJobFrom(ctx, services, {
+					sourceId: "S1",
+					templateId: articles,
+					dryRun: false,
+					origin: "schedule",
+					scheduleId: "SCH1",
+					scheduled: "open",
+					publish: true,
+					missing: false,
+				}),
+			)) as Job;
+			expect(await warningsOf(off.id)).toContain(ARTICLES);
 		});
 	});
 

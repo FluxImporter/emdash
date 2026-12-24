@@ -188,6 +188,44 @@ describe("JobsTab", () => {
 		expect(screen.queryByRole("navigation", { name: "Pages" })).toBeNull();
 	});
 
+	it("shows a job's warnings behind a count, so a schedule's partial fetch is seen (connectors.md D49)", async () => {
+		mockRoutes(
+			routes([
+				row({
+					id: "J1",
+					origin: "schedule",
+					warnings: [
+						"Collection prints has more than 250 products; only the first 250 are listed",
+						"Shopify answered with API version 2027-01",
+						"Third",
+						"Fourth",
+						"Nothing was unpublished: the feed lost too many entries",
+					],
+				}),
+				row({ id: "J2" }),
+			]),
+		);
+		const { user } = show();
+		const table = await screen.findByRole("table");
+		const [first, second] = bodyRows(table);
+		const toggle = within(first!).getByRole("button", { name: "5 warnings" });
+		expect(within(second!).queryByRole("button", { name: /warning/ })).toBeNull();
+		expect(screen.queryByText(/Collection prints/)).toBeNull();
+
+		await user.click(toggle);
+
+		expect(
+			within(first!).getByText(
+				"Collection prints has more than 250 products; only the first 250 are listed",
+			),
+		).toBeVisible();
+		// Every warning, the late runtime ones included.
+		expect(within(first!).getByText("Third")).toBeVisible();
+		expect(
+			within(first!).getByText("Nothing was unpublished: the feed lost too many entries"),
+		).toBeVisible();
+	});
+
 	it("opens with a summary line: the exact total, running and failed once every row is loaded", async () => {
 		mockRoutes(
 			routes([

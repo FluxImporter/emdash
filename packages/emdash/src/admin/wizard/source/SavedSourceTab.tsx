@@ -76,6 +76,10 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 										...(isUrlKind(row.kind)
 											? { sourceId: row.id }
 											: { providerKind: row.kind as string }),
+										// Which publish guard applies (connectors.md §2.18.5, D50).
+										...(typeof row.config?.resource === "string"
+											? { providerResource: row.config.resource }
+											: {}),
 										...(suggest === undefined ? {} : { suggest }),
 									},
 									proposedFormat(row, templates.data, contentType, known),

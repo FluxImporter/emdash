@@ -1,11 +1,13 @@
-import { Badge, Button, DropdownMenu, Meter, Table } from "@cloudflare/kumo";
+import { Badge, Button, Collapsible, DropdownMenu, Meter, Table } from "@cloudflare/kumo";
 import { useLingui } from "@lingui/react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import type { JobListItem } from "../../../plugin/summaries.js";
 import { type Msg, useT, useTn } from "../../i18n.js";
 import {
 	ArrowClockwiseIcon,
 	ArrowCounterClockwiseIcon,
+	CaretDownIcon,
+	CaretRightIcon,
 	ClockIcon,
 	DotsThreeIcon,
 	DownloadSimpleIcon,
@@ -13,6 +15,7 @@ import {
 	PauseIcon,
 	PlayIcon,
 	RobotIcon,
+	WarningIcon,
 	XIcon,
 } from "../../ui/icons.js";
 import { RecordCounts } from "../../ui/RecordCounts.js";
@@ -156,6 +159,34 @@ function Name(props: { item: JobListItem; name: string }) {
 	);
 }
 
+/**
+ * The job's warnings behind a "3 warnings" toggle (connectors.md D49): the publish warning, a
+ * fetch's, a file's and those its run added, all of them. Nothing without any.
+ */
+function Warnings(props: { item: JobListItem }) {
+	const tn = useTn();
+	const [open, setOpen] = useState(false);
+	const { warnings = [] } = props.item;
+	if (warnings.length === 0) return null;
+	return (
+		<Collapsible.Root open={open} onOpenChange={setOpen}>
+			<Collapsible.Trigger className="inline-flex items-center gap-1 text-sm text-kumo-default">
+				{open ? <CaretDownIcon aria-hidden="true" /> : <CaretRightIcon aria-hidden="true" />}
+				<WarningIcon aria-hidden="true" className="shrink-0 text-kumo-warning" />
+				{tn(N.warnings, warnings.length)}
+			</Collapsible.Trigger>
+			<Collapsible.Panel>
+				<ul className="mt-1 flex max-w-96 flex-col gap-1 text-sm break-words">
+					{warnings.map((warning, n) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: the list never reorders.
+						<li key={n}>{warning}</li>
+					))}
+				</ul>
+			</Collapsible.Panel>
+		</Collapsible.Root>
+	);
+}
+
 /** States whose progress moves: a Meter shows it; a stopped row says how far it got. */
 const LIVE: ReadonlySet<JobListItem["status"]> = new Set(["created", "running"]);
 
@@ -245,7 +276,7 @@ export function JobMenu(props: RowProps) {
 
 /**
  * One Jobs row in the table (Jobs.dc.html): the name over its collection and locale, the start
- * time over its origin, the state as a badge, the counts, and the menu.
+ * time over its origin, the state as a badge over its warnings, the counts, and the menu.
  */
 export function JobRow(props: RowProps) {
 	const t = useT();
@@ -269,7 +300,10 @@ export function JobRow(props: RowProps) {
 				</div>
 			</Table.Cell>
 			<Table.Cell>
-				<StatusBadge item={item} />
+				<div className="flex flex-col items-start gap-1">
+					<StatusBadge item={item} />
+					<Warnings item={item} />
+				</div>
 			</Table.Cell>
 			<Table.Cell>
 				<Counts item={item} />
@@ -301,6 +335,7 @@ export function JobItem(props: RowProps) {
 					<StatusBadge item={item} />
 					<Counts item={item} />
 				</div>
+				<Warnings item={item} />
 			</div>
 			<JobMenu {...props} />
 		</li>

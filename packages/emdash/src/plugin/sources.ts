@@ -17,6 +17,7 @@ import {
 	type DownloadResult,
 	downloadSource,
 	type FetchLimits,
+	fetchWarningsOf,
 	type LastFetch,
 	stageWithinLimits,
 } from "../sources/fetcher.js";
@@ -199,6 +200,8 @@ export interface FetchOutcome {
 	 * The wizard reads the format from it when the URL's path has no extension.
 	 */
 	contentType?: string;
+	/** A source provider's fetch warnings (`LastFetch.warnings`, connectors.md D49), when any. */
+	warnings?: string[];
 }
 
 export interface SkippedJob {
@@ -1216,7 +1219,8 @@ async function fetchFromProvider(
 	const input: ProviderFetchInput = {
 		config: frozenCopy(config),
 		secrets,
-		...(previous ? { previous: frozenCopy(previous) } : {}),
+		// The core's own record of the previous fetch's warnings isn't the provider's to read.
+		...(previous ? { previous: frozenCopy(withoutWarnings(previous)) } : {}),
 		force,
 		stage,
 		limits: frozenCopy(limits),
@@ -1248,7 +1252,19 @@ async function fetchFromProvider(
 		if (uploadId !== result.fetch.uploadId) await uploads.delete(uploadId).catch(() => {});
 	}
 	const pin = pinOf(result);
-	return { changed: result.changed, fetch: storedFetch(result.fetch), ...(pin ? { pin } : {}) };
+	// connectors.md D49: kept with the fetch, never in its state; they don't decide `changed`.
+	const warnings = fetchWarningsOf((result as { warnings?: unknown }).warnings);
+	return {
+		changed: result.changed,
+		fetch: { ...storedFetch(result.fetch), ...(warnings.length > 0 ? { warnings } : {}) },
+		...(pin ? { pin } : {}),
+	};
+}
+
+/** A fetch without the core's record of its warnings. */
+function withoutWarnings(fetch: LastFetch): LastFetch {
+	const { warnings: _, ...rest } = fetch;
+	return rest;
 }
 
 /**
@@ -1311,7 +1327,7 @@ export async function fetchSource(
 	if (result.changed && previous !== undefined && previous !== result.fetch.uploadId) {
 		await deleteUploadIfUnused(deps, previous).catch(() => {});
 	}
-	const { uploadId, bytes, sha256, pages, contentType } = result.fetch;
+	const { uploadId, bytes, sha256, pages, contentType, warnings } = result.fetch;
 	return {
 		changed: result.changed,
 		uploadId,
@@ -1319,6 +1335,7 @@ export async function fetchSource(
 		sha256,
 		...(pages === undefined ? {} : { pagesRead: pages }),
 		...(contentType === undefined ? {} : { contentType }),
+		...(warnings === undefined ? {} : { warnings: [...warnings] }),
 	};
 }
 
@@ -1443,7 +1460,10 @@ async function stagedFetch(
 	sourceId: string,
 	paged: PagedSource | undefined,
 	missingPhase: boolean,
-): Promise<{ fetched: { uploadId: string; sha256: string }; source: SourceRow }> {
+): Promise<{
+	fetched: { uploadId: string; sha256: string; warnings?: string[] };
+	source: SourceRow;
+}> {
 	const source = await getSource(deps, sourceId);
 	const fetch = source.lastFetch;
 	if (!fetch || !(await new EmDashUploads(deps.storage).exists(fetch.uploadId))) {
@@ -1451,7 +1471,27 @@ async function stagedFetch(
 	}
 	const partial = missingPhase && paged !== undefined ? partialFeed(source, paged, true) : null;
 	if (partial) throw partial;
-	return { fetched: { uploadId: fetch.uploadId, sha256: fetch.sha256 }, source };
+	return {
+		fetched: {
+			uploadId: fetch.uploadId,
+			sha256: fetch.sha256,
+			...(fetch.warnings === undefined ? {} : { warnings: [...fetch.warnings] }),
+		},
+		source,
+	};
+}
+
+/**
+ * The warnings of `sourceId`'s latest fetch (connectors.md D49) when that fetch staged `uploadId`,
+ * so a job made from a file the wizard fetched carries them; none otherwise.
+ */
+export async function fetchWarningsFor(
+	sources: Pick<KvCollection<SourceRow>, "get">,
+	sourceId: string,
+	uploadId: string,
+): Promise<string[]> {
+	const fetch = (await sources.get(sourceId))?.lastFetch;
+	return fetch?.uploadId === uploadId && fetch.warnings !== undefined ? [...fetch.warnings] : [];
 }
 
 /**
@@ -1483,7 +1523,8 @@ export async function jobFromSource(
 		/** The template's `source.format`, remembered on the source by a real run (`format`). */
 		format?: SourceFormat | undefined;
 	},
-	create: (uploadId: string, sourceId: string) => Promise<Job>,
+	/** `warnings`: the fetch's (connectors.md D49), for the job to carry. */
+	create: (uploadId: string, sourceId: string, warnings: readonly string[]) => Promise<Job>,
 ): Promise<Job | SkippedJob> {
 	const reuse = options.reuseStaged === true;
 	const { fetched, source } = reuse
@@ -1502,11 +1543,13 @@ export async function jobFromSource(
 	) {
 		return { skipped: "unchanged", sourceId, uploadId: fetched.uploadId };
 	}
-	const job = await create(fetched.uploadId, sourceId).catch((e: unknown) => {
-		// M4: the staged file went between the check and the job (retention, or a cleanup).
-		if (reuse && isSourceMissing(e)) throw noStagedFile(source);
-		throw e;
-	});
+	const job = await create(fetched.uploadId, sourceId, fetched.warnings ?? []).catch(
+		(e: unknown) => {
+			// M4: the staged file went between the check and the job (retention, or a cleanup).
+			if (reuse && isSourceMissing(e)) throw noStagedFile(source);
+			throw e;
+		},
+	);
 	if (!options.dryRun && !options.onlyKey) {
 		// Best effort: the job exists, so a storage error here must not fail the request (a retry
 		// would create a second job).

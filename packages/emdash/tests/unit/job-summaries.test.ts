@@ -3,7 +3,7 @@ import { rollbackRefusal } from "../../src/engine/rollback.js";
 import type { Job } from "../../src/engine/types.js";
 import { createPlugin, STORAGE } from "../../src/plugin/definition.js";
 import { JOB_PAGE, listJobSummaries } from "../../src/plugin/service.js";
-import { childCountsOf, listItem } from "../../src/plugin/summaries.js";
+import { childCountsOf, listItem, TEXT_PREVIEW } from "../../src/plugin/summaries.js";
 import { MemoryKv, makeDeps } from "./fakes.js";
 import { jobRow } from "./schedule-fakes.js";
 
@@ -304,6 +304,23 @@ describe("listItem (M7b)", () => {
 		expect(listItem(job("N", 1), undefined, NOW)).not.toHaveProperty("missingAction");
 	});
 
+	it("carries every warning, each cut, so the Jobs tab lists them all (connectors.md D49)", () => {
+		// The publish warning, 20 fetch warnings, then the runtime ones, which come last.
+		const warnings = [
+			"publish",
+			...Array.from({ length: 20 }, (_, i) => `fetch ${i}`),
+			"nothing was unpublished",
+			"x".repeat(400),
+		];
+		const listed = listItem(job("W", 1, { warnings }), undefined, NOW);
+		expect(listed.warnings).toHaveLength(23);
+		expect(listed.warnings?.slice(0, 22)).toEqual(warnings.slice(0, 22));
+		const long = listItem(job("L", 1, { warnings: ["x".repeat(400)] }), undefined, NOW);
+		expect(long.warnings?.[0]?.length).toBeLessThanOrEqual(TEXT_PREVIEW + 1);
+		const none = listItem(job("N", 1, { warnings: [] }), undefined, NOW);
+		expect(none).not.toHaveProperty("warnings");
+	});
+
 	it("counts children apart, naming the maps, only for a template with children (Task 42)", () => {
 		const children = {
 			sessions: {
@@ -406,6 +423,7 @@ describe("listItem (M7b)", () => {
 			"status",
 			"templateId",
 			"updatedAt",
+			"warnings",
 		]);
 		expect(listItem(fullJob, "completed", NOW)).toEqual({
 			id: "J1",
@@ -434,6 +452,8 @@ describe("listItem (M7b)", () => {
 				removed: 0,
 			},
 			errorCode: "source_missing",
+			// Redacted as `summarize` shows them (connectors.md D49).
+			warnings: [expect.any(String)],
 			createdAt: at(1),
 			updatedAt: at(2),
 		});

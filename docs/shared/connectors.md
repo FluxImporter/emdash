@@ -664,6 +664,8 @@ Wave 5 adds (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations
     and `invalidate()`, which a source calls once after a `401`.
   - For the `shopify` profile only, it also carries `shop?: string`: the credential's shop as section 10.2 stores it
     (lower-cased), so the Shopify connector can refuse a credential made for another store (section 2.19.8, D51).
+    On WordPress it is `TokenSource::shop(): ?string`, `null` for the other profiles and for a `shopify` credential
+    saved without one.
   - The URL source's fetcher sends `Authorization: Bearer <token>` on every page, and after a `401` calls
     `invalidate()` once.
   - WordPress: `FetchStepInput::tokens()`, and `UrlProvider` does the same as EmDash's fetcher.
@@ -4471,7 +4473,9 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   most 20, each at most 500 characters, quoted text through `quoteSafely`), which the core shows on the run like an
   import warning and doesn't store in `state`. A fetch's warnings never change whether it is unchanged. Until that
   ships, a connector drops them, and the fixtures' `expected.warnings.json` (the connector fixtures' README) is
-  checked only where the channel exists.
+  checked only where the channel exists. As built: EmDash's `ProviderFetchResult.warnings` (kept as
+  `LastFetch.warnings` and added to every job made from that fetch's file) and WordPress's
+  `FetchStepResult::$warnings` (kept on the source's last fetch and added to the job's warnings).
 - **D50 Commerce sources start unpublished on EmDash (Wave 5 Task 14 review I1, coordinator, 2026-12-24).** Extends
   section 2.18.5's EmDash `publish: false` default, its wizard alternative and its publish warning (D43) to sources
   of kind `shopify` and `woocommerce`, and the WordPress wizard's alternative and warning with them; the WordPress
@@ -4490,7 +4494,8 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   credential's is (section 10.2), so the two compare equal. Reason: custom distribution makes an agency keep one app
   per store, and a credential picked for the wrong store would send its token to another shop, get a `401`, and
   refresh or rotate the right store's tokens on every run, with an error that blames the token. The EmDash core adds
-  the field with #193; a WordPress free follow-up adds it before the WordPress Shopify connector.
+  the field with #193; a WordPress free follow-up adds it before the WordPress Shopify connector
+  (`TokenSource::shop()`, the 5C WordPress free task).
 - **D52 Push doesn't import deliveries as they come (Wave 5 D2, owner, 2026-12-23).** A Shopify or WooCommerce
   delivery is a hint, "re-read this ID", which the core keeps in the source's inbox (IDs only, no payload) and the next
   fetch merges into the mirrored whole feed by re-reading each hinted record from the API (sections 4.3 and 11).

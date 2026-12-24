@@ -1423,6 +1423,65 @@ describe("provider fetch edges", () => {
 	});
 });
 
+describe("fetch warnings (connectors.md D49)", () => {
+	it("keeps a provider's warnings on the fetch and the source, not in state or previous", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Shop", kind: "fake", config: { body: "x" } });
+		fake.behave.fetch = async (input) => ({
+			...(await stagingFetch("x")(input)),
+			warnings: [
+				"Shopify answered with API version 2027-01, not 2026-10: update Flux Importer Pro",
+			],
+		});
+		const first = await fetchSource(deps, "S1");
+		expect(first.warnings).toEqual([
+			"Shopify answered with API version 2027-01, not 2026-10: update Flux Importer Pro",
+		]);
+		const row = await getSource(deps, "S1");
+		expect(row.lastFetch?.warnings).toEqual(first.warnings);
+		expect(row.lastFetch).not.toHaveProperty("state");
+		// The next fetch's previous doesn't carry them, and an unchanged fetch keeps its own.
+		let previous: unknown;
+		fake.behave.fetch = async (input) => {
+			previous = input.previous;
+			return { changed: false, fetch: input.previous!, warnings: ["Collection a has more"] };
+		};
+		const second = await fetchSource(deps, "S1");
+		expect(previous).not.toHaveProperty("warnings");
+		expect(second).toMatchObject({ changed: false, warnings: ["Collection a has more"] });
+		expect((await getSource(deps, "S1")).lastFetch?.warnings).toEqual(["Collection a has more"]);
+		// A fetch without any drops the previous fetch's.
+		fake.behave.fetch = async (input) => ({ changed: false, fetch: input.previous! });
+		const third = await fetchSource(deps, "S1");
+		expect(third).not.toHaveProperty("warnings");
+		expect((await getSource(deps, "S1")).lastFetch).not.toHaveProperty("warnings");
+	});
+
+	it("keeps at most 20, each cut to 500 characters, and only non-empty text", async () => {
+		const { deps, fake } = setup();
+		await createSource(deps, { name: "Shop", kind: "fake", config: { body: "x" } });
+		const many = Array.from({ length: 25 }, (_, i) => `warning ${i}`);
+		fake.behave.fetch = async (input) =>
+			({
+				...(await stagingFetch("x")(input)),
+				warnings: ["a".repeat(600), 7, "", null, ...many],
+			}) as never;
+		const { warnings } = await fetchSource(deps, "S1");
+		expect(warnings).toHaveLength(20);
+		expect(warnings?.[0]).toBe("a".repeat(500));
+		expect(warnings?.[1]).toBe("warning 0");
+		expect(warnings?.[19]).toBe("warning 18");
+		// Cut by code point, as WordPress's mb_substr cuts: no half of a surrogate pair is left.
+		fake.behave.fetch = async (input) =>
+			({ ...(await stagingFetch("z")(input)), warnings: ["😀".repeat(600)] }) as never;
+		expect((await fetchSource(deps, "S1")).warnings).toEqual(["😀".repeat(500)]);
+		// A list that isn't one gives none, and never fails the fetch.
+		fake.behave.fetch = async (input) =>
+			({ ...(await stagingFetch("y")(input)), warnings: "Collection a" }) as never;
+		expect(await fetchSource(deps, "S1")).not.toHaveProperty("warnings");
+	});
+});
+
 /** A stream's bytes as text. */
 async function textOf(stream: ReadableStream<Uint8Array> | null): Promise<string | null> {
 	return stream === null ? null : new Response(stream).text();

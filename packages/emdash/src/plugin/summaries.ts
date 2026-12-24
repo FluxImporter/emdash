@@ -313,6 +313,13 @@ export interface JobListItem {
 	 * again on the same file" can read it. Absent otherwise.
 	 */
 	staged?: true;
+	/**
+	 * Every warning of the job, each redacted and cut as `JobSummary.warnings` are: the publish
+	 * warning (§2.18.5), a fetch's (at most 20, connectors.md D49), a file's, and those the run
+	 * adds. So a schedule's, an agent's or a re-run's warnings show on the Jobs tab. Absent
+	 * without any.
+	 */
+	warnings?: string[];
 	createdAt: string;
 	updatedAt: string;
 }
@@ -393,6 +400,7 @@ export function listItem(
 	const progress = progressOf(job);
 	const missingAction = job.kind === "rollback" ? undefined : job.template.rules?.missing?.action;
 	const children = childCountsOf(job);
+	const warnings = job.warnings ?? [];
 	return {
 		id: job.id,
 		kind: job.kind ?? "import",
@@ -424,6 +432,7 @@ export function listItem(
 		...(job.error === null ? {} : { errorCode: job.error.code }),
 		...(children === undefined ? {} : { children }),
 		...(staged ? { staged: true as const } : {}),
+		...(warnings.length === 0 ? {} : { warnings: warnings.map(shown) }),
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
 	};

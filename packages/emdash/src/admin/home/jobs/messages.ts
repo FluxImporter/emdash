@@ -171,4 +171,10 @@ export const N = {
 		one: "{done} of {count} record read",
 		other: "{done} of {count} records read",
 	},
+	/** A row's warnings toggle (connectors.md D49). */
+	warnings: {
+		id: "fluximporter.home-jobs.warnings",
+		one: "{count} warning",
+		other: "{count} warnings",
+	},
 } satisfies Record<string, PluralMsg>;

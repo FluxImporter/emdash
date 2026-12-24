@@ -24,6 +24,20 @@ describe("logEvents", () => {
 		expect(logEvents(null, at({ created: 3 }))).toEqual([]);
 	});
 
+	it("says the warnings a new job was created with after Started (connectors.md D49)", () => {
+		const warned = at({}, { warnings: ["Collection a has more than 250 products"] });
+		expect(logEvents(null, warned)).toEqual([
+			{ tone: "subtle", parts: [{ msg: LOG.started }] },
+			{
+				tone: "warning",
+				parts: [{ msg: LOG.jobWarning }],
+				detail: "Collection a has more than 250 products",
+			},
+		]);
+		// A job reopened part way said them when it started.
+		expect(logEvents(null, at({ created: 3 }, { warnings: ["old"] }))).toEqual([]);
+	});
+
 	it("says what a batch read, then its problems and its warnings on lines of their own", () => {
 		const prev = at({ created: 10, failed: 1 }, { warned: 1 });
 		const next = at({ created: 50, updated: 5, failed: 4, conflict: 1 }, { warned: 3 });

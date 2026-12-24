@@ -82,6 +82,33 @@ export interface LastFetch {
 	 * fetches saved before 0.11.2.
 	 */
 	contentType?: string;
+	/**
+	 * A source provider's fetch warnings (connectors.md D49): at most `FETCH_WARNINGS_MAX`, each at
+	 * most `FETCH_WARNING_MAX_CHARS` characters, in the provider's order. Every job made from this
+	 * fetch's file carries them. Absent when the fetch gave none; a provider never sees them in
+	 * `previous`, and they never decide whether a fetch is unchanged.
+	 */
+	warnings?: string[];
+}
+
+/** The most warnings a fetch keeps (connectors.md D49). */
+export const FETCH_WARNINGS_MAX = 20;
+/** The longest fetch warning kept, in code points, as WordPress counts (connectors.md D49). */
+export const FETCH_WARNING_MAX_CHARS = 500;
+
+/**
+ * A provider result's `warnings` as the core keeps them (connectors.md D49): the non-empty text
+ * entries, the first `FETCH_WARNINGS_MAX`, each cut to `FETCH_WARNING_MAX_CHARS`; none for
+ * anything that isn't a list. Never a failure: a warning only informs.
+ */
+export function fetchWarningsOf(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	return value
+		.filter((w): w is string => typeof w === "string" && w.trim() !== "")
+		.slice(0, FETCH_WARNINGS_MAX)
+		.map((w) =>
+			w.length <= FETCH_WARNING_MAX_CHARS ? w : [...w].slice(0, FETCH_WARNING_MAX_CHARS).join(""),
+		);
 }
 
 /** A `Content-Type`'s media type, lowercased and without parameters; undefined when blank. */

@@ -28,6 +28,7 @@ import { createMapper } from "../../src/engine/suggest.js";
 import { templateSchema } from "../../src/engine/template.js";
 import { buildPayload, userMessage } from "../../src/plugin/ai/payload.js";
 import { REPLY_SCHEMA, SYSTEM_PROMPT, validateReply } from "../../src/plugin/ai/reply.js";
+import { FETCH_WARNINGS_MAX, fetchWarningsOf } from "../../src/sources/fetcher.js";
 import type { SourceFormat } from "../../src/sources/reader.js";
 
 const script = fileURLToPath(new URL("../../scripts/shared-fixtures.mjs", import.meta.url));
@@ -1171,6 +1172,9 @@ describe("connectors/ (Wave 5: Shopify, WooCommerce)", () => {
 					);
 					expect(Array.isArray(warnings) && warnings.length > 0, name).toBe(true);
 					for (const w of warnings as unknown[]) expect(typeof w, name).toBe("string");
+					// connectors.md D49: the core's channel keeps a fetch's warnings as given, in order.
+					expect(fetchWarningsOf(warnings), name).toEqual(warnings);
+					expect((warnings as string[]).length, name).toBeLessThanOrEqual(FETCH_WARNINGS_MAX);
 				}
 				if (files.includes("expected.jsonl")) {
 					// The output is ordered by _id (connectors.md section 4.3), with the state's count.
