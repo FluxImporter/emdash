@@ -1951,7 +1951,7 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   writes doesn't count, and the user dismisses the warning instead. The record and the dismissal are stored with the
   template (beside it, not in the template format, so a template file and an export don't carry them). The text
   says: "This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later,
-  can be published here. Use the wizard's filter and unpublish rule, or keep publish off."
+  can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft)."
 - **The WordPress wizard** offers the same alternative: the filter `status = 'publish' and protected = false` and
   `rules.missing: { "action": "unpublish" }` (unpublishing is a draft on WordPress, `template-format.md` §3), and
   shows the same warning when they're absent, as above. Its job option `publish` keeps its default (`true`), since
@@ -1966,7 +1966,7 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   Articles that are hidden at the source, now or later, can be published here.", "This job publishes Shopify pages.
   Pages that are hidden at the source, now or later, can be published here." or "This job publishes WooCommerce
   products. Products that are private, drafts or pending at the source, now or later, can be published here.", each
-  followed by "Use the wizard's filter and unpublish rule, or keep publish off." Shopify collections and WooCommerce
+  followed by "Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft)." Shopify collections and WooCommerce
   categories have no status at the source, so they get no filter and no warning (the EmDash default still starts
   them unpublished). On WordPress the presets' status roles set each product's or article's status, as for posts. The
   5C EmDash core task and the 5C WordPress free task build it.
