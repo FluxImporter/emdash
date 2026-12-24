@@ -2498,7 +2498,7 @@ request, for up to 250 handles in all. `variants-over-50-followup`, `images-over
 | `200` with `errors` whose first `extensions.code` is `THROTTLED` | Throttling, above. |
 | `200` with `errors` whose first `extensions.code` is `ACCESS_DENIED` | `AUTH_FAILED`: "The app lacks <scope>", with `read_products` for products and collections and `read_content` for articles and pages (`access-denied-scope`). Shopify's own text is quoted after it. |
 | `200` with `errors` (even beside `data`) | `QUERY_FAILED` with the first error's `message` and `path`, and the count of the others (`errors-beside-data`). |
-| `200` that isn't a JSON object with the expected `data.<field>` (a connection with `nodes` and `pageInfo`, a list for `nodes(ids:)`, an object for `product` and `collection`), or a page whose node has no string `id` (`page-node-without-id`; a `nodes(ids:)` entry that is `null` or `{}` is a gone product instead, below) | `NOT_FOUND`: "<shop> didn't answer as the Shopify Admin API does; check the store's address". No body text is quoted. |
+| `200` that isn't a JSON object with the expected `data.<field>` (a connection with `nodes` and `pageInfo`, a list for `nodes(ids:)`, an object for `product` and `collection`), or a products, listing, collections, articles or pages page whose node has no string `id` (`page-node-without-id`; the follow-ups' handle and media nodes aren't checked for one, and a `nodes(ids:)` entry that is `null` or `{}` is a gone product instead, below) | `NOT_FOUND`: "<shop> didn't answer as the Shopify Admin API does; check the store's address". No body text is quoted. |
 | `401` | With `token`: `AUTH_FAILED`: "Shopify refused the token" (`unauthorized`). With a credential: `invalidate()` once and the same request again; a second `401` is that error. |
 | `402`, `403`, `404`, `423` | Section 2.19.6 (`frozen-402`, `shop-404`, `locked-423`). |
 | Another `4xx` | `CONNECT_FAILED`: "<shop> answered HTTP <status>". |
@@ -2562,7 +2562,7 @@ streams (`products-mixed-id-lengths`, `incremental-mixed-id-lengths`). The listi
 each followed by its follow-ups. A `nodes` entry that is `null`, or whose `status` isn't configured, is gone
 (`incremental-nodes-batches`). A product whose `status` isn't configured is dropped on a products page too, which
 Shopify's search can still give for a moment after a status change (`status-lag-dropped`), so a full fetch and a
-list fetch write the same bytes. Shopify is exempt from section 4.3's "Confirming" rule: its listing pages by cursor,
+list fetch write the same bytes. A dropped product, on a page or in a `nodes` batch, gets no follow-up request. Shopify is exempt from section 4.3's "Confirming" rule: its listing pages by cursor,
 so a product deleted or added between pages can't make it skip another, and an ID the previous output has and a
 complete listing (every page read, up to `hasNextPage: false`) doesn't is gone, with no confirming request. With `inventory` every plan
 is `full` (`inventory-forces-full`), since an inventory change may not move `updatedAt`. A product added to or removed
