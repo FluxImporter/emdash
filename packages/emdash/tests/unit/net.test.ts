@@ -1,5 +1,7 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { allowPrivateNetwork } from "../../src/astro/config.js";
+import { allowPrivateNetwork, isDev } from "../../src/astro/config.js";
 import {
 	checkHost,
 	createExtensionFetch,
@@ -1082,6 +1084,27 @@ describe("allowPrivateNetwork", () => {
 		}
 		expect(allowPrivateNetwork(true, 1)).toBe(false);
 		expect(allowPrivateNetwork(true, null)).toBe(false);
+	});
+
+	it("isDev takes only true as development, for every route that asks (ruling 12-24)", () => {
+		expect(isDev(true)).toBe(true);
+		for (const dev of [false, "1", "0", "false", "true", "development", 1, null]) {
+			expect(isDev(dev)).toBe(false);
+		}
+		// The sign-in routes, sources/kinds and credentials/set read development through isDev,
+		// never import.meta.env.DEV itself, so a DEV string a build inlined opens none of them.
+		const src = join(import.meta.dirname, "../../src");
+		const reads = readdirSync(src, { recursive: true, encoding: "utf8" })
+			.filter((f) => /\.tsx?$/.test(f))
+			.filter((f) =>
+				readFileSync(join(src, f), "utf8")
+					.split("\n")
+					.some(
+						(line) => !/^\s*(\*|\/\/|\/\*)/.test(line) && /import\.meta\.env\.DEV\b/.test(line),
+					),
+			)
+			.map((f) => f.split(sep).join("/"));
+		expect(reads).toEqual(["astro/config.ts"]);
 	});
 
 	it("is off when fluxImporterRoutes() did not set it", () => {

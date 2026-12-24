@@ -23,16 +23,24 @@ export function maxXlsxBytes(): number {
 }
 
 /**
+ * Whether the code runs in development. A production build replaces `import.meta.env.DEV` with
+ * `false`. Only `true` counts: a `DEV` variable in the build's environment (`DEV=0`, or Vitest's
+ * `DEV=1`) is inlined as a string, which is never development (Task 11 review I1). Every check
+ * that relaxes a rule in development reads it here, never `import.meta.env.DEV` itself.
+ */
+export function isDev(dev: unknown = import.meta.env.DEV): boolean {
+	return dev === true;
+}
+
+/**
  * Whether URL sources may reach private and loopback hosts: only when `fluxImporterRoutes()` was
- * given `allowPrivateNetwork: true` and the code runs in development. A production build replaces
- * `import.meta.env.DEV` with `false`, so the option is ignored there. Only `true` counts: a `DEV`
- * variable in the build's environment (`DEV=0`, or Vitest's `DEV=1`) is inlined as a string,
- * which is never development (Task 11 review I1).
+ * given `allowPrivateNetwork: true` and the code runs in development (`isDev`), so the option is
+ * ignored in production.
  */
 export function allowPrivateNetwork(
 	requested: boolean = typeof __FLUX_IMPORTER_ALLOW_PRIVATE_NETWORK__ === "boolean" &&
 		__FLUX_IMPORTER_ALLOW_PRIVATE_NETWORK__,
 	dev: unknown = import.meta.env.DEV,
 ): boolean {
-	return requested === true && dev === true;
+	return requested === true && isDev(dev);
 }
