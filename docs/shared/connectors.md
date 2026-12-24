@@ -2139,8 +2139,9 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
   answer's order, each `{ "value": <slug>, "label": "<name> (<slug>)" }` (`picker-post-types`).
 - `wxr`: every distinct `wp:post_type` of the upload's items, leaving out the same types as `rest` (`attachment`,
   `nav_menu_item` and every slug that starts with `wp_`, which a full export holds) and every one that doesn't match
-  `^[a-z0-9_-]{1,20}$`, which `postType` can't hold (a hand-edited `Book Type`; every key WordPress registers
-  matches), in order of first appearance, each `{ "value": <slug>, "label": <slug> }` (`wxr/picker-post-types`). At
+  `^[a-z0-9_-]{1,20}$`, which `postType` can't hold (a hand-edited `Book Type`, which `wxr/picker-post-types` holds;
+  every key WordPress registers matches), in order of first appearance, each `{ "value": <slug>, "label": <slug> }`
+  (`wxr/picker-post-types`). At
   most the first 10,000 distinct types are collected, before the filter. The picker reads the upload through the picker
   reader of section 2.8, with the reader's prolog and namespace rules: a file they refuse answers their error.
 
@@ -2157,7 +2158,8 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
   error.
 - **Line ends.** As XML 1.0 says (section 2.11), `\r\n` and a lone `\r` become `\n` once the characters XML
   doesn't allow are dropped (below) and before anything else is read, in text, CDATA and attribute values alike, so a post's content never has a `\r` from a line end (`crlf-line-ends`: the
-  whole of `wxr-1.2-posts` with `\r\n` line ends gives its output). A `&#13;` reference still gives `\r`. Attribute
+  whole of `wxr-1.2-posts` with `\r\n` line ends gives its output; `numbers-and-lone-cr`: a lone `\r` in a post's
+  content and around a number). A `&#13;` reference still gives `\r`. Attribute
   values then have their tabs and line feeds as spaces, as XML says.
 - **The prolog.** Before parsing, the bytes before the root element are read: a `<!DOCTYPE` with an internal subset
   (`[`), an external identifier (`SYSTEM` or `PUBLIC`), or both is `BAD_CONFIG`: "This export file declares a DOCTYPE
@@ -2179,9 +2181,11 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
   XMLReader sees them. A character reference to one (`&#11;`) is still a parse error, as references are read after
   the filter.
 - **Whitespace in markup** (between a tag's name and its attributes, around `=`, before `>` or `/>`, after an end
-  tag's name) is XML's only: space, tab, carriage return and line feed. Any other character there, NBSP or U+3000
-  say, is part of the name or a parse error, as libxml has it (`nbsp-in-tag`: an NBSP between `category` and
-  `domain` is `BAD_CONFIG`, "This isn't a WordPress export file (WXR)").
+  tag's name) is XML's only: space, tab, carriage return and line feed. **Names** (an element's, in its start and end
+  tags, and an attribute's) hold only XML 1.0's name characters (`NameChar`, section 2.3: letters, digits, `.`,
+  `-`, `_`, `:`, U+00B7 and the ranges it lists). Any other character in a tag, NBSP or U+3000 say, is a parse error,
+  `BAD_CONFIG`, "This isn't a WordPress export file (WXR)", as libxml has it (`nbsp-in-tag`: an NBSP between
+  `category` and `domain`; `nbsp-in-name`: `<title` NBSP `>` … `</title` NBSP `>`).
 - **Is it WXR.** The root element is `rss` and the document binds a namespace to `http://wordpress.org/export/1.0/`,
   `1.1/` or `1.2/`, which is how elements are matched (by namespace, not by prefix). Anything else, and any XML parse
   error, is `BAD_CONFIG`: "This isn't a WordPress export file (WXR)" (`not-wxr`).
@@ -2197,11 +2201,14 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
   term domains of the selected items, in order of first appearance, which the taxonomy keys need before the first
   record is written. **Pass 2** writes the records, in the file's order. So an attachment after the post that uses it still resolves
   (`featured-from-thumbnail-id`).
+- **A field's text** is the element's own text and CDATA, not its children's: `<title>a<b>c</b>d</title>` is `ad`
+  (XMLReader's `readString()` would give `acd`). A repeated field is read once, the first.
 - **Values**: `_id`, `parent` and `menu_order` from `wp:post_id`, `wp:post_parent` and `wp:menu_order` as numbers.
   Every number the reader takes from text (these, a comment's `_id` and `parent`, an author's `id`, a `_thumbnail_id`)
   is read one way: trim XML whitespace (space, tab, carriage return, line feed; not NBSP) from both ends, then an
   optional `-` and digits only, within ±(2^53 − 1), is that number (`-0` is `0`); anything else, empty included, is
-  `0`, or `null` for an author's `id` and a `_thumbnail_id`. So `" 6\n"` is `6`, and `6abc` and NBSP `6` are `0`; `type`, `status` and `slug` from `wp:post_type`, `wp:status` and `wp:post_name` (`""` when
+  `0`, or `null` for an author's `id` and a `_thumbnail_id`. So `" 6\n"` is `6`, and `6abc` and NBSP `6` are `0`
+  (`numbers-and-lone-cr`); `type`, `status` and `slug` from `wp:post_type`, `wp:status` and `wp:post_name` (`""` when
   empty); `link` from `<link>`, `null` when absent or empty; `title`, `content` and `excerpt` from `<title>`,
   `content:encoded` and `excerpt:encoded` as their text, CDATA included, with no HTML decoding
   (`entities-and-cdata`); `date_gmt` from `wp:post_date_gmt` and `modified_gmt` from `wp:post_modified_gmt`,
@@ -2247,19 +2254,30 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
     `BAD_CONFIG`, with a message that names the depth: "This isn't a WordPress export file (WXR): its elements nest
     more than 64 deep" (`depth-64` is read; `depth-over-64`, one element deeper, is refused). WXR itself nests 6
     deep; libxml allows 256 by default, so the WordPress reader checks the depth itself.
+  - **A tag.** A start or end tag over 65,536 characters, from `<` to `>`, or with more than 256 attributes is
+    `TOO_LARGE`: "An element of the export file is over 65,536 characters or 256 attributes".
+  - **A reference.** A character or entity reference with more than 32 characters between `&` and `;` (or with no
+    `;`) is a parse error, `BAD_CONFIG`, "This isn't a WordPress export file (WXR)", even where libxml would read it
+    (`&#` and forty zeros then `65;`).
+  - **Taxonomies.** More than 1,000 distinct term domains among the selected items is `TOO_LARGE`: "The export
+    file's posts use more than 1,000 taxonomies".
   - **An item's kept text.** What the reader keeps of one item counts against 8,388,608 units. The unit is the
     UTF-16 code unit: one per character, two for a character above U+FFFF (JavaScript's `length`; in PHP,
-    `mb_strlen($text, 'UTF-8') + preg_match_all('/[\x{10000}-\x{10FFFF}]/u', $text)`), counted on the text after
-    references are decoded. These count:
-    - **Pass 1, every item**, selected or not, attachments included: the text of its `wp:post_id`, `wp:status`,
-      `wp:post_type` and `wp:attachment_url`, of its `wp:meta_key`s, and of its `_wp_attachment_image_alt` values.
-    - **Pass 2, a selected item:** the text of its fields (every element the values above name), its term names, its
-      `wp:meta_key`s, its `_thumbnail_id` values and the values of the configured meta keys, and, when `comments` is
-      on, the `wp:comment_id`, `wp:comment_author`, `wp:comment_date_gmt`, `wp:comment_content`,
-      `wp:comment_approved` and `wp:comment_parent` of each of its comments, approved or not.
+    `mb_strlen($text, 'UTF-8') + preg_match_all('/[\x{10000}-\x{10FFFF}]/u', $text)`), counted on an element's own
+    text and CDATA (above) after XML references are decoded, before any HTML entity decoding. These count:
+    - **Pass 1, every item**, selected or not, attachments included: its `wp:post_id`, `wp:status`, `wp:post_type`
+      and `wp:attachment_url`, each `wp:meta_key`, and each `wp:meta_value` whose key is `_wp_attachment_image_alt`.
+    - **Pass 2, a selected item:** its `title`, `link`, `dc:creator`, `content:encoded`, `excerpt:encoded`,
+      `wp:post_id`, `wp:post_date_gmt`, `wp:post_modified_gmt`, `wp:post_name`, `wp:status`, `wp:post_parent`,
+      `wp:menu_order`, `wp:post_type`, `wp:post_password` and `wp:attachment_url`; each counted `<category>`'s text
+      (the term name); each `wp:meta_key`; each `wp:meta_value` whose key is `_thumbnail_id` or a configured key;
+      and, when `comments` is on, each `wp:comment`'s `wp:comment_id`, `wp:comment_author`, `wp:comment_date_gmt`,
+      `wp:comment_content`, `wp:comment_approved` and `wp:comment_parent`, approved or not.
+    - **The picker's read**, every item: its `wp:post_type`.
     - **Entries, `32` each on top of their text:**
       - a term: each `<category>` with both `domain` and `nicename`, of every item in pass 1 and of a selected one in
-        pass 2, counts `32` plus the lengths of its `domain` and `nicename` as written;
+        pass 2, counts `32` plus the lengths of its `domain` and `nicename` attribute values, after XML decoding and
+        before `tag` becomes `post_tag`;
       - a kept meta entry, one whose value is kept (a `_wp_attachment_image_alt` in pass 1; a `_thumbnail_id` or a
         configured key's in pass 2, every one of them), counts `32` plus its key's and its value's lengths. Any
         other meta entry counts its key's length only;
@@ -2270,11 +2288,14 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
 
     Only the first of a repeated field (or comment field) counts, as only it is kept. A `wp:meta_value` written
     before its `wp:meta_key` is kept until the key is known, so it counts (WordPress writes the key first). The count
-    starts again at each item and in each pass. Each `wp:author`'s fields, the channel's first `<link>` and its first
-    `wp:base_blog_url` each count against a cap of their own, the same way. Past the limit is `TOO_LARGE`, "An item
-    of the export file has more than 8,388,608 characters of text to read", and the whole fetch fails, not only that
-    record. Text the reader doesn't keep (an unselected item's content, an unconfigured meta value, a comment's
-    e-mail) never counts.
+    starts again at each item and in each pass. Each `wp:author`'s `wp:author_id`, `wp:author_login` and
+    `wp:author_display_name`, the channel's first `<link>` and its first `wp:base_blog_url` each count against a cap
+    of their own, the same way. Past the limit is `TOO_LARGE`, "An item of the export file has more than 8,388,608
+    characters of text to read", and the whole fetch fails, not only that record. Text the reader doesn't keep (an
+    unselected item's content, an unconfigured meta value, a comment's e-mail) never counts.
+  - **Known differences, not pinned:** the EmDash reader reads a few things libxml refuses, so such a file reads on
+    EmDash and is `BAD_CONFIG` on WordPress: a name that starts with a character only `NameChar` allows (`<1b>`),
+    `]]>` in text outside CDATA, and `--` inside a comment. WordPress's exporter writes none of them.
 - The connector declares a 240 s total, and the bytes written count against the site's limit; the upload's own limit
   is section 2.8's.
 

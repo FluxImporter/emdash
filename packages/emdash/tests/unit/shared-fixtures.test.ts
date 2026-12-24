@@ -749,6 +749,8 @@ const WAVE_5_WXR_CASES = [
 	"depth-over-64",
 	"control-characters-anywhere",
 	"nbsp-in-tag",
+	"nbsp-in-name",
+	"numbers-and-lone-cr",
 ];
 const WAVE_5_MIRROR_CASES = [
 	"first-fetch",

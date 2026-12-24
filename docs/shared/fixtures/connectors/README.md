@@ -480,7 +480,7 @@ reader opens it). The others:
   exactly `items`, and the case has no `.jsonl`.
 - `<case>.jsonl`: the staged output, byte for byte, as `expected.jsonl` above (0 bytes for no records).
 
-The cases, 33: `wxr-1.2-posts` (the container's own export, whole), `wxr-1.1`, `wxr-1.0` (no `wp:author`, each term
+The cases, 35: `wxr-1.2-posts` (the container's own export, whole), `wxr-1.1`, `wxr-1.0` (no `wp:author`, each term
 twice), `pages-and-custom-type` (`page`, from a file with posts and books), `statuses-filter` (a pending post left out),
 `featured-from-thumbnail-id` (the attachment after the post), `thumbnail-id-missing-attachment`, `terms-domains`
 (keys in order of first appearance, `post_format` included, empty lists where a post has none), `custom-domain`
@@ -501,11 +501,15 @@ and a U+0008 in a comment, both written as themselves: dropped, and `comments-ap
 `control-characters-anywhere` (`wxr-1.2-posts` with a U+000B before the XML declaration and after the root,
 `\r` U+000B `\n` in a post's content, a U+000C in a `wp:post_name` and in a `nicename`, and a U+0001 in a
 `wp:post_type`'s start and end tags: all dropped before parsing, so its output with one `\n` in the content),
-`nbsp-in-tag` (an NBSP between `category` and `domain`: `BAD_CONFIG`), `crlf-line-ends` (the whole of `wxr-1.2-posts` with `\r\n` line ends: its output, with `\n` in the content),
+`nbsp-in-tag` (an NBSP between `category` and `domain`: `BAD_CONFIG`), `nbsp-in-name` (`<title` NBSP `>` and
+`</title` NBSP `>`: `BAD_CONFIG`), `numbers-and-lone-cr` (`wxr-1.2-posts` with a lone `\r` in a post's content, that
+post's `wp:menu_order` as `\r 3\t\r`, and the next post's as NBSP `7` and its `wp:post_parent` as `6abc`: `3`, `0` and
+`0`, and `\n` in the content), `crlf-line-ends` (the whole of `wxr-1.2-posts` with `\r\n` line ends: its output, with
+`\n` in the content),
 `depth-64` (`wxr-1.2-posts` with 61 nested `<x>` elements in its first post, so the deepest element is 64 deep counting
 `rss` as 1: read, and its output), `depth-over-64` (62 of them, one deeper: `BAD_CONFIG`, "nest more than 64 deep"),
-and the picker's `picker-post-types` (`post`, `page` and `book`; the attachment, a `wp_navigation` and a `nav_menu_item` left
-out). A WXR case's state isn't pinned: `{ upload, configHash }` needs no fixture.
+and the picker's `picker-post-types` (`post`, `page` and `book`; the attachment, a `wp_navigation`, a `nav_menu_item`
+and a hand-edited `Book Type` left out). A WXR case's state isn't pinned: `{ upload, configHash }` needs no fixture.
 
 ### `mirror/<case>/`
 
