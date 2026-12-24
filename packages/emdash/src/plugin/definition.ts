@@ -10,10 +10,11 @@ import {
 } from "../sources/provider.js";
 import { MCP_TOOLS } from "./mcp.js";
 import { bindPresets, loadPresets } from "./presets.js";
+import { checkPushHooks } from "./push-sources.js";
 import { RETENTION_DAYS_DEFAULT } from "./retention.js";
 import { PERMISSION, routes } from "./routes.js";
 import { activate, CRON_HOOK_TIMEOUT_MS, cronHook } from "./scheduler.js";
-import { bindSourceProviders } from "./services.js";
+import { bindPush, bindSourceProviders } from "./services.js";
 
 export type FluxImporterOptions = Record<string, never>;
 
@@ -78,6 +79,9 @@ export const STORAGE = {
 	journal: { indexes: ["jobId", ["jobId", "seq"]] },
 	journalMedia: { indexes: ["jobId", ["jobId", "seq"]] },
 	schedules: { indexes: ["name", "templateId", "sourceId"] },
+	// Wave 5 push (connectors.md §11.4): append-only hint rows keyed `<sourceId>:<seq>`. `sourceId`
+	// serves the indexed count after a drain, `["sourceId", "seq"]` the pages, drains and sweep.
+	pushHints: { indexes: ["sourceId", ["sourceId", "seq"]] },
 } satisfies PluginStorageConfig;
 
 /** The core's settings; an extension's are added after them (`extensions.admin.settings`). */
@@ -242,6 +246,8 @@ export function createPlugin(
 	// Only the settings an extension declares are readable by its providers.
 	const settingKeys = new Set(Object.keys(extraSettings));
 	const oauth = checkOAuth(extensions.oauth);
+	// Wave 5 push: receivers for registered kinds only, and the source hooks (connectors.md §11.6).
+	const push = checkPushHooks(extensions, providers);
 	// Each route and cron call reaches the services with this plugin's providers. An extension
 	// route keeps its own permission (licence routes need plugins:manage), else the core's.
 	const bound: Record<string, PluginRoute> = {};
@@ -253,7 +259,10 @@ export function createPlugin(
 			...(route.public ? {} : { permission: route.permission ?? PERMISSION }),
 			handler: (ctx) =>
 				route.handler(
-					bindPresets(bindSourceProviders(ctx, providers, settingKeys, oauth), presets),
+					bindPresets(
+						bindPush(bindSourceProviders(ctx, providers, settingKeys, oauth), push),
+						presets,
+					),
 				),
 		};
 	}
@@ -321,7 +330,7 @@ export function createPlugin(
 			cron: {
 				timeout: CRON_HOOK_TIMEOUT_MS,
 				handler: (event, ctx) =>
-					cronHook(event, bindSourceProviders(ctx, providers, settingKeys, oauth)),
+					cronHook(event, bindPush(bindSourceProviders(ctx, providers, settingKeys, oauth), push)),
 			},
 		},
 	});

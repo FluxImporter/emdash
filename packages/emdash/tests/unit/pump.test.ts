@@ -420,6 +420,130 @@ describe('pumpTick (spec "The pump")', () => {
 		expect(t.base.cron.tasks.get(PUMP_TASK)).toEqual({ schedule: PUMP_SCHEDULE });
 	});
 
+	it("waits for a push mark deferred into the future, keeping the pump armed (connectors.md §11.3)", async () => {
+		const later = new Date(NOW + 40_000).toISOString();
+		const t = await setup({ due: { at: later } });
+		const tick = await pumpTick(t.deps);
+		expect(tick.launch).toBeUndefined();
+		expect(tick.idle).toBe("rearmed");
+		expect(t.requests).toEqual([]);
+		t.clock.t = NOW + 40_000;
+		expect((await pumpTick(t.deps)).launch?.scheduleId).toBe("A");
+	});
+
+	it("a deferred push mark survives a manual job starting before it falls due (review I1)", async () => {
+		const later = new Date(NOW + 40_000).toISOString();
+		const t = await setup({ due: { at: later, push: true } });
+		await t.base.jobs.put(
+			"J9",
+			jobRow("J9", { status: "running", origin: "wizard", feedSourceId: "S1" }),
+		);
+		expect((await pumpTick(t.deps)).launch).toBeUndefined();
+		t.clock.t = NOW + 40_000;
+		expect((await pumpTick(t.deps)).launch?.outcome).toBe("busy");
+		expect((await t.base.schedules.get("A"))?.due).toEqual({
+			at: new Date(NOW + 100_000).toISOString(),
+			push: true,
+		});
+		// The manual run ends: the mark that waited launches once its minute is up.
+		await t.base.jobs.put("J9", jobRow("J9", { status: "completed", feedSourceId: "S1" }));
+		t.clock.t = NOW + 100_000;
+		expect((await pumpTick(t.deps)).launch?.outcome).toBe("started");
+	});
+
+	/** Schedule `id` on source `sourceId` (stored), due at `at`, armed as A is. */
+	async function addSchedule(
+		t: Awaited<ReturnType<typeof setup>>,
+		id: string,
+		sourceId: string,
+		due: NonNullable<ScheduleRow["due"]>,
+	) {
+		await t.base.sources.put(sourceId, sourceRow(sourceId));
+		const sourcePin = await sourcePinOf(sourceRow(sourceId));
+		const armed = { createdAt: ARMED, updatedAt: ARMED };
+		await t.base.schedules.put(id, scheduleRow(id, { sourceId, sourcePin, ...armed, due }));
+	}
+
+	it("passes over a busy push mark to launch another source's schedule (review C1)", async () => {
+		const t = await setup({ due: { at: AT, push: true } });
+		await t.base.jobs.put(
+			"J9",
+			jobRow("J9", { status: "paused", origin: "wizard", feedSourceId: "S1" }),
+		);
+		await addSchedule(t, "B", "S2", { at: new Date(NOW + 1_000).toISOString() });
+		t.clock.t = NOW + 1_000;
+		const tick = await pumpTick(t.deps);
+		expect(tick.busy).toEqual(["A"]);
+		expect(tick.launch).toEqual({ scheduleId: "B", outcome: "started" });
+		expect(t.requests.map((r) => r.scheduleId)).toEqual(["B"]);
+		// A's mark waits a minute: the next ticks neither launch nor write it.
+		expect((await t.row()).due).toEqual({ at: new Date(NOW + 61_000).toISOString(), push: true });
+	});
+
+	it("two push marks on one source with a paused job don't starve a third schedule (review C1)", async () => {
+		const t = await setup({ due: { at: AT, push: true } });
+		await addSchedule(t, "A2", "S1", { at: new Date(NOW + 500).toISOString(), push: true });
+		await addSchedule(t, "C", "S3", { at: new Date(NOW + 1_000).toISOString() });
+		await t.base.jobs.put(
+			"J9",
+			jobRow("J9", { status: "paused", origin: "wizard", feedSourceId: "S1" }),
+		);
+		t.clock.t = NOW + 1_000;
+		const tick = await pumpTick(t.deps);
+		expect(tick.busy).toEqual(["A", "A2"]);
+		expect(tick.launch?.scheduleId).toBe("C");
+	});
+
+	it("writes a busy push mark's lastLaunch at most once a minute while its source stays busy (review C1)", async () => {
+		const t = await setup({ due: { at: AT, push: true } });
+		await t.base.jobs.put(
+			"J9",
+			jobRow("J9", { status: "paused", origin: "wizard", feedSourceId: "S1" }),
+		);
+		const writes = vi.spyOn(t.base.schedules, "compareAndSet");
+		for (let i = 0; i < 6; i++) {
+			await pumpTick(t.deps);
+			t.clock.t += 10_000;
+		}
+		const launches = writes.mock.calls.filter(([id]) => id === "A");
+		expect(launches).toHaveLength(1);
+		expect((await t.row()).lastLaunch).toMatchObject({ outcome: "busy", jobId: "J9" });
+	});
+
+	it("re-marks a push source's schedules once a completed run is finalized, never after a failed one (§11.7)", async () => {
+		const t = await setup();
+		const remarked: string[] = [];
+		t.deps.remark = async (sourceId) => {
+			remarked.push(sourceId);
+		};
+		await t.base.jobs.put("J1", finished("J1", { sourceId: "S1", feedSourceId: "S1" }));
+		await pumpTick(t.deps);
+		expect(remarked).toEqual(["S1"]);
+		await t.base.jobs.put(
+			"J2",
+			finished("J2", { status: "failed", sourceId: "S1", feedSourceId: "S1" }),
+		);
+		await pumpTick(t.deps);
+		expect(remarked).toEqual(["S1"]);
+	});
+
+	it("re-marks after a launch whose fetch was unchanged, and not after a failed launch", async () => {
+		const t = await setup({ due: { at: AT } });
+		const remarked: string[] = [];
+		t.deps.remark = async (sourceId) => {
+			remarked.push(sourceId);
+		};
+		t.deps.create = async () => ({ skipped: "unchanged", sourceId: "S1", uploadId: "u1" });
+		expect((await pumpTick(t.deps)).launch?.outcome).toBe("unchanged");
+		expect(remarked).toEqual(["S1"]);
+		await writeSchedule(t.base.schedules, "A", undefined, (r) => ({ ...r, due: { at: AT } }));
+		t.deps.create = async () => {
+			throw new Error("boom");
+		};
+		expect((await pumpTick(t.deps)).launch?.outcome).toBe("failed");
+		expect(remarked).toEqual(["S1"]);
+	});
+
 	it("ignores a disabled schedule's due mark (plan Ruling 6)", async () => {
 		const t = await setup({ enabled: false, due: { at: AT } });
 		const tick = await pumpTick(t.deps);

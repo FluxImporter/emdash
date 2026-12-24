@@ -73,6 +73,8 @@ export interface PumpTick {
 	closed?: string[];
 	batch?: string;
 	launch?: { scheduleId: string; outcome: LaunchOutcome };
+	/** Due schedules whose launch answered busy, passed over this tick (review C1). */
+	busy?: string[];
 	idle?: "cancelled" | "rearmed";
 }
 
@@ -299,16 +301,30 @@ async function finalize(deps: PumpDeps, job: Job): Promise<void> {
 		}
 	}
 	await close(deps.jobs, job.id, true);
+	// Wave 5 push (connectors.md §11.7): a completed run marks its schedules again when hints came
+	// during it. After the close, so the job no longer makes the schedule busy.
+	const feed = job.feedSourceId ?? sourceId;
+	if (outcome === "completed" && feed !== undefined) await deps.remark?.(feed);
 }
 
-/** The enabled schedules with a due mark, the oldest mark first (plan Ruling 6). */
-async function dueSchedules(schedules: KvCollection<ScheduleRow>): Promise<ScheduleRow[]> {
+/**
+ * The enabled schedules with a due mark, the oldest mark first (plan Ruling 6). With `now`, only
+ * those due by then: a push mark may be deferred a little into the future (connectors.md §11.3).
+ */
+async function dueSchedules(
+	schedules: KvCollection<ScheduleRow>,
+	now?: number,
+): Promise<ScheduleRow[]> {
 	const rows = (await schedules.query({ limit: MAX_SCHEDULES })).items.map((i) => i.data);
 	const at = (row: ScheduleRow) => row.due?.at ?? "";
 	return rows
 		.filter((row) => row.enabled && row.due !== undefined)
+		.filter((row) => now === undefined || !(Date.parse(at(row)) > now))
 		.sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
 }
+
+/** The due schedules one tick tries, passing over those that answer busy (review C1). */
+export const LAUNCH_TRIES = 5;
 
 /** One pump tick (spec "The pump"). An expected failure is recorded, never thrown. */
 export async function pumpTick(deps: PumpDeps): Promise<PumpTick> {
@@ -358,12 +374,16 @@ export async function pumpTick(deps: PumpDeps): Promise<PumpTick> {
 		tick.batch = job.id;
 		return tick;
 	}
-	// 4. At most one launch.
-	const [due] = await dueSchedules(deps.schedules);
-	if (due !== undefined) {
-		tick.launch = { scheduleId: due.id, outcome: await launch(deps, due) };
-		return tick;
+	// 4. At most one launch. A busy schedule is passed over for the next due one, up to
+	// `LAUNCH_TRIES` (review C1): a source a paused job holds never stops the other schedules.
+	const due = await dueSchedules(deps.schedules, deps.now());
+	for (const row of due.slice(0, LAUNCH_TRIES)) {
+		const outcome = await launch(deps, row);
+		tick.launch = { scheduleId: row.id, outcome };
+		if (outcome !== "busy") return tick;
+		tick.busy = [...(tick.busy ?? []), row.id];
 	}
+	if (tick.launch !== undefined) return tick;
 	// 5. Idle: cancel, then re-arm if a schedule became due or a job was reopened meanwhile (spec
 	// Rulings 36, 88).
 	if (tick.finalized.length > 0) return tick;

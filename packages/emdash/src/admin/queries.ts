@@ -30,6 +30,8 @@ export const queryKeys = {
 	sources: ["fluximporter", "sources"],
 	/** The source kinds the site's providers add; fixed until the site is rebuilt. */
 	sourceKinds: ["fluximporter", "source-kinds"],
+	/** Wave 5: a push source's URL and deliveries. */
+	sourcePush: (id: string) => ["fluximporter", "source-push", id],
 	templates: (collection?: string) => ["fluximporter", "templates", collection ?? null],
 	/** Every `templates` key, whatever its collection: what a template save makes stale. */
 	allTemplates: ["fluximporter", "templates"],

@@ -5114,7 +5114,8 @@ Rows are **append-only**, so a drain can never delete a hint that arrived after 
 - **The meta record per source** (core KV `push:meta:<sourceId>`, updated by compare-and-set):
   `{ count, seq, readMark, inflight, overflow, overflowSeq, lastDeliveryAt, lastFailedVerificationAt, recent }`
   (D54 adds `lastFailedVerificationAt`, section 11.7). `recent` is the ring of step 5, and `inflight` lists the `seq` values reserved but not yet written, each with its time. A delivery does its
-  checks with single-key reads and writes, and no list or query:
+  inbox checks with single-key reads and writes, and no list or query (marking the source's schedules afterwards, step
+  9, is an indexed lookup of its schedules, outside the inbox):
   1. read the meta record and the record ID's marker;
   2. if the marker's `seq` is above `readMark`, the hint is pending: compare-and-set only `recent` and
      `lastDeliveryAt`, and store nothing;
@@ -5212,7 +5213,23 @@ Each addition is dormant until Flux Importer Pro uses it.
       `last_failed_verification_at`);
     - unchanged: the plan's optional `triggeredAt?(headers): number | null` (Shopify's only) stays, with section 11.7's
       "Stale Shopify deliveries" as its rule;
-    - the end-of-run re-mark and turning push off follow section 11.7, not the plan's wording.
+    - the end-of-run re-mark and turning push off follow section 11.7, not the plan's wording;
+    - `ProviderFetchInput.push` carries `url?: string`, the source's current push URL, which Shopify's full refresh
+      needs to recreate missing subscriptions; `push` is absent while push is off, and `url` is absent when the site
+      has no configured address to build it from (Task 22's ruling 1, 12-24);
+    - `onSourceSaved`'s input gains `previousUrl: string | null`: the push URL before the save when the save turned
+      push off or changed the URL (a new `pushId`), else `null`; `onSourceDeleted`'s input gains `previousUrl`, the
+      push URL the source had when it was deleted (`null` with push off). Shopify lists subscriptions by URL only, so
+      without it the old subscriptions can't be found (Task 22's ruling 2);
+    - both source hooks get `secrets: Record<string, string>`, each stored value that `config.credentials` names,
+      decrypted and keyed by the secret's name as `fetch` gets them, beside `tokens` (one per OAuth credential),
+      `pushUrl`, `previousUrl` and `source: { id, kind, config }`, where `config` is the stored configuration as
+      `parseConfig` answered it, `credentials` map (secret name → credential name) included. With Shopify's default
+      `auth: "token"` the admin token is in `secrets`, so the hook can make and delete subscriptions. For a delete the
+      core reads them before it removes anything of the source (ruling of 12-24);
+    - the Pro connectors' `secretProblem(names, config?)` gets the parsed configuration as its second argument, so
+      Shopify's `webhookSecret` rule can read `auth` and `push`. The core already passes `parseConfig` the whole
+      configuration, `credentials` included, and Pro's provider wrapper passes it on (Task 22's ruling 3).
   - The core generates or clears `pushId` itself when the receiver's `toggleField` changes, so the extension never
     sets one.
   - The core owns `pushId`, the generated secret, the `pushHints` collection, the meta record, the rate counters,
@@ -5386,7 +5403,12 @@ leaves markers alone. A failed or refused fetch commits nothing, so the next dra
 **The sweep** deletes the rows whose `receivedAt` is more than 604,800,000 ms before `now` (exactly 7 days stays), the
 markers whose `seq` is at or below `readMark`, and the marker of each row it deletes when it still holds that row's
 `seq`. When a deleted row's `seq` is above the committed `state.inboxMark`, it takes an `overflow` as above. Then it
-recomputes `count`.
+recomputes `count`. The sweep is bounded per run: EmDash gives each part (the inboxes, the push keys, the counters and the
+previous secrets) a fixed budget of storage operations, reads a source's markers a sixteenth of the listing at a time
+(by the hash's first hex digit), keeps where the inbox part stopped in KV (`push:sweep`) so the next run continues there,
+and sweeps each source and each part on its own, so one failure is logged and the rest still run. Cut short, it leaves
+the inbox consistent: an overflow is taken before unread rows are deleted, and a recount cut short is redone when the
+sweep resumes. WordPress sweeps with SQL and needs no budget.
 
 **Turning push off** (D54) deletes the source's rows and keeps the meta record: `readMark` becomes `seq`, `count` 0,
 `overflow` `false`, `overflowSeq` 0, `inflight` and `recent` empty, and `lastDeliveryAt` and
@@ -5400,13 +5422,19 @@ the `inboxMark` that run committed. That covers a row stored during the run and 
 has a `seq` but no row (`overflow-during-busy-run-remarked`); a committed run with `seq` equal to its `inboxMark` re-marks
 nothing (`remark-only-when-seq-above-mark`). A failed or refused run re-marks nothing, whatever the
 inbox holds, so a failing source waits for its next cron time or delivery (`failed-run-remarks-nothing`).
+"A run" is any committed job that reads the source, whatever started it: a schedule, an Admin, an agent or a re-run.
+A real job of any origin makes every schedule of its source busy, so a delivery during a manual run waits for this
+re-mark.
 
 **Marks.** For each schedule of the source, in the source's order: a paused one is `paused` (not marked); a busy one is
 `busy` (deferred to the end-of-run re-mark); one whose `lastTriggerAt` is less than 60 s before `now` is `deferred`,
 due at `lastTriggerAt` + 60 s; any other is `marked`, due at `now`. With an inactive licence, none is marked. The
 fixtures list each schedule's result and due time; `markDueSoon` keeps returning a count on both cores, so an
 implementation asserts them through each schedule's stored state and next due time (paused and busy unchanged,
-deferred due at `lastTriggerAt` + 60 s, marked due at `now`).
+deferred due at `lastTriggerAt` + 60 s, marked due at `now`). A push mark that falls due while the source is busy
+stays: the launch records `busy` and moves the mark to `now` + 60 s, so a deferred mark survives a manual run started
+before it was due and launches within a minute of that run ending. The pump then goes on to the next due schedule in
+the same tick (EmDash tries up to 5), so a source held by a paused or abandoned job never stops the other schedules.
 
 **Configuration.** Shopify's `push` and `webhookSecret` are section 2.19.8's, WooCommerce's `push` section 2.20.6's.
 The receiver's `toggleField` is `push`.
@@ -5416,7 +5444,9 @@ The receiver's `toggleField` is `push`.
 with `webhookSubscriptionCreate(topic, webhookSubscription: { uri: <push URL>, includeFields: ["id",
 "admin_graphql_api_id", "updated_at"] })` (2026-10: `uri` replaces the deprecated `callbackUrl`), and deletes the
 source's subscriptions with `webhookSubscriptionDelete(id)` when push is turned off, the push URL changes, or the source
-is deleted. `webhookSubscriptions(first: 100, uri: <push URL>)` lists them (Shopify answers only the subscriptions this
+is deleted, finding them by the hook's `previousUrl` and calling the Admin API with the hook's `secrets` (the admin
+token with `auth: "token"`) or `tokens` (section 11.6). `webhookSubscriptions(first: 100, uri: <push URL>)`
+lists them (Shopify answers only the subscriptions this
 app made through the API on this shop); the daily full refresh recreates any topic missing from that list, with
 section 11.1's warning. `updated_at` also keeps Shopify from dropping a delivery as a duplicate: Shopify debounces
 identical payloads that arrive close together. The documents and their recorded answers are pinned with the receivers

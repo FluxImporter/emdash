@@ -427,6 +427,117 @@ export interface ProviderFetchInput {
 	 * the entry's name (the `credential` field's); such an entry is never in `secrets`.
 	 */
 	tokens: Readonly<Record<string, TokenSource>>;
+	/**
+	 * Wave 5 push (connectors.md §11.4), for a source whose kind has a push receiver and whose
+	 * push is on: the hints waiting in the inbox up to `seq`, the `readMark` the core set when this
+	 * fetch began. `pages()` yields their record IDs in `seq` order, 100 rows a page, each distinct
+	 * ID once. The fetch records `seq` as `state.inboxMark`; the next fetch drains up to it.
+	 */
+	push?: ProviderPush;
+}
+
+/** What a push source's fetch gets (connectors.md §11.4). */
+export interface ProviderPush {
+	/**
+	 * The source's current push URL (Shopify recreates missing subscriptions with it on a full
+	 * refresh). Absent when the site has no configured address, so no URL can be built.
+	 */
+	url?: string;
+	/** The rows in the inbox (all of them, not only those up to `seq`). */
+	count: number;
+	/** Hints were lost (a cap, the rate, an unreadable body or the sweep): a full refresh is due. */
+	overflow: boolean;
+	/** The `readMark` this fetch read up to; record it as `state.inboxMark`. */
+	seq: number;
+	pages(): AsyncIterable<readonly (string | number)[]>;
+}
+
+/**
+ * Where a push receiver's secret lives (connectors.md §11.6, §11.7): a stored credential's key
+ * (an OAuth credential's `clientSecret`) named by `config.credentials[field]`, a `secret`
+ * credential named by `config.credentials[field]`, or the secret the core generated for the
+ * source. `null`, like a secret that can't be resolved, answers the delivery as an unknown target.
+ */
+export type PushSecretRef =
+	| { from: "credential"; field: string; key: string }
+	| { from: "secret"; field: string }
+	| { from: "generated" };
+
+/**
+ * A push receiver (connectors.md §11.1, §11.6): pure functions over one delivery, which the core's
+ * push route calls in the order of §11.3. Headers are lower-cased, and only the push route's
+ * declared headers reach it.
+ */
+export interface PushReceiver {
+	/** The boolean form field that turns push on (`"push"`). */
+	toggleField: string;
+	/** The receiver's own body cap; a larger body sets `overflow` (Shopify 1 MiB, WooCommerce 8 MiB). */
+	maxBytes: number;
+	secretOf(config: Readonly<Record<string, unknown>>): PushSecretRef | null;
+	/** The replay ring's key, or `null`; `bodySha256` is the body's lowercase hex SHA-256. */
+	deliveryId(input: {
+		headers: Readonly<Record<string, string>>;
+		bodySha256: string;
+	}): string | null;
+	/** Shopify: `x-shopify-triggered-at` as epoch milliseconds; `null` when absent or unreadable. */
+	triggeredAt?(headers: Readonly<Record<string, string>>): number | null;
+	/** Compares in constant time; `"ping"` for WooCommerce's unsigned creation ping. */
+	verify(input: {
+		body: Uint8Array;
+		headers: Readonly<Record<string, string>>;
+		secrets: { current: string; previous: string | null };
+	}): Promise<"valid" | "invalid" | "ping">;
+	/**
+	 * The record IDs the delivery names, typed as the connector's ID key; `[]` for a delivery that
+	 * names no record of the feed. Throws for a body it can't read (any throw counts as that).
+	 */
+	hints(input: {
+		body: Uint8Array;
+		headers: Readonly<Record<string, string>>;
+		config: Readonly<Record<string, unknown>>;
+	}): readonly (string | number)[];
+}
+
+/** The source a source hook is told about. */
+export interface HookSource {
+	id: string;
+	kind: string;
+	/**
+	 * The stored config, as the provider's `parseConfig` answered it: the toggle field and, when
+	 * the source names credentials, `credentials` mapping each secret's name to its credential's
+	 * (never a value). A frozen copy.
+	 */
+	config: Readonly<Record<string, unknown>>;
+}
+
+/** `onSourceSaved`'s input (connectors.md §11.6). */
+export interface SourceSavedInput {
+	source: HookSource;
+	/** The config before this save; `null` for a new source. */
+	previous: Readonly<Record<string, unknown>> | null;
+	/** The push URL while push is on; `null` otherwise. */
+	pushUrl: string | null;
+	/**
+	 * The push URL before this save when this save turned push off or changed it (a new push
+	 * ID), so the extension can delete what it made for it (Shopify lists subscriptions by URL
+	 * only); `null` otherwise.
+	 */
+	previousUrl: string | null;
+	/** Each stored value the config names by its secret's name, decrypted, as fetch gets them. */
+	secrets: Readonly<Record<string, string>>;
+	tokens: Readonly<Record<string, TokenSource>>;
+	context: ProviderContext;
+}
+
+/** `onSourceDeleted`'s input (connectors.md §11.6). */
+export interface SourceDeletedInput {
+	source: HookSource;
+	/** The source's push URL when push was on as it was deleted; `null` otherwise. */
+	previousUrl: string | null;
+	/** As `SourceSavedInput.secrets`, read before the source was deleted. */
+	secrets: Readonly<Record<string, string>>;
+	tokens: Readonly<Record<string, TokenSource>>;
+	context: ProviderContext;
 }
 
 /**
@@ -517,6 +628,24 @@ export interface FluxImporterExtensions {
 	 * refuses to use them with `PRO_REQUIRED`.
 	 */
 	oauth?: OAuthProtocol;
+	/**
+	 * Wave 5 push (connectors.md §11.6), dormant until an extension uses it: a receiver per source
+	 * kind. The core owns the push ID, the generated secret, the inbox, the counters, draining and
+	 * the marks; the receivers only verify and read a delivery.
+	 */
+	pushReceivers?: Readonly<Record<string, PushReceiver>>;
+	/**
+	 * The licence gate's cached state, read from KV, never the network: a lapsed or missing cached
+	 * answer is `"inactive"`. Without it every push source counts as inactive.
+	 */
+	licenceCached?(context: ProviderContext): Promise<"active" | "inactive">;
+	/**
+	 * Called after a provider's source is saved (created or updated); an error saves the source
+	 * anyway and shows as a warning on it (Shopify's subscriptions).
+	 */
+	onSourceSaved?(input: SourceSavedInput): Promise<void>;
+	/** Called after a provider's source is deleted; an error is logged as a warning. */
+	onSourceDeleted?(input: SourceDeletedInput): Promise<void>;
 }
 
 export type SourceProviders = ReadonlyMap<string, SourceProvider>;

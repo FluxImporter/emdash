@@ -378,11 +378,14 @@ describe('cronHook (spec "Cron tasks and the hook")', () => {
 			},
 			set: async () => {},
 			delete: async () => false,
+			list: async () => [],
 		};
 		await expect(cronHook(event(RETENTION_TASK), { ...ctx, kv } as never)).rejects.toThrow(
 			/^kv read failed$/,
 		);
 		expect(logs).toEqual([
+			// Each part of the push sweep fails on its own, logged (review I3).
+			"warn: fluximporter: the push sweep's inboxes failed: kv read failed",
 			"error: fluximporter: retention could not repair the schedule tasks: list failed for [staged file]",
 			"error: fluximporter: cron task retention failed",
 		]);

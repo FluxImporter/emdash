@@ -52,6 +52,7 @@ import {
 import { clearDryRuns } from "./dry-runs.js";
 import { ENTRY_INFO_MAX_IDS, entriesInfo } from "./entry-info.js";
 import { resolveJobTemplate } from "./job-templates.js";
+import { remarkAfterJob } from "./launch.js";
 import { NOTIFY_MAX_RECIPIENTS, recipientsProblem } from "./notify.js";
 import { grantRevoker, oauthRoutes, type SignInDeps } from "./oauth/routes.js";
 import { oauthRedirectUri } from "./oauth/state.js";
@@ -65,6 +66,13 @@ import {
 	type Presets,
 } from "./presets.js";
 import { pushRoute } from "./push-route.js";
+import {
+	type PushHooks,
+	pushStatus,
+	receiverOf,
+	revokePreviousSecret,
+	rotatePushSecret,
+} from "./push-sources.js";
 import { withRuntime } from "./runtime.js";
 import {
 	armPump,
@@ -93,6 +101,7 @@ import {
 	TRIGGER_HEADER,
 	templateWarnings,
 	triggerSchedule,
+	UNFINISHED,
 	updateSchedule,
 	withRollback,
 } from "./schedules.js";
@@ -114,6 +123,7 @@ import {
 import {
 	boundOAuthOf,
 	boundProvidersOf,
+	boundPushOf,
 	buildServices,
 	contextSourceOf,
 	coreNet,
@@ -493,15 +503,26 @@ export interface OAuthAvailability {
 export function sourceKinds(
 	providers: SourceProviders = new Map(),
 	oauth?: { protocol: OAuthProtocol | undefined; siteUrl: string | undefined; dev: boolean },
+	push?: PushHooks,
 ): {
-	kinds: { kind: string; label: string; form: ProviderForm | null }[];
+	kinds: {
+		kind: string;
+		label: string;
+		form: ProviderForm | null;
+		push?: { toggleField: string };
+	}[];
 	oauth?: OAuthAvailability;
 } {
-	const kinds = [...providers.values()].map((p) => ({
-		kind: p.kind,
-		label: p.form?.label ?? p.kind,
-		form: p.form ?? null,
-	}));
+	const kinds = [...providers.values()].map((p) => {
+		// Wave 5: a kind with a push receiver names its toggle field, for the admin's push section.
+		const receiver = receiverOf(push, p.kind);
+		return {
+			kind: p.kind,
+			label: p.form?.label ?? p.kind,
+			form: p.form ?? null,
+			...(receiver ? { push: { toggleField: receiver.toggleField } } : {}),
+		};
+	});
 	kinds.sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
 	const protocol = oauth?.protocol;
 	// Left out without Pro, so the answer is the one older cores gave.
@@ -1313,7 +1334,9 @@ export const routes: Record<string, PluginRoute> = {
 						},
 						[],
 					);
-					return warnings.length === 0 ? row : { ...row, warnings };
+					// Wave 5: a hook's warning comes first (connectors.md §11.6).
+					const all = [...(row.warnings ?? []), ...warnings];
+					return all.length === 0 ? row : { ...row, warnings: all };
 				}),
 		),
 	),
@@ -1325,7 +1348,12 @@ export const routes: Record<string, PluginRoute> = {
 				sourceId: ctx.input.id,
 			});
 			if (using.length > 0) throw inUse("Source", ctx.input.id, using);
-			return deleteSource(sources, ctx.input.id);
+			const deleted = await deleteSource(sources, ctx.input.id);
+			// The hook's text is a ProviderError message or fixed text, never a secret (§11.6).
+			for (const warning of deleted.warnings ?? []) {
+				ctx.log.warn(`fluximporter: source ${ctx.input.id} deleted: ${redact(warning)}`);
+			}
+			return deleted;
 		}),
 	),
 
@@ -1363,11 +1391,39 @@ export const routes: Record<string, PluginRoute> = {
 	// The source kinds the admin can create, with the forms that ask for their config. Not an MCP
 	// tool: the agent reads sources through list_sources.
 	"sources/kinds": route(z.object({}), async (ctx) =>
-		sourceKinds(boundProvidersOf(ctx), {
-			protocol: boundOAuthOf(ctx),
-			siteUrl: siteUrlOf(ctx),
-			dev: import.meta.env.DEV,
-		}),
+		sourceKinds(
+			boundProvidersOf(ctx),
+			{
+				protocol: boundOAuthOf(ctx),
+				siteUrl: siteUrlOf(ctx),
+				dev: import.meta.env.DEV,
+			},
+			boundPushOf(ctx),
+		),
+	),
+
+	// Wave 5 (connectors.md §11.2): a push source's URL and deliveries, Rotate (the new secret is
+	// answered once), and "Revoke the old secret now".
+	"sources/push": route(
+		z.object({ id: sourceId, action: z.enum(["status", "rotate", "revoke-previous"]) }),
+		(ctx) =>
+			withServices(ctx, async ({ sources }) => {
+				if (!sources.inbox) {
+					throw new ServiceError("PRO_REQUIRED", "Push needs Flux Importer Pro", 403);
+				}
+				const deps = {
+					sources: sources.sources,
+					settings: sources.settings,
+					inbox: sources.inbox,
+					siteUrl: siteUrlOf(ctx),
+					now: Date.now,
+				};
+				if (ctx.input.action === "rotate") return rotatePushSecret(deps, ctx.input.id);
+				if (ctx.input.action === "revoke-previous") {
+					return revokePreviousSecret(deps, ctx.input.id);
+				}
+				return pushStatus(deps, ctx.input.id);
+			}),
 	),
 
 	"jobs/create": withTemplateBody(
@@ -1398,6 +1454,7 @@ export const routes: Record<string, PluginRoute> = {
 			const next = await nextBatch(deps, uploads, ctx.input.id, holder, keep);
 			// Best effort: the batch is done whether or not its source's record count is saved.
 			await noteFetchRecords(services.sources, next).catch(() => {});
+			await remarkAfterJob(ctx, services, next, UNFINISHED.includes(job.status));
 			return withoutPlannedTerms(next);
 		}),
 	),
@@ -1554,13 +1611,18 @@ export const routes: Record<string, PluginRoute> = {
 		return { job: summarize(job, services.deps.now()) };
 	}),
 
-	"jobs/step": agentRoute(STEP_INPUT, async (ctx, { deps, uploads, actor, keep, sources }) => {
+	"jobs/step": agentRoute(STEP_INPUT, async (ctx, services) => {
+		const { deps, uploads, actor, keep, sources } = services;
 		const { id } = ctx.input;
 		// As jobs/next: a unique holder per call, so two calls never share a lease.
-		const job = await stepAgentJob(deps.jobs, id, () =>
-			nextBatch(deps, uploads, id, `${actor.id}:${ulid()}`, keep),
-		);
+		// `stepAgentJob` runs a batch only for an unfinished job: one that ran was unfinished before.
+		let ran = false;
+		const job = await stepAgentJob(deps.jobs, id, () => {
+			ran = true;
+			return nextBatch(deps, uploads, id, `${actor.id}:${ulid()}`, keep);
+		});
 		await noteFetchRecords(sources, job).catch(() => {});
+		await remarkAfterJob(ctx, services, job, ran);
 		return step(job, deps.now());
 	}),
 

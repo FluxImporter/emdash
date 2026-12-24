@@ -18,6 +18,7 @@ import { boundProvidersOf } from "../../src/plugin/services.js";
 const ROUTES = [
 	"sources/sample",
 	"sources/paste",
+	"sources/push",
 	"sources/create",
 	"sources/update",
 	"sources/delete",
