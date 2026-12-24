@@ -1,0 +1,1990 @@
+{
+	"config": {
+		"store": "https://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567"
+	},
+	"secrets": {
+		"consumerSecret": "cs_abcdef0123456789abcdef0123456789abcdef01"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://shop.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Shop</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 300,
+						"name": "Poster 300",
+						"slug": "poster-300",
+						"permalink": "https://shop.example.com/product/poster-300/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 300.</p>\n",
+						"short_description": "",
+						"sku": "POS-300",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					}
+				]
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/300/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "101",
+					"x-wp-totalpages": "2"
+				},
+				"body": [
+					{
+						"id": 300001,
+						"sku": "V-300-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300002,
+						"sku": "V-300-2",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S2"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300003,
+						"sku": "V-300-3",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S3"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300004,
+						"sku": "V-300-4",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S4"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300005,
+						"sku": "V-300-5",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S5"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300006,
+						"sku": "V-300-6",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S6"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300007,
+						"sku": "V-300-7",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S7"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300008,
+						"sku": "V-300-8",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S8"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300009,
+						"sku": "V-300-9",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S9"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300010,
+						"sku": "V-300-10",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S10"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300011,
+						"sku": "V-300-11",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S11"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300012,
+						"sku": "V-300-12",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S12"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300013,
+						"sku": "V-300-13",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S13"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300014,
+						"sku": "V-300-14",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S14"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300015,
+						"sku": "V-300-15",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S15"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300016,
+						"sku": "V-300-16",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S16"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300017,
+						"sku": "V-300-17",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S17"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300018,
+						"sku": "V-300-18",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S18"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300019,
+						"sku": "V-300-19",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S19"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300020,
+						"sku": "V-300-20",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S20"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300021,
+						"sku": "V-300-21",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S21"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300022,
+						"sku": "V-300-22",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S22"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300023,
+						"sku": "V-300-23",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S23"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300024,
+						"sku": "V-300-24",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S24"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300025,
+						"sku": "V-300-25",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S25"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300026,
+						"sku": "V-300-26",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S26"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300027,
+						"sku": "V-300-27",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S27"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300028,
+						"sku": "V-300-28",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S28"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300029,
+						"sku": "V-300-29",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S29"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300030,
+						"sku": "V-300-30",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S30"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300031,
+						"sku": "V-300-31",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S31"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300032,
+						"sku": "V-300-32",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S32"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300033,
+						"sku": "V-300-33",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S33"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300034,
+						"sku": "V-300-34",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S34"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300035,
+						"sku": "V-300-35",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S35"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300036,
+						"sku": "V-300-36",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S36"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300037,
+						"sku": "V-300-37",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S37"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300038,
+						"sku": "V-300-38",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S38"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300039,
+						"sku": "V-300-39",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S39"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300040,
+						"sku": "V-300-40",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S40"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300041,
+						"sku": "V-300-41",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S41"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300042,
+						"sku": "V-300-42",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S42"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300043,
+						"sku": "V-300-43",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S43"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300044,
+						"sku": "V-300-44",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S44"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300045,
+						"sku": "V-300-45",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S45"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300046,
+						"sku": "V-300-46",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S46"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300047,
+						"sku": "V-300-47",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S47"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300048,
+						"sku": "V-300-48",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S48"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300049,
+						"sku": "V-300-49",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S49"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300050,
+						"sku": "V-300-50",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S50"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300051,
+						"sku": "V-300-51",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S51"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300052,
+						"sku": "V-300-52",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S52"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300053,
+						"sku": "V-300-53",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S53"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300054,
+						"sku": "V-300-54",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S54"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300055,
+						"sku": "V-300-55",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S55"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300056,
+						"sku": "V-300-56",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S56"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300057,
+						"sku": "V-300-57",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S57"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300058,
+						"sku": "V-300-58",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S58"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300059,
+						"sku": "V-300-59",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S59"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300060,
+						"sku": "V-300-60",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S60"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300061,
+						"sku": "V-300-61",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S61"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300062,
+						"sku": "V-300-62",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S62"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300063,
+						"sku": "V-300-63",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S63"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300064,
+						"sku": "V-300-64",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S64"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300065,
+						"sku": "V-300-65",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S65"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300066,
+						"sku": "V-300-66",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S66"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300067,
+						"sku": "V-300-67",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S67"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300068,
+						"sku": "V-300-68",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S68"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300069,
+						"sku": "V-300-69",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S69"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300070,
+						"sku": "V-300-70",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S70"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300071,
+						"sku": "V-300-71",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S71"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300072,
+						"sku": "V-300-72",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S72"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300073,
+						"sku": "V-300-73",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S73"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300074,
+						"sku": "V-300-74",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S74"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300075,
+						"sku": "V-300-75",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S75"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300076,
+						"sku": "V-300-76",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S76"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300077,
+						"sku": "V-300-77",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S77"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300078,
+						"sku": "V-300-78",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S78"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300079,
+						"sku": "V-300-79",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S79"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300080,
+						"sku": "V-300-80",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S80"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300081,
+						"sku": "V-300-81",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S81"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300082,
+						"sku": "V-300-82",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S82"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300083,
+						"sku": "V-300-83",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S83"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300084,
+						"sku": "V-300-84",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S84"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300085,
+						"sku": "V-300-85",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S85"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300086,
+						"sku": "V-300-86",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S86"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300087,
+						"sku": "V-300-87",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S87"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300088,
+						"sku": "V-300-88",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S88"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300089,
+						"sku": "V-300-89",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S89"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300090,
+						"sku": "V-300-90",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S90"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300091,
+						"sku": "V-300-91",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S91"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300092,
+						"sku": "V-300-92",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S92"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300093,
+						"sku": "V-300-93",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S93"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300094,
+						"sku": "V-300-94",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S94"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300095,
+						"sku": "V-300-95",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S95"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300096,
+						"sku": "V-300-96",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S96"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300097,
+						"sku": "V-300-97",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S97"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300098,
+						"sku": "V-300-98",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S98"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300099,
+						"sku": "V-300-99",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S99"
+							}
+						],
+						"image": null
+					},
+					{
+						"id": 300100,
+						"sku": "V-300-100",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S100"
+							}
+						],
+						"image": null
+					}
+				]
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/300/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"2"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "101",
+					"x-wp-totalpages": "2"
+				},
+				"body": [
+					{
+						"id": 300101,
+						"sku": "V-300-101",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S101"
+							}
+						],
+						"image": null
+					}
+				]
+			}
+		}
+	]
+}

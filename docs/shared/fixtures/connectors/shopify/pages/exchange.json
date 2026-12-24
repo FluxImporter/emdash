@@ -1,0 +1,78 @@
+{
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "token",
+		"resource": "pages"
+	},
+	"secrets": {
+		"token": "test-shopify-access-token-1-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxPages($after: String) { pages(first: 250, after: $after, sortKey: ID) { nodes { id handle title body bodySummary publishedAt updatedAt isPublished } pageInfo { hasNextPage endCursor } } }",
+				"variables": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"data": {
+						"pages": {
+							"nodes": [
+								{
+									"id": "gid://shopify/Page/9400000000001",
+									"handle": "about",
+									"title": "About us",
+									"body": "<p>We make things that last.</p>",
+									"bodySummary": "We make things that last.",
+									"publishedAt": "2026-11-01T08:00:00Z",
+									"updatedAt": "2026-11-02T08:00:00Z",
+									"isPublished": true
+								},
+								{
+									"id": "gid://shopify/Page/9400000000002",
+									"handle": "shipping",
+									"title": "Shipping",
+									"body": "<p>Draft.</p>",
+									"bodySummary": "Draft.",
+									"publishedAt": null,
+									"updatedAt": "2026-11-29T08:00:00Z",
+									"isPublished": false
+								}
+							],
+							"pageInfo": {
+								"hasNextPage": false,
+								"endCursor": "eyJsYXN0X2lkIjo5NDAwMDAwMDAwMDAyLCJsYXN0X3ZhbHVlIjoiOTQwMDAwMDAwMDAwMiJ9"
+							}
+						}
+					},
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 252,
+							"actualQueryCost": 3,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 1997,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

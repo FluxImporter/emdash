@@ -1,0 +1,105 @@
+{
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "token",
+		"resource": "articles"
+	},
+	"secrets": {
+		"token": "test-shopify-access-token-1-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxArticles($after: String) { articles(first: 100, after: $after, sortKey: ID) { nodes { id handle title body summary author { name } tags image { id url altText width height } publishedAt updatedAt blog { id handle title } isPublished } pageInfo { hasNextPage endCursor } } }",
+				"variables": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"data": {
+						"articles": {
+							"nodes": [
+								{
+									"id": "gid://shopify/Article/9200000000001",
+									"handle": "caring-for-linen",
+									"title": "Caring for linen",
+									"body": "<p>Wash cold. Dry flat.</p>",
+									"summary": "<p>How to keep linen soft.</p>",
+									"author": {
+										"name": "Ada Lovelace"
+									},
+									"tags": [
+										"care",
+										"linen"
+									],
+									"image": {
+										"id": "gid://shopify/ArticleImage/9300000000001",
+										"url": "https://cdn.shopify.com/s/files/1/0700/0000/0001/articles/linen.jpg?v=1764002001",
+										"altText": "Folded linen shirts",
+										"width": 1200,
+										"height": 800
+									},
+									"publishedAt": "2026-11-15T09:00:00Z",
+									"updatedAt": "2026-11-16T10:00:00Z",
+									"blog": {
+										"id": "gid://shopify/Blog/9100000000001",
+										"handle": "journal",
+										"title": "Journal"
+									},
+									"isPublished": true
+								},
+								{
+									"id": "gid://shopify/Article/9200000000002",
+									"handle": "spring-preview",
+									"title": "Spring preview",
+									"body": "<p>Coming soon.</p>",
+									"summary": null,
+									"author": null,
+									"tags": [],
+									"image": null,
+									"publishedAt": null,
+									"updatedAt": "2026-11-28T14:00:00Z",
+									"blog": {
+										"id": "gid://shopify/Blog/9100000000001",
+										"handle": "journal",
+										"title": "Journal"
+									},
+									"isPublished": false
+								}
+							],
+							"pageInfo": {
+								"hasNextPage": false,
+								"endCursor": "eyJsYXN0X2lkIjo5MjAwMDAwMDAwMDAyLCJsYXN0X3ZhbHVlIjoiOTIwMDAwMDAwMDAwMiJ9"
+							}
+						}
+					},
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 402,
+							"actualQueryCost": 10,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 1990,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

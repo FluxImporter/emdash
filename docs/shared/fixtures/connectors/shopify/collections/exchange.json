@@ -1,0 +1,121 @@
+{
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "token",
+		"resource": "collections"
+	},
+	"secrets": {
+		"token": "test-shopify-access-token-1-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxCollections($after: String) { collections(first: 10, after: $after, sortKey: ID) { nodes { id handle title descriptionHtml image { id url altText width height } updatedAt sortOrder ruleSet { appliedDisjunctively rules { column relation condition } } products(first: 25) { nodes { handle } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }",
+				"variables": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"data": {
+						"collections": {
+							"nodes": [
+								{
+									"id": "gid://shopify/Collection/6200000000001",
+									"handle": "summer",
+									"title": "Summer",
+									"descriptionHtml": "<p>Summer.</p>",
+									"image": {
+										"id": "gid://shopify/CollectionImage/6300000000001",
+										"url": "https://cdn.shopify.com/s/files/1/0700/0000/0001/collections/summer.jpg?v=1764001001",
+										"altText": "Summer",
+										"width": 1600,
+										"height": 900
+									},
+									"updatedAt": "2026-11-21T08:00:00Z",
+									"sortOrder": "MANUAL",
+									"ruleSet": null,
+									"products": {
+										"nodes": [
+											{
+												"handle": "linen-shirt"
+											},
+											{
+												"handle": "wool-cap"
+											}
+										],
+										"pageInfo": {
+											"hasNextPage": false,
+											"endCursor": "eyJsYXN0X2lkIjoic3VtbWVyLWVuZCIsImxhc3RfdmFsdWUiOiJzdW1tZXItZW5kIn0="
+										}
+									}
+								},
+								{
+									"id": "gid://shopify/Collection/6200000000002",
+									"handle": "homeware",
+									"title": "Homeware",
+									"descriptionHtml": "<p>Homeware.</p>",
+									"image": null,
+									"updatedAt": "2026-11-21T08:00:00Z",
+									"sortOrder": "BEST_SELLING",
+									"ruleSet": {
+										"appliedDisjunctively": false,
+										"rules": [
+											{
+												"column": "TYPE",
+												"relation": "EQUALS",
+												"condition": "Homeware"
+											}
+										]
+									},
+									"products": {
+										"nodes": [
+											{
+												"handle": "enamel-mug"
+											},
+											{
+												"handle": "ceramic-vase"
+											}
+										],
+										"pageInfo": {
+											"hasNextPage": false,
+											"endCursor": "eyJsYXN0X2lkIjoiaG9tZXdhcmUtZW5kIiwibGFzdF92YWx1ZSI6ImhvbWV3YXJlLWVuZCJ9"
+										}
+									}
+								}
+							],
+							"pageInfo": {
+								"hasNextPage": false,
+								"endCursor": "eyJsYXN0X2lkIjo2MjAwMDAwMDAwMDAyLCJsYXN0X3ZhbHVlIjoiNjIwMDAwMDAwMDAwMiJ9"
+							}
+						}
+					},
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 902,
+							"actualQueryCost": 12,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 1988,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

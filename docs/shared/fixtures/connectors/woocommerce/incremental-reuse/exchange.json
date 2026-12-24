@@ -1,0 +1,272 @@
+{
+	"config": {
+		"store": "https://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567"
+	},
+	"secrets": {
+		"consumerSecret": "cs_abcdef0123456789abcdef0123456789abcdef01"
+	},
+	"previous": {
+		"at": "2026-12-01T11:00:00.000Z",
+		"sha256": "a753bc4210f6788378daf9b904b55454f0f711e0d209f68d57ebdc70e0ad00d7",
+		"state": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z",
+			"configHash": "3f6787acad941017bc19f316cd12d69f7c7ae483e5efd64387eb48d442287fe4",
+			"count": 2,
+			"inboxMark": 0
+		}
+	},
+	"previousFile": "previous.jsonl",
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://shop.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Shop</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				],
+				[
+					"_fields",
+					"id,date_modified_gmt,type,status"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "2",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 13,
+						"date_modified_gmt": "2026-12-01T10:20:00",
+						"type": "simple",
+						"status": "publish"
+					},
+					{
+						"id": 15,
+						"date_modified_gmt": "2026-11-20T09:45:03",
+						"type": "variable",
+						"status": "publish"
+					}
+				]
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				],
+				[
+					"include",
+					"13"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 13,
+						"name": "Plain Tee",
+						"slug": "plain-tee",
+						"permalink": "https://shop.example.com/product/plain-tee/",
+						"date_created": "2026-11-20T09:45:02",
+						"date_created_gmt": "2026-11-20T09:45:02",
+						"date_modified": "2026-11-20T09:45:02",
+						"date_modified_gmt": "2026-12-01T10:20:00",
+						"type": "simple",
+						"status": "publish",
+						"featured": true,
+						"catalog_visibility": "visible",
+						"description": "<p>A soft cotton tee.</p>\n",
+						"short_description": "<p>Cotton tee.</p>\n",
+						"sku": "TEE-001",
+						"price": "14.00",
+						"regular_price": "20.00",
+						"sale_price": "14.00",
+						"date_on_sale_from": "2026-11-01T00:00:00",
+						"date_on_sale_from_gmt": "2026-11-01T00:00:00",
+						"date_on_sale_to": "2026-12-31T23:59:59",
+						"date_on_sale_to_gmt": "2026-12-31T23:59:59",
+						"on_sale": true,
+						"purchasable": true,
+						"total_sales": 0,
+						"virtual": false,
+						"downloadable": false,
+						"downloads": [],
+						"download_limit": -1,
+						"download_expiry": -1,
+						"external_url": "",
+						"button_text": "",
+						"tax_status": "taxable",
+						"tax_class": "",
+						"manage_stock": true,
+						"stock_quantity": 12,
+						"backorders": "no",
+						"backorders_allowed": false,
+						"backordered": false,
+						"low_stock_amount": null,
+						"sold_individually": false,
+						"weight": "0.2",
+						"dimensions": {
+							"length": "30",
+							"width": "20",
+							"height": "2"
+						},
+						"shipping_required": true,
+						"shipping_taxable": true,
+						"shipping_class": "",
+						"shipping_class_id": 0,
+						"reviews_allowed": true,
+						"average_rating": "0.00",
+						"rating_count": 0,
+						"upsell_ids": [],
+						"cross_sell_ids": [],
+						"parent_id": 0,
+						"purchase_note": "",
+						"categories": [
+							{
+								"id": 16,
+								"name": "Clothing",
+								"slug": "clothing"
+							}
+						],
+						"brands": [],
+						"tags": [
+							{
+								"id": 20,
+								"name": "basics",
+								"slug": "basics"
+							},
+							{
+								"id": 19,
+								"name": "summer",
+								"slug": "summer"
+							}
+						],
+						"images": [
+							{
+								"id": 11,
+								"date_created": "2026-11-20T09:45:02",
+								"date_created_gmt": "2026-11-20T09:45:02",
+								"date_modified": "2026-11-20T09:45:02",
+								"date_modified_gmt": "2026-11-20T09:45:02",
+								"src": "https://shop.example.com/wp-content/uploads/2026/11/tee-front.png",
+								"name": "tee-front",
+								"alt": "Plain tee, front",
+								"srcset": "",
+								"sizes": "(max-width: 8px) 100vw, 8px",
+								"thumbnail": "https://shop.example.com/wp-content/uploads/2026/11/tee-front.png"
+							},
+							{
+								"id": 12,
+								"date_created": "2026-11-20T09:45:02",
+								"date_created_gmt": "2026-11-20T09:45:02",
+								"date_modified": "2026-11-20T09:45:02",
+								"date_modified_gmt": "2026-11-20T09:45:02",
+								"src": "https://shop.example.com/wp-content/uploads/2026/11/tee-back.png",
+								"name": "tee-back",
+								"alt": "",
+								"srcset": "",
+								"sizes": "(max-width: 8px) 100vw, 8px",
+								"thumbnail": "https://shop.example.com/wp-content/uploads/2026/11/tee-back.png"
+							}
+						],
+						"attributes": [],
+						"default_attributes": [],
+						"variations": [],
+						"grouped_products": [],
+						"menu_order": 0,
+						"related_ids": [],
+						"meta_data": [
+							{
+								"id": 39,
+								"key": "material",
+								"value": "cotton"
+							},
+							{
+								"id": 40,
+								"key": "care",
+								"value": "Cold wash"
+							},
+							{
+								"id": 41,
+								"key": "_hidden_internal",
+								"value": "x"
+							}
+						],
+						"stock_status": "instock",
+						"has_options": false,
+						"post_password": "",
+						"global_unique_id": "",
+						"customs_commodity_code": null,
+						"customs_country_of_origin": null,
+						"customs_description": null
+					}
+				]
+			}
+		}
+	]
+}

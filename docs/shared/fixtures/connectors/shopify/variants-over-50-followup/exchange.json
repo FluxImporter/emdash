@@ -1,0 +1,1325 @@
+{
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "token"
+	},
+	"secrets": {
+		"token": "test-shopify-access-token-1-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxProducts($after: String, $query: String!, $metafields: [String!]!, $withMetafields: Boolean!, $inventory: Boolean!) { products(first: 5, after: $after, sortKey: ID, query: $query) { nodes { ...FluxProduct } pageInfo { hasNextPage endCursor } } } fragment FluxProduct on Product { id legacyResourceId handle title descriptionHtml vendor productType status tags createdAt updatedAt publishedAt onlineStoreUrl seo { title description } featuredMedia { ...FluxImage } media(first: 10) { nodes { ...FluxImage } pageInfo { hasNextPage endCursor } } options(first: 3) { name values } collections(first: 10) { nodes { handle } pageInfo { hasNextPage endCursor } } metafields(first: 20, keys: $metafields) @include(if: $withMetafields) { nodes { namespace key value } } variants(first: 10) { nodes { ...FluxVariant } pageInfo { hasNextPage endCursor } } } fragment FluxVariant on ProductVariant { id legacyResourceId title sku barcode price compareAtPrice position selectedOptions { name value } media(first: 1) { nodes { ...FluxImage } } inventoryQuantity @include(if: $inventory) } fragment FluxImage on MediaImage { id alt image { url width height } }",
+				"variables": {
+					"query": "status:active",
+					"metafields": [],
+					"withMetafields": false,
+					"inventory": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"data": {
+						"products": {
+							"nodes": [
+								{
+									"id": "gid://shopify/Product/8000000000002",
+									"legacyResourceId": "8000000000002",
+									"handle": "enamel-mug",
+									"title": "Enamel Mug",
+									"descriptionHtml": "<p>Enamel Mug, made to last.</p>",
+									"vendor": "Flux Fixture Co",
+									"productType": "Homeware",
+									"status": "ACTIVE",
+									"tags": [
+										"camp"
+									],
+									"createdAt": "2026-11-01T10:00:00Z",
+									"updatedAt": "2026-11-20T09:30:00Z",
+									"publishedAt": "2026-11-02T08:00:00Z",
+									"onlineStoreUrl": "https://shop.example.com/products/enamel-mug",
+									"seo": {
+										"title": null,
+										"description": null
+									},
+									"featuredMedia": {
+										"id": "gid://shopify/MediaImage/3100000000200",
+										"alt": "Enamel Mug 1",
+										"image": {
+											"url": "https://cdn.shopify.com/s/files/1/0700/0000/0001/files/enamel-mug-1.jpg?v=1764000200",
+											"width": 2048,
+											"height": 2048
+										}
+									},
+									"media": {
+										"nodes": [
+											{
+												"id": "gid://shopify/MediaImage/3100000000200",
+												"alt": "Enamel Mug 1",
+												"image": {
+													"url": "https://cdn.shopify.com/s/files/1/0700/0000/0001/files/enamel-mug-1.jpg?v=1764000200",
+													"width": 2048,
+													"height": 2048
+												}
+											}
+										],
+										"pageInfo": {
+											"hasNextPage": false,
+											"endCursor": "eyJsYXN0X2lkIjoiZ2lkOi8vc2hvcGlmeS9NZWRpYUltYWdlLzMxMDAwMDAwMDAyMDAiLCJsYXN0X3ZhbHVlIjoiZ2lkOi8vc2hvcGlmeS9NZWRpYUltYWdlLzMxMDAwMDAwMDAyMDAifQ=="
+										}
+									},
+									"options": [
+										{
+											"name": "Title",
+											"values": [
+												"Default Title"
+											]
+										}
+									],
+									"collections": {
+										"nodes": [
+											{
+												"handle": "frontpage"
+											}
+										],
+										"pageInfo": {
+											"hasNextPage": false,
+											"endCursor": "eyJsYXN0X2lkIjoiYzIiLCJsYXN0X3ZhbHVlIjoiYzIifQ=="
+										}
+									},
+									"variants": {
+										"nodes": [
+											{
+												"id": "gid://shopify/ProductVariant/4400000020001",
+												"legacyResourceId": "4400000020001",
+												"title": "Default Title",
+												"sku": "ENAM-1",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 1,
+												"selectedOptions": [
+													{
+														"name": "Title",
+														"value": "Default Title"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											}
+										],
+										"pageInfo": {
+											"hasNextPage": false,
+											"endCursor": "eyJsYXN0X2lkIjoiZ2lkOi8vc2hvcGlmeS9Qcm9kdWN0VmFyaWFudC80NDAwMDAwMDIwMDAxIiwibGFzdF92YWx1ZSI6ImdpZDovL3Nob3BpZnkvUHJvZHVjdFZhcmlhbnQvNDQwMDAwMDAyMDAwMSJ9"
+										}
+									}
+								},
+								{
+									"id": "gid://shopify/Product/8000000000004",
+									"legacyResourceId": "8000000000004",
+									"handle": "sock-pack",
+									"title": "Sock Pack",
+									"descriptionHtml": "<p>Sock Pack, made to last.</p>",
+									"vendor": "Flux Fixture Co",
+									"productType": "Socks",
+									"status": "ACTIVE",
+									"tags": [],
+									"createdAt": "2026-11-01T10:00:00Z",
+									"updatedAt": "2026-11-20T09:30:00Z",
+									"publishedAt": "2026-11-02T08:00:00Z",
+									"onlineStoreUrl": "https://shop.example.com/products/sock-pack",
+									"seo": {
+										"title": null,
+										"description": null
+									},
+									"featuredMedia": {
+										"id": "gid://shopify/MediaImage/3100000000400",
+										"alt": "Sock Pack 1",
+										"image": {
+											"url": "https://cdn.shopify.com/s/files/1/0700/0000/0001/files/sock-pack-1.jpg?v=1764000400",
+											"width": 2048,
+											"height": 2048
+										}
+									},
+									"media": {
+										"nodes": [
+											{
+												"id": "gid://shopify/MediaImage/3100000000400",
+												"alt": "Sock Pack 1",
+												"image": {
+													"url": "https://cdn.shopify.com/s/files/1/0700/0000/0001/files/sock-pack-1.jpg?v=1764000400",
+													"width": 2048,
+													"height": 2048
+												}
+											}
+										],
+										"pageInfo": {
+											"hasNextPage": false,
+											"endCursor": "eyJsYXN0X2lkIjoiZ2lkOi8vc2hvcGlmeS9NZWRpYUltYWdlLzMxMDAwMDAwMDA0MDAiLCJsYXN0X3ZhbHVlIjoiZ2lkOi8vc2hvcGlmeS9NZWRpYUltYWdlLzMxMDAwMDAwMDA0MDAifQ=="
+										}
+									},
+									"options": [
+										{
+											"name": "Size",
+											"values": [
+												"Size 1",
+												"Size 2",
+												"Size 3"
+											]
+										}
+									],
+									"collections": {
+										"nodes": [
+											{
+												"handle": "frontpage"
+											}
+										],
+										"pageInfo": {
+											"hasNextPage": false,
+											"endCursor": "eyJsYXN0X2lkIjoiYzQiLCJsYXN0X3ZhbHVlIjoiYzQifQ=="
+										}
+									},
+									"variants": {
+										"nodes": [
+											{
+												"id": "gid://shopify/ProductVariant/4400000040001",
+												"legacyResourceId": "4400000040001",
+												"title": "Size 1",
+												"sku": "SOCK-1",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 1,
+												"selectedOptions": [
+													{
+														"name": "Size",
+														"value": "Size 1"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											},
+											{
+												"id": "gid://shopify/ProductVariant/4400000040002",
+												"legacyResourceId": "4400000040002",
+												"title": "Size 2",
+												"sku": "SOCK-2",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 2,
+												"selectedOptions": [
+													{
+														"name": "Size",
+														"value": "Size 2"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											},
+											{
+												"id": "gid://shopify/ProductVariant/4400000040003",
+												"legacyResourceId": "4400000040003",
+												"title": "Size 3",
+												"sku": "SOCK-3",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 3,
+												"selectedOptions": [
+													{
+														"name": "Size",
+														"value": "Size 3"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											},
+											{
+												"id": "gid://shopify/ProductVariant/4400000040004",
+												"legacyResourceId": "4400000040004",
+												"title": "Size 4",
+												"sku": "SOCK-4",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 4,
+												"selectedOptions": [
+													{
+														"name": "Size",
+														"value": "Size 4"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											},
+											{
+												"id": "gid://shopify/ProductVariant/4400000040005",
+												"legacyResourceId": "4400000040005",
+												"title": "Size 5",
+												"sku": "SOCK-5",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 5,
+												"selectedOptions": [
+													{
+														"name": "Size",
+														"value": "Size 5"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											},
+											{
+												"id": "gid://shopify/ProductVariant/4400000040006",
+												"legacyResourceId": "4400000040006",
+												"title": "Size 6",
+												"sku": "SOCK-6",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 6,
+												"selectedOptions": [
+													{
+														"name": "Size",
+														"value": "Size 6"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											},
+											{
+												"id": "gid://shopify/ProductVariant/4400000040007",
+												"legacyResourceId": "4400000040007",
+												"title": "Size 7",
+												"sku": "SOCK-7",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 7,
+												"selectedOptions": [
+													{
+														"name": "Size",
+														"value": "Size 7"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											},
+											{
+												"id": "gid://shopify/ProductVariant/4400000040008",
+												"legacyResourceId": "4400000040008",
+												"title": "Size 8",
+												"sku": "SOCK-8",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 8,
+												"selectedOptions": [
+													{
+														"name": "Size",
+														"value": "Size 8"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											},
+											{
+												"id": "gid://shopify/ProductVariant/4400000040009",
+												"legacyResourceId": "4400000040009",
+												"title": "Size 9",
+												"sku": "SOCK-9",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 9,
+												"selectedOptions": [
+													{
+														"name": "Size",
+														"value": "Size 9"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											},
+											{
+												"id": "gid://shopify/ProductVariant/4400000040010",
+												"legacyResourceId": "4400000040010",
+												"title": "Size 10",
+												"sku": "SOCK-10",
+												"barcode": null,
+												"price": "25.00",
+												"compareAtPrice": null,
+												"position": 10,
+												"selectedOptions": [
+													{
+														"name": "Size",
+														"value": "Size 10"
+													}
+												],
+												"media": {
+													"nodes": []
+												}
+											}
+										],
+										"pageInfo": {
+											"hasNextPage": true,
+											"endCursor": "eyJsYXN0X2lkIjoiZ2lkOi8vc2hvcGlmeS9Qcm9kdWN0VmFyaWFudC80NDAwMDAwMDQwMDEwIiwibGFzdF92YWx1ZSI6ImdpZDovL3Nob3BpZnkvUHJvZHVjdFZhcmlhbnQvNDQwMDAwMDA0MDAxMCJ9"
+										}
+									}
+								}
+							],
+							"pageInfo": {
+								"hasNextPage": false,
+								"endCursor": "eyJsYXN0X2lkIjo4MDAwMDAwMDAwMDA0LCJsYXN0X3ZhbHVlIjoiODAwMDAwMDAwMDAwNCJ9"
+							}
+						}
+					},
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 727,
+							"actualQueryCost": 108,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 1892,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxProductVariants($id: ID!, $after: String!, $inventory: Boolean!) { product(id: $id) { variants(first: 100, after: $after) { nodes { ...FluxVariant } pageInfo { hasNextPage endCursor } } } } fragment FluxVariant on ProductVariant { id legacyResourceId title sku barcode price compareAtPrice position selectedOptions { name value } media(first: 1) { nodes { ...FluxImage } } inventoryQuantity @include(if: $inventory) } fragment FluxImage on MediaImage { id alt image { url width height } }",
+				"variables": {
+					"id": "gid://shopify/Product/8000000000004",
+					"after": "eyJsYXN0X2lkIjoiZ2lkOi8vc2hvcGlmeS9Qcm9kdWN0VmFyaWFudC80NDAwMDAwMDQwMDEwIiwibGFzdF92YWx1ZSI6ImdpZDovL3Nob3BpZnkvUHJvZHVjdFZhcmlhbnQvNDQwMDAwMDA0MDAxMCJ9",
+					"inventory": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"data": {
+						"product": {
+							"variants": {
+								"nodes": [
+									{
+										"id": "gid://shopify/ProductVariant/4400000040011",
+										"legacyResourceId": "4400000040011",
+										"title": "Size 11",
+										"sku": "SOCK-11",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 11,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 11"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040012",
+										"legacyResourceId": "4400000040012",
+										"title": "Size 12",
+										"sku": "SOCK-12",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 12,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 12"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040013",
+										"legacyResourceId": "4400000040013",
+										"title": "Size 13",
+										"sku": "SOCK-13",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 13,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 13"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040014",
+										"legacyResourceId": "4400000040014",
+										"title": "Size 14",
+										"sku": "SOCK-14",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 14,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 14"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040015",
+										"legacyResourceId": "4400000040015",
+										"title": "Size 15",
+										"sku": "SOCK-15",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 15,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 15"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040016",
+										"legacyResourceId": "4400000040016",
+										"title": "Size 16",
+										"sku": "SOCK-16",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 16,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 16"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040017",
+										"legacyResourceId": "4400000040017",
+										"title": "Size 17",
+										"sku": "SOCK-17",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 17,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 17"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040018",
+										"legacyResourceId": "4400000040018",
+										"title": "Size 18",
+										"sku": "SOCK-18",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 18,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 18"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040019",
+										"legacyResourceId": "4400000040019",
+										"title": "Size 19",
+										"sku": "SOCK-19",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 19,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 19"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040020",
+										"legacyResourceId": "4400000040020",
+										"title": "Size 20",
+										"sku": "SOCK-20",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 20,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 20"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040021",
+										"legacyResourceId": "4400000040021",
+										"title": "Size 21",
+										"sku": "SOCK-21",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 21,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 21"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040022",
+										"legacyResourceId": "4400000040022",
+										"title": "Size 22",
+										"sku": "SOCK-22",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 22,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 22"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040023",
+										"legacyResourceId": "4400000040023",
+										"title": "Size 23",
+										"sku": "SOCK-23",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 23,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 23"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040024",
+										"legacyResourceId": "4400000040024",
+										"title": "Size 24",
+										"sku": "SOCK-24",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 24,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 24"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040025",
+										"legacyResourceId": "4400000040025",
+										"title": "Size 25",
+										"sku": "SOCK-25",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 25,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 25"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040026",
+										"legacyResourceId": "4400000040026",
+										"title": "Size 26",
+										"sku": "SOCK-26",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 26,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 26"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040027",
+										"legacyResourceId": "4400000040027",
+										"title": "Size 27",
+										"sku": "SOCK-27",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 27,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 27"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040028",
+										"legacyResourceId": "4400000040028",
+										"title": "Size 28",
+										"sku": "SOCK-28",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 28,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 28"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040029",
+										"legacyResourceId": "4400000040029",
+										"title": "Size 29",
+										"sku": "SOCK-29",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 29,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 29"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040030",
+										"legacyResourceId": "4400000040030",
+										"title": "Size 30",
+										"sku": "SOCK-30",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 30,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 30"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040031",
+										"legacyResourceId": "4400000040031",
+										"title": "Size 31",
+										"sku": "SOCK-31",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 31,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 31"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040032",
+										"legacyResourceId": "4400000040032",
+										"title": "Size 32",
+										"sku": "SOCK-32",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 32,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 32"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040033",
+										"legacyResourceId": "4400000040033",
+										"title": "Size 33",
+										"sku": "SOCK-33",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 33,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 33"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040034",
+										"legacyResourceId": "4400000040034",
+										"title": "Size 34",
+										"sku": "SOCK-34",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 34,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 34"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040035",
+										"legacyResourceId": "4400000040035",
+										"title": "Size 35",
+										"sku": "SOCK-35",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 35,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 35"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040036",
+										"legacyResourceId": "4400000040036",
+										"title": "Size 36",
+										"sku": "SOCK-36",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 36,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 36"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040037",
+										"legacyResourceId": "4400000040037",
+										"title": "Size 37",
+										"sku": "SOCK-37",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 37,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 37"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040038",
+										"legacyResourceId": "4400000040038",
+										"title": "Size 38",
+										"sku": "SOCK-38",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 38,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 38"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040039",
+										"legacyResourceId": "4400000040039",
+										"title": "Size 39",
+										"sku": "SOCK-39",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 39,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 39"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040040",
+										"legacyResourceId": "4400000040040",
+										"title": "Size 40",
+										"sku": "SOCK-40",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 40,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 40"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040041",
+										"legacyResourceId": "4400000040041",
+										"title": "Size 41",
+										"sku": "SOCK-41",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 41,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 41"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040042",
+										"legacyResourceId": "4400000040042",
+										"title": "Size 42",
+										"sku": "SOCK-42",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 42,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 42"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040043",
+										"legacyResourceId": "4400000040043",
+										"title": "Size 43",
+										"sku": "SOCK-43",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 43,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 43"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040044",
+										"legacyResourceId": "4400000040044",
+										"title": "Size 44",
+										"sku": "SOCK-44",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 44,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 44"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040045",
+										"legacyResourceId": "4400000040045",
+										"title": "Size 45",
+										"sku": "SOCK-45",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 45,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 45"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040046",
+										"legacyResourceId": "4400000040046",
+										"title": "Size 46",
+										"sku": "SOCK-46",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 46,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 46"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040047",
+										"legacyResourceId": "4400000040047",
+										"title": "Size 47",
+										"sku": "SOCK-47",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 47,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 47"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040048",
+										"legacyResourceId": "4400000040048",
+										"title": "Size 48",
+										"sku": "SOCK-48",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 48,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 48"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040049",
+										"legacyResourceId": "4400000040049",
+										"title": "Size 49",
+										"sku": "SOCK-49",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 49,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 49"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040050",
+										"legacyResourceId": "4400000040050",
+										"title": "Size 50",
+										"sku": "SOCK-50",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 50,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 50"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040051",
+										"legacyResourceId": "4400000040051",
+										"title": "Size 51",
+										"sku": "SOCK-51",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 51,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 51"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040052",
+										"legacyResourceId": "4400000040052",
+										"title": "Size 52",
+										"sku": "SOCK-52",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 52,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 52"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040053",
+										"legacyResourceId": "4400000040053",
+										"title": "Size 53",
+										"sku": "SOCK-53",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 53,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 53"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040054",
+										"legacyResourceId": "4400000040054",
+										"title": "Size 54",
+										"sku": "SOCK-54",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 54,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 54"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									},
+									{
+										"id": "gid://shopify/ProductVariant/4400000040055",
+										"legacyResourceId": "4400000040055",
+										"title": "Size 55",
+										"sku": "SOCK-55",
+										"barcode": null,
+										"price": "25.00",
+										"compareAtPrice": null,
+										"position": 55,
+										"selectedOptions": [
+											{
+												"name": "Size",
+												"value": "Size 55"
+											}
+										],
+										"media": {
+											"nodes": []
+										}
+									}
+								],
+								"pageInfo": {
+									"hasNextPage": false,
+									"endCursor": "eyJsYXN0X2lkIjoiZ2lkOi8vc2hvcGlmeS9Qcm9kdWN0VmFyaWFudC80NDAwMDAwMDQwMDU1IiwibGFzdF92YWx1ZSI6ImdpZDovL3Nob3BpZnkvUHJvZHVjdFZhcmlhbnQvNDQwMDAwMDA0MDA1NSJ9"
+								}
+							}
+						}
+					},
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 803,
+							"actualQueryCost": 183,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 1817,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

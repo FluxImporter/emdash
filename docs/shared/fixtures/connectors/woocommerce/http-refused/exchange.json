@@ -1,0 +1,11 @@
+{
+	"config": {
+		"store": "http://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567"
+	},
+	"secrets": {
+		"consumerSecret": "cs_abcdef0123456789abcdef0123456789abcdef01"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}
