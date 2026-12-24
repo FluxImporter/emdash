@@ -22,6 +22,7 @@ import {
 } from "../../src/plugin/schedules.js";
 import { ServiceError } from "../../src/plugin/service.js";
 import { jobFromSource, type SkippedJob, type SourceDeps } from "../../src/plugin/sources.js";
+import { dismissPublishWarning } from "../../src/plugin/templates.js";
 import { FakeStorage, fakeProviderContext, MemorySettings, makeDeps } from "./fakes.js";
 import {
 	jobRow,
@@ -169,6 +170,21 @@ describe('launch (spec "Launch")', () => {
 		await launch(t.deps, await t.row());
 		expect(t.requests[0]).toMatchObject(expected);
 		if (missing === "template") expect(t.requests[0]).not.toHaveProperty("missing");
+	});
+
+	it("still runs after the publish warning is dismissed for its template, which keeps its revision (§2.18.5, D43)", async () => {
+		const t = await setup();
+		const before = await t.base.templates.get("T1");
+		expect(await dismissPublishWarning({ templates: t.base.templates }, "T1")).toEqual({
+			dismissed: true,
+		});
+		const after = await t.base.templates.get("T1");
+		expect(after).toEqual({ ...before, publishWarningDismissed: true });
+		expect(await launch(t.deps, await t.row())).toBe("started");
+		expect(t.requests).toEqual([
+			expect.objectContaining({ templateId: "T1", templateRevision: before?.revision }),
+		]);
+		expect(await t.row()).toMatchObject({ enabled: true, lastLaunch: { outcome: "started" } });
 	});
 
 	it("a schedule passes minRecords to its job", async () => {

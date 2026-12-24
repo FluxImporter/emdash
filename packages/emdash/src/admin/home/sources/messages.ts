@@ -126,6 +126,17 @@ export const M = {
 		id: "fluximporter.home-sources.choice-not-found",
 		message: "{value} (not found)",
 	},
+	/** A file field's button that uploads another file in place of the current one (§2.8). */
+	fileReplace: { id: "fluximporter.home-sources.file-replace", message: "Replace" },
+	fileReplaceField: {
+		id: "fluximporter.home-sources.file-replace-field",
+		message: "Replace {label}",
+	},
+	/** While a file field's file uploads: `{percent}` is how much has been sent. */
+	fileUploading: {
+		id: "fluximporter.home-sources.file-uploading",
+		message: "Uploading… {percent}%",
+	},
 	/** A read-only value a fetch stores, such as SFTP's host key, before the first fetch. */
 	pinNone: { id: "fluximporter.home-sources.pin-none", message: "None yet." },
 	pinCleared: { id: "fluximporter.home-sources.pin-cleared", message: "Cleared when you save." },

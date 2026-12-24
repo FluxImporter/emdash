@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { stageFileUpload } from "../../src/emdash/file-uploads.js";
+import { EmDashUploads, uploadKey } from "../../src/emdash/uploads.js";
 import { runBatch } from "../../src/engine/batch.js";
 import { createJob, transitionJob } from "../../src/engine/jobs.js";
 import type { Job } from "../../src/engine/types.js";
@@ -11,7 +13,9 @@ import {
 	RETENTION_TASK,
 } from "../../src/plugin/retention.js";
 import type { ScheduleRow } from "../../src/plugin/schedules.js";
-import { MemoryKv, makeDeps } from "./fakes.js";
+import { latestSourceUploads, type SourceRow } from "../../src/plugin/sources.js";
+import { FakeStorage, MemoryKv, makeDeps } from "./fakes.js";
+import { streamOf } from "./helpers.js";
 import { scheduleRow } from "./schedule-fakes.js";
 
 const template = {
@@ -76,6 +80,66 @@ describe("purgeExpired", () => {
 		const purger = new Purger();
 		await purgeExpired(deps, purger, 30, new Set(["latest-1", "latest-2"]));
 		expect(purger.keeps[0]).toEqual(new Set(["latest-1", "latest-2"]));
+	});
+
+	it("retention keeps an upload a source names and deletes it once replaced (connectors.md §2.8)", async () => {
+		const { deps, clock } = makeDeps();
+		const storage = new FakeStorage();
+		storage.now = () => new Date(clock.t);
+		const stage = async (text: string) =>
+			(await stageFileUpload(storage, streamOf(text), {
+				name: "export.xml",
+				maxBytes: 1000,
+				now: new Date(clock.t),
+			}))!;
+		const u1 = await stage("<rss>1</rss>");
+		const sources = new MemoryKv<SourceRow>();
+		const row: SourceRow = {
+			id: "S1",
+			name: "Blog",
+			kind: "wxr",
+			config: { file: u1 },
+			createdAt: "2026-10-07T10:00:00.000Z",
+			updatedAt: "2026-10-07T10:00:00.000Z",
+		};
+		await sources.put("S1", row);
+		const sweep = async () =>
+			purgeExpired(deps, new EmDashUploads(storage), 30, await latestSourceUploads(sources));
+
+		// Named by a source, it stays however old it is.
+		clock.t += 40 * DAY;
+		expect(await sweep()).toMatchObject({ files: 0 });
+		expect(await storage.exists(uploadKey(u1.uploadId))).toBe(true);
+
+		// Replaced by u2 (with u1 left behind): u1 goes, with its record, and u2 stays.
+		const u2 = await stage("<rss>2</rss>");
+		await sources.put("S1", { ...row, config: { file: u2 } });
+		expect(await sweep()).toMatchObject({ files: 1 });
+		expect(await storage.exists(uploadKey(u1.uploadId))).toBe(false);
+		expect(await storage.exists(`fluximporter-file-${u1.uploadId}.json`)).toBe(false);
+		expect(await storage.exists(uploadKey(u2.uploadId))).toBe(true);
+	});
+
+	it("deletes an upload a dialog never saved 24 hours after it was staged, with its record", async () => {
+		const { deps, clock } = makeDeps();
+		const storage = new FakeStorage();
+		storage.now = () => new Date(clock.t);
+		const stage = async (text: string) =>
+			(await stageFileUpload(storage, streamOf(text), {
+				name: "export.xml",
+				maxBytes: 1000,
+				now: new Date(clock.t),
+			}))!;
+		const old = await stage("<rss>old</rss>");
+		clock.t += 23 * 60 * 60 * 1000;
+		const recent = await stage("<rss>recent</rss>");
+		clock.t += 60 * 60 * 1000 + 1;
+		const result = await purgeExpired(deps, new EmDashUploads(storage), 30);
+		expect(result).toMatchObject({ files: 1 });
+		expect([...storage.files.keys()].sort()).toEqual(
+			[uploadKey(recent.uploadId), `fluximporter-file-${recent.uploadId}.json`].sort(),
+		);
+		expect(await storage.exists(uploadKey(old.uploadId))).toBe(false);
 	});
 
 	it("leaves a job with a live lease for the next run", async () => {

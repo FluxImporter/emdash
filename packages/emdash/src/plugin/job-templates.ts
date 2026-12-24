@@ -5,11 +5,14 @@ import { templateSchema } from "../engine/template.js";
 import type { ImportTemplate } from "./sources.js";
 import { assertRevision, templateNotFound } from "./template-errors.js";
 import { readSavedTemplate, type SavedTemplate } from "./templates.js";
+import type { PublishMarks } from "./wordpress.js";
 
 /** The template a job is created from, and the saved template it was read from, if any. */
 export interface ResolvedTemplate {
 	template: unknown;
 	saved?: { id: string; revision: number };
+	/** What the saved template records beside it (connectors.md §2.18.5, D43). */
+	marks?: PublishMarks;
 }
 
 /**
@@ -72,7 +75,15 @@ export async function resolveJobTemplate(
 	const row = await templates.get(id);
 	if (!row) throw templateNotFound("TEMPLATE_NOT_FOUND", id);
 	assertRevision(id, row.revision, revision);
-	return { template: readSavedTemplate(row), saved: { id, revision: row.revision } };
+	const marks: PublishMarks = {
+		...(row.wizardFilter === undefined ? {} : { wizardFilter: row.wizardFilter }),
+		...(row.publishWarningDismissed ? { publishWarningDismissed: true } : {}),
+	};
+	return {
+		template: readSavedTemplate(row),
+		saved: { id, revision: row.revision },
+		...(Object.keys(marks).length === 0 ? {} : { marks }),
+	};
 }
 
 /**

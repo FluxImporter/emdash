@@ -222,6 +222,41 @@ describe("ProviderFields: choice fields (connectors.md section 2.8)", () => {
 		expect(pickerRequest(AIRTABLE, blank, stored, table)).toBeNull();
 	});
 
+	it("a file field has a value for after once it has an upload, and the picker gets the object (§2.8)", () => {
+		const WXR: ProviderForm = {
+			label: "WordPress",
+			fields: [
+				{ name: "file", label: "Export file", type: "file", accept: [".xml"], required: true },
+				{
+					name: "postType",
+					label: "Post type",
+					type: "choice",
+					choices: { route: "pro/wordpress/post-types", after: ["file"], allowOther: true },
+				},
+			],
+		};
+		const file = {
+			uploadId: `01JFXR3W2Q4M8N6P7R9S0T1V2W${"a".repeat(32)}`,
+			name: "blog.xml",
+			bytes: 48213,
+			sha256: "d".repeat(64),
+		};
+		const postType = WXR.fields[1]!;
+		const empty = initialValues(WXR);
+		expect(pickerRequest(WXR, empty, undefined, postType)).toBeNull();
+		expect(providerReady(WXR, empty, undefined)).toBe(false);
+		const chosen: ProviderValues = { ...empty, files: { file } };
+		expect(pickerRequest(WXR, chosen, undefined, postType)).toEqual({ config: { file } });
+		expect(providerReady(WXR, chosen, undefined)).toBe(true);
+		// A stored file is the form's first value, and a save keeps it as it was.
+		const stored = { file, postType: "post" };
+		const edit = initialValues(WXR, stored);
+		expect(edit.files).toEqual({ file });
+		expect(
+			providerSave(WXR, edit, { sourceName: "Blog", credentials: [], sources: [] }).config,
+		).toEqual({ file, postType: "post" });
+	});
+
 	const VIEWS: ProviderForm = {
 		label: "Airtable",
 		fields: [

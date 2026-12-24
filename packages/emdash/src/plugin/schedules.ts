@@ -27,6 +27,7 @@ import {
 	type SavedTemplate,
 	templateForSave,
 } from "./templates.js";
+import { publishDefaultOf } from "./wordpress.js";
 
 /** One page holds every schedule for the pump and the list (spec Ruling 17). */
 export const MAX_SCHEDULES = 20;
@@ -766,7 +767,8 @@ export async function createSchedule(
 		sourceId: input.sourceId,
 		sourcePin: await sourcePinOf(source),
 		cron: input.cron,
-		publish: input.publish ?? SCHEDULE_DEFAULTS.publish,
+		// connectors.md §2.18.5 (D43): a WordPress source's schedule drafts unless told to publish.
+		publish: input.publish ?? (SCHEDULE_DEFAULTS.publish && publishDefaultOf(source)),
 		batchSize: input.batchSize ?? SCHEDULE_DEFAULTS.batchSize,
 		budgetMs: input.budgetMs ?? SCHEDULE_DEFAULTS.budgetMs,
 		...(input.missing === undefined ? {} : { missing: input.missing }),
@@ -829,6 +831,12 @@ export async function updateSchedule(
 	const source =
 		sourceId !== first.sourceId || enabling ? await checkedSource(deps, sourceId) : null;
 	const sourcePin = source === null ? first.sourcePin : await sourcePinOf(source);
+	const draftsOnMove =
+		input.publish === undefined &&
+		source !== null &&
+		sourceId !== first.sourceId &&
+		!publishDefaultOf(source) &&
+		publishDefaultOf(await deps.sources.get(first.sourceId));
 	if (input.cron !== undefined) checkCron(input.cron);
 	const cron = input.cron ?? first.cron;
 	// Plan Ruling 5: EmDash's refusal leaves the row unchanged.
@@ -856,7 +864,9 @@ export async function updateSchedule(
 				sourceId,
 				sourcePin,
 				cron,
-				publish: input.publish ?? row.publish,
+				// §2.18.5 (D43): moved from another kind to a source that drafts by default, it
+				// drafts unless told; an explicit `publish` is always kept.
+				publish: input.publish ?? (draftsOnMove ? false : row.publish),
 				batchSize: input.batchSize ?? row.batchSize,
 				budgetMs: input.budgetMs ?? row.budgetMs,
 				...(missing === undefined ? {} : { missing }),

@@ -25,6 +25,8 @@ export const RETENTION_PRUNE_MIN = 10;
 /** Where a run that stopped at its budget leaves the next job to purge (plugin KV, M6a F9). */
 export const RETENTION_CURSOR_KEY = "retention:cursor";
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** A file field's upload no source saved is deleted this long after it was staged (§2.8). */
+const UNSAVED_FILE_MS = DAY_MS;
 /**
  * Rows a job's delete page reads and deletes: EmDash's `deleteMany` runs one DELETE per 50 IDs
  * (`SQL_BATCH_SIZE`, emdash 1.2.0 `dist/chunks-Dr5Vr0zA.mjs:21`), so a page of 50 is one D1
@@ -39,6 +41,11 @@ export interface PurgeResult {
 	journal: number;
 	uploads: number;
 	/**
+	 * Wave 5 (connectors.md §2.8): file fields' uploads that no source names, deleted 24 hours
+	 * after they were staged, when the purger can (`purgeUnsavedFiles`).
+	 */
+	files?: number;
+	/**
 	 * M6b (spec Ruling 86): the scan stopped at `RETENTION_SCAN_MAX` rows, so the run purged expired
 	 * jobs among those but no staged file (`uploads` is 0).
 	 */
@@ -52,6 +59,8 @@ export interface PurgeResult {
 /** Deletes staged files older than a cutoff, except upload IDs in `keep`; `EmDashUploads` implements it. */
 export interface UploadPurger {
 	purgeBefore(cutoff: Date, keep?: ReadonlySet<string>): Promise<number>;
+	/** Deletes file fields' uploads staged before `cutoff` whose IDs aren't in `keep`, with their records. */
+	purgeUnsavedFiles?(cutoff: Date, keep: ReadonlySet<string>): Promise<number>;
 }
 
 /** M6b: what bounds a cron run of the purge (spec Ruling 39, plan Ruling 16). */
@@ -195,7 +204,8 @@ const FINISHED: ReadonlySet<JobStatus> = new Set(["completed", "cancelled", "fai
 
 /**
  * Deletes finished jobs created before the cutoff with their record and journal rows, and staged
- * files last modified before it, except files in `keepUploads`. A job with a live lease is left
+ * files last modified before it, except files in `keepUploads`. A file field's upload that
+ * `keepUploads` doesn't hold (no source names it) goes 24 hours after it was staged. A job with a live lease is left
  * for the next run. An original job stays while a rollback job (real or dry run, in any status)
  * names it in `rollbackOf`, and goes in the same run as that rollback job once both have expired.
  * A job whose rows could not all be deleted stays too, so the next run retries it; a job already
@@ -214,7 +224,10 @@ export async function purgeExpired(
 	deps: Pick<EngineDeps, "jobs" | "records" | "journal" | "journalMedia" | "now">,
 	uploads: UploadPurger,
 	retentionDays: number,
-	/** Staged files kept however old they are: each URL source's latest fetch. */
+	/**
+	 * Staged files kept however old they are: each source's latest fetch and its file fields'
+	 * uploads (`latestSourceUploads`).
+	 */
 	keepUploads: ReadonlySet<string> = new Set(),
 	bounds?: RetentionBounds,
 ): Promise<PurgeResult> {
@@ -322,10 +335,16 @@ export async function purgeExpired(
 		else if (saved !== null) await kv.delete(RETENTION_CURSOR_KEY);
 	}
 
+	// File fields' uploads depend on the sources alone, so they go even when the scan stopped.
+	const files =
+		uploads.purgeUnsavedFiles === undefined
+			? undefined
+			: await uploads.purgeUnsavedFiles(new Date(now - UNSAVED_FILE_MS), keepUploads);
 	const done = {
 		jobs: pruned.size,
 		records: counts.records.n,
 		journal: counts.journal.n,
+		...(files === undefined ? {} : { files }),
 		...(stopped === undefined ? {} : { more: true as const }),
 	};
 	// Past the cap the keep set would miss the unscanned jobs' files: none is purged this run.
