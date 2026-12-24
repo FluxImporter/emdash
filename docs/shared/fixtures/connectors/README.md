@@ -423,7 +423,7 @@ exchange names it, as above. No key is new. In each:
 - `previous.sha256` is the SHA-256 of `previous.jsonl`, and `previous.state.configHash` is the case's own
   configuration's hash, so only `full-refresh-due` is a full refresh.
 
-Cases, 39:
+Cases, 40:
 
 - **Finding the API**: `discover-link-header` (three links in one `Link` header, the root's second, and a quoted
   `title="JSON, v2"` holding a comma), `discover-fallback-wp-json` (no
@@ -450,8 +450,10 @@ Cases, 39:
   (a draft and a pending post whose `date_gmt` WordPress filled in: `null`), `name-collision` (a taxonomy named
   `featured_image`: `featured_image_2` and `featured_image_slugs`).
 - **List and reuse**: `incremental-reuse` (one post edited: one `include` request, two lines reused byte for byte),
-  `incremental-new-and-gone`, `incremental-within-minute` (an unchanged `modified_gmt` 30 s before the previous
-  start: read again), `full-refresh-due` (`fullAt` exactly 24 hours ago: a full read, no listing), `unchanged` (no
+  `incremental-new-and-gone` (6 left out of the listing, and an `include=6` request after the changed posts' that
+  answers none: gone), `incremental-skipped-confirmed` (the listing leaves out 6, which a post deleted and another
+  published between its pages can do; `include=6` returns it as it was: kept, and unchanged by the bytes rule),
+  `incremental-within-minute` (an unchanged `modified_gmt` 30 s before the previous start: read again), `full-refresh-due` (`fullAt` exactly 24 hours ago: a full read, no listing), `unchanged` (no
   `include` request: `{ "unchanged": true }`).
 - **Errors**: `auth-401-header-dropped` (`401 rest_forbidden_context` on the `context=edit` page),
   `auth-401-wrong-password` (`401 incorrect_password` on the first request, `types/post`), `rest-no-route` (`event`,
@@ -499,17 +501,21 @@ The list-and-reuse helper (`connectors.md` §4.3) on its own, with no API and no
   - `now`, `configHash` (this fetch's), `force`, and `previous`: `{ "state" }` or `null` (no previous output);
   - `listing`: what the listing answers, in the API's order, each `{ id, modified }`, or `null` when the plan makes
     no listing (a case fails if the helper asks for one then);
-  - `plan`: `{ "kind": "full" | "list" | "hint-only", "fetch": "all" | [<IDs in order>], "unchanged" }`;
+  - `plan`: `{ "kind": "full" | "list" | "hint-only", "fetch": "all" | [<IDs in order>], "confirm": [<IDs in
+    order>], "unchanged" }`; `confirm` is the previous IDs the listing doesn't have, requested after `fetch`
+    (`connectors.md` §4.3, "Confirming"), and `[]` without a listing;
   - `state`: the state the fetch records;
-- `fetched.jsonl`: what the fetch of `plan.fetch` returns, in any order, so the helper sorts (`connectors.md` §4.3; a
-  hinted ID gone upstream is missing);
+- `fetched.jsonl`: what the fetch of `plan.fetch` and `plan.confirm` returns, in any order, so the helper sorts
+  (`connectors.md` §4.3; a hinted ID gone upstream is missing, and so is a confirmed ID that is really gone);
 - `expected.jsonl`: the output, byte for byte;
 - `hints.json` (train 5D): `{ "seq", "overflow", "rows": [{ "seq", "recordId" }] }`, the inbox the fetch read up to
   `seq` (design appendix §9.4).
 
-Every case uses the clock `2026-12-01T12:00:00.000Z` and a previous start of `11:00:00.000Z`. The cases, 18:
+Every case uses the clock `2026-12-01T12:00:00.000Z` and a previous start of `11:00:00.000Z`. The cases, 19:
 `first-fetch`, `nothing-changed`, `one-changed` (the reused line for 3 keeps its escaped `"Caf\u00e9"`, which
-parse-and-stringify would rewrite), `one-new`, `one-gone`, `within-minute-refetched` (an unchanged time 30 s before
+parse-and-stringify would rewrite), `one-new`, `one-gone` (2 confirmed and not returned: gone),
+`gone-confirmed-kept` (a post deleted and another published between the listing's pages: the listing leaves out 2
+and has the new 4; 2 is confirmed, returned and kept), `within-minute-refetched` (an unchanged time 30 s before
 the previous start), `within-minute-boundary` (exactly 60 s before the start counts, 61 s doesn't, a time after the
 start counts), `refetched-identical` (the re-read line is byte for byte the previous one: unchanged by the bytes
 rule), `full-due-24h` (exactly 24 hours), `config-changed`, `state-malformed-full` (a previous state without

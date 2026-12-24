@@ -28,6 +28,9 @@
 	"plan": {
 		"kind": "list",
 		"fetch": [],
+		"confirm": [
+			2
+		],
 		"unchanged": false
 	},
 	"state": {

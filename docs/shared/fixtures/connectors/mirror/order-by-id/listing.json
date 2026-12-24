@@ -42,6 +42,7 @@
 		"fetch": [
 			10
 		],
+		"confirm": [],
 		"unchanged": false
 	},
 	"state": {

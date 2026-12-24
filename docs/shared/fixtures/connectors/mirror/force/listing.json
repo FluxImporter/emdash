@@ -19,6 +19,7 @@
 	"plan": {
 		"kind": "full",
 		"fetch": "all",
+		"confirm": [],
 		"unchanged": false
 	},
 	"state": {
