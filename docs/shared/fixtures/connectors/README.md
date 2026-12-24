@@ -515,7 +515,8 @@ Every case uses the clock `2026-12-01T12:00:00.000Z` and a previous start of `11
 `first-fetch`, `nothing-changed`, `one-changed` (the reused line for 3 keeps its escaped `"Caf\u00e9"`, which
 parse-and-stringify would rewrite), `one-new`, `one-gone` (2 confirmed and not returned: gone),
 `gone-confirmed-kept` (a post deleted and another published between the listing's pages: the listing leaves out 2
-and has the new 4; 2 is confirmed, returned and kept), `within-minute-refetched` (an unchanged time 30 s before
+and has the new 4; 2 is confirmed and returned renamed, which the output writes instead of the previous
+line), `within-minute-refetched` (an unchanged time 30 s before
 the previous start), `within-minute-boundary` (exactly 60 s before the start counts, 61 s doesn't, a time after the
 start counts), `refetched-identical` (the re-read line is byte for byte the previous one: unchanged by the bytes
 rule), `full-due-24h` (exactly 24 hours), `config-changed`, `state-malformed-full` (a previous state without

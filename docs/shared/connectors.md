@@ -3161,13 +3161,13 @@ pin its listing and batch requests):
 - **Confirming.** A listing read in pages can leave out a post that is still there: a post deleted between two pages
   moves the rest back by one, so the first post of the next page is never read, and a post published meanwhile keeps
   the page total as it was (section 2.18.6). So the IDs the previous output has and the listing doesn't
-  (`plan.confirm`, ascending) are requested after the changed records, in the same batches (WordPress: `ceil(n/100)`
-  requests for `n` IDs). An ID the batch returns is kept, with the line the batch gives, as a changed record's; only
-  an ID it doesn't return is gone.
+  (`plan.confirm`, ascending) are requested after the changed records' batches, in batches of the same request, never
+  mixed into them (WordPress: `ceil(n/100)` requests for `n` IDs). An ID the batch returns is kept, with the line the
+  batch gives, as a changed record's; only an ID it doesn't return is gone.
 - **Changed records** are fetched in ascending ID order, in batches the connector sets (WordPress: 100 IDs a request).
   A changed or hinted ID that the batch doesn't return (deleted or unpublished since the listing) is gone too. A
-  hinted ID that the listing doesn't have isn't fetched: it is confirmed when the previous output has it (above),
-  and is gone otherwise.
+  hinted ID that the listing doesn't have isn't fetched as a changed record: it is confirmed when the previous output
+  has it (above), and is gone otherwise.
 - **The records the helper is given** may come in any order (a fixture's `fetched.jsonl` is in any order), and the
   helper orders the output itself. An implementation may stream instead when its input is already ascending, as
   WordPress's full fetches and batches are (`orderby=id&order=asc`), and must buffer and sort when it isn't.
@@ -3235,7 +3235,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   | Sanity | 2 DNS + 1 check + `2 × ceil(n / 500)`, `3 ×` with `baseLanguage` | about 11,500 documents (7,500 with translations) | the time and size limits bind first |
   | Strapi | 2 DNS + 1 check + `ceil(n / 100)` (more if `maxLimit` is lower) | about 4,700 entries | the time and size limits bind first |
   | Ghost | 2 DNS + 1 check + `ceil(n / 100)` | about 4,700 posts | the time and size limits bind first |
-  | WordPress (`rest`) | full: 2 DNS + 1 or 2 discovery + 2 + `ceil(n / 100)`; list: the same + `ceil(changed / 100)`, the listing taking `ceil(n / 100)` | about 4,300 posts, every run, since the listing alone needs `ceil(n / 100)` | the 240 s total and the size limit bind first |
+  | WordPress (`rest`) | full: 2 DNS + 1 or 2 discovery + 2 + `ceil(n / 100)`; list: the same + `ceil(changed / 100)` + `ceil(confirm / 100)`, the listing taking `ceil(n / 100)` and `confirm` being the previous posts the listing left out (section 4.3, "Confirming"; usually 0) | about 4,300 posts, every run, since the listing alone needs `ceil(n / 100)`; near that, a run with a post gone needs one more and fails until the next full refresh | the 240 s total and the size limit bind first |
   | WordPress (`wxr`) | none: the upload is read from the site's storage | any size within the upload limit | the same |
 
   A fetch past 50 on Workers Free fails with `CONNECT_FAILED` naming the subrequest limit, and the docs say large
@@ -3665,10 +3665,10 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   hints map a variation to its parent (section 4.3; design appendix §8 and §9). (Design appendix §16 D5.)
   A full fetch has its own race (Wave 5 review I2, coordinator, 2026-12-24): a post deleted and another published
   between two of its pages leave the page total as it was, so a post that is still there can be left out of that
-  output, with no error (section 4.3, "Confirming"). The next fetch lists it as new and reads it, and until then the missing-entries rules apply
-  (`rules.missing` leaves it by default). A list fetch doesn't have this race for posts it had before, since it
-  confirms every ID the listing leaves out (section 4.3, "Confirming"); a post published during a fetch may wait for
-  the next one either way.
+  output, with no error (section 4.3, "Confirming"). The next fetch lists it as new and reads it, and until then the
+  missing-entries rules apply (`rules.missing` leaves it by default). A list fetch doesn't have this race for posts it
+  had before, since it confirms every ID the listing leaves out (section 4.3, "Confirming"); a post new since the
+  previous fetch, published before this one or during it, may wait for the next one either way.
 - **D40 Presets carry no children (Wave 5 D11, owner, 2026-12-23).** The preset format has no roles for a child
   collection or a parent field, so the `wordpress`, `shopify` and `woocommerce` presets map the parent records only,
   and the docs give the children map (WXR comments, Shopify variants, WooCommerce variations) as a manual step. The
