@@ -2545,8 +2545,10 @@ compared by UTF-16 code units as section 4.3 says, and the modified key is `upda
 connector always buffers and sorts its records by section 4.3's comparator, on full and list fetches alike, and never
 streams (`products-mixed-id-lengths`, `incremental-mixed-id-lengths`). The listing is `FluxProductList` with the same
 `query`; changed products are read with `FluxProductNodes`, 5 IDs a request, in ascending order by that comparator,
-each followed by its follow-ups. A `nodes` entry that is `null`, or whose `status` isn't configured, is gone, and an ID
-gone from the listing follows the mirror rule (section 4.3; `incremental-nodes-batches`). With `inventory` every plan
+each followed by its follow-ups. A `nodes` entry that is `null`, or whose `status` isn't configured, is gone
+(`incremental-nodes-batches`). Shopify is exempt from section 4.3's "Confirming" rule: its listing pages by cursor,
+so a product deleted or added between pages can't make it skip another, and an ID the previous output has and a
+complete listing (every page read, up to `hasNextPage: false`) doesn't is gone, with no confirming request. With `inventory` every plan
 is `full` (`inventory-forces-full`), since an inventory change may not move `updatedAt`. A product added to or removed
 from a collection may not move `updatedAt` either, so its `collections` can be stale until the next full refresh
 (D39's bound).
@@ -2720,7 +2722,11 @@ of the query and no `Authorization` header (`key-in-query`).
 3. The listing (section 4.3): products pages with `_fields=id,date_modified_gmt,type,status` added. Changed products:
    `products` with the status parameter, `per_page=100`, `orderby=id`, `order=asc` and `include=<up to 100 IDs,
    ascending, joined with ",">`, no `page`, each batch followed by step 2 for its variable products
-   (`incremental-variations-refetched`).
+   (`incremental-variations-refetched`). The batches of the changed products come first, then those of the products
+   the listing left out (section 4.3, "Confirming"; the listing pages by offset, so it can skip a product):
+   `ceil(n / 100)` more requests for `n` such products, the same request, each followed by step 2 for its variable
+   products, and none when `n` is 0. A product such a batch returns is kept, with its new line; only one it doesn't
+   return is gone.
 4. Categories: `products/categories` with `per_page=100`, `page=<n>`, `orderby=id`, `order=asc`.
 
 Paging is section 2.18.6's: page 1's `X-WP-TotalPages` is the number of pages, and a later page whose `X-WP-Total`
@@ -2768,7 +2774,8 @@ non-numeric header on a `2xx` page is `CONNECT_FAILED`.
 **Change detection and state** (section 4.3). Products use list and reuse with the ID key `_id` (a number) and the
 modified key `date_modified_gmt` as written (with `Z`); a reused line keeps its variations byte for byte, so a
 variation changed without moving its parent is stale until the next full refresh (D39). Changed products are
-fetched in ascending ID order, and an ID gone from the listing follows the mirror rule (section 4.3). Categories read
+fetched in ascending ID order, and an ID the listing leaves out is confirmed as section 4.3's "Confirming" rule says
+(step 3). Categories read
 everything on
 every fetch, and equal bytes are unchanged. The state is section 4.3's, with `inboxMark` 0 until train 5D.
 
@@ -3812,7 +3819,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   | WordPress (`rest`) | full: 2 DNS + 1 or 2 discovery + 2 + `ceil(n / 100)`; list: the same + `ceil(changed / 100)`, the listing taking `ceil(n / 100)` | about 4,300 posts, every run, since the listing alone needs `ceil(n / 100)` | the 240 s total and the size limit bind first |
   | WordPress (`wxr`) | none: the upload is read from the site's storage | any size within the upload limit | the same |
   | Shopify (products) | full: 2 DNS + `ceil(n / 5)` + the follow-ups (one per 100 variants past 10, one each for media past 10 and collections past 10); list: 2 DNS + `ceil(n / 250)` + `ceil(changed / 5)` + their follow-ups | about 240 simple products on a full fetch; a list fetch with few changes, about 10,000 | the 240 s total and Shopify's bucket bind first (section 2.19.5) |
-  | WooCommerce (products) | full: 2 DNS + 1 or 2 discovery + `ceil(n / 100)` + one per page of each variable product's variations; list: the same discovery + `ceil(n / 100)` + `ceil(changed / 100)` + the changed variable products' variation pages | about 4,500 simple products, or about 45 variable ones | the 240 s total binds first (section 2.20.4) |
+  | WooCommerce (products) | full: 2 DNS + 1 or 2 discovery + `ceil(n / 100)` + one per page of each variable product's variations; list: the same discovery + `ceil(n / 100)` + `ceil(changed / 100)` + `ceil(left out / 100)` (section 4.3, "Confirming") + the variation pages of the changed and confirmed variable products | about 4,500 simple products, or about 45 variable ones | the 240 s total binds first (section 2.20.4) |
 
   A fetch past 50 on Workers Free fails with `CONNECT_FAILED` naming the subrequest limit, and the docs say large
   migrations on Workers need the Paid plan (owner question 5). CPU time counts as well: the converters are linear in
