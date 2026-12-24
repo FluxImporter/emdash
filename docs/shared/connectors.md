@@ -1956,16 +1956,20 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   `rules.missing: { "action": "unpublish" }` (unpublishing is a draft on WordPress, `template-format.md` §3), and
   shows the same warning when they're absent, as above. Its job option `publish` keeps its default (`true`), since
   the role sets each post's status. The 5B WordPress free task builds it.
-- **Shopify and WooCommerce (D50 adds this).** The default, the alternative and the warning above apply to sources of
-  kind `shopify` and `woocommerce` too, on both platforms, with the connector's own filter in place of the WordPress
-  one, each inserted with `rules.missing: { "action": "unpublish" }` as above: `status = 'ACTIVE'` for Shopify
-  products, `isPublished = true` for Shopify articles, and `status = 'publish'` for WooCommerce products. The warning
-  names what the job publishes: "This job publishes Shopify products. Products that aren't active at the source, now
-  or later, can be published here.", "This job publishes Shopify articles. Articles that are hidden at the source, now
-  or later, can be published here." or "This job publishes WooCommerce products. Products that are private, drafts or
-  pending at the source, now or later, can be published here.", each followed by "Use the wizard's filter and
-  unpublish rule, or keep publish off." On WordPress the presets' status roles set each product's or article's status,
-  as for posts. The 5C EmDash core task and the 5C WordPress free task build it.
+- **Shopify and WooCommerce (D50 adds this).** Sources of kind `shopify` and `woocommerce` get the same: on EmDash
+  the default, the alternative and the warning above; on WordPress the wizard's alternative and warning, with the job
+  option `publish` keeping its default (`true`), as for `wordpress`. The connector's own filter takes the WordPress
+  one's place, each inserted with `rules.missing: { "action": "unpublish" }` as above: `status = 'ACTIVE'` for
+  Shopify products, `isPublished = true` for Shopify articles and for Shopify pages, and `status = 'publish'` for
+  WooCommerce products. The warning names what the job publishes: "This job publishes Shopify products. Products
+  that aren't active at the source, now or later, can be published here.", "This job publishes Shopify articles.
+  Articles that are hidden at the source, now or later, can be published here.", "This job publishes Shopify pages.
+  Pages that are hidden at the source, now or later, can be published here." or "This job publishes WooCommerce
+  products. Products that are private, drafts or pending at the source, now or later, can be published here.", each
+  followed by "Use the wizard's filter and unpublish rule, or keep publish off." Shopify collections and WooCommerce
+  categories have no status at the source, so they get no filter and no warning (the EmDash default still starts
+  them unpublished). On WordPress the presets' status roles set each product's or article's status, as for posts. The
+  5C EmDash core task and the 5C WordPress free task build it.
 - **Scheduled posts** (`future`) import as drafts on both platforms. Their `date_gmt` is in the future, which
   `publishedAt` refuses (`published_in_future`, `template-format.md` §11.1), and a mapped `post_status` of `future`
   with an empty date would publish them at once (§11.3). So the preset's `publishedAt` is
@@ -2464,7 +2468,7 @@ request, for up to 250 handles in all. `variants-over-50-followup`, `images-over
   above `available`, the connector waits `(cost - available) / restoreRate` seconds, rounded up to the millisecond
   (`cost-wait`: 727 against 400 at 100 a second is 3.27 s). An operation's first request never waits for cost.
   `FluxProductNodes` is the exception: its `cost` is always 145 times the IDs of the next batch, since its batches
-  differ in size.
+  differ in size, and its first batch waits too when `available` (from the listing's answers) is below that.
 - **`THROTTLED`** (Shopify answers it with HTTP `200` and the code in `errors[0].extensions.code`): the connector waits
   `(requestedQueryCost - currentlyAvailable) / restoreRate` seconds from that answer's `extensions.cost`, or 2 s when
   the answer has none or the result is under 1 s, and repeats the request; that wait replaces the cost wait before
@@ -4322,9 +4326,11 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   checked only where the channel exists.
 - **D50 Commerce sources start unpublished on EmDash (Wave 5 Task 14 review I1, coordinator, 2026-12-24).** Extends
   section 2.18.5's EmDash `publish: false` default, its wizard alternative and its publish warning (D43) to sources
-  of kind `shopify` and `woocommerce`, and the WordPress wizard's warning with them. The alternatives are the filters
-  `status = 'ACTIVE'` (Shopify products), `isPublished = true` (Shopify articles) and `status = 'publish'`
-  (WooCommerce), each with `rules.missing: { "action": "unpublish" }`. Reason: the Shopify connector writes every
+  of kind `shopify` and `woocommerce`, and the WordPress wizard's alternative and warning with them; the WordPress
+  job option `publish` keeps its default (`true`). The alternatives are the filters `status = 'ACTIVE'` (Shopify
+  products), `isPublished = true` (Shopify articles and pages) and `status = 'publish'` (WooCommerce products), each
+  with `rules.missing: { "action": "unpublish" }`. Shopify collections and WooCommerce categories have no status at the
+  source, so they get no filter and no warning. Reason: the Shopify connector writes every
   article, visible or not, and products of every configured status, and the presets' `wp_post_status` role is
   normally unmatched on EmDash, so with the job option's default `publish: true` hidden articles and draft, archived,
   unlisted, private or pending products would become public entries. The 5C EmDash core task and the 5C WordPress
