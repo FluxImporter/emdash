@@ -882,3 +882,137 @@ describe("ProviderFields: credential fields (connectors.md section 2.8)", () => 
 		);
 	});
 });
+
+describe("ProviderFields: stored lists in text fields (connectors.md section 2.8, Task 11 review I3)", () => {
+	const WORDPRESS: ProviderForm = {
+		label: "WordPress",
+		fields: [
+			{ name: "site", label: "Site", type: "text" },
+			{ name: "statuses", label: "Statuses", type: "text", default: "publish" },
+			{ name: "meta", label: "Meta keys", type: "text" },
+		],
+	};
+	const STORED = {
+		mode: "rest",
+		site: "https://blog.example",
+		statuses: ["publish", "private"],
+		meta: ["price", "sku"],
+	};
+	const save = (values: ProviderValues) =>
+		providerSave(WORDPRESS, values, {
+			sourceName: "Blog",
+			source: { id: "s1", config: STORED },
+			credentials: [],
+			sources: [],
+		}).config;
+
+	it("shows a saved list of strings as text separated by commas", () => {
+		setup(WORDPRESS, {}, STORED);
+		expect(screen.getByLabelText("Statuses")).toHaveValue("publish, private");
+		expect(screen.getByLabelText("Meta keys")).toHaveValue("price, sku");
+		expect(initialValues(WORDPRESS, STORED).fields).toEqual({
+			site: "https://blog.example",
+			statuses: "publish, private",
+			meta: "price, sku",
+		});
+	});
+
+	it("keeps an unchanged list as saved", () => {
+		const { seen } = setup(WORDPRESS, {}, STORED);
+		expect(save(seen.values)).toEqual(STORED);
+	});
+
+	it("saves an edited list as a list: typing , draft keeps all three", async () => {
+		const { user, seen } = setup(WORDPRESS, {}, STORED);
+		await user.type(screen.getByLabelText("Statuses"), ", draft");
+		await waitFor(() => expect(seen.values.fields.statuses).toBe("publish, private, draft"));
+		expect(save(seen.values)).toEqual({ ...STORED, statuses: ["publish", "private", "draft"] });
+	});
+
+	it("removes a list blanked from a shown one, so the provider's default applies (ruling 12-24)", async () => {
+		const { user, seen } = setup(WORDPRESS, {}, STORED);
+		await user.clear(screen.getByLabelText("Meta keys"));
+		await waitFor(() => expect(seen.values.fields.meta).toBe(""));
+		const { meta: _meta, ...withoutMeta } = STORED;
+		expect(save(seen.values)).toEqual(withoutMeta);
+		await user.clear(screen.getByLabelText("Statuses"));
+		await waitFor(() => expect(seen.values.fields.statuses).toBe(""));
+		const { statuses: _statuses, ...withoutLists } = withoutMeta;
+		expect(save(seen.values)).toEqual(withoutLists);
+	});
+
+	it("keeps an untouched empty list as stored, and removes it once typed blank (dialog-lists review I1)", () => {
+		const empty = { ...STORED, meta: [] };
+		const values = initialValues(WORDPRESS, empty);
+		expect(values.fields.meta).toBe("");
+		const config = (v: ProviderValues) =>
+			providerSave(WORDPRESS, v, {
+				sourceName: "Blog",
+				source: { id: "s1", config: empty },
+				credentials: [],
+				sources: [],
+			}).config;
+		// Pro's parsers always store meta: [], so an untouched field must not look edited.
+		expect(config(initialValues(WORDPRESS, empty))).toEqual(empty);
+		values.fields.meta = " , ";
+		const { meta: _meta, ...withoutMeta } = STORED;
+		expect(config(values)).toEqual(withoutMeta);
+	});
+
+	it("doesn't count a comma-only stored-list field as filled for a required field (review M3)", () => {
+		const required: ProviderForm = {
+			label: "WordPress",
+			fields: [{ name: "statuses", label: "Statuses", type: "text", required: true }],
+		};
+		const stored = { statuses: ["publish"] };
+		const values = initialValues(required, stored);
+		expect(providerReady(required, values, stored)).toBe(true);
+		values.fields.statuses = " , ";
+		expect(providerReady(required, values, stored)).toBe(false);
+		values.fields.statuses = "draft";
+		expect(providerReady(required, values, stored)).toBe(true);
+	});
+
+	it("keeps an unchanged item that holds a comma exactly", () => {
+		const commas = { ...STORED, meta: ["a,b", "c"] };
+		const values = initialValues(WORDPRESS, commas);
+		expect(values.fields.meta).toBe("a,b, c");
+		expect(
+			providerSave(WORDPRESS, values, {
+				sourceName: "Blog",
+				source: { id: "s1", config: commas },
+				credentials: [],
+				sources: [],
+			}).config,
+		).toEqual(commas);
+	});
+
+	it("drops empty pieces and spaces, and leaves text fields and other values alone", () => {
+		const edited = initialValues(WORDPRESS, STORED);
+		edited.fields.statuses = " publish ,, draft , ";
+		edited.fields.site = " https://other.example ";
+		expect(save(edited)).toEqual({
+			...STORED,
+			site: "https://other.example",
+			statuses: ["publish", "draft"],
+		});
+		// A new source has no stored list: its text goes to the provider as typed.
+		const fresh = initialValues(WORDPRESS);
+		expect(fresh.fields.statuses).toBe("publish");
+		fresh.fields.meta = "price, sku";
+		expect(
+			providerSave(WORDPRESS, fresh, { sourceName: "Blog", credentials: [], sources: [] }).config,
+		).toEqual({ statuses: "publish", meta: "price, sku" });
+		// A list that isn't all strings isn't shown, and an untouched field keeps it.
+		const odd = { statuses: ["publish", 2] };
+		expect(initialValues(WORDPRESS, odd).fields.statuses).toBe("");
+		expect(
+			providerSave(WORDPRESS, initialValues(WORDPRESS, odd), {
+				sourceName: "Blog",
+				source: { id: "s1", config: odd },
+				credentials: [],
+				sources: [],
+			}).config,
+		).toEqual(odd);
+	});
+});

@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { childEnv } from "./child-env.js";
 
 /**
  * `sites/dev`, or `FLUX_TEST_SITE` (a copy of it with the packed tarball installed, to run the
@@ -46,19 +47,6 @@ export interface DevServer extends AstroProcess {
 	dir: string;
 	dbPath: string;
 	uploadsDir: string;
-}
-
-/**
- * The environment Vitest runs in (`NODE_ENV=test`, `VITEST*`) leaves `astro dev` answering every
- * request with 404, so the child gets the parent environment without them.
- */
-function serverEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
-	const env: NodeJS.ProcessEnv = {};
-	for (const [key, value] of Object.entries(process.env)) {
-		if (key === "NODE_ENV" || key === "TEST" || key.startsWith("VITEST")) continue;
-		env[key] = value;
-	}
-	return { ...env, ...extra };
 }
 
 async function waitForHealth(server: AstroProcess, timeoutMs: number): Promise<void> {
@@ -152,7 +140,7 @@ export async function startAstroDev(
 		],
 		{
 			cwd: siteDir,
-			env: serverEnv({ ...env, FLUX_DEV_STRICT_PORT: "1" }),
+			env: childEnv({ ...env, FLUX_DEV_STRICT_PORT: "1" }),
 			stdio: ["ignore", "pipe", "pipe"],
 			detached: true,
 		},

@@ -1,7 +1,7 @@
 import { z } from "astro/zod";
 import type { ActorInfo, PluginRoute, RouteContext } from "emdash";
 import { PluginRouteError, pluginResponse, ulid } from "emdash";
-import { allowPrivateNetwork } from "../astro/config.js";
+import { allowPrivateNetwork, isDev } from "../astro/config.js";
 import { readFence } from "../emdash/fence.js";
 import { resolveSiteLocale, resolveTranslationLocale } from "../emdash/locale.js";
 import { listSchemaFields, readSuggestCollection } from "../emdash/schema.js";
@@ -421,7 +421,7 @@ function signInDeps(ctx: RouteContext<unknown>): SignInDeps {
 		context: () => providerContext(source, net),
 		fetch: extensionFetch(net),
 		siteUrl: siteUrlOf(ctx),
-		dev: import.meta.env.DEV,
+		dev: isDev(),
 		warn: (message) => ctx.log.warn(message),
 	};
 }
@@ -1255,7 +1255,7 @@ export const routes: Record<string, PluginRoute> = {
 				const input = ctx.input;
 				// A save that drops a connected sign-in's tokens revokes its grant first (§10.5).
 				const revoke = grantRevoker(signInDeps(ctx));
-				const rules = { dev: import.meta.env.DEV, allowPrivateNetwork: allowPrivateNetwork() };
+				const rules = { dev: isDev(), allowPrivateNetwork: allowPrivateNetwork() };
 				if ("header" in input) {
 					return setCredential(
 						ctx.settings,
@@ -1396,7 +1396,7 @@ export const routes: Record<string, PluginRoute> = {
 			{
 				protocol: boundOAuthOf(ctx),
 				siteUrl: siteUrlOf(ctx),
-				dev: import.meta.env.DEV,
+				dev: isDev(),
 			},
 			boundPushOf(ctx),
 		),

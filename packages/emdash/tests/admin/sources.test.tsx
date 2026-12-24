@@ -1257,6 +1257,52 @@ describe("provider sources", () => {
 		expect(bodies(calls, "schedules/update")).toEqual([{ id: "SC1", revision: 4, enabled: true }]);
 	});
 
+	it("sees no change in a source whose stored list is empty, so a rename prompts no schedule (dialog-lists review I1)", async () => {
+		const row = sftpRow({
+			id: "S3",
+			name: "Blog",
+			kind: "wordpress",
+			config: { mode: "rest", site: "https://blog.example", statuses: ["publish"], meta: [] },
+			pinnedKeys: [],
+		});
+		const { calls, user } = setup({
+			"sources/list": () => page([row]),
+			"sources/kinds": () => ({
+				kinds: [
+					{
+						kind: "wordpress",
+						label: "WordPress",
+						form: {
+							label: "WordPress",
+							fields: [
+								{ name: "site", label: "Site", type: "text" },
+								{ name: "statuses", label: "Statuses", type: "text" },
+								{ name: "meta", label: "Meta keys", type: "text" },
+							],
+						},
+					},
+				],
+			}),
+			"schedules/list": () => page([schedule({ sourceId: "S3", revision: 4 })]),
+			"schedules/update": () => ({ schedule: schedule() }),
+			"sources/update": (body) => ({ ...row, ...(body as object) }),
+		});
+		await pick(user, "Blog", "Edit");
+		const dialog = await screen.findByRole("dialog", { name: "Edit Blog" });
+		expect(within(dialog).getByRole("textbox", { name: "Meta keys" })).toHaveValue("");
+		// Opened and untouched: nothing to save.
+		expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+		const name = within(dialog).getByRole("textbox", { name: "Name" });
+		await user.clear(name);
+		await user.type(name, "Blog renamed");
+		expect(within(dialog).queryByText(/These schedules read this source/)).toBeNull();
+		expect(within(dialog).queryByText("Also update these schedules")).toBeNull();
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(bodies(calls, "sources/update")).toEqual([{ id: "S3", name: "Blog renamed" }]);
+		expect(bodies(calls, "schedules/update")).toEqual([]);
+	});
+
 	it("introduces the dialog in words that fit every kind", async () => {
 		const { user } = setup({ "sources/kinds": () => KINDS });
 		const dialog = await addOfKind(user, "SQL Server");

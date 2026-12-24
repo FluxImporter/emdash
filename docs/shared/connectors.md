@@ -713,6 +713,18 @@ Wave 5 train 5B adds (design appendix §10.3, whose text the first three items k
   `wordpress` form's `file` in `rest` mode). The core never refuses a source or a fetch for that: the provider's own
   configuration check decides (`wordpress` requires `file` in `wxr` mode, section 2.18.6), and `readFile` /
   `file()` raise the error when called (section 4.2).
+- **Lists in text fields** (Task 11 review I3, WordPress Task 13 M7). A form has no list field type, so a provider
+  whose config holds a list of strings asks it in a `text` field (the `wordpress` form's `statuses` and `meta`). On
+  an edit, the dialog shows a stored list of strings as its items joined with `, ` (`["publish", "private"]` shows
+  `publish, private`). An unchanged field keeps the stored list as it is. A changed field is saved as a list: the text
+  split on commas, each piece trimmed, empty pieces dropped (`publish, private, draft` saves all three). A blank
+  field (nothing left once split) removes the key from the config, so the provider's default applies: `statuses`
+  falls back to `["publish"]`, and no `meta` means no meta keys (ruling 12-24). An untouched field whose stored list
+  is empty stays as stored, since providers store `meta: []` by default; typing a blank (`" , "`) into it still
+  removes the key. Items are separated by commas, so an item that contains a comma can't be edited in the dialog;
+  an unchanged field keeps it exactly. A required field that shows a stored list counts as filled only when
+  something is left once split. A new source, and a field whose stored value isn't a list of strings (`[1, 2]`), keep
+  the rules for text: the dialog sends the text, and the provider splits it (as `wordpress` does).
 - **The picker reader.** Pickers read an upload with `ProviderContext.readFile(value)` on EmDash, given the object
   from the picker request's `config`, and `FileFields::pickerPath($value)` on WordPress (a core class the 5B free
   release adds for Pro's picker routes; the 5B free task fixes its namespace), which give the same read-only stream

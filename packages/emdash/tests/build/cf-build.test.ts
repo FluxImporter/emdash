@@ -3,6 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { childEnv } from "../integration/child-env.js";
 import { freePort } from "../integration/server.js";
 
 /**
@@ -14,15 +15,6 @@ import { freePort } from "../integration/server.js";
 
 const SITE_DIR = resolve(import.meta.dirname, "../../../../sites/dev-cf");
 const DIST = join(SITE_DIR, "dist");
-/** The parent environment without Vitest's markers, which make Astro behave as under test. */
-function childEnv(): NodeJS.ProcessEnv {
-	const env: NodeJS.ProcessEnv = {};
-	for (const [key, value] of Object.entries(process.env)) {
-		if (key === "NODE_ENV" || key === "TEST" || key.startsWith("VITEST")) continue;
-		env[key] = value;
-	}
-	return env;
-}
 
 function run(command: string, args: string[], log: string[]): ChildProcess {
 	const child = spawn(command, args, {
