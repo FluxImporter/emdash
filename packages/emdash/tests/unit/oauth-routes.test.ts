@@ -7,6 +7,7 @@ import {
 	getCredential,
 	oauthIdentity,
 	setCredential,
+	setOAuthTokens,
 	sha256Hex,
 } from "../../src/plugin/credentials.js";
 import {
@@ -657,6 +658,23 @@ describe("revoking a sign-in on delete or a new identity (connectors.md §10.5)"
 			expect.objectContaining({ token: "fixture-refresh" }),
 		);
 		expect(await getCredential(settings, "sheets")).toBeNull();
+	});
+
+	it("revokes the kept tokens of a Google sign-in marked needsReconnect when it is deleted", async () => {
+		await saveOAuth(settings, "sheets", GOOGLE_CREDENTIAL, fixtureTokens());
+		const identity = await oauthIdentity((await getCredential(settings, "sheets"))!);
+		await setOAuthTokens(settings, "sheets", fixtureTokens(), identity, {
+			deadline: FIXTURE_NOW + 60_000,
+			needsReconnect: true,
+		});
+		expect(await getCredential(settings, "sheets")).toMatchObject({ needsReconnect: true });
+		expect(await deleteCredential(settings, "sheets", grantRevoker(deps()))).toEqual({
+			deleted: true,
+			revoke: "revoked",
+		});
+		expect(protocol.revoke).toHaveBeenCalledWith(
+			expect.objectContaining({ token: "fixture-refresh" }),
+		);
 	});
 
 	it("still deletes when the revoke fails, and says so", async () => {

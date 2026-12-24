@@ -175,6 +175,39 @@ describe("the token source", () => {
 		expect(await getCredential(settings, "api")).toMatchObject({ tokens: noRefresh });
 	});
 
+	it("get() refuses a sign-in marked needsReconnect, though its kept token hasn't expired", async () => {
+		const { refreshToken: _r, ...noRefresh } = fixtureTokens({
+			expiresAt: FIXTURE_NOW + 3_600_000,
+		});
+		await saveOAuth(settings, "api", CODE_CREDENTIAL, noRefresh as OAuthTokens);
+		await expect(tokenSource("api", deps()).invalidate()).rejects.toMatchObject({
+			code: "AUTH_FAILED",
+		});
+		await expect(tokenSource("api", deps()).get()).rejects.toMatchObject({ code: "AUTH_FAILED" });
+		expect(protocol.refresh).not.toHaveBeenCalled();
+	});
+
+	it("a fetch spanning a reconnect gets no token the provider has refused since", async () => {
+		await saveOAuth(settings, "api", CODE_CREDENTIAL, fixtureTokens());
+		const source = tokenSource("api", deps());
+		expect(await source.get()).toBe("fixture-access");
+		// The admin reconnects (a new token, no refresh token); another source's 401 marks it.
+		const identity = await oauthIdentity((await getCredential(settings, "api"))!);
+		const { refreshToken: _r, ...reconnected } = fixtureTokens({
+			accessToken: "reconnected-access",
+		});
+		await setOAuthTokens(settings, "api", reconnected as OAuthTokens, identity, {
+			deadline: FIXTURE_NOW + 60_000,
+			needsReconnect: true,
+			now: clock.now,
+			sleep: clock.sleep,
+		});
+		// This source's own 401 on the old token: Reconnect, never the refused new one.
+		await expect(source.invalidate()).rejects.toMatchObject({ code: "AUTH_FAILED" });
+		expect(protocol.refresh).not.toHaveBeenCalled();
+		expect(await kv.get("oauth:lock:api")).toBeNull();
+	});
+
 	it("get() keeps an unexpired token too late in the fetch to refresh; invalidate() doesn't", async () => {
 		// 50 s left on the token (inside the 60 s skew), 30 s left in the fetch.
 		await saveOAuth(

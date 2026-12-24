@@ -419,6 +419,39 @@ describe("OAuth credentials", () => {
 		).toBeVisible();
 	});
 
+	it("Add under a taken name names the replaced sign-in's provider in its notice", async () => {
+		const { user, calls } = setup({
+			"credentials/list": () => [
+				{
+					name: "shop-login",
+					kind: "oauth2-code",
+					profile: "shopify",
+					shop: "flux-fixture.myshopify.com",
+					connected: true,
+				},
+			],
+			"credentials/set": () => ({
+				name: "shop-login",
+				kind: "header",
+				header: "Authorization",
+				revoke: "unavailable",
+			}),
+		});
+		await screen.findByText("shop-login");
+		await user.click(screen.getByRole("button", { name: "Add a credential" }));
+		const dialog = await screen.findByRole("dialog", { name: "Add a credential" });
+		await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "shop-login");
+		await user.type(within(dialog).getByRole("textbox", { name: "Header" }), "Authorization");
+		await user.type(within(dialog).getByLabelText("Value"), "test-value-not-real");
+		await user.click(within(dialog).getByRole("button", { name: "Save credential" }));
+		await waitFor(() => expect(bodies(calls, "credentials/set")).toHaveLength(1));
+		expect(
+			await shownText(
+				"The sign-in of shop-login wasn't revoked. Uninstall the app in your Shopify admin to remove its access.",
+			),
+		).toBeVisible();
+	});
+
 	it("a credential saved from the source dialog shows its remove-access notice there", async () => {
 		const sheets = {
 			kind: "sheets",
