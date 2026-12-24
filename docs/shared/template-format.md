@@ -1433,7 +1433,8 @@ collection with a reference field `product` to `products` takes:
 
 Shopify's variant `_id` is a GID, unique in the store, so it keys a child alone. A WooCommerce map reads
 `"from": "variations"`, and keys a child by `_id` too (a variation's ID is a post ID, unique on the site); its items
-have no `title`, so its title is `$parent.name` joined with the `option` values of `attributes`. A product with more
+have no `title`, so its title is `$parent.name` joined with the `option` values of `attributes`, and a variation's
+price can be `""`, so its `price` is `{ "type": "number", "expr": "price = '' ? null : price" }`, as the preset's. A product with more
 than 1,000 variants fails with `too_many_children` (section 13.1).
 
 ### 13.1 Reading the children

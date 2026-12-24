@@ -1,0 +1,4 @@
+{
+	"error": "BAD_CONFIG",
+	"message": "This credential signs in to other-fixture-shop.myshopify.com, not flux-fixture-shop.myshopify.com"
+}

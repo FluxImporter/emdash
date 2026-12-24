@@ -1,0 +1,4 @@
+{
+	"error": "BAD_CONFIG",
+	"message": "Use a Shopify credential of the kind oauth2-client"
+}

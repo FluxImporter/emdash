@@ -143,6 +143,12 @@ Train 5B needs no `fileField` key: the WXR cases have their own layout, below, w
   invalidates. Token requests themselves aren't replayed here: they are the core's and the protocol's, pinned by
   `docs/shared/fixtures/oauth/token/`. Tokens are fake: `test-…-not-real`.
 
+  Train 5C adds a second form (`connectors.md` §2.8, D51): `{ "kind", "profile", "shop"?, "answers": [ … ] }`, the
+  token source's `kind`, `profile` and, for the `shopify` profile, `shop`, with the answers as above. The replay's
+  token source carries them, so a case can pin a connector's refusal of a credential made for another provider or
+  another store. A plain list gives the field's first kind and its profile (or `generic`), and no `shop`. Every
+  Shopify case with a token source uses the second form.
+
 #### Wave 6
 
 Wave 6 (`connectors.md` §2.14 to §2.17; the Wave 6 design appendix,
@@ -554,16 +560,19 @@ both platforms before 5C ships.
   and whose `headers` pin `x-shopify-access-token`.
 - **Credentials.** The token `test-shopify-access-token-1-not-real` (the secret `token`, or the first `tokens` answer),
   and `test-shopify-access-token-2-not-real`, the answer after `invalidate()` in `code-auth`. Nothing looks like a
-  Shopify token (`shpat_…`, `shpca_…`).
+  Shopify token (`shpat_…`, `shpca_…`). A token source names its kind, the `shopify` profile and the shop
+  `flux-fixture-shop.myshopify.com`, except in the two refusal cases.
 - Every answer carries `x-shopify-api-version: 2026-10`, except `version-fallforward-warning` (`2027-01`).
 - Every `requests[].response.body` of a `200` carries `extensions.cost`.
 - IDs are GIDs; CDN URLs carry a `?v=` query, which `media-identity` shows doesn't enter the media ID.
 
-Cases, 31:
+Cases, 35:
 
 - **Auth**: `token-auth`, `client-credentials-auth` (`auth: "client-credentials"`, one `tokens` answer, never
   invalidated), `code-auth` (`auth: "authorization-code"`: a `401`, `invalidate()`, the same request with the second
-  token), `version-fallforward-warning` (the answer names `2027-01`: the records as usual and one warning).
+  token), `credential-wrong-profile` (an `oauth2-client` token source of the `generic` profile: `BAD_CONFIG`, no
+  request), `credential-other-shop` (a token source for `other-fixture-shop.myshopify.com`: `BAD_CONFIG` naming both
+  shops, no request), `version-fallforward-warning` (the answer names `2027-01`: the records as usual and one warning).
 - **Products**: `products-basic` (three products: three variants, two media and two collections; one each; two
   variants and no media), `products-paging` (seven products over two pages, the second with `after`),
   `variants-over-50-followup` (55 variants: one `FluxProductVariants` request after the page, `after` the page's
@@ -573,14 +582,18 @@ Cases, 31:
   `metafields` (two keys; a product without the second has `null`), `inventory-forces-full` (a previous output with
   the same configuration, and still no listing; variants carry `inventoryQuantity`), `status-filter` (`["DRAFT",
   "ACTIVE"]`: `status:active,draft`, and the `configHash` of the ordered list), `media-identity` (one `MediaImage` as
-  `featuredImage`, in `images` and as a variant's `image`: one ID; a file name with `%20` decoded).
+  `featuredImage`, in `images` and as a variant's `image`: one ID; a file name with `%20` decoded),
+  `products-mixed-id-lengths` (an older store's 9-digit ID beside 13-digit ones: Shopify answers in numeric order,
+  and the output is in code-unit order, `…/8000000000001` before `…/932910392`).
 - **Collections, articles, pages**: `collections` (a manual collection with an image, a smart one with a `ruleSet`
   and no image), `collections-products-over-250` (260 products: one `FluxCollectionProducts` request after the page,
   250 handles, and a warning naming the collection), `articles` (a published article and a hidden one with `null`
   `publishedAt`, `author`, `summary` and `image`), `pages`.
 - **List and reuse**: `incremental-reuse` (one product's `updatedAt` moved: one `FluxProductNodes` request, two lines
   reused), `incremental-nodes-batches` (seven changed products in batches of 5 and 2; one of them is `null` in its
-  batch, deleted since the listing, so it is gone), `unchanged` (the listing only).
+  batch, deleted since the listing, so it is gone), `incremental-mixed-id-lengths` (the same mixed IDs: the listing in
+  numeric order, the changed 9-digit and 13-digit products in one batch in code-unit order, the reused line placed by
+  the same order), `unchanged` (the listing only).
 - **Throttling**: `cost-wait` (page 1 leaves `currentlyAvailable` 400 under the 727 of the next page: a 3,270 ms wait),
   `throttled-then-ok` (`THROTTLED` with 227 available: a 5,000 ms wait, then the page), `throttled-exhausted` (four
   `THROTTLED` answers: `RATE_LIMITED`).

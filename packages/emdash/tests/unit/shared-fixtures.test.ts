@@ -1016,6 +1016,8 @@ const WAVE_5_COMMERCE_CASES: Record<string, string[]> = {
 		"token-auth",
 		"client-credentials-auth",
 		"code-auth",
+		"credential-wrong-profile",
+		"credential-other-shop",
 		"version-fallforward-warning",
 		"products-basic",
 		"products-paging",
@@ -1044,6 +1046,8 @@ const WAVE_5_COMMERCE_CASES: Record<string, string[]> = {
 		"repeat-cursor",
 		"custom-domain-refused",
 		"media-identity",
+		"products-mixed-id-lengths",
+		"incremental-mixed-id-lengths",
 	],
 	woocommerce: [
 		"products-basic",
@@ -1070,10 +1074,14 @@ const WAVE_5_COMMERCE_CASES: Record<string, string[]> = {
 	],
 };
 
+type TokenAnswer = { token: string } | { error: string };
+/** The fixtures README's second `tokens` form (connectors.md section 2.8, D51). */
+type ScriptedTokenSource = { kind: string; profile: string; shop?: string; answers: TokenAnswer[] };
+
 type CommerceExchange = {
 	config: Record<string, unknown>;
 	secrets: Record<string, string>;
-	tokens?: Record<string, ({ token: string } | { error: string })[]>;
+	tokens?: Record<string, TokenAnswer[] | ScriptedTokenSource>;
 	previous?: { sha256: string; state: Record<string, unknown> };
 	previousFile?: string;
 	requests: {
@@ -1155,8 +1163,20 @@ describe("connectors/ (Wave 5: Shopify, WooCommerce)", () => {
 	it("every Shopify recording uses test tokens and the pinned endpoint, within 1,000 points", () => {
 		for (const name of WAVE_5_COMMERCE_CASES.shopify ?? []) {
 			const exchange = readCommerce("shopify", name);
-			const tokens = Object.values(exchange.tokens ?? {})
-				.flat()
+			const sources = Object.values(exchange.tokens ?? {});
+			for (const source of sources) {
+				// Every Shopify token source names its kind, profile and shop (D51).
+				expect(Array.isArray(source), name).toBe(false);
+				const { kind, profile, shop } = source as ScriptedTokenSource;
+				expect(["oauth2-client", "oauth2-code"], name).toContain(kind);
+				if (name === "credential-wrong-profile")
+					expect([profile, shop], name).toEqual(["generic", undefined]);
+				else if (name === "credential-other-shop")
+					expect(shop, name).toBe("other-fixture-shop.myshopify.com");
+				else expect([profile, shop], name).toEqual(["shopify", "flux-fixture-shop.myshopify.com"]);
+			}
+			const tokens = sources
+				.flatMap((source) => (Array.isArray(source) ? source : source.answers))
 				.map((t) => ("token" in t ? t.token : ""));
 			const all = [...Object.values(exchange.secrets), ...tokens];
 			for (const value of all) expect(value, name).toMatch(/^test-shopify-[a-z0-9-]+-not-real$/);

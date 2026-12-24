@@ -344,6 +344,14 @@ describe("the shopify and woocommerce presets (connectors.md 2.19.7, 2.20.5)", (
 		expect(
 			await evaluateEach(fields(SHOPIFY, "articles").wp_post_status?.expr ?? "", articles),
 		).toEqual(["publish", "draft"]);
+		// A scheduled article's publishedAt is in the future: read only while it is published.
+		const articleDates = variantOf(SHOPIFY, "articles").template.publishedAt as { expr: string };
+		expect(
+			await evaluateEach(articleDates.expr, [
+				...articles,
+				{ isPublished: false, publishedAt: "2027-01-15T08:00:00Z" },
+			]),
+		).toEqual(["2026-11-15T09:00:00Z", null, null]);
 		const woo = connectorRecords("woocommerce", "status-filter");
 		expect(fields(WOOCOMMERCE, "products").wp_post_status).toEqual({
 			type: "text",

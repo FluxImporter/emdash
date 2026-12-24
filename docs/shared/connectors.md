@@ -656,6 +656,9 @@ Wave 5 adds (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations
     `ProviderContext` gains nothing else for credentials; Wave 5's file fields add the picker reader (below).
   - A `TokenSource` has `get()`, which answers an access token (refreshing it first when needed, section 10.5), and
     `invalidate()`, which a source calls once after a `401`.
+  - It also carries the credential's `kind` and `profile`, so a connector can refuse a credential made for another
+    provider, and, for the `shopify` profile only, `shop?: string`: the credential's shop as section 10.2 stores it
+    (lower-cased), so the Shopify connector can refuse a credential made for another store (section 2.19.8, D51).
   - The URL source's fetcher sends `Authorization: Bearer <token>` on every page, and after a `401` calls
     `invalidate()` once.
   - WordPress: `FetchStepInput::tokens()`, and `UrlProvider` does the same as EmDash's fetcher.
@@ -1953,6 +1956,16 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   `rules.missing: { "action": "unpublish" }` (unpublishing is a draft on WordPress, `template-format.md` §3), and
   shows the same warning when they're absent, as above. Its job option `publish` keeps its default (`true`), since
   the role sets each post's status. The 5B WordPress free task builds it.
+- **Shopify and WooCommerce (D50 adds this).** The default, the alternative and the warning above apply to sources of
+  kind `shopify` and `woocommerce` too, on both platforms, with the connector's own filter in place of the WordPress
+  one, each inserted with `rules.missing: { "action": "unpublish" }` as above: `status = 'ACTIVE'` for Shopify
+  products, `isPublished = true` for Shopify articles, and `status = 'publish'` for WooCommerce products. The warning
+  names what the job publishes: "This job publishes Shopify products. Products that aren't active at the source, now
+  or later, can be published here.", "This job publishes Shopify articles. Articles that are hidden at the source, now
+  or later, can be published here." or "This job publishes WooCommerce products. Products that are private, drafts or
+  pending at the source, now or later, can be published here.", each followed by "Use the wizard's filter and
+  unpublish rule, or keep publish off." On WordPress the presets' status roles set each product's or article's status,
+  as for posts. The 5C EmDash core task and the 5C WordPress free task build it.
 - **Scheduled posts** (`future`) import as drafts on both platforms. Their `date_gmt` is in the future, which
   `publishedAt` refuses (`published_in_future`, `template-format.md` §11.1), and a mapped `post_status` of `future`
   with an empty date would publish them at once (§11.3). So the preset's `publishedAt` is
@@ -2361,22 +2374,28 @@ HTML with its images imported, `seoDescription` as the excerpt, `featuredImage`,
 (create missing), `publishedAt` only while the product is `ACTIVE`, and a `wp_post_status` role (WordPress target
 `post_status`, normally unmatched on EmDash, as in section 2.18.5) that makes every product but an `ACTIVE` one a
 draft. `articles` maps the title, `body` as HTML, `summary` as the excerpt, `image`, `author`, the tags,
-`publishedAt`, and `wp_post_status` from `isPublished`. Per the presets README it sets no `rules.missing` and no
-`sources` (like `wordpress.json`, so it needs no Wave 6 core release; `requires` keeps it from matching other feeds).
-Each Pro package ships a byte-for-byte copy.
+`publishedAt` only while the article is published, and `wp_post_status` from `isPublished`. Per the presets README it
+sets no `rules.missing` and no `sources` (like `wordpress.json`, so it needs no Wave 6 core release; `requires` keeps
+it from matching other feeds). Each Pro package ships a byte-for-byte copy. On EmDash, where the status role is
+normally unmatched, section 2.18.5's `publish: false` default, wizard alternative and warning apply to `shopify`
+sources too (D50).
 
 #### 2.19.8 Exact rules the fixtures pin
 
 **Configuration.** Strict, as every connector's (section 2). After parsing:
 
-- `shop` must match its pattern as typed (lower-case, no scheme, no path). Anything else, a custom domain included, is
-  `BAD_CONFIG`: "Use the store's myshopify.com address (Settings → Domains)", before any request
+- `shop` is trimmed and lower-cased, as section 10.2 stores a credential's `shop`, and must then match its pattern (no
+  scheme, no path), so `Flux-Shop.myshopify.com` is accepted as `flux-shop.myshopify.com`. Anything else, a custom
+  domain included, is `BAD_CONFIG`: "Use the store's myshopify.com address (Settings → Domains)", before any request
   (`custom-domain-refused`).
 - `auth` is `token` (default), `client-credentials` or `authorization-code`. `token` needs the secret `token` (1 to
   4,096 printable characters) and no `credential`; the others need `credential`, a `credential` field (section 2.8)
   with `kinds: ["oauth2-client"]` for `client-credentials` and `["oauth2-code"]` for `authorization-code`, and
-  `profile: "shopify"`, and no `token`. A token source whose kind isn't that kind or whose profile isn't `shopify` is
-  `BAD_CONFIG`: "Use a Shopify credential of the kind <kind>" (`TokenSource` carries both, section 2.8).
+  `profile: "shopify"`, and no `token`. Before any request, a token source whose kind isn't that kind or whose profile
+  isn't `shopify` is `BAD_CONFIG`: "Use a Shopify credential of the kind <kind>" (`credential-wrong-profile`); and one
+  whose `shop` isn't the configured `shop` (both lower-cased) is `BAD_CONFIG`: "This credential signs in to <its
+  shop>, not <shop>" (`credential-other-shop`, D51). `TokenSource` carries all three (section 2.8). No token is
+  requested or sent in either case, so a wrong pick never refreshes or rotates the other store's tokens.
 - `push` and `webhookSecret` belong to train 5D, whose contract task defines them. Until then the connector accepts
   `push: false` only and refuses `webhookSecret` (`BAD_CONFIG`).
 - `resource` is one of the four. `status`, `metafields` and `inventory` belong to `products`; on another resource they
@@ -2444,6 +2463,8 @@ request, for up to 250 handles in all. `variants-over-50-followup`, `images-over
   fetch, and `available` and `restoreRate` are the `throttleStatus` of the latest answer that had one. When `cost` is
   above `available`, the connector waits `(cost - available) / restoreRate` seconds, rounded up to the millisecond
   (`cost-wait`: 727 against 400 at 100 a second is 3.27 s). An operation's first request never waits for cost.
+  `FluxProductNodes` is the exception: its `cost` is always 145 times the IDs of the next batch, since its batches
+  differ in size.
 - **`THROTTLED`** (Shopify answers it with HTTP `200` and the code in `errors[0].extensions.code`): the connector waits
   `(requestedQueryCost - currentlyAvailable) / restoreRate` seconds from that answer's `extensions.cost`, or 2 s when
   the answer has none or the result is under 1 s, and repeats the request; that wait replaces the cost wait before
@@ -2452,14 +2473,17 @@ request, for up to 250 handles in all. `variants-over-50-followup`, `images-over
 - **`429`**: wait `Retry-After` (seconds or an HTTP date) when it fits in the total, else 2 s when it has none, at most
   3 times, then `RATE_LIMITED`. Shopify documents that the GraphQL Admin API answers its rate limit with `THROTTLED`,
   not `429`, so this only covers a proxy.
-- **`5xx`**: one retry after 2 s, then `CONNECT_FAILED`.
+- **`5xx`**: one retry after 2 s, then `CONNECT_FAILED`. A `200` whose `errors` carry `INTERNAL_SERVER_ERROR` (how
+  Shopify reports a GraphQL-side failure) isn't retried: it is `QUERY_FAILED`, as below.
 - Every wait counts against the 240 s total (section 6).
 
-**Answers.**
+**Answers**, checked in the table's order, so a `200` whose first error is `THROTTLED` is waited out (above) before
+`ACCESS_DENIED` or any other error is considered.
 
 | Answer | Result |
 | --- | --- |
 | `200`, no `errors`, the expected object at `data.<field>` | The page. |
+| `200` with `errors` whose first `extensions.code` is `THROTTLED` | Throttling, above. |
 | `200` with `errors` whose first `extensions.code` is `ACCESS_DENIED` | `AUTH_FAILED`: "The app lacks <scope>", with `read_products` for products and collections and `read_content` for articles and pages (`access-denied-scope`). Shopify's own text is quoted after it. |
 | `200` with `errors` (even beside `data`) | `QUERY_FAILED` with the first error's `message` and `path`, and the count of the others (`errors-beside-data`). |
 | `200` that isn't a JSON object with the expected `data.<field>` (a connection with `nodes` and `pageInfo`, a list for `nodes(ids:)`, an object for `product` and `collection`) | `NOT_FOUND`: "<shop> didn't answer as the Shopify Admin API does; check the store's address". No body text is quoted. |
@@ -2498,20 +2522,30 @@ characters, and the token never appears in a message.
   `compareAtPrice` are Shopify's `Money` strings (`"25.00"`, no currency). `image` is the variant's first media item
   as an image, or `null`. Past 1,000, the connector stops reading follow-ups once it holds more than 1,000 and writes
   the product with those it read; the import then fails that record with `too_many_children`
-  (`template-format.md` §13; `variants-over-1000-refused`, whose product has 1,050 and is written with 1,010).
+  (`template-format.md` §13; `variants-over-1000-refused`, whose product has 1,050 and is written with 1,010). Those
+  ten follow-ups ask for about 8,000 points, some 80 s of a Standard store's bucket, for a record the import then
+  refuses; the docs say so beside the limit.
 - **Collections.** `image` as above; `ruleSet` as given (`{ "appliedDisjunctively", "rules": [{ "column", "relation",
   "condition" }] }`, or `null` for a manual collection); `products` the first 250 handles. A collection with more adds
   the warning "Collection <handle> has more than 250 products; only the first 250 are listed" (D49).
 - **Articles.** `author` is `author.name`, or `null`; `blog` is `{ "_id", "handle", "title" }` from `blog`. An article
-  that isn't visible has `publishedAt` `null` and `isPublished` `false`, and is still written.
+  that isn't visible has `isPublished` `false` and is still written; its `publishedAt` is `null`, or a future time for
+  a scheduled article (Shopify gives when it "became or will become visible"), so the preset reads it only while
+  `isPublished` is `true`.
 - **Pages.** As given.
 
-**Change detection and state** (section 4.3). Products use list and reuse: the record ID key is `_id`, compared as a
-string by UTF-16 code units (Shopify's product IDs are GIDs of equal length in practice, so this is their numeric
-order), and the modified key is `updatedAt` as written. The listing is `FluxProductList` with the same `query`; changed
-products are read with `FluxProductNodes`, 5 IDs a request, each followed by its follow-ups. A `nodes` entry that is
-`null` (deleted since the listing), or whose `status` isn't configured, is gone (`incremental-nodes-batches`). With
-`inventory` every plan is `full` (`inventory-forces-full`), since an inventory change may not move `updatedAt`.
+**Change detection and state** (section 4.3). Products use list and reuse: the record ID key is `_id`, a GID string,
+compared by UTF-16 code units as section 4.3 says, and the modified key is `updatedAt` as written. Shopify's
+`sortKey: ID` order is numeric, which differs from code-unit order when IDs differ in length (an older store's
+`…/Product/932910392` sorts after `…/Product/8000000000001` by code units, before it by number), so the Shopify
+connector always buffers and sorts its records by section 4.3's comparator, on full and list fetches alike, and never
+streams (`products-mixed-id-lengths`, `incremental-mixed-id-lengths`). The listing is `FluxProductList` with the same
+`query`; changed products are read with `FluxProductNodes`, 5 IDs a request, in ascending order by that comparator,
+each followed by its follow-ups. A `nodes` entry that is `null`, or whose `status` isn't configured, is gone, and an ID
+gone from the listing follows the mirror rule (section 4.3; `incremental-nodes-batches`). With `inventory` every plan
+is `full` (`inventory-forces-full`), since an inventory change may not move `updatedAt`. A product added to or removed
+from a collection may not move `updatedAt` either, so its `collections` can be stale until the next full refresh
+(D39's bound).
 Collections, articles and pages read everything on every fetch (plan `full`), and their output's bytes equal to the
 previous output's are unchanged. The state is section 4.3's `{ startedAt, fullAt, configHash, count, inboxMark }` for
 every resource, with `inboxMark` 0 until train 5D.
@@ -2623,7 +2657,7 @@ with at most 1,000 per product (the child-record limit).
 
   | Answer | Code and message |
   | --- | --- |
-  | `401 woocommerce_rest_cannot_view` | `AUTH_FAILED`: "WooCommerce received no key: the host may drop the Authorization header; turn on Send the key in the address" (D48 amends the appendix: WooCommerce answers this to a request that arrived without a key). |
+  | `401 woocommerce_rest_cannot_view` | `AUTH_FAILED`: "WooCommerce received no key: the host may drop the Authorization header; turn on Send the key in the address. Behind a proxy that ends TLS, the proxy must also pass HTTPS through to WordPress" (D48 amends the appendix: WooCommerce answers this to a request that arrived without a key). |
   | `403 woocommerce_rest_cannot_view` | `AUTH_FAILED`: "The key's user can't read products: create the key for a shop manager or administrator" (D48 adds this row). |
   | `401 woocommerce_rest_authentication_error` | `AUTH_FAILED`: "WooCommerce refused the key: <WooCommerce's message>", which names a wrong key or secret or a key without Read permission (D48 amends the appendix's suggestion). |
   | `404 rest_no_route` | `NOT_FOUND`: "WooCommerce isn't active at <store>". |
@@ -2639,7 +2673,8 @@ It keys records by `_id`, takes the slug from `slug`, and maps the name, `descri
 imported, `short_description` as the excerpt, `featured_image`, `sku`, `price` as a number (empty for a variable
 product without one), the categories and tags (create missing), `publishedAt` from `date_created_gmt` only while the
 product is published, and a `wp_post_status` role from `status` (WooCommerce's statuses are WordPress's). No
-`rules.missing` and no `sources`, as for Shopify.
+`rules.missing` and no `sources`, as for Shopify. On EmDash, section 2.18.5's `publish: false` default, wizard
+alternative and warning apply to `woocommerce` sources too (D50).
 
 #### 2.20.6 Exact rules the fixtures pin
 
@@ -2650,8 +2685,9 @@ product is published, and a `wp_post_status` role from `status` (WooCommerce's s
   (`http-refused`), unless the guard allows private networks (section 4.2), as for WordPress's application
   passwords (section 2.18.6). The guard checks `store` when the source is saved and at each use, and every address
   derived from it.
-- `consumerKey` and `consumerSecret` match their patterns. The key is an identifier WooCommerce shows in its admin,
-  so it is stored in the configuration; the secret is a secret, withheld from every message, log line and error with
+- `consumerKey` and `consumerSecret` match their patterns. The key is stored in the configuration: WooCommerce shows
+  it in full only once, when the key is made (afterwards only its last 7 characters), but it is useless without the
+  secret; the secret is a secret, withheld from every message, log line and error with
   the `Authorization` header and any URL that carries it.
 - `keyInQuery`, `variations` and `meta` (at most 50 keys of 1 to 255 characters, without repeats, in the
   configuration's order). `status` and `meta` belong to `products`; on `categories` they are `BAD_CONFIG`.
@@ -2693,7 +2729,8 @@ non-numeric header on a `2xx` page is `CONNECT_FAILED`.
 
 - A `5xx` is retried once after 2 s, then `CONNECT_FAILED`. A `429` waits `Retry-After` when it fits in the total, or
   2 s without one, at most 3 times, then `RATE_LIMITED` (`rate-limited-429`).
-- `401 woocommerce_rest_cannot_view` with `keyInQuery` on says "WooCommerce received no key" without the suggestion.
+- `401 woocommerce_rest_cannot_view` with `keyInQuery` on says "WooCommerce received no key" with only the proxy
+  hint, since the key was already in the address.
   A `401` or `403` with another code is `AUTH_FAILED` with WooCommerce's message.
 - Any other `4xx` is `CONNECT_FAILED`: "<host> answered HTTP <status>", with WooCommerce's `code` when the body has
   one. A `2xx` whose body isn't a JSON array is `NOT_FOUND`: "<store> didn't answer as the WooCommerce REST API does;
@@ -2726,7 +2763,9 @@ non-numeric header on a `2xx` page is `CONNECT_FAILED`.
 
 **Change detection and state** (section 4.3). Products use list and reuse with the ID key `_id` (a number) and the
 modified key `date_modified_gmt` as written (with `Z`); a reused line keeps its variations byte for byte, so a
-variation changed without moving its parent is stale until the next full refresh (D39). Categories read everything on
+variation changed without moving its parent is stale until the next full refresh (D39). Changed products are
+fetched in ascending ID order, and an ID gone from the listing follows the mirror rule (section 4.3). Categories read
+everything on
 every fetch, and equal bytes are unchanged. The state is section 4.3's, with `inboxMark` 0 until train 5D.
 
 #### 2.20.7 What reading WooCommerce 11.3.2 changed
@@ -2736,8 +2775,9 @@ WordPress (the connector fixtures' README), whose source was read for each answe
 where it adds to the appendix:
 
 - **The two `401`s are the other way round.** `woocommerce_rest_cannot_view` (`401`) is the permission check's answer
-  to a request that arrived with no user: the key was dropped (a host stripping `Authorization`, or plain `http`,
-  where WooCommerce reads no Basic key at all). With a key whose user lacks the capability the same code comes as
+  to a request that arrived with no user: the key was dropped (a host stripping `Authorization`), or WooCommerce
+  didn't read it because it saw no HTTPS (`is_ssl()` false: plain `http`, or a proxy ending TLS without passing HTTPS
+  through), in which case it reads no Basic key from the header or the query. With a key whose user lacks the capability the same code comes as
   `403`. `woocommerce_rest_authentication_error` (`401`) is a key WooCommerce read and refused: "Consumer key is
   invalid.", "Consumer secret is invalid." or "The API key provided does not have read permissions." So the
   suggestion to send the key in the address belongs to `cannot_view` (D48).
@@ -4261,8 +4301,9 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   - **No `429`.** Shopify answers its own rate limit with HTTP `200` and `THROTTLED`; the `429` rule stays for a proxy.
 - **D48 WooCommerce's amendments (Wave 5 Task 14, implementer, 2026-12-24).** Amends the design appendix §7 from
   WooCommerce 11.3.2's source and answers (section 2.20.7):
-  - **The errors.** `401 woocommerce_rest_cannot_view` means no key arrived (the header dropped, or `http`), so it
-    suggests **Send the key in the address**; `403 woocommerce_rest_cannot_view` is a key whose user lacks the
+  - **The errors.** `401 woocommerce_rest_cannot_view` means no key was read (the header dropped, or WooCommerce saw
+    no HTTPS: plain `http`, or a TLS proxy that doesn't pass HTTPS through), so it suggests **Send the key in the
+    address** and the proxy passthrough; `403 woocommerce_rest_cannot_view` is a key whose user lacks the
     capability; `401 woocommerce_rest_authentication_error` is a key WooCommerce read and refused, and quotes
     WooCommerce's message. The appendix had the first and third the other way round.
   - **`featured_image`** is the first of `images`, since WooCommerce lists the product image first.
@@ -4271,7 +4312,7 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   - **Pages.** A page past the last answers `200 []` with the new total; the moving-total check catches it.
   - **F8.** A variation saved through WooCommerce moves its parent's `date_modified`, so D39's bound remains only for
     direct database writes by other code.
-- **D49 Fetch warnings (Wave 5 Task 14, implementer, 2026-12-24; for the coordinator to confirm).** The appendix's
+- **D49 Fetch warnings (Wave 5 Task 14, implementer, 2026-12-24; accepted by review).** The appendix's
   Shopify section adds run warnings (an answered API version that differs, a collection past 250 products), and
   neither core has a channel for a provider's warning today: EmDash's `ProviderFetchResult` and WordPress's fetch
   result carry none. Train 5C's core tasks add one: an optional `warnings` list of strings on the fetch result (at
@@ -4279,6 +4320,23 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   import warning and doesn't store in `state`. A fetch's warnings never change whether it is unchanged. Until that
   ships, a connector drops them, and the fixtures' `expected.warnings.json` (the connector fixtures' README) is
   checked only where the channel exists.
+- **D50 Commerce sources start unpublished on EmDash (Wave 5 Task 14 review I1, coordinator, 2026-12-24).** Extends
+  section 2.18.5's EmDash `publish: false` default, its wizard alternative and its publish warning (D43) to sources
+  of kind `shopify` and `woocommerce`, and the WordPress wizard's warning with them. The alternatives are the filters
+  `status = 'ACTIVE'` (Shopify products), `isPublished = true` (Shopify articles) and `status = 'publish'`
+  (WooCommerce), each with `rules.missing: { "action": "unpublish" }`. Reason: the Shopify connector writes every
+  article, visible or not, and products of every configured status, and the presets' `wp_post_status` role is
+  normally unmatched on EmDash, so with the job option's default `publish: true` hidden articles and draft, archived,
+  unlisted, private or pending products would become public entries. The 5C EmDash core task and the 5C WordPress
+  free task build it, as the 5B tasks build D43's.
+- **D51 A Shopify credential is checked against the shop (Wave 5 Task 14 review I2, coordinator, 2026-12-24).**
+  `TokenSource` carries `shop?: string` for the `shopify` profile (section 2.8), on both cores, and the Shopify
+  connector refuses, before any request, a token source of the wrong kind or profile or for another shop
+  (`BAD_CONFIG`, section 2.19.8). The configured `shop` is trimmed and lower-cased before its pattern check, as the
+  credential's is (section 10.2), so the two compare equal. Reason: custom distribution makes an agency keep one app
+  per store, and a credential picked for the wrong store would send its token to another shop, get a `401`, and
+  refresh or rotate the right store's tokens on every run, with an error that blames the token. The EmDash core adds
+  the field with #193; a WordPress free follow-up adds it before the WordPress Shopify connector.
 
 ## 10. OAuth 2.0 credentials
 

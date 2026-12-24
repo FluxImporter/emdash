@@ -5,14 +5,19 @@
 	},
 	"secrets": {},
 	"tokens": {
-		"credential": [
-			{
-				"token": "test-shopify-access-token-1-not-real"
-			},
-			{
-				"token": "test-shopify-access-token-2-not-real"
-			}
-		]
+		"credential": {
+			"kind": "oauth2-code",
+			"profile": "shopify",
+			"shop": "flux-fixture-shop.myshopify.com",
+			"answers": [
+				{
+					"token": "test-shopify-access-token-1-not-real"
+				},
+				{
+					"token": "test-shopify-access-token-2-not-real"
+				}
+			]
+		}
 	},
 	"now": "2026-12-01T12:00:00.000Z",
 	"requests": [

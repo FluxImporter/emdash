@@ -8,25 +8,14 @@
 		{
 			"id": "products",
 			"label": "Shopify product",
-			"requires": [
-				"variants"
-			],
+			"requires": ["variants"],
 			"template": {
 				"version": 1,
-				"source": {
-					"format": "jsonl"
-				},
-				"key": {
-					"from": "_id"
-				},
-				"slug": {
-					"from": "handle"
-				},
+				"source": { "format": "jsonl" },
+				"key": { "from": "_id" },
+				"slug": { "from": "handle" },
 				"fields": {
-					"title": {
-						"type": "text",
-						"from": "title"
-					},
+					"title": { "type": "text", "from": "title" },
 					"content": {
 						"type": "portableText",
 						"format": "html",
@@ -34,63 +23,30 @@
 						"imageErrors": "drop",
 						"from": "descriptionHtml"
 					},
-					"excerpt": {
-						"type": "text",
-						"from": "seoDescription"
-					},
-					"featured_image": {
-						"type": "image",
-						"from": "featuredImage"
-					},
-					"vendor": {
-						"type": "text",
-						"from": "vendor"
-					},
-					"product_type": {
-						"type": "text",
-						"from": "productType"
-					},
-					"wp_post_status": {
-						"type": "text",
-						"expr": "status = 'ACTIVE' ? 'publish' : 'draft'"
-					}
+					"excerpt": { "type": "text", "from": "seoDescription" },
+					"featured_image": { "type": "image", "from": "featuredImage" },
+					"vendor": { "type": "text", "from": "vendor" },
+					"product_type": { "type": "text", "from": "productType" },
+					"wp_post_status": { "type": "text", "expr": "status = 'ACTIVE' ? 'publish' : 'draft'" }
 				},
 				"taxonomies": {
-					"tags": {
-						"from": "tags",
-						"create": true
-					}
+					"tags": { "from": "tags", "create": true }
 				},
-				"publishedAt": {
-					"expr": "status = 'ACTIVE' ? publishedAt : null"
-				},
-				"rules": {
-					"mode": "upsert"
-				}
+				"publishedAt": { "expr": "status = 'ACTIVE' ? publishedAt : null" },
+				"rules": { "mode": "upsert" }
 			}
 		},
 		{
 			"id": "articles",
 			"label": "Shopify blog article",
-			"requires": [
-				"blog"
-			],
+			"requires": ["blog"],
 			"template": {
 				"version": 1,
-				"source": {
-					"format": "jsonl"
-				},
-				"key": {
-					"from": "_id"
-				},
-				"slug": {
-					"from": "handle"
-				},
+				"source": { "format": "jsonl" },
+				"key": { "from": "_id" },
+				"slug": { "from": "handle" },
 				"fields": {
-					"title": {
-						"type": "text",
-						"from": "title"
-					},
+					"title": { "type": "text", "from": "title" },
 					"content": {
 						"type": "portableText",
 						"format": "html",
@@ -98,122 +54,62 @@
 						"imageErrors": "drop",
 						"from": "body"
 					},
-					"excerpt": {
-						"type": "text",
-						"from": "summary"
-					},
-					"featured_image": {
-						"type": "image",
-						"from": "image"
-					},
-					"author": {
-						"type": "text",
-						"from": "author"
-					},
-					"wp_post_status": {
-						"type": "text",
-						"expr": "isPublished = true ? 'publish' : 'draft'"
-					}
+					"excerpt": { "type": "text", "from": "summary" },
+					"featured_image": { "type": "image", "from": "image" },
+					"author": { "type": "text", "from": "author" },
+					"wp_post_status": { "type": "text", "expr": "isPublished = true ? 'publish' : 'draft'" }
 				},
 				"taxonomies": {
-					"tags": {
-						"from": "tags",
-						"create": true
-					}
+					"tags": { "from": "tags", "create": true }
 				},
-				"publishedAt": {
-					"from": "publishedAt"
-				},
-				"rules": {
-					"mode": "upsert"
-				}
+				"publishedAt": { "expr": "isPublished = true ? publishedAt : null" },
+				"rules": { "mode": "upsert" }
 			}
 		}
 	],
 	"roles": {
 		"title": {
 			"label": "Title",
-			"match": [
-				"title",
-				"name",
-				"headline"
-			],
+			"match": ["title", "name", "headline"],
 			"wordpress": "post_title"
 		},
 		"content": {
 			"label": "Content",
-			"match": [
-				"content",
-				"body",
-				"description",
-				"text"
-			],
+			"match": ["content", "body", "description", "text"],
 			"wordpress": "post_content"
 		},
 		"excerpt": {
 			"label": "Excerpt",
-			"match": [
-				"excerpt",
-				"summary",
-				"short description",
-				"teaser"
-			],
+			"match": ["excerpt", "summary", "short description", "teaser"],
 			"wordpress": "post_excerpt"
 		},
 		"featured_image": {
 			"label": "Featured image",
-			"match": [
-				"featured image",
-				"image",
-				"cover",
-				"thumbnail",
-				"picture",
-				"photo"
-			],
+			"match": ["featured image", "image", "cover", "thumbnail", "picture", "photo"],
 			"wordpress": "post_thumbnail"
 		},
 		"author": {
 			"label": "Author",
-			"match": [
-				"author",
-				"byline",
-				"writer"
-			]
+			"match": ["author", "byline", "writer"]
 		},
 		"vendor": {
 			"label": "Vendor",
-			"match": [
-				"vendor",
-				"brand",
-				"manufacturer",
-				"maker"
-			]
+			"match": ["vendor", "brand", "manufacturer", "maker"]
 		},
 		"product_type": {
 			"label": "Product type",
-			"match": [
-				"product type",
-				"type",
-				"kind"
-			]
+			"match": ["product type", "type", "kind"]
 		},
 		"wp_post_status": {
 			"label": "WordPress status",
-			"match": [
-				"wp_post_status"
-			],
+			"match": ["wp_post_status"],
 			"wordpress": "post_status"
 		}
 	},
 	"taxonomies": {
 		"tags": {
 			"label": "Tags",
-			"match": [
-				"tag",
-				"tags",
-				"keywords",
-				"labels"
-			],
+			"match": ["tag", "tags", "keywords", "labels"],
 			"wordpress": "post_tag"
 		}
 	}
