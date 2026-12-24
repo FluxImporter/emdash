@@ -588,7 +588,8 @@ it. `form` is compared as pairs in any order. `expected.json` is exactly one of:
   Reconnect) and `messageExcludes`, texts the message must not contain (tokens, secrets, an HTML body's text).
 - `{ "result": "<completion result>" }`: the completion answer a code exchange gives (`invalid_grant`).
 
-It may also hold `answer`, for the protocol layer.
+It may also hold `answer`, for the protocol layer, and for a `revoke` case `revoke`: what the core reports for the
+revoke on a delete (`revoked` or `failed`, `connectors.md` §10.5).
 
 **Which layer checks what.** A token case is replayed at two layers, and each compares its own keys:
 
@@ -596,7 +597,9 @@ It may also hold `answer`, for the protocol layer.
   `@fluximporter/connectors` and WordPress Pro) checks `requests`, including the client-credentials retry, and
   `answer`: the `TokenAnswer` it returns, `{ accessToken, refreshToken?, expiresAt?, refreshExpiresAt?, scope? }` taken
   from the body alone, with nothing stored or requested filled in. `{ "invalidGrant": true }` means it throws its
-  invalid-grant error; `null` means it returns nothing (`revoke`, whatever the answer). Without `answer`, the protocol
+  invalid-grant error; `null` means it returns nothing (`revoke`, on a `200` or a `400` with `error=invalid_token`:
+  the grant is already gone); `{ "revokeFailed": true }` means `revoke` throws its masked error (no answer, a
+  timeout or any other status). The core deletes the tokens either way. Without `answer`, the protocol
   returns `tokens` (a success), or throws `error` with its `messageIncludes` and `messageExcludes`, which the core
   passes through.
 - **The core** (the token source, `oauth/complete` and disconnect, on EmDash and WordPress free) replays the case
@@ -620,4 +623,6 @@ refresh token echoed), `refresh-rotation`, `refresh-keeps-old-when-absent` (the 
 `token_type`), `shopify-no-token-type` (an answer with neither `token_type` nor `expires_in`), `shopify-code-expiring`
 (`expiring=1`; `refresh_token_expires_in` 7776000), `shopify-refresh-rotation`, `google-code-offline` (with the
 WordPress redirect URL), `google-revoke` (the refresh token, in the form body), `google-revoke-access-token` (no
-refresh token stored: the access token), `google-revoke-fails` (a `400` from Google: the tokens are deleted anyway).
+refresh token stored: the access token), `google-revoke-fails` (a `400` with `error=invalid_token`: the grant is
+already gone, so it counts as revoked), `google-revoke-server-error` (a `500` from Google: `revoke` throws, the core
+reports `failed`, and the tokens are deleted anyway).

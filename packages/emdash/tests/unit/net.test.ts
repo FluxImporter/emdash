@@ -11,9 +11,11 @@ import {
 	isPublicAddress,
 	MAX_REDIRECTS,
 	type NetOptions,
+	neverSent,
 	nodeResolver,
 	type PostInit,
 	parseSourceUrl,
+	RequestNotSentError,
 	type Resolver,
 	URL_MAX_LENGTH,
 	UrlSourceError,
@@ -644,6 +646,30 @@ describe("extensionFetch (connectors.md section 4.2, Wave 3 design section 3.1)"
 		expect(fetchSpy).not.toHaveBeenCalled();
 	});
 
+	it("marks the guard's refusals, and RequestNotSentError, as never sent; not a sent request's failure", async () => {
+		const resolverFails = extensionFetch({
+			resolver: async () => {
+				throw new Error("getaddrinfo ENOTFOUND auth.example");
+			},
+			allowPrivateNetwork: false,
+			fetch: vi.fn(),
+		});
+		const dns = await failure(resolverFails("https://auth.example/token", GET));
+		expect(dns.code).toBe("FETCH_FAILED");
+		expect(neverSent(dns)).toBe(true);
+		expect(neverSent(new Error("wrapped", { cause: dns }))).toBe(true);
+		expect(neverSent(new RequestNotSentError("connect ECONNREFUSED"))).toBe(true);
+		const reset = extensionFetch({
+			resolver: async () => ["93.184.215.14"],
+			allowPrivateNetwork: false,
+			fetch: vi.fn(async () => {
+				throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+			}),
+		});
+		expect(neverSent(await reset("https://auth.example/token", GET).catch((e) => e))).toBe(false);
+		expect(neverSent(new UrlSourceError("FETCH_FAILED", "made elsewhere"))).toBe(false);
+	});
+
 	it("extension fetch refuses 169.254.169.254 and localhost literally", async () => {
 		const fetchSpy = vi.fn();
 		const resolver = vi.fn(async () => ["93.184.215.14"]);
@@ -1052,5 +1078,41 @@ describe("allowPrivateNetwork", () => {
 
 	it("is off when fluxImporterRoutes() did not set it", () => {
 		expect(allowPrivateNetwork()).toBe(false);
+	});
+});
+
+describe("RequestNotSentError (connectors.md §10.5)", () => {
+	const GET = { method: "GET" as const, headers: {} };
+	const failing = (cause: unknown) =>
+		extensionFetch({
+			resolver: async () => ["93.184.215.14"],
+			allowPrivateNetwork: false,
+			fetch: async () => {
+				throw new TypeError("fetch failed", { cause });
+			},
+		});
+
+	it("marks a DNS or connect failure as never sent", async () => {
+		for (const code of ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED"]) {
+			const error = await failing({ code })("https://api.example/x", GET).catch((e: unknown) => e);
+			expect(error, code).toBeInstanceOf(RequestNotSentError);
+			expect((error as Error).name).toBe("RequestNotSentError");
+		}
+		const all = await failing({
+			errors: [{ code: "ECONNREFUSED" }, { code: "ECONNREFUSED" }],
+		})("https://api.example/x", GET).catch((e: unknown) => e);
+		expect(all).toBeInstanceOf(RequestNotSentError);
+	});
+
+	it("leaves a failure after sending as it is", async () => {
+		for (const cause of [{ code: "ECONNRESET" }, { code: "UND_ERR_SOCKET" }, undefined]) {
+			const error = await failing(cause)("https://api.example/x", GET).catch((e: unknown) => e);
+			expect(error).not.toBeInstanceOf(RequestNotSentError);
+			expect(error).toBeInstanceOf(TypeError);
+		}
+		const mixed = await failing({
+			errors: [{ code: "ECONNREFUSED" }, { code: "ECONNRESET" }],
+		})("https://api.example/x", GET).catch((e: unknown) => e);
+		expect(mixed).not.toBeInstanceOf(RequestNotSentError);
 	});
 });

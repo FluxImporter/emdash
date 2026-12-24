@@ -644,20 +644,25 @@ Wave 5 adds (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations
 
 - **Credential fields.** `type: "credential"`, with `kinds: string[]` (one or more of `"oauth2-client"` and
   `"oauth2-code"`, section 10.2) and `profile?: string` (`"generic"`, `"google"` or `"shopify"`). The source dialog
-  shows a select of the existing credentials of those kinds and, when `profile` is set, that profile, with "Add a
-  credential" beside it. The config stores the name in `credentials` like any secret (`config.credentials.<field>`),
-  so it counts as a stored secret for `after` (above) and goes in the picker request's `credentials`, never in
-  `secrets`. A field without `profile` accepts every profile of its kinds; the connector refuses a profile it can't
-  use with `BAD_CONFIG` (GraphQL and a `shopify` credential, section 2.10). A free core lists the field and keeps the
-  name, and refuses to use it with `PRO_REQUIRED` (section 7).
+  shows a select of the existing credentials of those kinds and, when `profile` is set, that profile, with a way to
+  add one: an "Add a credential" button beside it (EmDash, while the OAuth kinds can be offered), or a hint naming the
+  Credentials section (WordPress; EmDash when no credential matches). The config stores the name in `credentials` like
+  any secret (`config.credentials.<field>`), so it counts as a stored secret for `after` (above) and goes in the
+  picker request's `credentials`, never in `secrets`. A field without `profile` accepts every profile of its kinds;
+  the connector refuses a profile it can't use with `BAD_CONFIG` (GraphQL and a `shopify` credential, section 2.10). A
+  free core lists the field and keeps the name, and refuses to use it with `PRO_REQUIRED` (section 7).
 - **Token sources.** The connector never reads an OAuth credential's fields or tokens.
   - EmDash: `ProviderFetchInput.tokens: Record<string, TokenSource>`, one per `credential` field whose credential is
-    an OAuth kind, keyed by the field's name. `ProviderContext.tokenSource(name)` serves picker routes.
-    `ProviderContext` gains nothing else for credentials; Wave 5's file fields add the picker reader (below).
-  - A `TokenSource` has `get()`, which answers an access token (refreshing it first when needed, section 10.5), and
-    `invalidate()`, which a source calls once after a `401`.
-  - It also carries the credential's `kind` and `profile`, so a connector can refuse a credential made for another
-    provider, and, for the `shopify` profile only, `shop?: string`: the credential's shop as section 10.2 stores it
+    an OAuth kind, keyed by the field's name. `ProviderContext.tokenSource(name)` serves picker routes; it answers a
+    promise, because it reads the credential's kind and profile first (`PRO_REQUIRED` without the protocol,
+    `CREDENTIAL_MISSING` or `BAD_CONFIG` for a name that isn't an OAuth credential). `ProviderContext` gains nothing
+    else for credentials; Wave 5's file fields add the picker reader (below).
+  - A `TokenSource` carries the credential's `kind` (`"oauth2-client"` or `"oauth2-code"`) and `profile`
+    (`"generic"`, `"google"` or `"shopify"`), read-only, so a connector can refuse a credential it can't use before
+    sending anything: GraphQL refuses a `shopify` one, whose token is the shop's admin token, with `BAD_CONFIG`
+    (section 2.10). It has `get()`, which answers an access token (refreshing it first when needed, section 10.5),
+    and `invalidate()`, which a source calls once after a `401`.
+  - For the `shopify` profile only, it also carries `shop?: string`: the credential's shop as section 10.2 stores it
     (lower-cased), so the Shopify connector can refuse a credential made for another store (section 2.19.8, D51).
   - The URL source's fetcher sends `Authorization: Bearer <token>` on every page, and after a `401` calls
     `invalidate()` once.
@@ -4683,9 +4688,13 @@ a local development site can connect to a provider that accepts a `localhost` re
   - `setOAuthTokens(settings, name, tokens, expectedIdentity, deadline)` writes through the store's compare-and-set
     loop. It writes only while the identity matches.
   - It keeps retrying the compare-and-set until it lands, until the identity no longer matches (which drops the
-    tokens), or until `deadline`: 10 s before the lock expires, or the fetch's deadline if that comes first. Past the
-    deadline it logs and fails with `CONNECT_FAILED`: "Couldn't save the new sign-in; reconnect if the next run fails".
-    The lock is still held then, so no second refresh can start with the old token.
+    tokens), or until `deadline`: 10 s before the lock expires. The first attempt is always made. Past the deadline it
+    logs and fails with `CONNECT_FAILED`: "Couldn't save the new sign-in; reconnect if the next run fails". The lock is
+    still held then, so no second refresh can start with the old token.
+  - The fetch's deadline stops a refresh from starting (none starts with less than 40 s left: the 30 s token request
+    plus the 10 s write margin, `CONNECT_FAILED` before sending); it never discards a refresh that was answered.
+    Then `get()` answers the stored token if it hasn't expired yet (the 60 s skew aside), since it may outlast the
+    fetch; `invalidate()` never does.
 - **WordPress.** The free `CredentialStore` reads and writes the whole credential list without a lock (`update_option`),
   so a concurrent edit could write back stale tokens. Tokens therefore live apart, in one option per credential:
   - the option is `flux_importer_oauth_<sha256(name)>`, holding `SecretBox::seal(json)`, autoload off;
@@ -4705,8 +4714,9 @@ a local development site can connect to a provider that accepts a `localhost` re
 
 ### 10.5 Using and refreshing tokens
 
-The core owns the token source. Providers and the URL source get a `TokenSource` (`get()`, `invalidate()`); a picker
-route gets one from `ProviderContext.tokenSource(name)`. The extension never touches storage.
+The core owns the token source. Providers and the URL source get a `TokenSource` (`kind`, `profile`, `get()`,
+`invalidate()`, section 2.8); a picker route gets one from `ProviderContext.tokenSource(name)`. The extension never
+touches storage.
 
 **`get()`** first calls the protocol's `require(context)`, the licence gate, so the free URL source can't use or refresh
 a token without an active licence. It then answers the stored access token while `expiresAt` is more than 60 s away
@@ -4749,9 +4759,33 @@ Rules around those steps:
   future. If it fails again, the source fails with `AUTH_FAILED`.
 - **`invalid_grant`** on refresh sets `needsReconnect`. Every source using the credential then fails with `AUTH_FAILED`:
   "Reconnect <name>: the provider no longer accepts the saved sign-in".
+- **A sign-in with no refresh token** that expires, or gets a `401` (`invalidate()`, even before `expiresAt`), sets
+  `needsReconnect` and keeps its tokens, so a later delete or Disconnect can still revoke the grant and show the
+  remove-access notice.
 - **Disconnect** deletes the tokens. For `google` it first posts the token to `https://oauth2.googleapis.com/revoke`
-  (RFC 7009), whatever the answer: the refresh token when one is stored, else the access token, in the form body
-  (`token=<token>`), never in the URL. Revocation for `generic` is later (design appendix §18).
+  (RFC 7009): the refresh token when one is stored, else the access token, in the form body (`token=<token>`), never
+  in the URL. Revocation for `generic` is later (design appendix §18).
+  - The protocol's `revoke` returns nothing when Google answers `200`, or `400` with `error=invalid_token` (the grant
+    is already gone, so that counts as revoked). No answer, a timeout or any other status makes it throw a masked
+    error, which the core reports as `failed`, with the remove-access notice below. The core deletes the tokens either
+    way.
+  - For a connected sign-in, Disconnect reports the revoke as delete does: `revoked`, `failed` or `unavailable`
+    (EmDash: `revoke` on the `oauth/disconnect` answer). Whenever it isn't `revoked`, the admin shows the same visible
+    remove-access notice as after a delete.
+- **Deleting or re-identifying a connected sign-in.** Deleting a connected `oauth2-code` credential, or saving it with
+  changed identity fields (or as another kind), first revokes the grant, as Disconnect does, where the profile has a
+  revoke endpoint and the protocol is registered: today `google` only. `shopify` and `generic` have none. It is
+  best-effort: a failed revoke never blocks the delete or the save. The result reports `revoked`, `failed` or
+  `unavailable` (EmDash: `revoke` on the `credentials/delete` and `credentials/set` answers, for a connected sign-in
+  only; `unavailable` when nothing could revoke it). Whenever the grant isn't revoked, the delete confirmation and the
+  result tell the admin to remove its access in their provider account:
+  - a profile with no revoke endpoint, always: for `shopify`, "Uninstall the app in your Shopify admin to remove its
+    access"; for `generic`, "Remove its access in your provider account";
+  - without the protocol (any profile): "Flux Importer can't revoke this sign-in without Pro. Remove its access in your
+    <provider> account." (for `shopify`, "… without Pro. Uninstall the app in your Shopify admin to remove its access.");
+  - after a failed revoke: the result says the sign-in wasn't revoked, with the same instruction.
+  - The result's notice is visible (EmDash: the Credentials section's notice banner, or the source dialog's when the
+    credential was saved from there), not only announced to screen readers.
 - **Undecryptable tokens** (a changed `EMDASH_ENCRYPTION_KEY` or WordPress salts) are treated as none. A client
   credential fetches a new token; a sign-in credential shows Reconnect.
 

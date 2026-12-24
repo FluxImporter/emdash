@@ -12,6 +12,7 @@ import {
 	freshCredentialsAndSources,
 	queryKeys,
 	useCredentials,
+	useOAuthAvailability,
 	useSchedules,
 	useSourceKinds,
 } from "../../queries.js";
@@ -25,6 +26,7 @@ import {
 	updatePinned,
 } from "../pinned/pinned.js";
 import { M as SHARED } from "../shared/messages.js";
+import { CredentialDialog, credentialEditing } from "./Credentials.js";
 import { isUrlKind } from "./display.js";
 import { M } from "./messages.js";
 import {
@@ -57,10 +59,22 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 	const credentials = useCredentials();
 	const schedules = useSchedules();
 	const kinds = useSourceKinds();
+	// "Add a credential" beside a credential field opens the credential dialog over this one.
+	const [adding, setAdding] = useState<{
+		open: boolean;
+		opening: number;
+		kind: "oauth2-client" | "oauth2-code";
+		profile?: string | undefined;
+	}>({ open: false, opening: 0, kind: "oauth2-code" });
 	const [kind, setKind] = useState(
 		source === undefined || isUrlKind(source.kind) ? URL_KIND : (source.kind as string),
 	);
 	const [entered, setValues] = useState<ProviderValues | null>(null);
+	const oauth = useOAuthAvailability(
+		kinds.data?.some(
+			(k) => k.kind === kind && k.form?.fields.some((f) => f.type === "credential"),
+		) ?? false,
+	);
 	const [name, setName] = useState(source?.name ?? "");
 	const [url, setUrl] = useState(source?.url ?? "");
 	const [credential, setCredential] = useState<string | null>(source?.credential ?? null);
@@ -70,6 +84,9 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 	const [taken, setTaken] = useState(false);
 	const [savedName, setSavedName] = useState("");
 	const [failed, setFailed] = useState<{ name: string; error: unknown }[]>([]);
+	// Adding a credential here under a taken name replaces it; when that drops a connected
+	// sign-in whose grant wasn't revoked, the nested dialog's notice shows here (§10.5).
+	const [notRevoked, setNotRevoked] = useState<string | null>(null);
 
 	const trimmedName = name.trim();
 	const trimmedUrl = url.trim();
@@ -120,7 +137,11 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 	const ready = trimmedName !== "" && filled && (source === undefined || changed);
 	const saved = failed.length > 0;
 
-	const names = credentials.data?.filter((c) => c.kind !== "secret").map((c) => c.name) ?? [];
+	// A URL source sends a header credential, or an OAuth token as Bearer (not a Shopify one).
+	const names =
+		credentials.data
+			?.filter((c) => c.kind !== "secret" && c.profile !== "shopify")
+			.map((c) => c.name) ?? [];
 	if (source?.credential !== undefined && !names.includes(source.credential)) {
 		names.push(source.credential);
 	}
@@ -269,7 +290,24 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 							}}
 						/>
 						{form !== null && values !== null ? (
-							<ProviderFields form={form} values={values} stored={stored} onChange={setValues} />
+							<ProviderFields
+								form={form}
+								values={values}
+								stored={stored}
+								credentials={credentials.data}
+								onAddCredential={
+									oauth.data
+										? (f) =>
+												setAdding((a) => ({
+													open: true,
+													opening: a.opening + 1,
+													kind: f.kinds?.includes("oauth2-code") ? "oauth2-code" : "oauth2-client",
+													profile: f.profile,
+												}))
+										: undefined
+								}
+								onChange={setValues}
+							/>
 						) : (
 							<>
 								<Input
@@ -324,6 +362,17 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 							checked={alsoUpdate}
 							onCheckedChange={setAlsoUpdate}
 						/>
+						{notRevoked === null ? null : (
+							<Banner
+								variant="alert"
+								description={notRevoked}
+								action={
+									<Button variant="secondary" size="sm" onClick={() => setNotRevoked(null)}>
+										{t(M.close)}
+									</Button>
+								}
+							/>
+						)}
 						{taken ? <Banner variant="alert" description={t(M.nameTaken)} /> : null}
 						{error === null ? null : (
 							<Banner
@@ -357,6 +406,16 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 					)}
 				</div>
 			</Dialog>
+			{oauth.data ? (
+				<CredentialDialog
+					editing={credentialEditing(adding.kind, adding.profile)}
+					open={adding.open}
+					opening={adding.opening}
+					oauth={oauth.data}
+					onNotRevoked={setNotRevoked}
+					onClose={() => setAdding((a) => ({ ...a, open: false }))}
+				/>
+			) : null}
 		</Dialog.Root>
 	);
 }

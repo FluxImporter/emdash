@@ -42,6 +42,12 @@
  * extension's own routes get the full `ctx`. Install a wrapper only from a trusted publisher.
  */
 import type { definePlugin, PluginContext, PluginRoute } from "emdash";
+import type {
+	OAuthClientFields,
+	OAuthCodeFields,
+	OAuthProfile,
+	StoredCredential,
+} from "../plugin/credentials.js";
 import type { FetchLimits, LastFetch } from "./fetcher.js";
 import type { ExtensionFetch } from "./net.js";
 import { SOURCE_FORMATS, type SourceFormat } from "./reader.js";
@@ -161,6 +167,120 @@ export interface ProviderContext {
 	 * is gone, is `BAD_CONFIG` ("Upload the file again"), which `providerRouteError` answers 400.
 	 */
 	readFile(value: unknown): Promise<ReadableStream<Uint8Array>>;
+	/**
+	 * The core's token source for a stored OAuth credential (connectors.md §2.8, §10.5), for picker
+	 * routes. Async, because it reads the credential's kind and profile: it refuses `PRO_REQUIRED`
+	 * without an OAuth protocol, `CREDENTIAL_MISSING` for a name with no credential and
+	 * `BAD_CONFIG` for a credential of another kind. While another request refreshes the
+	 * credential, its `get()` answers 503 "Signing in again; try in a moment" instead of waiting.
+	 */
+	tokenSource(credential: string): Promise<TokenSource>;
+}
+
+/**
+ * An access token from a stored OAuth credential (connectors.md §10.5). `get()` answers one,
+ * refreshing it first when it expires within 60 s; `invalidate()` refreshes it now, and is called
+ * once after a `401`. The extension never touches the credential or its storage.
+ */
+export interface TokenSource {
+	/** The credential's kind, so a connector can refuse one it can't use (connectors.md §2.8). */
+	readonly kind: "oauth2-client" | "oauth2-code";
+	/** The credential's profile: a GraphQL source refuses `shopify`, whose token is the shop's. */
+	readonly profile: OAuthProfile;
+	/**
+	 * A `shopify` credential's shop (`<name>.myshopify.com`, lower-cased as stored), so the Shopify
+	 * connector can refuse a credential made for another store; absent for the other profiles
+	 * (connectors.md §2.8, §2.19.8).
+	 */
+	readonly shop?: string;
+	get(): Promise<string>;
+	invalidate(): Promise<string>;
+}
+
+/** What a token endpoint answered, read from its body alone (connectors.md §10.3 step 5). */
+export interface TokenAnswer {
+	accessToken: string;
+	refreshToken?: string;
+	/** Epoch milliseconds. */
+	expiresAt?: number;
+	refreshExpiresAt?: number;
+	scope?: string;
+}
+
+/**
+ * The protocol's refusal of a refresh token (`invalid_grant`): the core sets `needsReconnect`.
+ * Matched by name, so one from another bundled copy of the core counts.
+ */
+export class OAuthInvalidGrant extends Error {
+	constructor(message = "The provider no longer accepts the saved sign-in") {
+		super(message);
+		this.name = "OAuthInvalidGrant";
+	}
+}
+
+/**
+ * Flux Importer Pro's OAuth functions (connectors.md §10): pure, with no storage. The core owns the
+ * credentials, the tokens, the lock, the state records and the routes.
+ */
+export interface OAuthProtocol {
+	profiles: {
+		"oauth2-client": readonly ("generic" | "shopify")[];
+		"oauth2-code": readonly OAuthProfile[];
+	};
+	/** `google`: the Sheets scope; `shopify`: its fixed scopes; `generic`: none. */
+	fixedScope(profile: OAuthProfile): string | undefined;
+	/**
+	 * The profile's issuer and whether the callback requires `iss` (RFC 9207 §2.4, connectors.md
+	 * §10.3, D28); nothing when the profile has no issuer.
+	 */
+	issuer(profile: OAuthProfile): { issuer: string; required: boolean } | undefined;
+	authorizeUrl(input: {
+		credential: OAuthCodeFields;
+		redirectUri: string;
+		state: string;
+		challenge: string;
+		scope?: string;
+	}): string;
+	/** Shopify: whether the callback's `hmac` verifies over the raw query (connectors.md §10.9). */
+	verifyCallback?(input: {
+		profile: OAuthProfile;
+		rawQuery: string;
+		clientSecret: string;
+	}): Promise<boolean>;
+	exchange(input: {
+		credential: OAuthCodeFields;
+		clientSecret?: string;
+		code: string;
+		verifier: string;
+		redirectUri: string;
+		fetch: ExtensionFetch;
+	}): Promise<TokenAnswer>;
+	/** Throws `OAuthInvalidGrant`; retries only after a `RequestNotSentError`. */
+	refresh(input: {
+		credential: OAuthCodeFields;
+		clientSecret?: string;
+		refreshToken: string;
+		fetch: ExtensionFetch;
+	}): Promise<TokenAnswer>;
+	/** One retry after 2 s on 429 and 5xx. */
+	clientCredentials(input: {
+		credential: OAuthClientFields;
+		clientSecret: string;
+		fetch: ExtensionFetch;
+	}): Promise<TokenAnswer>;
+	/**
+	 * Google only in Wave 5. Returns on a `200`, or a `400` with `error=invalid_token` (the grant
+	 * is already gone); throws a masked error on anything else, which the core reports as
+	 * `failed`. The core deletes the tokens either way (connectors.md §10.5).
+	 */
+	revoke?(input: {
+		credential: OAuthCodeFields;
+		clientSecret?: string;
+		token: string;
+		fetch: ExtensionFetch;
+	}): Promise<void>;
+	/** The licence gate. */
+	require(context: ProviderContext): Promise<void>;
 }
 
 /**
@@ -209,7 +329,8 @@ export interface ProviderFormField {
 		| "secret"
 		| "secret-textarea"
 		| "choice"
-		| "file";
+		| "file"
+		| "credential";
 	required?: boolean;
 	default?: string | number | boolean;
 	help?: string;
@@ -222,6 +343,12 @@ export interface ProviderFormField {
 	 * (`[".xml"]`). The upload's name must end in one of them, in any case.
 	 */
 	accept?: readonly string[];
+	/**
+	 * `type: "credential"` (connectors.md §2.8): the OAuth kinds the field accepts, and when set the
+	 * one profile. The config stores the name in `credentials` under the field's name.
+	 */
+	kinds?: readonly StoredCredential["kind"][];
+	profile?: string;
 }
 
 /**
@@ -295,6 +422,11 @@ export interface ProviderFetchInput {
 	 * the file again") when called, never before the provider runs (connectors.md §4.2).
 	 */
 	readFile(field: string): Promise<ReadableStream<Uint8Array>>;
+	/**
+	 * A token source for each `config.credentials` entry that names an OAuth credential, keyed by
+	 * the entry's name (the `credential` field's); such an entry is never in `secrets`.
+	 */
+	tokens: Readonly<Record<string, TokenSource>>;
 }
 
 /**
@@ -366,6 +498,11 @@ export interface FluxImporterExtensions {
 		files: readonly unknown[];
 		require(context: ProviderContext): Promise<void>;
 	};
+	/**
+	 * The OAuth protocol (connectors.md §10). Without it the core keeps OAuth credentials and
+	 * refuses to use them with `PRO_REQUIRED`.
+	 */
+	oauth?: OAuthProtocol;
 }
 
 export type SourceProviders = ReadonlyMap<string, SourceProvider>;
@@ -504,6 +641,7 @@ function assertForm(kind: string, form: ProviderForm): void {
 				`the file field ${JSON.stringify(field.name)} needs accept: 1 to ${ACCEPT_MAX} extensions, each "." and 1 to 10 of a-z and 0-9`,
 			);
 		}
+		if (field.type === "credential") assertCredentialField(field, fail);
 		if (field.type !== "choice") continue;
 		const what = `the choice field ${JSON.stringify(field.name)}`;
 		const { choices } = field;
@@ -540,6 +678,26 @@ function assertForm(kind: string, form: ProviderForm): void {
 				}
 			}
 		}
+	}
+}
+
+/** The kinds and profiles a `credential` field may name (connectors.md §2.8). */
+const CREDENTIAL_FIELD_KINDS: readonly string[] = ["oauth2-client", "oauth2-code"];
+const CREDENTIAL_FIELD_PROFILES: readonly string[] = ["generic", "google", "shopify"];
+
+/** Throws on a credential field without OAuth kinds, or with a profile no kind has. */
+function assertCredentialField(field: ProviderFormField, fail: (problem: string) => void): void {
+	const what = `the credential field ${JSON.stringify(field.name)}`;
+	const kinds: unknown = field.kinds;
+	if (
+		!Array.isArray(kinds) ||
+		kinds.length === 0 ||
+		!kinds.every((k) => CREDENTIAL_FIELD_KINDS.includes(k as string))
+	) {
+		fail(`${what} needs kinds: one or more of "oauth2-client" and "oauth2-code"`);
+	}
+	if (field.profile !== undefined && !CREDENTIAL_FIELD_PROFILES.includes(field.profile)) {
+		fail(`${what} has a profile other than "generic", "google" or "shopify"`);
 	}
 }
 

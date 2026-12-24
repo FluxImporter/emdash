@@ -5,6 +5,7 @@ import {
 	CREDENTIAL_NAME,
 	type CredentialSettings,
 	getCredential,
+	isOAuthCredential,
 	SECRET_VALUE,
 } from "./credentials.js";
 import { withRuntime } from "./runtime.js";
@@ -67,7 +68,8 @@ export async function readPickerInput(
 				400,
 			);
 		}
-		secrets[name] = stored.value;
+		// An OAuth credential reaches a picker as a token source (ProviderContext.tokenSource).
+		if (!isOAuthCredential(stored)) secrets[name] = stored.value;
 	}
 	return { config, secrets };
 }

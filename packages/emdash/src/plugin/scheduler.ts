@@ -9,6 +9,7 @@ import {
 	RETENTION_QUERY_TARGET,
 	RETENTION_SCAN_MAX,
 	RETENTION_TASK,
+	sweepOAuth,
 } from "./retention.js";
 import { cronOf, PUMP_TASK, reconcile, scheduleIdOf, schedulesCollection } from "./schedules.js";
 import { withScheduledServices } from "./services.js";
@@ -70,7 +71,8 @@ async function repair(ctx: PluginContext): Promise<void> {
 }
 
 /**
- * `retention`: the bounded purge, then the reconciliation. The reconciliation runs whatever the
+ * `retention`: the bounded purge, the OAuth sweep (expired sign-in states and dead locks), then
+ * the reconciliation. The reconciliation runs whatever the
  * purge did, even when the runtime could not be built: activation relies on this hourly repair.
  * The purge's error is thrown after it; when both fail, the reconciliation's is logged here.
  */
@@ -80,6 +82,11 @@ async function retention(ctx: PluginContext): Promise<void> {
 		await purge(ctx);
 	} catch (error) {
 		failure = { error };
+	}
+	try {
+		await sweepOAuth(ctx.kv, Date.now());
+	} catch (error) {
+		failure ??= { error };
 	}
 	try {
 		await repair(ctx);

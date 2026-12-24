@@ -1,12 +1,13 @@
 import { Banner, Button, DropdownMenu, Empty, Table } from "@cloudflare/kumo";
 import { useLingui } from "@lingui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import type { OAuthResult } from "../../../plugin/oauth/state.js";
 import type { SourceRow } from "../../../plugin/sources.js";
 import { api } from "../../api.js";
 import { isForbidden } from "../../api-error.js";
 import { describeError, ERROR_MESSAGES, scheduleNames } from "../../errors.js";
-import { useT, useTn } from "../../i18n.js";
+import { type Msg, useT, useTn } from "../../i18n.js";
 import {
 	queryKeys,
 	useAllSources,
@@ -21,6 +22,7 @@ import { useHome } from "../Home.js";
 import { ConfirmDialog } from "../shared/ConfirmDialog.js";
 import { TabSummary } from "../shared/TabSummary.js";
 import { whenLabel } from "../shared/When.js";
+import { oauthStorageKey, SOURCES_PATH } from "../url.js";
 import { Credentials } from "./Credentials.js";
 import {
 	credentialsOf,
@@ -37,6 +39,99 @@ import { SourceDialog } from "./SourceDialog.js";
 /** The sentence for a failed fetch's code; never its message, which can quote the address. */
 function codeSentence(code: string) {
 	return Object.hasOwn(ERROR_MESSAGES, code) ? ERROR_MESSAGES[code]! : ERROR_MESSAGES.unknown!;
+}
+
+/** Each completion result's sentence (connectors.md §10.8): nothing from the provider is shown. */
+const OAUTH_RESULTS: Record<OAuthResult, Msg> = {
+	connected: M.oauthConnected,
+	expired: M.oauthExpired,
+	denied: M.oauthDenied,
+	mixup: M.oauthMixup,
+	bad_signature: M.oauthBadSignature,
+	shop_mismatch: M.oauthShopMismatch,
+	other_user: M.oauthOtherUser,
+	invalid_grant: M.oauthInvalidGrant,
+	error: M.oauthError,
+	pro_required: M.oauthProRequired,
+};
+const isResult = (value: unknown): value is OAuthResult =>
+	typeof value === "string" && Object.hasOwn(OAUTH_RESULTS, value);
+/**
+ * The results a callback can put in the address (connectors.md §10.8). Anything else, such as a
+ * crafted `?oauth=connected`, is ignored: only `oauth/complete` answers those.
+ */
+const CALLBACK_RESULTS: ReadonlySet<string> = new Set<OAuthResult>([
+	"expired",
+	"denied",
+	"mixup",
+	"bad_signature",
+	"shop_mismatch",
+	"error",
+	"pro_required",
+]);
+
+/**
+ * The return from a provider's sign-in page (connectors.md §10.3). `?oauth=complete&state=…`
+ * completes only a state this tab started (its `{ state, tabSecret }` in `sessionStorage`): the
+ * entry is removed, `oauth/complete` is posted, the query is stripped and the result shown. A
+ * state this tab didn't start is ignored. A failed callback's `?oauth=<result>` is shown and
+ * stripped.
+ */
+function useOAuthReturn(): {
+	result: OAuthResult | null;
+	/** A refused completion's own message (a licence code's, say), shown in place of the sentence. */
+	message: string | null;
+	dismiss(): void;
+} {
+	const queryClient = useQueryClient();
+	const [result, setResult] = useState<OAuthResult | null>(null);
+	const [message, setMessage] = useState<string | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: read once, on arrival from the provider.
+	useEffect(() => {
+		const params = new URLSearchParams(window.location.search);
+		const oauth = params.get("oauth");
+		if (oauth === null) return;
+		const show = (r: OAuthResult, said?: string) => {
+			setResult(r);
+			setMessage(r === "error" && said ? said : null);
+		};
+		if (oauth !== "complete") {
+			if (!isResult(oauth) || !CALLBACK_RESULTS.has(oauth)) return;
+			window.history.replaceState(null, "", SOURCES_PATH);
+			show(oauth);
+			return;
+		}
+		const state = params.get("state");
+		const key = state === null ? null : oauthStorageKey(state);
+		const saved = key === null ? null : window.sessionStorage.getItem(key);
+		if (key === null || saved === null) return;
+		window.sessionStorage.removeItem(key);
+		window.history.replaceState(null, "", SOURCES_PATH);
+		let entry: { state?: unknown; tabSecret?: unknown };
+		try {
+			entry = JSON.parse(saved) as typeof entry;
+		} catch {
+			show("error");
+			return;
+		}
+		if (typeof entry.state !== "string" || typeof entry.tabSecret !== "string") {
+			show("error");
+			return;
+		}
+		void api
+			.oauthComplete({ state: entry.state, tabSecret: entry.tabSecret })
+			.then((a) => show(isResult(a.result) ? a.result : "error", a.message))
+			.catch(() => show("error"))
+			.finally(() => void queryClient.invalidateQueries({ queryKey: queryKeys.credentials }));
+	}, []);
+	return {
+		result,
+		message,
+		dismiss: () => {
+			setResult(null);
+			setMessage(null);
+		},
+	};
 }
 
 /** One row's parts, laid out as table cells when wide and as a stacked row when narrow. */
@@ -72,6 +167,7 @@ export function SourcesTab() {
 	const [fetching, setFetching] = useState<string | null>(null);
 	const [fetchError, setFetchError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+	const signIn = useOAuthReturn();
 
 	if (sources.isError || credentials.isError) {
 		const error = sources.error ?? credentials.error;
@@ -304,6 +400,20 @@ export function SourcesTab() {
 					</Button>
 				}
 			/>
+			{/* A live region, so the result is read out as it appears. */}
+			<div role="status">
+				{signIn.result === null ? null : (
+					<Banner
+						variant={signIn.result === "connected" ? "default" : "alert"}
+						description={signIn.message ?? t(OAUTH_RESULTS[signIn.result])}
+						action={
+							<Button variant="secondary" size="sm" onClick={signIn.dismiss}>
+								{t(M.close)}
+							</Button>
+						}
+					/>
+				)}
+			</div>
 			<section className="flex flex-col gap-3">
 				<div className="flex flex-col">
 					<h2 className="text-base font-semibold text-kumo-default">{t(M.sourcesTitle)}</h2>

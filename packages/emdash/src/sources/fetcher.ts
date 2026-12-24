@@ -15,6 +15,7 @@ import {
 	whenAborted,
 } from "./net.js";
 import { type PagedSource, type PageReply, pagedKey, readPages } from "./paging.js";
+import type { TokenSource } from "./provider.js";
 
 export const MIB = 1024 * 1024;
 /**
@@ -97,6 +98,13 @@ export interface Credential {
 export interface DownloadInput {
 	url: string;
 	credential?: Credential;
+	/**
+	 * An OAuth credential's token source (connectors.md §10.5): every request sends
+	 * `Authorization: Bearer <token>`, dropped on a redirect to another origin. After the fetch's
+	 * first 401 the token is invalidated and that request sent once more; a 401 then is
+	 * `AUTH_FAILED`.
+	 */
+	bearer?: TokenSource;
 	/** The source's last successful fetch. */
 	previous?: LastFetch;
 	/** Skip the conditional headers and the hash comparison. */
@@ -279,19 +287,9 @@ export async function downloadSource(
 	const conditional = headers.has("if-none-match") || headers.has("if-modified-since");
 
 	const total = totalTimeout(limits);
-	const untilHeaders = new AbortController();
-	const headersTimer = headersTimeout(untilHeaders, limits);
+	const send = sender(deps, input, total.controller.signal);
 	try {
-		const response = await guardedFetch(
-			input.url,
-			{
-				headers,
-				signal: AbortSignal.any([total.controller.signal, untilHeaders.signal]),
-				...(input.credential ? { credentialHeader: input.credential.header } : {}),
-			},
-			deps.net,
-		);
-		clearTimeout(headersTimer);
+		const response = await send(input.url, headers);
 		const at = new Date(deps.now()).toISOString();
 
 		const contentType = mediaTypeOf(response.headers.get("content-type"));
@@ -344,8 +342,70 @@ export async function downloadSource(
 		return await sameAsPrevious(uploads, fetched, previous);
 	} finally {
 		clearTimeout(total.timer);
-		clearTimeout(headersTimer);
 	}
+}
+
+const AUTH_REFUSED = () =>
+	new UrlSourceError(
+		"AUTH_FAILED",
+		"The server refused a fresh OAuth token; reconnect the credential, or check its scope",
+	);
+
+/**
+ * One request of a fetch, through `guardedFetch` with its own 15 s until the headers, and the
+ * fetch's credential: a header credential's header, or an OAuth Bearer token from `input.bearer`.
+ * The token is got before the request's clock starts; the fetch's total still covers it.
+ */
+function sender(
+	deps: FetcherDeps,
+	input: DownloadInput,
+	total: AbortSignal,
+): (url: string, headers: Headers) => Promise<Response> {
+	const once = async (url: string, headers: Headers, credentialHeader: string | undefined) => {
+		const untilHeaders = new AbortController();
+		const timer = headersTimeout(untilHeaders, deps.limits);
+		try {
+			return await guardedFetch(
+				url,
+				{
+					headers,
+					signal: AbortSignal.any([total, untilHeaders.signal]),
+					...(credentialHeader === undefined ? {} : { credentialHeader }),
+				},
+				deps.net,
+			);
+		} finally {
+			clearTimeout(timer);
+		}
+	};
+	const bearer = input.bearer;
+	if (!bearer) return (url, headers) => once(url, headers, input.credential?.header);
+	const aborted = whenAborted(total);
+	let invalidated = false;
+	const withToken = async (headers: Headers, token: Promise<string>) => {
+		const value = await Promise.race([token, aborted]);
+		const sent = new Headers(headers);
+		try {
+			sent.set("authorization", `Bearer ${value}`);
+		} catch {
+			// The runtime's message may quote the token.
+			throw new UrlSourceError("FETCH_FAILED", "The OAuth token could not be sent");
+		}
+		return sent;
+	};
+	return async (url, headers) => {
+		const first = await once(url, await withToken(headers, bearer.get()), "authorization");
+		if (first.status !== 401) return first;
+		await first.body?.cancel().catch(() => {});
+		if (invalidated) throw AUTH_REFUSED();
+		invalidated = true;
+		const again = await once(url, await withToken(headers, bearer.invalidate()), "authorization");
+		if (again.status === 401) {
+			await again.body?.cancel().catch(() => {});
+			throw AUTH_REFUSED();
+		}
+		return again;
+	};
 }
 
 /** The request headers with the source's credential, if any. */
@@ -498,37 +558,23 @@ async function downloadPaged(
 	const allowed = deps.workers ? Math.min(limits.maxBytes, limits.bufferBytes) : limits.maxBytes;
 	const perPage = deps.workers ? PAGED_PAGE_MAX_BYTES_WORKERS : Number.POSITIVE_INFINITY;
 	let received = 0;
+	const send = sender(deps, input, total.controller.signal);
 	const get = async (url: URL): Promise<PageReply> => {
-		const untilHeaders = new AbortController();
-		const headersTimer = headersTimeout(untilHeaders, limits);
-		try {
-			const response = await guardedFetch(
-				url.href,
-				{
-					headers,
-					signal: AbortSignal.any([total.controller.signal, untilHeaders.signal]),
-					...(input.credential ? { credentialHeader: input.credential.header } : {}),
-				},
-				deps.net,
-			);
-			clearTimeout(headersTimer);
-			await refuseFailure(response);
-			const left = allowed - received;
-			// The smaller limit names the failure: one page, or the pages in all.
-			const tooBig = () => (perPage < left ? pageTooLarge(perPage) : pagesTooLarge(allowed));
-			const length = bodyLength(response.headers);
-			if (length !== undefined && length > Math.min(left, perPage)) {
-				await response.body?.cancel().catch(() => {});
-				throw tooBig();
-			}
-			const body = response.body ?? new Blob([]).stream();
-			const signal = total.controller.signal;
-			const bytes = await readPageBody(body, signal, aborted, Math.min(left, perPage), tooBig);
-			received += bytes.length;
-			return { status: response.status, headers: response.headers, bytes };
-		} finally {
-			clearTimeout(headersTimer);
+		const response = await send(url.href, headers);
+		await refuseFailure(response);
+		const left = allowed - received;
+		// The smaller limit names the failure: one page, or the pages in all.
+		const tooBig = () => (perPage < left ? pageTooLarge(perPage) : pagesTooLarge(allowed));
+		const length = bodyLength(response.headers);
+		if (length !== undefined && length > Math.min(left, perPage)) {
+			await response.body?.cancel().catch(() => {});
+			throw tooBig();
 		}
+		const body = response.body ?? new Blob([]).stream();
+		const signal = total.controller.signal;
+		const bytes = await readPageBody(body, signal, aborted, Math.min(left, perPage), tooBig);
+		received += bytes.length;
+		return { status: response.status, headers: response.headers, bytes };
 	};
 	try {
 		const read = await readPages(paged, source, get);

@@ -157,6 +157,12 @@ const ROUTE_INPUTS: Record<string, [method: keyof typeof api, call: () => Promis
 		() => api.setCredential({ name: "feed-key", header: "Authorization", value: "Bearer x" }),
 	],
 	"credentials/delete": ["deleteCredential", () => api.deleteCredential({ name: "feed-key" })],
+	"oauth/start": ["oauthStart", () => api.oauthStart({ credential: "crm-login" })],
+	"oauth/complete": [
+		"oauthComplete",
+		() => api.oauthComplete({ state: "fixture-state", tabSecret: "fixture-tab-secret" }),
+	],
+	"oauth/disconnect": ["oauthDisconnect", () => api.oauthDisconnect({ credential: "crm-login" })],
 	"schedules/list": ["listSchedules", () => api.listSchedules({ cursor: "c1" })],
 	"schedules/create": [
 		"createSchedule",

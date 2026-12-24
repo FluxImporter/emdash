@@ -35,6 +35,14 @@ const hookListenerPlugin = hookListener
 		}
 	: null;
 
+// The OAuth tests replace the plugin's entrypoint with a module that adds a fake OAuth protocol
+// (packages/emdash/tests/integration/fixtures/oauth-protocol), by its absolute path. Only under
+// `astro dev`, so a stray variable in a build can't load a protocol with no licence gate.
+const oauthProtocol = process.argv.includes("dev") ? process.env.FLUX_DEV_OAUTH_PROTOCOL : undefined;
+const fluxImporterPlugin = oauthProtocol
+	? { ...fluxImporter(), entrypoint: oauthProtocol }
+	: fluxImporter();
+
 export default defineConfig({
 	output: "server",
 	// Translation imports (M4e) need i18n with more than one locale.
@@ -50,7 +58,7 @@ export default defineConfig({
 		react(),
 		emdash({
 			database: sqlite({ url: `file:${databaseFile}` }),
-			plugins: [fluxImporter(), ...(hookListenerPlugin ? [hookListenerPlugin] : [])],
+			plugins: [fluxImporterPlugin, ...(hookListenerPlugin ? [hookListenerPlugin] : [])],
 			storage: local({
 				directory: uploadsDir,
 				baseUrl: "/_emdash/api/media/file",
