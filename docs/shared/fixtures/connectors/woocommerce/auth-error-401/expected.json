@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "Consumer secret is invalid."
+}

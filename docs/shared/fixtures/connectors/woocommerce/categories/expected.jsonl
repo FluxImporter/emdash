@@ -1,0 +1,4 @@
+{"_id":15,"name":"Uncategorized","slug":"uncategorized","parent":0,"description":"","image":null,"count":0}
+{"_id":16,"name":"Clothing","slug":"clothing","parent":0,"description":"Everything to wear.","image":{"id":"woocommerce:shop.example.com:media:10","url":"https://shop.example.com/wp-content/uploads/2026/11/clothing.png","alt":"","filename":"clothing.png"},"count":2}
+{"_id":17,"name":"Hoodies & Sweats","slug":"hoodies","parent":16,"description":"","image":null,"count":1}
+{"_id":18,"name":"Accessories","slug":"accessories","parent":0,"description":"","image":null,"count":0}

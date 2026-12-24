@@ -479,6 +479,7 @@ before 0.9.0:
 | `children` | The release that ships EmDash Task 41. The task writes the number here. | The release that ships WordPress Task 34. The task writes the number here. |
 | A source naming an `oauth2-client` or `oauth2-code` credential (section 14) | The 5A core release (Wave 5): its release prep writes the number here. | The 5A free release (Wave 5): its release prep writes the number here. |
 | A source with a `file` field (`connectors.md` §2.8: WXR for the `wordpress` source) | The 5B core release (Wave 5): its release prep writes the number here. | The 5B free release (Wave 5): its release prep writes the number here. |
+| A provider's fetch warnings, which the `shopify` and `woocommerce` sources give (`connectors.md` D49) | The 5C core release (Wave 5): its release prep writes the number here. | The 5C free release (Wave 5): its release prep writes the number here. |
 
 Two of these aren't keys. An older plugin doesn't refuse `"format": "rfc2822"` as a key: EmDash reads it as a Luxon
 format, which no date matches, so every value fails `invalid_date`, and WordPress refuses its letters with
@@ -486,6 +487,8 @@ format, which no date matches, so every value fails `invalid_date`, and WordPres
 `not_scalar`, as it always did. Nor are the Wave 3 additions: a plugin of 0.12.0 or 1.1.0 ignores `expiresAt` and
 `refresh` (an attachment's other keys are ignored) and never refreshes; EmDash drops the `<img>` attributes, as it
 drops every attribute Portable Text doesn't keep, and WordPress keeps them in the stored HTML, where they do nothing.
+
+Nor are fetch warnings: a core before the 5C release drops them, and the fetch succeeds as it would otherwise.
 
 Nor is a source naming an OAuth credential a template key (section 14). An older plugin doesn't know the two kinds:
 
@@ -1403,6 +1406,35 @@ is. The `sessions` collection has a reference field `course` that links to `cour
 On WordPress the same children map takes `"target": { "entity": "post", "postType": "session" }` in place of
 `collection`, WordPress field targets in `fields` (`"post_title"`, `"meta:starts_at"`, …) and, for example, `"parent":
 "meta:_course_id"`.
+
+The Shopify and WooCommerce sources (`connectors.md` §2.19 and §2.20) write each product's variants or variations as
+such an array, and their presets leave the children map to the admin (`connectors.md` D40). On EmDash, a `variants`
+collection with a reference field `product` to `products` takes:
+
+```json
+{
+  "children": {
+    "variants": {
+      "from": "variants",
+      "collection": "variants",
+      "key": { "from": "_id" },
+      "fields": {
+        "title": { "type": "text", "expr": "$parent.title & ', ' & title" },
+        "sku": { "type": "text", "from": "sku" },
+        "price": { "type": "number", "from": "price" },
+        "image": { "type": "image", "from": "image" }
+      },
+      "parent": "product",
+      "missing": "trash"
+    }
+  }
+}
+```
+
+Shopify's variant `_id` is a GID, unique in the store, so it keys a child alone. A WooCommerce map reads
+`"from": "variations"`, and keys a child by `_id` too (a variation's ID is a post ID, unique on the site); its items
+have no `title`, so its title is `$parent.name` joined with the `option` values of `attributes`. A product with more
+than 1,000 variants fails with `too_many_children` (section 13.1).
 
 ### 13.1 Reading the children
 

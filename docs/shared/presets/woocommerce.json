@@ -1,0 +1,167 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "woocommerce",
+	"label": "WooCommerce store",
+	"description": "Products read by the WooCommerce source. Variations aren't mapped: add a children map for them by hand.",
+	"variants": [
+		{
+			"id": "products",
+			"label": "WooCommerce product",
+			"requires": [
+				"permalink",
+				"stock_status"
+			],
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"from": "slug"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"from": "name"
+					},
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"from": "description"
+					},
+					"excerpt": {
+						"type": "text",
+						"from": "short_description"
+					},
+					"featured_image": {
+						"type": "image",
+						"from": "featured_image"
+					},
+					"sku": {
+						"type": "text",
+						"from": "sku"
+					},
+					"price": {
+						"type": "number",
+						"expr": "price = '' ? null : price"
+					},
+					"wp_post_status": {
+						"type": "text",
+						"from": "status"
+					}
+				},
+				"taxonomies": {
+					"categories": {
+						"from": "categories",
+						"create": true
+					},
+					"tags": {
+						"from": "tags",
+						"create": true
+					}
+				},
+				"publishedAt": {
+					"expr": "status = 'publish' ? date_created_gmt : null"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": [
+				"title",
+				"name",
+				"headline"
+			],
+			"wordpress": "post_title"
+		},
+		"content": {
+			"label": "Content",
+			"match": [
+				"content",
+				"body",
+				"description",
+				"text"
+			],
+			"wordpress": "post_content"
+		},
+		"excerpt": {
+			"label": "Excerpt",
+			"match": [
+				"excerpt",
+				"summary",
+				"short description",
+				"teaser"
+			],
+			"wordpress": "post_excerpt"
+		},
+		"featured_image": {
+			"label": "Featured image",
+			"match": [
+				"featured image",
+				"image",
+				"cover",
+				"thumbnail",
+				"picture",
+				"photo"
+			],
+			"wordpress": "post_thumbnail"
+		},
+		"sku": {
+			"label": "SKU",
+			"match": [
+				"sku",
+				"product code",
+				"item code",
+				"part number"
+			]
+		},
+		"price": {
+			"label": "Price",
+			"match": [
+				"price",
+				"cost",
+				"amount"
+			]
+		},
+		"wp_post_status": {
+			"label": "WordPress status",
+			"match": [
+				"wp_post_status"
+			],
+			"wordpress": "post_status"
+		}
+	},
+	"taxonomies": {
+		"categories": {
+			"label": "Categories",
+			"match": [
+				"category",
+				"categories",
+				"product categories",
+				"sections"
+			],
+			"wordpress": "category"
+		},
+		"tags": {
+			"label": "Tags",
+			"match": [
+				"tag",
+				"tags",
+				"keywords",
+				"labels"
+			],
+			"wordpress": "post_tag"
+		}
+	}
+}

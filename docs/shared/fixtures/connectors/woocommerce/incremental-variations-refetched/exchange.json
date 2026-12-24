@@ -1,0 +1,502 @@
+{
+	"config": {
+		"store": "https://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567"
+	},
+	"secrets": {
+		"consumerSecret": "cs_abcdef0123456789abcdef0123456789abcdef01"
+	},
+	"previous": {
+		"at": "2026-12-01T11:00:00.000Z",
+		"sha256": "a753bc4210f6788378daf9b904b55454f0f711e0d209f68d57ebdc70e0ad00d7",
+		"state": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z",
+			"configHash": "3f6787acad941017bc19f316cd12d69f7c7ae483e5efd64387eb48d442287fe4",
+			"count": 2,
+			"inboxMark": 0
+		}
+	},
+	"previousFile": "previous.jsonl",
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://shop.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Shop</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				],
+				[
+					"_fields",
+					"id,date_modified_gmt,type,status"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "2",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 13,
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "simple",
+						"status": "publish"
+					},
+					{
+						"id": 15,
+						"date_modified_gmt": "2026-12-01T10:25:00",
+						"type": "variable",
+						"status": "publish"
+					}
+				]
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				],
+				[
+					"include",
+					"15"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 15,
+						"name": "Zip Hoodie",
+						"slug": "zip-hoodie",
+						"permalink": "https://shop.example.com/product/zip-hoodie/",
+						"date_created": "2026-11-20T09:45:03",
+						"date_created_gmt": "2026-11-20T09:45:03",
+						"date_modified": "2026-11-20T09:45:03",
+						"date_modified_gmt": "2026-12-01T10:25:00",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"catalog_visibility": "visible",
+						"description": "<p>A heavy zip hoodie.</p>\n",
+						"short_description": "",
+						"sku": "HOOD",
+						"price": "45.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from": null,
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to": null,
+						"date_on_sale_to_gmt": null,
+						"on_sale": false,
+						"purchasable": true,
+						"total_sales": 0,
+						"virtual": false,
+						"downloadable": false,
+						"downloads": [],
+						"download_limit": -1,
+						"download_expiry": -1,
+						"external_url": "",
+						"button_text": "",
+						"tax_status": "taxable",
+						"tax_class": "",
+						"manage_stock": false,
+						"stock_quantity": null,
+						"backorders": "no",
+						"backorders_allowed": false,
+						"backordered": false,
+						"low_stock_amount": null,
+						"sold_individually": false,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"shipping_required": true,
+						"shipping_taxable": true,
+						"shipping_class": "",
+						"shipping_class_id": 0,
+						"reviews_allowed": true,
+						"average_rating": "0.00",
+						"rating_count": 0,
+						"upsell_ids": [],
+						"cross_sell_ids": [],
+						"parent_id": 0,
+						"purchase_note": "",
+						"categories": [
+							{
+								"id": 17,
+								"name": "Hoodies &amp; Sweats",
+								"slug": "hoodies"
+							}
+						],
+						"brands": [],
+						"tags": [],
+						"images": [
+							{
+								"id": 14,
+								"date_created": "2026-11-20T09:45:03",
+								"date_created_gmt": "2026-11-20T09:45:03",
+								"date_modified": "2026-11-20T09:45:03",
+								"date_modified_gmt": "2026-11-20T09:45:03",
+								"src": "https://shop.example.com/wp-content/uploads/2026/11/hoodie.png",
+								"name": "hoodie",
+								"alt": "",
+								"srcset": "",
+								"sizes": "(max-width: 8px) 100vw, 8px",
+								"thumbnail": "https://shop.example.com/wp-content/uploads/2026/11/hoodie.png"
+							}
+						],
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "Size",
+								"position": 0,
+								"visible": true,
+								"variation": true,
+								"options": [
+									"S",
+									"M",
+									"L"
+								]
+							}
+						],
+						"default_attributes": [],
+						"variations": [
+							16,
+							17,
+							18
+						],
+						"grouped_products": [],
+						"menu_order": 0,
+						"related_ids": [],
+						"meta_data": [
+							{
+								"id": 62,
+								"key": "material",
+								"value": "fleece"
+							}
+						],
+						"stock_status": "instock",
+						"has_options": true,
+						"post_password": "",
+						"global_unique_id": "",
+						"customs_commodity_code": null,
+						"customs_country_of_origin": null,
+						"customs_description": null
+					}
+				]
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/15/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "3",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 16,
+						"type": "variation",
+						"date_created": "2026-11-20T09:45:03",
+						"date_created_gmt": "2026-11-20T09:45:03",
+						"date_modified": "2026-11-20T09:45:03",
+						"date_modified_gmt": "2026-11-20T09:45:03",
+						"description": "",
+						"permalink": "https://shop.example.com/product/zip-hoodie/?attribute_size=S",
+						"sku": "HOOD-S",
+						"global_unique_id": "",
+						"price": "45.00",
+						"regular_price": "45.00",
+						"sale_price": "",
+						"date_on_sale_from": null,
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to": null,
+						"date_on_sale_to_gmt": null,
+						"on_sale": false,
+						"status": "publish",
+						"purchasable": true,
+						"virtual": false,
+						"downloadable": false,
+						"downloads": [],
+						"download_limit": -1,
+						"download_expiry": -1,
+						"tax_status": "taxable",
+						"tax_class": "",
+						"manage_stock": true,
+						"stock_quantity": 5,
+						"stock_status": "instock",
+						"backorders": "no",
+						"backorders_allowed": false,
+						"backordered": false,
+						"low_stock_amount": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"shipping_class": "",
+						"shipping_class_id": 0,
+						"image": {
+							"id": 14,
+							"date_created": "2026-11-20T09:45:03",
+							"date_created_gmt": "2026-11-20T09:45:03",
+							"date_modified": "2026-11-20T09:45:03",
+							"date_modified_gmt": "2026-11-20T09:45:03",
+							"src": "https://shop.example.com/wp-content/uploads/2026/11/hoodie.png",
+							"name": "hoodie",
+							"alt": ""
+						},
+						"gallery_image_ids": [],
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S"
+							}
+						],
+						"menu_order": 0,
+						"meta_data": [],
+						"name": "S",
+						"parent_id": 15,
+						"customs_commodity_code": null,
+						"customs_country_of_origin": null,
+						"customs_description": null
+					},
+					{
+						"id": 17,
+						"type": "variation",
+						"date_created": "2026-11-20T09:45:03",
+						"date_created_gmt": "2026-11-20T09:45:03",
+						"date_modified": "2026-11-20T09:45:03",
+						"date_modified_gmt": "2026-11-20T09:45:03",
+						"description": "",
+						"permalink": "https://shop.example.com/product/zip-hoodie/?attribute_size=M",
+						"sku": "HOOD-M",
+						"global_unique_id": "",
+						"price": "47.00",
+						"regular_price": "47.00",
+						"sale_price": "",
+						"date_on_sale_from": null,
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to": null,
+						"date_on_sale_to_gmt": null,
+						"on_sale": false,
+						"status": "publish",
+						"purchasable": true,
+						"virtual": false,
+						"downloadable": false,
+						"downloads": [],
+						"download_limit": -1,
+						"download_expiry": -1,
+						"tax_status": "taxable",
+						"tax_class": "",
+						"manage_stock": true,
+						"stock_quantity": 5,
+						"stock_status": "instock",
+						"backorders": "no",
+						"backorders_allowed": false,
+						"backordered": false,
+						"low_stock_amount": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"shipping_class": "",
+						"shipping_class_id": 0,
+						"image": {
+							"id": 14,
+							"date_created": "2026-11-20T09:45:03",
+							"date_created_gmt": "2026-11-20T09:45:03",
+							"date_modified": "2026-11-20T09:45:03",
+							"date_modified_gmt": "2026-11-20T09:45:03",
+							"src": "https://shop.example.com/wp-content/uploads/2026/11/hoodie.png",
+							"name": "hoodie",
+							"alt": ""
+						},
+						"gallery_image_ids": [],
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "M"
+							}
+						],
+						"menu_order": 0,
+						"meta_data": [],
+						"name": "M",
+						"parent_id": 15,
+						"customs_commodity_code": null,
+						"customs_country_of_origin": null,
+						"customs_description": null
+					},
+					{
+						"id": 18,
+						"type": "variation",
+						"date_created": "2026-11-20T09:45:03",
+						"date_created_gmt": "2026-11-20T09:45:03",
+						"date_modified": "2026-11-20T09:45:03",
+						"date_modified_gmt": "2026-11-20T09:45:03",
+						"description": "",
+						"permalink": "https://shop.example.com/product/zip-hoodie/?attribute_size=L",
+						"sku": "HOOD-L",
+						"global_unique_id": "",
+						"price": "49.00",
+						"regular_price": "49.00",
+						"sale_price": "",
+						"date_on_sale_from": null,
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to": null,
+						"date_on_sale_to_gmt": null,
+						"on_sale": false,
+						"status": "publish",
+						"purchasable": true,
+						"virtual": false,
+						"downloadable": false,
+						"downloads": [],
+						"download_limit": -1,
+						"download_expiry": -1,
+						"tax_status": "taxable",
+						"tax_class": "",
+						"manage_stock": false,
+						"stock_quantity": null,
+						"stock_status": "outofstock",
+						"backorders": "no",
+						"backorders_allowed": false,
+						"backordered": false,
+						"low_stock_amount": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"shipping_class": "",
+						"shipping_class_id": 0,
+						"image": {
+							"id": 14,
+							"date_created": "2026-11-20T09:45:03",
+							"date_created_gmt": "2026-11-20T09:45:03",
+							"date_modified": "2026-11-20T09:45:03",
+							"date_modified_gmt": "2026-11-20T09:45:03",
+							"src": "https://shop.example.com/wp-content/uploads/2026/11/hoodie.png",
+							"name": "hoodie",
+							"alt": ""
+						},
+						"gallery_image_ids": [],
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "L"
+							}
+						],
+						"menu_order": 0,
+						"meta_data": [],
+						"name": "L",
+						"parent_id": 15,
+						"customs_commodity_code": null,
+						"customs_country_of_origin": null,
+						"customs_description": null
+					}
+				]
+			}
+		}
+	]
+}

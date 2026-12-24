@@ -1,0 +1,116 @@
+{
+	"config": {
+		"store": "https://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567",
+		"resource": "categories"
+	},
+	"secrets": {
+		"consumerSecret": "cs_abcdef0123456789abcdef0123456789abcdef01"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://shop.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Shop</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/categories",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "4",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 15,
+						"name": "Uncategorized",
+						"slug": "uncategorized",
+						"parent": 0,
+						"description": "",
+						"display": "default",
+						"image": null,
+						"menu_order": 0,
+						"count": 0
+					},
+					{
+						"id": 16,
+						"name": "Clothing",
+						"slug": "clothing",
+						"parent": 0,
+						"description": "Everything to wear.",
+						"display": "default",
+						"image": {
+							"id": 10,
+							"date_created": "2026-11-20T09:45:02",
+							"date_created_gmt": "2026-11-20T09:45:02",
+							"date_modified": "2026-11-20T09:45:02",
+							"date_modified_gmt": "2026-11-20T09:45:02",
+							"src": "https://shop.example.com/wp-content/uploads/2026/11/clothing.png",
+							"name": "clothing",
+							"alt": ""
+						},
+						"menu_order": 0,
+						"count": 2
+					},
+					{
+						"id": 17,
+						"name": "Hoodies &amp; Sweats",
+						"slug": "hoodies",
+						"parent": 16,
+						"description": "",
+						"display": "default",
+						"image": null,
+						"menu_order": 0,
+						"count": 1
+					},
+					{
+						"id": 18,
+						"name": "Accessories",
+						"slug": "accessories",
+						"parent": 0,
+						"description": "",
+						"display": "default",
+						"image": null,
+						"menu_order": 0,
+						"count": 0
+					}
+				]
+			}
+		}
+	]
+}

@@ -1,0 +1,69 @@
+{
+	"config": {
+		"store": "https://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567"
+	},
+	"secrets": {
+		"consumerSecret": "cs_abcdef0123456789abcdef0123456789abcdef01"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://shop.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Shop</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"code": "woocommerce_rest_cannot_view",
+					"message": "Sorry, you cannot list resources.",
+					"data": {
+						"status": 401
+					}
+				}
+			}
+		}
+	]
+}

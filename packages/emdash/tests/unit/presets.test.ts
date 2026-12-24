@@ -21,6 +21,8 @@ const preset = (id: string) => readJson(new URL(`${id}.json`, presetsDir)) as Pr
 const RSS = preset("rss");
 const MERCHANT = preset("google-merchant");
 const WORDPRESS = preset("wordpress");
+const SHOPIFY = preset("shopify");
+const WOOCOMMERCE = preset("woocommerce");
 const variantOf = (p: PresetFile, id: string) =>
 	p.variants.find((v) => v.id === id) as PresetVariant;
 
@@ -129,7 +131,9 @@ describe("presetProblems", () => {
 			"google-merchant.json",
 			"rss.json",
 			"sanity.json",
+			"shopify.json",
 			"strapi.json",
+			"woocommerce.json",
 			"wordpress.json",
 		]);
 		for (const file of files) {
@@ -266,6 +270,94 @@ describe("the google-merchant gallery", () => {
 		};
 		const lamp = expected.records.find((r) => r.key === "LAMP-101");
 		expect(lamp?.fields.gallery).toEqual({ output: null });
+	});
+});
+
+/** The records of a connector fixture's staged output (docs/shared/fixtures/connectors). */
+const connectorRecords = (kind: string, name: string): unknown[] =>
+	readFileSync(new URL(`connectors/${kind}/${name}/expected.jsonl`, fixtures), "utf8")
+		.split("\n")
+		.filter((line) => line !== "")
+		.map((line) => JSON.parse(line));
+
+/** Evaluates a preset expression for each record: its value, or its error message. */
+async function evaluateEach(expr: string, records: unknown[]): Promise<unknown[]> {
+	const compiled = compileExpression(expr);
+	if (!compiled.ok) throw new Error(compiled.problem);
+	const got = [];
+	for (const record of records) {
+		const result = await compiled.expression.evaluate(record);
+		got.push(result.ok ? result.value : result.message);
+	}
+	return got;
+}
+
+describe("the shopify and woocommerce presets (connectors.md 2.19.7, 2.20.5)", () => {
+	it("load without problems, carry no sources and no children, and key by _id", () => {
+		for (const p of [SHOPIFY, WOOCOMMERCE]) {
+			expect(presetProblems(p), p.id).toEqual([]);
+			// Like wordpress.json: no `sources`, so a 5B core needs no Wave 6 release (connectors.md D40).
+			expect(p.sources, p.id).toBeUndefined();
+			for (const v of p.variants) {
+				expect(v.template.key, `${p.id}/${v.id}`).toEqual({ from: "_id" });
+				expect(v.template.children, `${p.id}/${v.id}`).toBeUndefined();
+				expect(v.template.rules, `${p.id}/${v.id}`).toEqual({ mode: "upsert" });
+			}
+		}
+		expect(SHOPIFY.variants.map((v) => [v.id, v.requires])).toEqual([
+			["products", ["variants"]],
+			["articles", ["blog"]],
+		]);
+		expect(WOOCOMMERCE.variants.map((v) => [v.id, v.requires])).toEqual([
+			["products", ["permalink", "stock_status"]],
+		]);
+	});
+
+	it("each matches its own connector's records and nobody else's", () => {
+		const of = (records: unknown[], p: PresetFile) =>
+			chooseVariant(p, new Map(p.variants.map((v) => [v.id, records])))?.id ?? null;
+		const products = connectorRecords("shopify", "products-basic");
+		const articles = connectorRecords("shopify", "articles");
+		const woo = connectorRecords("woocommerce", "products-basic");
+		const wordpress = connectorRecords("wordpress", "posts-basic");
+		expect(of(products, SHOPIFY)).toBe("products");
+		expect(of(articles, SHOPIFY)).toBe("articles");
+		expect(of(woo, WOOCOMMERCE)).toBe("products");
+		expect(of(woo, SHOPIFY)).toBeNull();
+		expect(of(products, WOOCOMMERCE)).toBeNull();
+		expect(of(wordpress, SHOPIFY)).toBeNull();
+		expect(of(wordpress, WOOCOMMERCE)).toBeNull();
+		expect(of(products, WORDPRESS)).toBeNull();
+		expect(of(woo, WORDPRESS)).toBeNull();
+	});
+
+	it("keep products and articles that aren't public unpublished on WordPress", async () => {
+		const fields = (p: PresetFile, v: string) =>
+			variantOf(p, v).template.fields as Record<string, { expr?: string; from?: string }>;
+		const statuses = connectorRecords("shopify", "status-filter");
+		expect(
+			await evaluateEach(fields(SHOPIFY, "products").wp_post_status?.expr ?? "", statuses),
+		).toEqual(["publish", "draft"]);
+		const productDates = variantOf(SHOPIFY, "products").template.publishedAt as { expr: string };
+		expect(await evaluateEach(productDates.expr, statuses)).toEqual(["2026-11-02T08:00:00Z", null]);
+		const articles = connectorRecords("shopify", "articles");
+		expect(
+			await evaluateEach(fields(SHOPIFY, "articles").wp_post_status?.expr ?? "", articles),
+		).toEqual(["publish", "draft"]);
+		const woo = connectorRecords("woocommerce", "status-filter");
+		expect(fields(WOOCOMMERCE, "products").wp_post_status).toEqual({
+			type: "text",
+			from: "status",
+		});
+		const wooDates = variantOf(WOOCOMMERCE, "products").template.publishedAt as { expr: string };
+		expect(await evaluateEach(wooDates.expr, woo)).toEqual([
+			"2026-11-20T09:45:02Z",
+			"2026-11-20T09:45:03Z",
+			null,
+		]);
+		// A variable product without a price of its own has an empty string: no number.
+		const price = fields(WOOCOMMERCE, "products").price?.expr ?? "";
+		expect(await evaluateEach(price, [{ price: "15.00" }, { price: "" }])).toEqual(["15.00", null]);
 	});
 });
 

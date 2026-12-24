@@ -1,0 +1,220 @@
+{
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "token"
+	},
+	"secrets": {
+		"token": "test-shopify-access-token-1-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxProducts($after: String, $query: String!, $metafields: [String!]!, $withMetafields: Boolean!, $inventory: Boolean!) { products(first: 5, after: $after, sortKey: ID, query: $query) { nodes { ...FluxProduct } pageInfo { hasNextPage endCursor } } } fragment FluxProduct on Product { id legacyResourceId handle title descriptionHtml vendor productType status tags createdAt updatedAt publishedAt onlineStoreUrl seo { title description } featuredMedia { ...FluxImage } media(first: 10) { nodes { ...FluxImage } pageInfo { hasNextPage endCursor } } options(first: 3) { name values } collections(first: 10) { nodes { handle } pageInfo { hasNextPage endCursor } } metafields(first: 20, keys: $metafields) @include(if: $withMetafields) { nodes { namespace key value } } variants(first: 10) { nodes { ...FluxVariant } pageInfo { hasNextPage endCursor } } } fragment FluxVariant on ProductVariant { id legacyResourceId title sku barcode price compareAtPrice position selectedOptions { name value } media(first: 1) { nodes { ...FluxImage } } inventoryQuantity @include(if: $inventory) } fragment FluxImage on MediaImage { id alt image { url width height } }",
+				"variables": {
+					"query": "status:active",
+					"metafields": [],
+					"withMetafields": false,
+					"inventory": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Throttled",
+							"extensions": {
+								"code": "THROTTLED",
+								"documentation": "https://shopify.dev/api/usage/rate-limits"
+							}
+						}
+					],
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 727,
+							"actualQueryCost": null,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 227,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxProducts($after: String, $query: String!, $metafields: [String!]!, $withMetafields: Boolean!, $inventory: Boolean!) { products(first: 5, after: $after, sortKey: ID, query: $query) { nodes { ...FluxProduct } pageInfo { hasNextPage endCursor } } } fragment FluxProduct on Product { id legacyResourceId handle title descriptionHtml vendor productType status tags createdAt updatedAt publishedAt onlineStoreUrl seo { title description } featuredMedia { ...FluxImage } media(first: 10) { nodes { ...FluxImage } pageInfo { hasNextPage endCursor } } options(first: 3) { name values } collections(first: 10) { nodes { handle } pageInfo { hasNextPage endCursor } } metafields(first: 20, keys: $metafields) @include(if: $withMetafields) { nodes { namespace key value } } variants(first: 10) { nodes { ...FluxVariant } pageInfo { hasNextPage endCursor } } } fragment FluxVariant on ProductVariant { id legacyResourceId title sku barcode price compareAtPrice position selectedOptions { name value } media(first: 1) { nodes { ...FluxImage } } inventoryQuantity @include(if: $inventory) } fragment FluxImage on MediaImage { id alt image { url width height } }",
+				"variables": {
+					"query": "status:active",
+					"metafields": [],
+					"withMetafields": false,
+					"inventory": false
+				}
+			},
+			"wait": {
+				"min": 5000,
+				"max": 5000
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Throttled",
+							"extensions": {
+								"code": "THROTTLED",
+								"documentation": "https://shopify.dev/api/usage/rate-limits"
+							}
+						}
+					],
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 727,
+							"actualQueryCost": null,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 227,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxProducts($after: String, $query: String!, $metafields: [String!]!, $withMetafields: Boolean!, $inventory: Boolean!) { products(first: 5, after: $after, sortKey: ID, query: $query) { nodes { ...FluxProduct } pageInfo { hasNextPage endCursor } } } fragment FluxProduct on Product { id legacyResourceId handle title descriptionHtml vendor productType status tags createdAt updatedAt publishedAt onlineStoreUrl seo { title description } featuredMedia { ...FluxImage } media(first: 10) { nodes { ...FluxImage } pageInfo { hasNextPage endCursor } } options(first: 3) { name values } collections(first: 10) { nodes { handle } pageInfo { hasNextPage endCursor } } metafields(first: 20, keys: $metafields) @include(if: $withMetafields) { nodes { namespace key value } } variants(first: 10) { nodes { ...FluxVariant } pageInfo { hasNextPage endCursor } } } fragment FluxVariant on ProductVariant { id legacyResourceId title sku barcode price compareAtPrice position selectedOptions { name value } media(first: 1) { nodes { ...FluxImage } } inventoryQuantity @include(if: $inventory) } fragment FluxImage on MediaImage { id alt image { url width height } }",
+				"variables": {
+					"query": "status:active",
+					"metafields": [],
+					"withMetafields": false,
+					"inventory": false
+				}
+			},
+			"wait": {
+				"min": 5000,
+				"max": 5000
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Throttled",
+							"extensions": {
+								"code": "THROTTLED",
+								"documentation": "https://shopify.dev/api/usage/rate-limits"
+							}
+						}
+					],
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 727,
+							"actualQueryCost": null,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 227,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxProducts($after: String, $query: String!, $metafields: [String!]!, $withMetafields: Boolean!, $inventory: Boolean!) { products(first: 5, after: $after, sortKey: ID, query: $query) { nodes { ...FluxProduct } pageInfo { hasNextPage endCursor } } } fragment FluxProduct on Product { id legacyResourceId handle title descriptionHtml vendor productType status tags createdAt updatedAt publishedAt onlineStoreUrl seo { title description } featuredMedia { ...FluxImage } media(first: 10) { nodes { ...FluxImage } pageInfo { hasNextPage endCursor } } options(first: 3) { name values } collections(first: 10) { nodes { handle } pageInfo { hasNextPage endCursor } } metafields(first: 20, keys: $metafields) @include(if: $withMetafields) { nodes { namespace key value } } variants(first: 10) { nodes { ...FluxVariant } pageInfo { hasNextPage endCursor } } } fragment FluxVariant on ProductVariant { id legacyResourceId title sku barcode price compareAtPrice position selectedOptions { name value } media(first: 1) { nodes { ...FluxImage } } inventoryQuantity @include(if: $inventory) } fragment FluxImage on MediaImage { id alt image { url width height } }",
+				"variables": {
+					"query": "status:active",
+					"metafields": [],
+					"withMetafields": false,
+					"inventory": false
+				}
+			},
+			"wait": {
+				"min": 5000,
+				"max": 5000
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"errors": [
+						{
+							"message": "Throttled",
+							"extensions": {
+								"code": "THROTTLED",
+								"documentation": "https://shopify.dev/api/usage/rate-limits"
+							}
+						}
+					],
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 727,
+							"actualQueryCost": null,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 227,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

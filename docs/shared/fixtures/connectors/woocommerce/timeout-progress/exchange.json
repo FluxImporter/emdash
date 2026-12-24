@@ -1,0 +1,1627 @@
+{
+	"config": {
+		"store": "https://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567"
+	},
+	"secrets": {
+		"consumerSecret": "cs_abcdef0123456789abcdef0123456789abcdef01"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/html; charset=UTF-8",
+					"link": "<https://shop.example.com/wp-json/>; rel=\"https://api.w.org/\""
+				},
+				"body": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>Flux Fixture Shop</title></head><body></body></html>\n"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products",
+			"query": [
+				[
+					"status",
+					"publish"
+				],
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "20",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 401,
+						"name": "Poster 401",
+						"slug": "poster-401",
+						"permalink": "https://shop.example.com/product/poster-401/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 401.</p>\n",
+						"short_description": "",
+						"sku": "POS-401",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 402,
+						"name": "Poster 402",
+						"slug": "poster-402",
+						"permalink": "https://shop.example.com/product/poster-402/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 402.</p>\n",
+						"short_description": "",
+						"sku": "POS-402",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 403,
+						"name": "Poster 403",
+						"slug": "poster-403",
+						"permalink": "https://shop.example.com/product/poster-403/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 403.</p>\n",
+						"short_description": "",
+						"sku": "POS-403",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 404,
+						"name": "Poster 404",
+						"slug": "poster-404",
+						"permalink": "https://shop.example.com/product/poster-404/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 404.</p>\n",
+						"short_description": "",
+						"sku": "POS-404",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 405,
+						"name": "Poster 405",
+						"slug": "poster-405",
+						"permalink": "https://shop.example.com/product/poster-405/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 405.</p>\n",
+						"short_description": "",
+						"sku": "POS-405",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 406,
+						"name": "Poster 406",
+						"slug": "poster-406",
+						"permalink": "https://shop.example.com/product/poster-406/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 406.</p>\n",
+						"short_description": "",
+						"sku": "POS-406",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 407,
+						"name": "Poster 407",
+						"slug": "poster-407",
+						"permalink": "https://shop.example.com/product/poster-407/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 407.</p>\n",
+						"short_description": "",
+						"sku": "POS-407",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 408,
+						"name": "Poster 408",
+						"slug": "poster-408",
+						"permalink": "https://shop.example.com/product/poster-408/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 408.</p>\n",
+						"short_description": "",
+						"sku": "POS-408",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 409,
+						"name": "Poster 409",
+						"slug": "poster-409",
+						"permalink": "https://shop.example.com/product/poster-409/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 409.</p>\n",
+						"short_description": "",
+						"sku": "POS-409",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 410,
+						"name": "Poster 410",
+						"slug": "poster-410",
+						"permalink": "https://shop.example.com/product/poster-410/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 410.</p>\n",
+						"short_description": "",
+						"sku": "POS-410",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 411,
+						"name": "Poster 411",
+						"slug": "poster-411",
+						"permalink": "https://shop.example.com/product/poster-411/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 411.</p>\n",
+						"short_description": "",
+						"sku": "POS-411",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 412,
+						"name": "Poster 412",
+						"slug": "poster-412",
+						"permalink": "https://shop.example.com/product/poster-412/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 412.</p>\n",
+						"short_description": "",
+						"sku": "POS-412",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 413,
+						"name": "Poster 413",
+						"slug": "poster-413",
+						"permalink": "https://shop.example.com/product/poster-413/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 413.</p>\n",
+						"short_description": "",
+						"sku": "POS-413",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 414,
+						"name": "Poster 414",
+						"slug": "poster-414",
+						"permalink": "https://shop.example.com/product/poster-414/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 414.</p>\n",
+						"short_description": "",
+						"sku": "POS-414",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 415,
+						"name": "Poster 415",
+						"slug": "poster-415",
+						"permalink": "https://shop.example.com/product/poster-415/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 415.</p>\n",
+						"short_description": "",
+						"sku": "POS-415",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 416,
+						"name": "Poster 416",
+						"slug": "poster-416",
+						"permalink": "https://shop.example.com/product/poster-416/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 416.</p>\n",
+						"short_description": "",
+						"sku": "POS-416",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 417,
+						"name": "Poster 417",
+						"slug": "poster-417",
+						"permalink": "https://shop.example.com/product/poster-417/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 417.</p>\n",
+						"short_description": "",
+						"sku": "POS-417",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 418,
+						"name": "Poster 418",
+						"slug": "poster-418",
+						"permalink": "https://shop.example.com/product/poster-418/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 418.</p>\n",
+						"short_description": "",
+						"sku": "POS-418",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 419,
+						"name": "Poster 419",
+						"slug": "poster-419",
+						"permalink": "https://shop.example.com/product/poster-419/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 419.</p>\n",
+						"short_description": "",
+						"sku": "POS-419",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					},
+					{
+						"id": 420,
+						"name": "Poster 420",
+						"slug": "poster-420",
+						"permalink": "https://shop.example.com/product/poster-420/",
+						"date_created_gmt": "2026-11-20T09:00:00",
+						"date_modified_gmt": "2026-11-20T09:45:02",
+						"type": "variable",
+						"status": "publish",
+						"featured": false,
+						"description": "<p>Poster 420.</p>\n",
+						"short_description": "",
+						"sku": "POS-420",
+						"price": "12.00",
+						"regular_price": "",
+						"sale_price": "",
+						"date_on_sale_from_gmt": null,
+						"date_on_sale_to_gmt": null,
+						"manage_stock": false,
+						"stock_quantity": null,
+						"weight": "",
+						"dimensions": {
+							"length": "",
+							"width": "",
+							"height": ""
+						},
+						"categories": [],
+						"tags": [],
+						"images": [],
+						"attributes": [],
+						"variations": [],
+						"meta_data": [],
+						"stock_status": "instock"
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/401/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 401001,
+						"sku": "V-401-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/402/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 402001,
+						"sku": "V-402-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/403/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 403001,
+						"sku": "V-403-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/404/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 404001,
+						"sku": "V-404-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/405/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 405001,
+						"sku": "V-405-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/406/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 406001,
+						"sku": "V-406-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/407/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 407001,
+						"sku": "V-407-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/408/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 408001,
+						"sku": "V-408-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/409/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 409001,
+						"sku": "V-409-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/410/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 410001,
+						"sku": "V-410-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/411/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 411001,
+						"sku": "V-411-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/412/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 412001,
+						"sku": "V-412-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/413/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 413001,
+						"sku": "V-413-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/414/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 414001,
+						"sku": "V-414-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/415/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 415001,
+						"sku": "V-415-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		},
+		{
+			"method": "GET",
+			"host": "shop.example.com",
+			"path": "/wp-json/wc/v3/products/416/variations",
+			"query": [
+				[
+					"per_page",
+					"100"
+				],
+				[
+					"page",
+					"1"
+				],
+				[
+					"orderby",
+					"id"
+				],
+				[
+					"order",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Basic Y2tfMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzpjc19hYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZjAx"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"x-wp-total": "1",
+					"x-wp-totalpages": "1"
+				},
+				"body": [
+					{
+						"id": 416001,
+						"sku": "V-416-1",
+						"price": "5.00",
+						"regular_price": "5.00",
+						"sale_price": "",
+						"stock_status": "instock",
+						"stock_quantity": null,
+						"attributes": [
+							{
+								"id": 0,
+								"name": "Size",
+								"slug": "size",
+								"option": "S1"
+							}
+						],
+						"image": null
+					}
+				],
+				"delayMs": 14500
+			}
+		}
+	]
+}

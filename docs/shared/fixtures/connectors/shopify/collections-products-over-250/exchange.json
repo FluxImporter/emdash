@@ -1,0 +1,881 @@
+{
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "token",
+		"resource": "collections"
+	},
+	"secrets": {
+		"token": "test-shopify-access-token-1-not-real"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxCollections($after: String) { collections(first: 10, after: $after, sortKey: ID) { nodes { id handle title descriptionHtml image { id url altText width height } updatedAt sortOrder ruleSet { appliedDisjunctively rules { column relation condition } } products(first: 25) { nodes { handle } pageInfo { hasNextPage endCursor } } } pageInfo { hasNextPage endCursor } } }",
+				"variables": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"data": {
+						"collections": {
+							"nodes": [
+								{
+									"id": "gid://shopify/Collection/6200000000003",
+									"handle": "all-prints",
+									"title": "All prints",
+									"descriptionHtml": "<p>All prints.</p>",
+									"image": {
+										"id": "gid://shopify/CollectionImage/6300000000003",
+										"url": "https://cdn.shopify.com/s/files/1/0700/0000/0001/collections/all-prints.jpg?v=1764001003",
+										"altText": "All prints",
+										"width": 1600,
+										"height": 900
+									},
+									"updatedAt": "2026-11-21T08:00:00Z",
+									"sortOrder": "ALPHA_ASC",
+									"ruleSet": null,
+									"products": {
+										"nodes": [
+											{
+												"handle": "print-001"
+											},
+											{
+												"handle": "print-002"
+											},
+											{
+												"handle": "print-003"
+											},
+											{
+												"handle": "print-004"
+											},
+											{
+												"handle": "print-005"
+											},
+											{
+												"handle": "print-006"
+											},
+											{
+												"handle": "print-007"
+											},
+											{
+												"handle": "print-008"
+											},
+											{
+												"handle": "print-009"
+											},
+											{
+												"handle": "print-010"
+											},
+											{
+												"handle": "print-011"
+											},
+											{
+												"handle": "print-012"
+											},
+											{
+												"handle": "print-013"
+											},
+											{
+												"handle": "print-014"
+											},
+											{
+												"handle": "print-015"
+											},
+											{
+												"handle": "print-016"
+											},
+											{
+												"handle": "print-017"
+											},
+											{
+												"handle": "print-018"
+											},
+											{
+												"handle": "print-019"
+											},
+											{
+												"handle": "print-020"
+											},
+											{
+												"handle": "print-021"
+											},
+											{
+												"handle": "print-022"
+											},
+											{
+												"handle": "print-023"
+											},
+											{
+												"handle": "print-024"
+											},
+											{
+												"handle": "print-025"
+											}
+										],
+										"pageInfo": {
+											"hasNextPage": true,
+											"endCursor": "eyJsYXN0X2lkIjoiYWxsLXByaW50cy0yNSIsImxhc3RfdmFsdWUiOiJhbGwtcHJpbnRzLTI1In0="
+										}
+									}
+								}
+							],
+							"pageInfo": {
+								"hasNextPage": false,
+								"endCursor": "eyJsYXN0X2lkIjo2MjAwMDAwMDAwMDAzLCJsYXN0X3ZhbHVlIjoiNjIwMDAwMDAwMDAwMyJ9"
+							}
+						}
+					},
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 902,
+							"actualQueryCost": 30,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 1970,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxCollectionProducts($id: ID!, $after: String!) { collection(id: $id) { products(first: 225, after: $after) { nodes { handle } pageInfo { hasNextPage } } } }",
+				"variables": {
+					"id": "gid://shopify/Collection/6200000000003",
+					"after": "eyJsYXN0X2lkIjoiYWxsLXByaW50cy0yNSIsImxhc3RfdmFsdWUiOiJhbGwtcHJpbnRzLTI1In0="
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"data": {
+						"collection": {
+							"products": {
+								"nodes": [
+									{
+										"handle": "print-026"
+									},
+									{
+										"handle": "print-027"
+									},
+									{
+										"handle": "print-028"
+									},
+									{
+										"handle": "print-029"
+									},
+									{
+										"handle": "print-030"
+									},
+									{
+										"handle": "print-031"
+									},
+									{
+										"handle": "print-032"
+									},
+									{
+										"handle": "print-033"
+									},
+									{
+										"handle": "print-034"
+									},
+									{
+										"handle": "print-035"
+									},
+									{
+										"handle": "print-036"
+									},
+									{
+										"handle": "print-037"
+									},
+									{
+										"handle": "print-038"
+									},
+									{
+										"handle": "print-039"
+									},
+									{
+										"handle": "print-040"
+									},
+									{
+										"handle": "print-041"
+									},
+									{
+										"handle": "print-042"
+									},
+									{
+										"handle": "print-043"
+									},
+									{
+										"handle": "print-044"
+									},
+									{
+										"handle": "print-045"
+									},
+									{
+										"handle": "print-046"
+									},
+									{
+										"handle": "print-047"
+									},
+									{
+										"handle": "print-048"
+									},
+									{
+										"handle": "print-049"
+									},
+									{
+										"handle": "print-050"
+									},
+									{
+										"handle": "print-051"
+									},
+									{
+										"handle": "print-052"
+									},
+									{
+										"handle": "print-053"
+									},
+									{
+										"handle": "print-054"
+									},
+									{
+										"handle": "print-055"
+									},
+									{
+										"handle": "print-056"
+									},
+									{
+										"handle": "print-057"
+									},
+									{
+										"handle": "print-058"
+									},
+									{
+										"handle": "print-059"
+									},
+									{
+										"handle": "print-060"
+									},
+									{
+										"handle": "print-061"
+									},
+									{
+										"handle": "print-062"
+									},
+									{
+										"handle": "print-063"
+									},
+									{
+										"handle": "print-064"
+									},
+									{
+										"handle": "print-065"
+									},
+									{
+										"handle": "print-066"
+									},
+									{
+										"handle": "print-067"
+									},
+									{
+										"handle": "print-068"
+									},
+									{
+										"handle": "print-069"
+									},
+									{
+										"handle": "print-070"
+									},
+									{
+										"handle": "print-071"
+									},
+									{
+										"handle": "print-072"
+									},
+									{
+										"handle": "print-073"
+									},
+									{
+										"handle": "print-074"
+									},
+									{
+										"handle": "print-075"
+									},
+									{
+										"handle": "print-076"
+									},
+									{
+										"handle": "print-077"
+									},
+									{
+										"handle": "print-078"
+									},
+									{
+										"handle": "print-079"
+									},
+									{
+										"handle": "print-080"
+									},
+									{
+										"handle": "print-081"
+									},
+									{
+										"handle": "print-082"
+									},
+									{
+										"handle": "print-083"
+									},
+									{
+										"handle": "print-084"
+									},
+									{
+										"handle": "print-085"
+									},
+									{
+										"handle": "print-086"
+									},
+									{
+										"handle": "print-087"
+									},
+									{
+										"handle": "print-088"
+									},
+									{
+										"handle": "print-089"
+									},
+									{
+										"handle": "print-090"
+									},
+									{
+										"handle": "print-091"
+									},
+									{
+										"handle": "print-092"
+									},
+									{
+										"handle": "print-093"
+									},
+									{
+										"handle": "print-094"
+									},
+									{
+										"handle": "print-095"
+									},
+									{
+										"handle": "print-096"
+									},
+									{
+										"handle": "print-097"
+									},
+									{
+										"handle": "print-098"
+									},
+									{
+										"handle": "print-099"
+									},
+									{
+										"handle": "print-100"
+									},
+									{
+										"handle": "print-101"
+									},
+									{
+										"handle": "print-102"
+									},
+									{
+										"handle": "print-103"
+									},
+									{
+										"handle": "print-104"
+									},
+									{
+										"handle": "print-105"
+									},
+									{
+										"handle": "print-106"
+									},
+									{
+										"handle": "print-107"
+									},
+									{
+										"handle": "print-108"
+									},
+									{
+										"handle": "print-109"
+									},
+									{
+										"handle": "print-110"
+									},
+									{
+										"handle": "print-111"
+									},
+									{
+										"handle": "print-112"
+									},
+									{
+										"handle": "print-113"
+									},
+									{
+										"handle": "print-114"
+									},
+									{
+										"handle": "print-115"
+									},
+									{
+										"handle": "print-116"
+									},
+									{
+										"handle": "print-117"
+									},
+									{
+										"handle": "print-118"
+									},
+									{
+										"handle": "print-119"
+									},
+									{
+										"handle": "print-120"
+									},
+									{
+										"handle": "print-121"
+									},
+									{
+										"handle": "print-122"
+									},
+									{
+										"handle": "print-123"
+									},
+									{
+										"handle": "print-124"
+									},
+									{
+										"handle": "print-125"
+									},
+									{
+										"handle": "print-126"
+									},
+									{
+										"handle": "print-127"
+									},
+									{
+										"handle": "print-128"
+									},
+									{
+										"handle": "print-129"
+									},
+									{
+										"handle": "print-130"
+									},
+									{
+										"handle": "print-131"
+									},
+									{
+										"handle": "print-132"
+									},
+									{
+										"handle": "print-133"
+									},
+									{
+										"handle": "print-134"
+									},
+									{
+										"handle": "print-135"
+									},
+									{
+										"handle": "print-136"
+									},
+									{
+										"handle": "print-137"
+									},
+									{
+										"handle": "print-138"
+									},
+									{
+										"handle": "print-139"
+									},
+									{
+										"handle": "print-140"
+									},
+									{
+										"handle": "print-141"
+									},
+									{
+										"handle": "print-142"
+									},
+									{
+										"handle": "print-143"
+									},
+									{
+										"handle": "print-144"
+									},
+									{
+										"handle": "print-145"
+									},
+									{
+										"handle": "print-146"
+									},
+									{
+										"handle": "print-147"
+									},
+									{
+										"handle": "print-148"
+									},
+									{
+										"handle": "print-149"
+									},
+									{
+										"handle": "print-150"
+									},
+									{
+										"handle": "print-151"
+									},
+									{
+										"handle": "print-152"
+									},
+									{
+										"handle": "print-153"
+									},
+									{
+										"handle": "print-154"
+									},
+									{
+										"handle": "print-155"
+									},
+									{
+										"handle": "print-156"
+									},
+									{
+										"handle": "print-157"
+									},
+									{
+										"handle": "print-158"
+									},
+									{
+										"handle": "print-159"
+									},
+									{
+										"handle": "print-160"
+									},
+									{
+										"handle": "print-161"
+									},
+									{
+										"handle": "print-162"
+									},
+									{
+										"handle": "print-163"
+									},
+									{
+										"handle": "print-164"
+									},
+									{
+										"handle": "print-165"
+									},
+									{
+										"handle": "print-166"
+									},
+									{
+										"handle": "print-167"
+									},
+									{
+										"handle": "print-168"
+									},
+									{
+										"handle": "print-169"
+									},
+									{
+										"handle": "print-170"
+									},
+									{
+										"handle": "print-171"
+									},
+									{
+										"handle": "print-172"
+									},
+									{
+										"handle": "print-173"
+									},
+									{
+										"handle": "print-174"
+									},
+									{
+										"handle": "print-175"
+									},
+									{
+										"handle": "print-176"
+									},
+									{
+										"handle": "print-177"
+									},
+									{
+										"handle": "print-178"
+									},
+									{
+										"handle": "print-179"
+									},
+									{
+										"handle": "print-180"
+									},
+									{
+										"handle": "print-181"
+									},
+									{
+										"handle": "print-182"
+									},
+									{
+										"handle": "print-183"
+									},
+									{
+										"handle": "print-184"
+									},
+									{
+										"handle": "print-185"
+									},
+									{
+										"handle": "print-186"
+									},
+									{
+										"handle": "print-187"
+									},
+									{
+										"handle": "print-188"
+									},
+									{
+										"handle": "print-189"
+									},
+									{
+										"handle": "print-190"
+									},
+									{
+										"handle": "print-191"
+									},
+									{
+										"handle": "print-192"
+									},
+									{
+										"handle": "print-193"
+									},
+									{
+										"handle": "print-194"
+									},
+									{
+										"handle": "print-195"
+									},
+									{
+										"handle": "print-196"
+									},
+									{
+										"handle": "print-197"
+									},
+									{
+										"handle": "print-198"
+									},
+									{
+										"handle": "print-199"
+									},
+									{
+										"handle": "print-200"
+									},
+									{
+										"handle": "print-201"
+									},
+									{
+										"handle": "print-202"
+									},
+									{
+										"handle": "print-203"
+									},
+									{
+										"handle": "print-204"
+									},
+									{
+										"handle": "print-205"
+									},
+									{
+										"handle": "print-206"
+									},
+									{
+										"handle": "print-207"
+									},
+									{
+										"handle": "print-208"
+									},
+									{
+										"handle": "print-209"
+									},
+									{
+										"handle": "print-210"
+									},
+									{
+										"handle": "print-211"
+									},
+									{
+										"handle": "print-212"
+									},
+									{
+										"handle": "print-213"
+									},
+									{
+										"handle": "print-214"
+									},
+									{
+										"handle": "print-215"
+									},
+									{
+										"handle": "print-216"
+									},
+									{
+										"handle": "print-217"
+									},
+									{
+										"handle": "print-218"
+									},
+									{
+										"handle": "print-219"
+									},
+									{
+										"handle": "print-220"
+									},
+									{
+										"handle": "print-221"
+									},
+									{
+										"handle": "print-222"
+									},
+									{
+										"handle": "print-223"
+									},
+									{
+										"handle": "print-224"
+									},
+									{
+										"handle": "print-225"
+									},
+									{
+										"handle": "print-226"
+									},
+									{
+										"handle": "print-227"
+									},
+									{
+										"handle": "print-228"
+									},
+									{
+										"handle": "print-229"
+									},
+									{
+										"handle": "print-230"
+									},
+									{
+										"handle": "print-231"
+									},
+									{
+										"handle": "print-232"
+									},
+									{
+										"handle": "print-233"
+									},
+									{
+										"handle": "print-234"
+									},
+									{
+										"handle": "print-235"
+									},
+									{
+										"handle": "print-236"
+									},
+									{
+										"handle": "print-237"
+									},
+									{
+										"handle": "print-238"
+									},
+									{
+										"handle": "print-239"
+									},
+									{
+										"handle": "print-240"
+									},
+									{
+										"handle": "print-241"
+									},
+									{
+										"handle": "print-242"
+									},
+									{
+										"handle": "print-243"
+									},
+									{
+										"handle": "print-244"
+									},
+									{
+										"handle": "print-245"
+									},
+									{
+										"handle": "print-246"
+									},
+									{
+										"handle": "print-247"
+									},
+									{
+										"handle": "print-248"
+									},
+									{
+										"handle": "print-249"
+									},
+									{
+										"handle": "print-250"
+									}
+								],
+								"pageInfo": {
+									"hasNextPage": true
+								}
+							}
+						}
+					},
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 228,
+							"actualQueryCost": 228,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 1772,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

@@ -1011,6 +1011,204 @@ function shopifyHmacValid(secret: string, rawQuery: string): boolean {
 
 const readOAuth = (path: string) => JSON.parse(readFileSync(join(oauth, path), "utf8"));
 
+const WAVE_5_COMMERCE_CASES: Record<string, string[]> = {
+	shopify: [
+		"token-auth",
+		"client-credentials-auth",
+		"code-auth",
+		"version-fallforward-warning",
+		"products-basic",
+		"products-paging",
+		"variants-over-50-followup",
+		"images-over-10-followup",
+		"variants-over-1000-refused",
+		"metafields",
+		"inventory-forces-full",
+		"collections",
+		"collections-products-over-250",
+		"articles",
+		"pages",
+		"status-filter",
+		"incremental-reuse",
+		"incremental-nodes-batches",
+		"unchanged",
+		"cost-wait",
+		"throttled-then-ok",
+		"throttled-exhausted",
+		"access-denied-scope",
+		"unauthorized",
+		"frozen-402",
+		"locked-423",
+		"shop-404",
+		"errors-beside-data",
+		"repeat-cursor",
+		"custom-domain-refused",
+		"media-identity",
+	],
+	woocommerce: [
+		"products-basic",
+		"paging",
+		"variable-with-variations",
+		"variations-paging",
+		"variations-off",
+		"categories",
+		"status-filter",
+		"meta-named",
+		"images-and-featured",
+		"incremental-reuse",
+		"incremental-variations-refetched",
+		"unchanged",
+		"total-changed-restart",
+		"key-in-query",
+		"cannot-view-401",
+		"cannot-view-403",
+		"auth-error-401",
+		"no-route-404",
+		"rate-limited-429",
+		"http-refused",
+		"timeout-progress",
+	],
+};
+
+type CommerceExchange = {
+	config: Record<string, unknown>;
+	secrets: Record<string, string>;
+	tokens?: Record<string, ({ token: string } | { error: string })[]>;
+	previous?: { sha256: string; state: Record<string, unknown> };
+	previousFile?: string;
+	requests: {
+		method: string;
+		host: string;
+		path: string;
+		query: [string, string][];
+		headers?: Record<string, string>;
+		body?: { query: string; variables: Record<string, unknown> };
+		response: {
+			status: number;
+			headers: Record<string, string>;
+			body: unknown;
+		};
+	}[];
+};
+
+const readCommerce = (kind: string, name: string): CommerceExchange =>
+	JSON.parse(readFileSync(join(connectors, kind, name, "exchange.json"), "utf8"));
+
+const WOO_KEY = "ck_0123456789abcdef0123456789abcdef01234567";
+const WOO_SECRET = "cs_abcdef0123456789abcdef0123456789abcdef01";
+
+describe("connectors/ (Wave 5: Shopify, WooCommerce)", () => {
+	it.each(Object.entries(WAVE_5_COMMERCE_CASES))(
+		"%s holds the listed cases, each with one outcome",
+		(kind, names) => {
+			const dir = join(connectors, kind);
+			expect(readdirSync(dir).sort()).toEqual([...names].sort());
+			for (const name of names) {
+				const files = readdirSync(join(dir, name));
+				const exchange = readCommerce(kind, name);
+				expect(
+					[files.includes("expected.jsonl"), files.includes("expected.json")].filter(Boolean),
+					`${kind}/${name}`,
+				).toHaveLength(1);
+				// API records come with their list-and-reuse state.
+				expect(files.includes("expected.state.json"), name).toBe(files.includes("expected.jsonl"));
+				const allowed = [
+					"exchange.json",
+					"expected.json",
+					"expected.jsonl",
+					"expected.state.json",
+					"expected.warnings.json",
+					"previous.jsonl",
+				];
+				for (const file of files) expect(allowed, `${kind}/${name}`).toContain(file);
+				if (exchange.previousFile !== undefined) {
+					expect(files).toContain(exchange.previousFile);
+					const bytes = readFileSync(join(dir, name, exchange.previousFile));
+					expect(exchange.previous?.sha256, `${kind}/${name}`).toBe(
+						createHash("sha256").update(bytes).digest("hex"),
+					);
+				}
+				if (files.includes("expected.warnings.json")) {
+					const warnings: unknown = JSON.parse(
+						readFileSync(join(dir, name, "expected.warnings.json"), "utf8"),
+					);
+					expect(Array.isArray(warnings) && warnings.length > 0, name).toBe(true);
+					for (const w of warnings as unknown[]) expect(typeof w, name).toBe("string");
+				}
+				if (files.includes("expected.jsonl")) {
+					// The output is ordered by _id (connectors.md section 4.3), with the state's count.
+					const ids = readFileSync(join(dir, name, "expected.jsonl"), "utf8")
+						.split("\n")
+						.filter((l) => l !== "")
+						.map((l) => JSON.parse(l)._id as number | string);
+					const sorted = [...ids].sort((a, b) =>
+						typeof a === "number" && typeof b === "number" ? a - b : a < b ? -1 : a > b ? 1 : 0,
+					);
+					expect(ids, `${kind}/${name}`).toEqual(sorted);
+					const state = JSON.parse(readFileSync(join(dir, name, "expected.state.json"), "utf8"));
+					expect(state.count, `${kind}/${name}`).toBe(ids.length);
+				}
+			}
+		},
+	);
+
+	it("every Shopify recording uses test tokens and the pinned endpoint, within 1,000 points", () => {
+		for (const name of WAVE_5_COMMERCE_CASES.shopify ?? []) {
+			const exchange = readCommerce("shopify", name);
+			const tokens = Object.values(exchange.tokens ?? {})
+				.flat()
+				.map((t) => ("token" in t ? t.token : ""));
+			const all = [...Object.values(exchange.secrets), ...tokens];
+			for (const value of all) expect(value, name).toMatch(/^test-shopify-[a-z0-9-]+-not-real$/);
+			for (const r of exchange.requests) {
+				expect([r.method, r.host, r.path], name).toEqual([
+					"POST",
+					"flux-fixture-shop.myshopify.com",
+					"/admin/api/2026-10/graphql.json",
+				]);
+				expect(all, name).toContain(r.headers?.["x-shopify-access-token"]);
+				// One line, single spaces: the document is sent byte for byte (connectors.md 2.19.8).
+				expect(r.body?.query, name).toMatch(/^(query|fragment) [^\n]*[^ ]$/);
+				expect(r.body?.query, name).not.toMatch(/ {2}/);
+				if (r.response.status !== 200) continue;
+				const cost = (r.response.body as { extensions?: { cost?: { requestedQueryCost: number } } })
+					.extensions?.cost;
+				expect(cost, name).toBeDefined();
+				expect(cost?.requestedQueryCost, name).toBeLessThanOrEqual(1000);
+			}
+		}
+	});
+
+	it("every WooCommerce recording uses the made-up key pair, sent only after discovery", () => {
+		for (const name of WAVE_5_COMMERCE_CASES.woocommerce ?? []) {
+			const exchange = readCommerce("woocommerce", name);
+			expect(exchange.secrets, name).toEqual({ consumerSecret: WOO_SECRET });
+			expect(exchange.config.consumerKey, name).toBe(WOO_KEY);
+			exchange.requests.forEach((r, i) => {
+				const header = r.headers?.authorization;
+				const inQuery = r.query.filter(([k]) => k === "consumer_key" || k === "consumer_secret");
+				if (i === 0) {
+					// The discovery request never carries the key (connectors.md 2.20.6).
+					expect([r.path, header, inQuery], name).toEqual(["/", undefined, []]);
+					return;
+				}
+				if (exchange.config.keyInQuery === true) {
+					expect(header, name).toBeUndefined();
+					expect(r.query.slice(-2), name).toEqual([
+						["consumer_key", WOO_KEY],
+						["consumer_secret", WOO_SECRET],
+					]);
+				} else {
+					expect(inQuery, name).toEqual([]);
+					expect(header, name).toBe(
+						`Basic ${Buffer.from(`${WOO_KEY}:${WOO_SECRET}`).toString("base64")}`,
+					);
+				}
+			});
+		}
+	});
+});
+
 describe("oauth/ (Wave 5: OAuth credentials)", () => {
 	it("holds the listed token and callback cases, each token case with both files", () => {
 		expect(readdirSync(join(oauth, "token")).sort()).toEqual([...OAUTH_TOKEN_CASES].sort());

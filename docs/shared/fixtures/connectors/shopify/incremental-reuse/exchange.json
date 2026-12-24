@@ -1,0 +1,223 @@
+{
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "token"
+	},
+	"secrets": {
+		"token": "test-shopify-access-token-1-not-real"
+	},
+	"previous": {
+		"at": "2026-12-01T11:00:00.000Z",
+		"sha256": "ca1c7861b982c826815c1cee199de98feeb2614094924899c0eb4a5f7364b70a",
+		"state": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z",
+			"configHash": "a09c96624f9e091e2624c69c7bd49aaded5e5a4f5f0336941a09bf764dddefa9",
+			"count": 3,
+			"inboxMark": 0
+		}
+	},
+	"previousFile": "previous.jsonl",
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxProductList($after: String, $query: String!) { products(first: 250, after: $after, sortKey: ID, query: $query) { nodes { id updatedAt } pageInfo { hasNextPage endCursor } } }",
+				"variables": {
+					"query": "status:active"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"data": {
+						"products": {
+							"nodes": [
+								{
+									"id": "gid://shopify/Product/8000000000001",
+									"updatedAt": "2026-11-20T09:30:00Z"
+								},
+								{
+									"id": "gid://shopify/Product/8000000000002",
+									"updatedAt": "2026-12-01T10:15:00Z"
+								},
+								{
+									"id": "gid://shopify/Product/8000000000003",
+									"updatedAt": "2026-11-20T09:30:00Z"
+								}
+							],
+							"pageInfo": {
+								"hasNextPage": false,
+								"endCursor": "eyJsYXN0X2lkIjo4MDAwMDAwMDAwMDAzLCJsYXN0X3ZhbHVlIjoiODAwMDAwMDAwMDAwMyJ9"
+							}
+						}
+					},
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 252,
+							"actualQueryCost": 5,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 1995,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "flux-fixture-shop.myshopify.com",
+			"path": "/admin/api/2026-10/graphql.json",
+			"query": [],
+			"headers": {
+				"content-type": "application/json",
+				"accept": "application/json",
+				"x-shopify-access-token": "test-shopify-access-token-1-not-real"
+			},
+			"body": {
+				"query": "query FluxProductNodes($ids: [ID!]!, $metafields: [String!]!, $withMetafields: Boolean!, $inventory: Boolean!) { nodes(ids: $ids) { ...FluxProduct } } fragment FluxProduct on Product { id legacyResourceId handle title descriptionHtml vendor productType status tags createdAt updatedAt publishedAt onlineStoreUrl seo { title description } featuredMedia { ...FluxImage } media(first: 10) { nodes { ...FluxImage } pageInfo { hasNextPage endCursor } } options(first: 3) { name values } collections(first: 10) { nodes { handle } pageInfo { hasNextPage endCursor } } metafields(first: 20, keys: $metafields) @include(if: $withMetafields) { nodes { namespace key value } } variants(first: 10) { nodes { ...FluxVariant } pageInfo { hasNextPage endCursor } } } fragment FluxVariant on ProductVariant { id legacyResourceId title sku barcode price compareAtPrice position selectedOptions { name value } media(first: 1) { nodes { ...FluxImage } } inventoryQuantity @include(if: $inventory) } fragment FluxImage on MediaImage { id alt image { url width height } }",
+				"variables": {
+					"ids": [
+						"gid://shopify/Product/8000000000002"
+					],
+					"metafields": [],
+					"withMetafields": false,
+					"inventory": false
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-shopify-api-version": "2026-10"
+				},
+				"body": {
+					"data": {
+						"nodes": [
+							{
+								"id": "gid://shopify/Product/8000000000002",
+								"legacyResourceId": "8000000000002",
+								"handle": "enamel-mug",
+								"title": "Enamel Mug",
+								"descriptionHtml": "<p>Enamel Mug, made to last.</p>",
+								"vendor": "Flux Fixture Co",
+								"productType": "Homeware",
+								"status": "ACTIVE",
+								"tags": [
+									"camp",
+									"sale"
+								],
+								"createdAt": "2026-11-01T10:00:00Z",
+								"updatedAt": "2026-12-01T10:15:00Z",
+								"publishedAt": "2026-11-02T08:00:00Z",
+								"onlineStoreUrl": "https://shop.example.com/products/enamel-mug",
+								"seo": {
+									"title": null,
+									"description": null
+								},
+								"featuredMedia": {
+									"id": "gid://shopify/MediaImage/3100000000200",
+									"alt": "Enamel Mug 1",
+									"image": {
+										"url": "https://cdn.shopify.com/s/files/1/0700/0000/0001/files/enamel-mug-1.jpg?v=1764000200",
+										"width": 2048,
+										"height": 2048
+									}
+								},
+								"media": {
+									"nodes": [
+										{
+											"id": "gid://shopify/MediaImage/3100000000200",
+											"alt": "Enamel Mug 1",
+											"image": {
+												"url": "https://cdn.shopify.com/s/files/1/0700/0000/0001/files/enamel-mug-1.jpg?v=1764000200",
+												"width": 2048,
+												"height": 2048
+											}
+										}
+									],
+									"pageInfo": {
+										"hasNextPage": false,
+										"endCursor": "eyJsYXN0X2lkIjoiZ2lkOi8vc2hvcGlmeS9NZWRpYUltYWdlLzMxMDAwMDAwMDAyMDAiLCJsYXN0X3ZhbHVlIjoiZ2lkOi8vc2hvcGlmeS9NZWRpYUltYWdlLzMxMDAwMDAwMDAyMDAifQ=="
+									}
+								},
+								"options": [
+									{
+										"name": "Title",
+										"values": [
+											"Default Title"
+										]
+									}
+								],
+								"collections": {
+									"nodes": [
+										{
+											"handle": "frontpage"
+										}
+									],
+									"pageInfo": {
+										"hasNextPage": false,
+										"endCursor": "eyJsYXN0X2lkIjoiYzIiLCJsYXN0X3ZhbHVlIjoiYzIifQ=="
+									}
+								},
+								"variants": {
+									"nodes": [
+										{
+											"id": "gid://shopify/ProductVariant/4400000020001",
+											"legacyResourceId": "4400000020001",
+											"title": "Default Title",
+											"sku": "ENAM-1",
+											"barcode": null,
+											"price": "25.00",
+											"compareAtPrice": null,
+											"position": 1,
+											"selectedOptions": [
+												{
+													"name": "Title",
+													"value": "Default Title"
+												}
+											],
+											"media": {
+												"nodes": []
+											}
+										}
+									],
+									"pageInfo": {
+										"hasNextPage": false,
+										"endCursor": "eyJsYXN0X2lkIjoiZ2lkOi8vc2hvcGlmeS9Qcm9kdWN0VmFyaWFudC80NDAwMDAwMDIwMDAxIiwibGFzdF92YWx1ZSI6ImdpZDovL3Nob3BpZnkvUHJvZHVjdFZhcmlhbnQvNDQwMDAwMDAyMDAwMSJ9"
+									}
+								}
+							}
+						]
+					},
+					"extensions": {
+						"cost": {
+							"requestedQueryCost": 145,
+							"actualQueryCost": 28,
+							"throttleStatus": {
+								"maximumAvailable": 2000,
+								"currentlyAvailable": 1972,
+								"restoreRate": 100
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

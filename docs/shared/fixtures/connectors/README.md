@@ -528,6 +528,111 @@ inbox's `seq` recorded after a full fetch).
 decimal references, one pass only, and what stays as written (other named entities, a missing `;`, invalid code
 points, tags).
 
+## Wave 5, train 5C: Shopify and WooCommerce
+
+`connectors.md` §2.19 (the `shopify` source) and §2.20 (the `woocommerce` source). Both use the layout above and
+the Wave 5 `tokens` key; products use list and reuse, so `expected.state.json` and `previous` follow the WordPress
+cases' rules (`previous.sha256` is the SHA-256 of `previous.jsonl`, and `previous.state.configHash` the case's own
+configuration's hash).
+
+**`expected.warnings.json`** (new, optional): a JSON array of strings, one per warning the fetch must give, in order,
+each contained in that warning's text (`connectors.md` D49). A case without it gives no warning. The replay helpers
+check it once their core has the warnings channel; until then they ignore the file.
+
+### `shopify/<case>/`
+
+**Where they come from.** No Shopify store exists for the fixtures, so every Shopify answer is **doc-derived**: built
+on 2026-12-24 from the `2026-10` GraphQL Admin reference (the objects and queries `connectors.md` §2.19.9 lists),
+the rate-limit, response-code and access-scope pages, and the access-token pages. The `extensions.cost` values follow
+the bound of §2.19.8 (`requestedQueryCost` as that section's table gives it, `actualQueryCost` an estimate), and the
+error bodies of `401`, `402`, `404` and `423` the response-code page's descriptions. They are re-recorded by hand
+against the owner's dev store at article capture, as the Wave 6 recordings are, and any fact that fails is fixed on
+both platforms before 5C ships.
+
+- The shop is `flux-fixture-shop.myshopify.com` (the custom domain `shop.example.com` in `custom-domain-refused`);
+  every request is `POST /admin/api/2026-10/graphql.json`, whose `body` pins the document and variables byte for byte
+  and whose `headers` pin `x-shopify-access-token`.
+- **Credentials.** The token `test-shopify-access-token-1-not-real` (the secret `token`, or the first `tokens` answer),
+  and `test-shopify-access-token-2-not-real`, the answer after `invalidate()` in `code-auth`. Nothing looks like a
+  Shopify token (`shpat_…`, `shpca_…`).
+- Every answer carries `x-shopify-api-version: 2026-10`, except `version-fallforward-warning` (`2027-01`).
+- Every `requests[].response.body` of a `200` carries `extensions.cost`.
+- IDs are GIDs; CDN URLs carry a `?v=` query, which `media-identity` shows doesn't enter the media ID.
+
+Cases, 31:
+
+- **Auth**: `token-auth`, `client-credentials-auth` (`auth: "client-credentials"`, one `tokens` answer, never
+  invalidated), `code-auth` (`auth: "authorization-code"`: a `401`, `invalidate()`, the same request with the second
+  token), `version-fallforward-warning` (the answer names `2027-01`: the records as usual and one warning).
+- **Products**: `products-basic` (three products: three variants, two media and two collections; one each; two
+  variants and no media), `products-paging` (seven products over two pages, the second with `after`),
+  `variants-over-50-followup` (55 variants: one `FluxProductVariants` request after the page, `after` the page's
+  `endCursor`), `images-over-10-followup` (12 media and 12 collections: one `FluxProductMedia` and one
+  `FluxProductCollections` request), `variants-over-1000-refused` (1,050 variants: ten follow-ups, stopping once more
+  than 1,000 are held, and the record written with 1,010, which the import fails with `too_many_children`),
+  `metafields` (two keys; a product without the second has `null`), `inventory-forces-full` (a previous output with
+  the same configuration, and still no listing; variants carry `inventoryQuantity`), `status-filter` (`["DRAFT",
+  "ACTIVE"]`: `status:active,draft`, and the `configHash` of the ordered list), `media-identity` (one `MediaImage` as
+  `featuredImage`, in `images` and as a variant's `image`: one ID; a file name with `%20` decoded).
+- **Collections, articles, pages**: `collections` (a manual collection with an image, a smart one with a `ruleSet`
+  and no image), `collections-products-over-250` (260 products: one `FluxCollectionProducts` request after the page,
+  250 handles, and a warning naming the collection), `articles` (a published article and a hidden one with `null`
+  `publishedAt`, `author`, `summary` and `image`), `pages`.
+- **List and reuse**: `incremental-reuse` (one product's `updatedAt` moved: one `FluxProductNodes` request, two lines
+  reused), `incremental-nodes-batches` (seven changed products in batches of 5 and 2; one of them is `null` in its
+  batch, deleted since the listing, so it is gone), `unchanged` (the listing only).
+- **Throttling**: `cost-wait` (page 1 leaves `currentlyAvailable` 400 under the 727 of the next page: a 3,270 ms wait),
+  `throttled-then-ok` (`THROTTLED` with 227 available: a 5,000 ms wait, then the page), `throttled-exhausted` (four
+  `THROTTLED` answers: `RATE_LIMITED`).
+- **Errors**: `access-denied-scope` (articles without `read_content`: `AUTH_FAILED` naming the scope),
+  `unauthorized` (`401` with a token: no retry), `frozen-402`, `locked-423`, `shop-404`, `errors-beside-data`
+  (`QUERY_FAILED`), `repeat-cursor` (page 2 gives page 1's `endCursor` again: `QUERY_FAILED`, no third request),
+  `custom-domain-refused` (`BAD_CONFIG`, no request).
+
+### `woocommerce/<case>/`
+
+**Where the recordings come from.** The product, variation and category answers and every error body were recorded
+on 2026-12-24 from a throwaway local WooCommerce 11.3.2 (the wordpress.org zip, sha256
+`fc14c4f29b37ce23074bddd243784dcffdd4f991cfe87c24c2a5ff3278881455`) on the official `wordpress` image with MariaDB
+11.4 (`WP_ENVIRONMENT_TYPE=local`), seeded with a simple product with a gallery, sale dates, stock, dimensions, tags
+and meta; a variable product with three variations; a draft and a private product; categories, one a child with
+`&` in its name; and API keys with Read, with Read for a subscriber, and with Write only. They were then trimmed
+(`_links` and `price_html` removed), the container's address `https://127.0.0.1:9472` replaced by
+`https://shop.example.com`, and the capture day's dates moved to 2026-11-20. The container is gone. The same
+capture recorded that saving a variation, and an order-style stock change, move the parent's `date_modified_gmt`
+(`connectors.md` §2.20.7, F8). These parts are **doc-derived**, written to the recorded shapes rather than recorded:
+
+- the generated products of `paging`, `total-changed-restart`, `variations-paging` and `timeout-progress` (each cut
+  to the fields the connector reads), and their variations;
+- the edits between the two fetches of the incremental cases;
+- the `429` answer of `rate-limited-429` (WooCommerce has no rate limit of its own; a host or plugin gives it);
+- the discovery answer's HTML body.
+
+- **Credentials.** The connector refuses a key that isn't WooCommerce's shape, so the keys are plainly made-up hex,
+  as Ghost's are: the consumer key `ck_0123456789abcdef0123456789abcdef01234567` (in `config`) and the secret
+  `cs_abcdef0123456789abcdef0123456789abcdef01` (in `secrets`). No store accepts them. Every authenticated request
+  pins `authorization: Basic …` of that pair, except in `key-in-query`, whose requests carry `consumer_key` and
+  `consumer_secret` last in `query`.
+- The store is `https://shop.example.com` (`http://shop.example.com` in `http-refused`). The first request is always
+  the discovery `GET /`, with no key, whose `Link` names the root `https://shop.example.com/wp-json/`.
+
+Cases, 21:
+
+- **Reading**: `products-basic` (the simple and the variable product), `paging` (101 products over two pages),
+  `variable-with-variations`, `variations-paging` (101 variations over two pages), `variations-off` (`variations`
+  `null`, and no variations request), `categories` (an escaped name decoded, a category image),
+  `status-filter` (`["private", "publish"]`: `include_status=publish,private`; the answer also holds a draft, which
+  is dropped), `meta-named` (three keys, the third on neither product: `null`), `images-and-featured` (the product
+  image first, then the gallery).
+- **List and reuse**: `incremental-reuse` (one product changed: one `include` request), `incremental-variations-refetched`
+  (the variable product changed: its `include` request, then its variations), `unchanged`, `total-changed-restart`
+  (page 2 answers `200 []` with `X-WP-Total` 100: page 1 again, now the only page).
+- **Errors and limits**: `key-in-query`, `cannot-view-401` (no key arrived: `AUTH_FAILED` suggesting the key in the
+  address), `cannot-view-403` (a subscriber's key), `auth-error-401` (a wrong secret: WooCommerce's message quoted),
+  `no-route-404`, `rate-limited-429` (`Retry-After: 2`, then the page), `http-refused` (`BAD_CONFIG`, no request),
+  `timeout-progress` (`delayMs` 14,500 on every answer after the discovery: the 240 s total runs out during the 16th product's
+  variations, `TIMEOUT` naming 15 of 20).
+
 ## `s3-sigv4/cases.json`
 
 Signing vectors (`connectors.md` §2.9, "Signing"): `{ "keys": { … }, "cases": [ … ] }`. Each case has `name`,
