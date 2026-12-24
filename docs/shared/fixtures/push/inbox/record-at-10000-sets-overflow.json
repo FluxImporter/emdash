@@ -1,0 +1,56 @@
+{
+	"description": "count is 10,000: overflow instead of a row. The overflow takes a sequence number, so only a fetch that starts after it clears it.",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 10000,
+			"seq": 10050,
+			"readMark": 50,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:59:00.000Z",
+			"recent": [
+				"k0"
+			]
+		},
+		"rows": null,
+		"markers": [],
+		"rate": 0,
+		"committed": null
+	},
+	"steps": [
+		{
+			"op": "record",
+			"now": "2026-12-01T12:00:00.000Z",
+			"recordId": 9,
+			"deliveryKey": "k1",
+			"expect": {
+				"result": "overflow"
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 10000,
+			"seq": 10051,
+			"readMark": 50,
+			"inflight": [],
+			"overflow": true,
+			"overflowSeq": 10051,
+			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"recent": [
+				"k0",
+				"k1"
+			]
+		},
+		"rows": null,
+		"markers": [],
+		"rate": 0
+	}
+}

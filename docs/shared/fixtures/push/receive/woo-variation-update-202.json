@@ -1,0 +1,132 @@
+{
+	"description": "The recorded product.updated delivery for variation 24: the hint is its parent, 23. It shares its delivery ID with woo-update-202 (WooCommerce 11.0.2 gave both, a second apart in one batch, the same ID), and woo-update-202's key is already in the ring, yet this isn't a replay, since the key adds the body's hash.",
+	"now": "2026-12-01T12:00:00.000Z",
+	"licence": "active",
+	"source": {
+		"id": "source-woo",
+		"kind": "woocommerce",
+		"pushId": "Zml4dHVyZS1wdXNoLWlkMg",
+		"pushRotatedAt": null,
+		"config": {
+			"store": "https://shop.example.com",
+			"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567",
+			"resource": "products",
+			"push": true,
+			"credentials": {
+				"consumerSecret": "shop-read-key"
+			}
+		},
+		"schedules": [
+			{
+				"id": "schedule-1",
+				"paused": false,
+				"busy": false,
+				"lastTriggerAt": null
+			}
+		]
+	},
+	"secrets": {
+		"current": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		"previous": null
+	},
+	"before": {
+		"meta": {
+			"count": 2,
+			"seq": 12,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:50:00.000Z",
+			"recent": [
+				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+				"dcccbf05f496847c1ca3a5a87381c1de:5d6fccec37a2ef7603648372600d0cc8423cc64c9584fe834fc40b02f5bb4399"
+			]
+		},
+		"markers": [
+			{
+				"recordId": 40,
+				"seq": 11
+			},
+			{
+				"recordId": 41,
+				"seq": 12
+			}
+		],
+		"rate": 3,
+		"unverified": 0
+	},
+	"request": {
+		"method": "POST",
+		"query": "to=Zml4dHVyZS1wdXNoLWlkMg",
+		"headers": {
+			"content-type": "application/json",
+			"content-length": "2048",
+			"x-wc-webhook-source": "https://shop.example.com/",
+			"x-wc-webhook-topic": "product.updated",
+			"x-wc-webhook-resource": "product",
+			"x-wc-webhook-event": "updated",
+			"x-wc-webhook-signature": "4hDH2i9NHv2kwRKup6zhEva/cPBx736mfx8QUYb7pJc=",
+			"x-wc-webhook-id": "10",
+			"x-wc-webhook-delivery-id": "dcccbf05f496847c1ca3a5a87381c1de"
+		},
+		"body": {
+			"base64": "eyJpZCI6MjQsIm5hbWUiOiJQdXNoIHZhcmlhYmxlIC0gUyIsInNsdWciOiJwdXNoLXZhcmlhYmxlLXMiLCJwZXJtYWxpbmsiOiJodHRwczpcL1wvc2hvcC5leGFtcGxlLmNvbVwvcHJvZHVjdFwvcHVzaC12YXJpYWJsZVwvP2F0dHJpYnV0ZV9zaXplPVMiLCJkYXRlX2NyZWF0ZWQiOiIyMDI2LTEyLTI0VDA5OjE1OjAxIiwiZGF0ZV9jcmVhdGVkX2dtdCI6IjIwMjYtMTItMjRUMDk6MTU6MDEiLCJkYXRlX21vZGlmaWVkIjoiMjAyNi0xMi0yNFQwOToxNToxMyIsImRhdGVfbW9kaWZpZWRfZ210IjoiMjAyNi0xMi0yNFQwOToxNToxMyIsInR5cGUiOiJ2YXJpYXRpb24iLCJzdGF0dXMiOiJwdWJsaXNoIiwiZmVhdHVyZWQiOmZhbHNlLCJjYXRhbG9nX3Zpc2liaWxpdHkiOiJ2aXNpYmxlIiwiZGVzY3JpcHRpb24iOiIiLCJzaG9ydF9kZXNjcmlwdGlvbiI6IiIsInNrdSI6IiIsInByaWNlIjoiMjEuMDAiLCJyZWd1bGFyX3ByaWNlIjoiMjEuMDAiLCJzYWxlX3ByaWNlIjoiIiwiZGF0ZV9vbl9zYWxlX2Zyb20iOm51bGwsImRhdGVfb25fc2FsZV9mcm9tX2dtdCI6bnVsbCwiZGF0ZV9vbl9zYWxlX3RvIjpudWxsLCJkYXRlX29uX3NhbGVfdG9fZ210IjpudWxsLCJvbl9zYWxlIjpmYWxzZSwicHVyY2hhc2FibGUiOnRydWUsInRvdGFsX3NhbGVzIjoiMCIsInZpcnR1YWwiOmZhbHNlLCJkb3dubG9hZGFibGUiOmZhbHNlLCJkb3dubG9hZHMiOltdLCJkb3dubG9hZF9saW1pdCI6LTEsImRvd25sb2FkX2V4cGlyeSI6LTEsImV4dGVybmFsX3VybCI6IiIsImJ1dHRvbl90ZXh0IjoiIiwidGF4X3N0YXR1cyI6InRheGFibGUiLCJ0YXhfY2xhc3MiOiIiLCJtYW5hZ2Vfc3RvY2siOmZhbHNlLCJzdG9ja19xdWFudGl0eSI6bnVsbCwiYmFja29yZGVycyI6Im5vIiwiYmFja29yZGVyc19hbGxvd2VkIjpmYWxzZSwiYmFja29yZGVyZWQiOmZhbHNlLCJsb3dfc3RvY2tfYW1vdW50IjpudWxsLCJzb2xkX2luZGl2aWR1YWxseSI6ZmFsc2UsIndlaWdodCI6IiIsImRpbWVuc2lvbnMiOnsibGVuZ3RoIjoiIiwid2lkdGgiOiIiLCJoZWlnaHQiOiIifSwic2hpcHBpbmdfcmVxdWlyZWQiOnRydWUsInNoaXBwaW5nX3RheGFibGUiOnRydWUsInNoaXBwaW5nX2NsYXNzIjoiIiwic2hpcHBpbmdfY2xhc3NfaWQiOjAsInJldmlld3NfYWxsb3dlZCI6ZmFsc2UsImF2ZXJhZ2VfcmF0aW5nIjoiMC4wMCIsInJhdGluZ19jb3VudCI6MCwidXBzZWxsX2lkcyI6W10sImNyb3NzX3NlbGxfaWRzIjpbXSwicGFyZW50X2lkIjoyMywicHVyY2hhc2Vfbm90ZSI6IiIsImNhdGVnb3JpZXMiOltdLCJicmFuZHMiOltdLCJ0YWdzIjpbXSwiaW1hZ2VzIjpbXSwiYXR0cmlidXRlcyI6W3siaWQiOjAsIm5hbWUiOiJTaXplIiwic2x1ZyI6InNpemUiLCJvcHRpb24iOiJTIn1dLCJkZWZhdWx0X2F0dHJpYnV0ZXMiOltdLCJ2YXJpYXRpb25zIjpbXSwiZ3JvdXBlZF9wcm9kdWN0cyI6W10sIm1lbnVfb3JkZXIiOjAsInByaWNlX2h0bWwiOiI8c3BhbiBjbGFzcz1cIndvb2NvbW1lcmNlLVByaWNlLWFtb3VudCBhbW91bnRcIj48YmRpPjxzcGFuIGNsYXNzPVwid29vY29tbWVyY2UtUHJpY2UtY3VycmVuY3lTeW1ib2xcIiB0cmFuc2xhdGU9XCJub1wiPiYjMzY7PFwvc3Bhbj4yMS4wMDxcL2JkaT48XC9zcGFuPiIsInJlbGF0ZWRfaWRzIjpbXSwibWV0YV9kYXRhIjpbXSwic3RvY2tfc3RhdHVzIjoiaW5zdG9jayIsImhhc19vcHRpb25zIjpmYWxzZSwicG9zdF9wYXNzd29yZCI6IiIsImdsb2JhbF91bmlxdWVfaWQiOiIiLCJfbGlua3MiOnsic2VsZiI6W3siaHJlZiI6Imh0dHBzOlwvXC9zaG9wLmV4YW1wbGUuY29tXC93cC1qc29uXC93Y1wvdjNcL3Byb2R1Y3RzXC8yNCIsInRhcmdldEhpbnRzIjp7ImFsbG93IjpbIkdFVCIsIlBPU1QiLCJQVVQiLCJQQVRDSCIsIkRFTEVURSJdfX1dLCJjb2xsZWN0aW9uIjpbeyJocmVmIjoiaHR0cHM6XC9cL3Nob3AuZXhhbXBsZS5jb21cL3dwLWpzb25cL3djXC92M1wvcHJvZHVjdHMifV0sInVwIjpbeyJocmVmIjoiaHR0cHM6XC9cL3Nob3AuZXhhbXBsZS5jb21cL3dwLWpzb25cL3djXC92M1wvcHJvZHVjdHNcLzIzIn1dfX0="
+		}
+	},
+	"expected": {
+		"status": 202,
+		"body": "{\"accepted\":1}",
+		"hmac": true,
+		"rows": [
+			{
+				"seq": 13,
+				"recordId": 23,
+				"receivedAt": "2026-12-01T12:00:00.000Z"
+			}
+		],
+		"meta": {
+			"count": 3,
+			"seq": 13,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"recent": [
+				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+				"dcccbf05f496847c1ca3a5a87381c1de:5d6fccec37a2ef7603648372600d0cc8423cc64c9584fe834fc40b02f5bb4399",
+				"dcccbf05f496847c1ca3a5a87381c1de:c3a52b7707c98c65d6ad10ebc0f5809206ab8828adad906560f9ce9a87c2b08c"
+			]
+		},
+		"markers": [
+			{
+				"recordId": 40,
+				"seq": 11
+			},
+			{
+				"recordId": 41,
+				"seq": 12
+			},
+			{
+				"recordId": 23,
+				"seq": 13
+			}
+		],
+		"rate": 4,
+		"unverified": 0,
+		"marks": [
+			{
+				"schedule": "schedule-1",
+				"result": "marked",
+				"dueAt": "2026-12-01T12:00:00.000Z"
+			}
+		],
+		"absent": [
+			"test-shopify-client-secret-not-real",
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+			"4hDH2i9NHv2kwRKup6zhEva/cPBx736mfx8QUYb7pJc="
+		]
+	}
+}

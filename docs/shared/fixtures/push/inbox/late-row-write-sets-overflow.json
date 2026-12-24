@@ -1,0 +1,77 @@
+{
+	"description": "The row write comes 30.001 s after the reservation: the row and marker are skipped and the settle sets overflow instead, so a late row can't land under a read.",
+	"platforms": [
+		"emdash"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 0,
+			"seq": 5,
+			"readMark": 5,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"recent": []
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 0,
+		"committed": null
+	},
+	"steps": [
+		{
+			"op": "check",
+			"delivery": "a",
+			"now": "2026-12-01T12:00:00.000Z",
+			"recordId": 7,
+			"expect": {
+				"decision": "store"
+			}
+		},
+		{
+			"op": "reserve",
+			"delivery": "a",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"seq": 6
+			}
+		},
+		{
+			"op": "write",
+			"delivery": "a",
+			"now": "2026-12-01T12:00:30.001Z",
+			"expect": {
+				"written": false
+			}
+		},
+		{
+			"op": "settle",
+			"delivery": "a",
+			"now": "2026-12-01T12:00:30.002Z",
+			"deliveryKey": "k1",
+			"expect": {
+				"overflow": true
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 1,
+			"seq": 7,
+			"readMark": 5,
+			"inflight": [],
+			"overflow": true,
+			"overflowSeq": 7,
+			"lastDeliveryAt": "2026-12-01T12:00:30.002Z",
+			"recent": [
+				"k1"
+			]
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 0
+	}
+}

@@ -6,7 +6,8 @@ the EmDash engine, so the two platforms are tested against the same outputs rath
 
 Every file here is generated, except these, which are **hand-written** and normative: this README, everything in
 `connectors/` (recorded API exchanges, `connectors/README.md`), everything in `rich-text/` (Wave 6's rich-text cases,
-`connectors/README.md`), everything in `oauth/` (OAuth vectors and recorded token exchanges, below), the sample
+`connectors/README.md`), everything in `oauth/` (OAuth vectors and recorded token exchanges, below), everything in `push/` (webhook push
+vectors and cases, below), the sample
 feeds `presets/*.xml` and the sample connector outputs `presets/*.jsonl`. Don't edit the generated files by hand. The
 script neither compares nor removes the hand-written ones; for `connectors/` it only checks that every
 `exchange.json` is valid JSON, that every `notion-blocks/<case>.json` has its `<case>.html`, that every
@@ -14,7 +15,8 @@ script neither compares nor removes the hand-written ones; for `connectors/` it 
 that every `mirror/<case>/` has `previous.jsonl`, `listing.json`, `fetched.jsonl` and `expected.jsonl`, for
 `rich-text/` that every `<case>.json` is valid JSON and has its `<case>.html`, and for `oauth/` that every `.json`
 file is valid JSON and that every `token/<case>/` has both
-`exchange.json` and `expected.json`. The preset files themselves are in `docs/shared/presets/` (its README), and
+`exchange.json` and `expected.json`, and for `push/` that every `.json` file is valid JSON and that `signatures.json`,
+`receive/`, `hints/` and `inbox/` are there. The preset files themselves are in `docs/shared/presets/` (its README), and
 the script checks them before it writes anything.
 
 ## Regenerating
@@ -37,7 +39,10 @@ behaviour change the new outputs ask for. The same holds for `docs/shared/preset
 `connectors/` and the presets in `packages/connectors/test/fixtures/shared/` with its own `SOURCE`; WordPress Pro
 pins the connector fixtures and the presets as well. `oauth/` is pinned by all three: the WordPress repo (its free
 core runs the callback cases and the core layer of the token cases), and the Pro and WordPress Pro repos (their
-protocols run the protocol layer of every token case).
+protocols run the protocol layer of every token case). `push/` is pinned by the Pro repo (its receivers run
+`signatures.json` and `hints/`) and by WordPress Pro, which owns the WordPress route and inbox (it runs every file
+there); the EmDash core runs `receive/` and `inbox/` from this folder directly, and the WordPress repo doesn't pin it,
+since its free core only marks schedules due (`connectors.md` §11.6).
 
 ## Files
 
@@ -81,6 +86,7 @@ protocols run the protocol layer of every token case).
 | `oauth/pkce.json`, `oauth/authorize-urls.json`, `oauth/shopify-callback-hmac.json` | **Hand-written.** PKCE pairs (RFC 7636 Appendix B first), authorisation URLs byte for byte, and Shopify callback `hmac` vectors (Shopify's published example first) (`connectors.md` §10.9; below). |
 | `oauth/callback/<case>.json` | **Hand-written.** A callback's state record and raw query, and the redirect it gives (`connectors.md` §10.3, §10.8). |
 | `oauth/token/<case>/exchange.json`, `expected.json` | **Hand-written.** Recorded token-endpoint exchanges (client credentials, code exchange, refresh, Google revocation) and the token state, error or completion result each gives (`connectors.md` §10.3 to §10.7). |
+| `push/signatures.json`, `push/receive/<case>.json`, `push/hints/<case>.json`, `push/inbox/<case>.json` | **Hand-written.** Webhook signature vectors, the push route's answer and effects per delivery, the record IDs a delivery hints, and the inbox's recording, reading, draining and sweep (`connectors.md` §11; below). |
 
 In `presets/<feed>.expected.json` a feed named `merchant-*` is read with `google-merchant`, any other with `rss`.
 A `.jsonl` sample named `contentful-*`, `sanity-*`, `strapi-*` or `ghost-*` is read with that preset. Any other
@@ -598,3 +604,104 @@ refresh token echoed), `refresh-rotation`, `refresh-keeps-old-when-absent` (the 
 (`expiring=1`; `refresh_token_expires_in` 7776000), `shopify-refresh-rotation`, `google-code-offline` (with the
 WordPress redirect URL), `google-revoke` (the refresh token, in the form body), `google-revoke-access-token` (no
 refresh token stored: the access token), `google-revoke-fails` (a `400` from Google: the tokens are deleted anyway).
+
+### `push/`
+
+**Hand-written and normative** (`connectors.md` §11, train 5D of Wave 5). The HMACs and body hashes were computed once
+with a throwaway Node script (`node:crypto`), then deleted; the unit test `shared-fixtures.test.ts` recomputes each
+one. Every case uses the clock `2026-12-01T12:00:00.000Z` (minute 29935440) unless a step gives its own `now`, and
+obviously fake values: the Shopify client secret `test-shopify-client-secret-not-real`, the WooCommerce secrets
+`0123456789abcdef…` (current) and `fedcba9876543210…` (previous), each 64 hex digits, the shop
+`flux-fixture-shop.myshopify.com`, the store `https://shop.example.com`, and the push IDs `Zml4dHVyZS1wdXNoLWlkMQ`
+(Shopify), `Zml4dHVyZS1wdXNoLWlkMg` (WooCommerce) and `Zml4dHVyZS1wdXNoLWlkOQ` (no source), base64url of
+`fixture-push-id1`, `…2` and `…9`.
+
+**Where the bodies come from.** The WooCommerce deliveries, their headers and the ping were recorded on 2026-12-24 from
+a throwaway WooCommerce 11.0.2 (WordPress Pro's pinned test zip, sha256
+`000a7d7e704f0fb03cf4a27caff46830095b3c7f374561305972f2cad43df804`) on WordPress 6.9.12 and PHP 8.1, with webhooks for
+the four product topics pointing at a local capture endpoint, synchronous delivery, and a simple product (22), a
+variable product (23) with variations (24, 25), a product moved to the trash and back, and a product deleted before its
+delivery was built. `woocommerce-recorded` in `signatures.json` is a delivery as sent, with the capture's secret
+`fixture-woocommerce-webhook-secret-…`; elsewhere the address `http://localhost:9455` is replaced by
+`https://shop.example.com` (so the bodies change) and the signatures are recomputed with the fixture secrets. The
+environment is gone. The Shopify bodies are **doc-derived**: `products/delete` and the ID 788032119674292922 are
+Shopify's 2026-10 sample, the others are written to the `includeFields` shape, and none is a recorded delivery (no
+Shopify store exists for the fixtures; the owner's dev store checks them at article capture). The bodies of 1 MiB and
+more are generated, not stored (below).
+
+**Bodies.** A request body is `{ "base64" }`, or generated: `{ "prefix", "fill", "suffix", "bytes" }` is `prefix`, then
+`fill` repeated, then `suffix`, `bytes` bytes in all (UTF-8, all ASCII here). In `hints/` the body is the text itself.
+
+| File | Holds |
+| --- | --- |
+| `signatures.json` | `[{ receiver, name, source, secret, previous?, now?, headers, body, valid }]`: whether `verify` passes `body` (base64) with `headers` and the secrets. `previous` is `{ secret, rotatedAt }` and `now` the clock, for the rotation vectors: the core passes the previous secret only while `now` is before `rotatedAt` + 24 hours (`connectors.md` §11.7, "Secrets"), so a vector whose 24 hours are over is replayed with `previous: null`. `valid` is `true`, `false`, or `"ping"` (`verify` answers `"ping"`). Shopify: Flux's vector by the documented recipe (Shopify publishes none), a tampered body, the header name in another case, a hex digest, an empty secret. WooCommerce: a recorded delivery, a tampered body, the recorded ping, the current secret during the 24 hours, the previous one 1 ms before they end (valid) and exactly when they end (invalid). |
+| `hints/<case>.json` | `{ description, receiver, config, headers, body, expected }`: `expected` is `{ "recordIds": [...] }` (typed as the connector's ID key) or `{ "error": "unreadable" }`. |
+| `receive/<case>.json` | One delivery through the route (below). |
+| `inbox/<case>.json` | One inbox script (below). |
+
+**Hint cases**: `shopify-products-update` (the GID from `admin_graphql_api_id`), `shopify-products-delete-id-only`
+(`gid://shopify/Product/<id>`, the ID past 2^53 kept to the digit), `shopify-collections-delete-id-only`,
+`woo-product-updated`, `woo-variation-updated-maps-to-parent` (recorded: variation 24's delivery hints 23) and
+`woo-product-deleted`.
+
+**Receive cases**: `{ description, now, licence, source, secrets, before, request, expected }`.
+
+- `licence`: `active`, `inactive` (a cached "ok but lapsed") or `missing` (no cached answer), what `licenceCached` reads.
+- `source`: `{ id, kind, pushId, pushRotatedAt?, config, schedules }`, or `null` when no source has the `to` (the
+  lookup finds nothing). `schedules`: `[{ id, paused, busy, lastTriggerAt }]`.
+- `secrets`: `{ current, previous }` as stored: the credential's `clientSecret` for Shopify, the generated secret and
+  the previous one (`null` once revoked) for WooCommerce. The core decides from `pushRotatedAt` whether to pass
+  `previous` to `verify`.
+- `before`: `{ meta, markers, rate, unverified }`: the meta record (`null` when there is none yet), the pending markers
+  `[{ recordId, seq }]`, and this minute's rate and failed-verification counters.
+- `request`: `{ method, query, headers, body }`, headers lower-case, as they reach the receiver.
+- `expected`: `status` and `body` (the answer, byte for byte); `hmac` (whether any HMAC was computed); `rows` (the rows
+  added, `[{ seq, recordId, receivedAt }]`); `meta`, `markers`, `rate` and `unverified` after (the whole meta record and
+  marker list; `meta: null` means none was written); `marks` (`[{ schedule, result, dueAt }]`, `result` one of
+  `marked`, `deferred`, `busy`, `paused`); `log: "warning"` when a warning is logged; and `absent`, texts that must
+  appear in no answer, log line, error or warning (the secrets and the request's signature).
+
+The cases: `unknown-push-id-401`, `bad-signature-401`, `unverified-flood-1mib-valid-202`,
+`unverified-over-limit-over-1mib-401-no-hmac`, `replayed-delivery-200-no-mark`, `shopify-stale-triggered-at-200`,
+`over-rate-existing-hint-no-overflow`, `woo-previous-secret-within-24h-202`, `woo-previous-secret-after-24h-401`,
+`woo-previous-secret-revoked-401`, `shopify-update-202`, `shopify-delete-without-gid-202`, `woo-ping-200`,
+`woo-update-202`, `woo-variation-update-202` (it shares `woo-update-202`'s delivery ID, as WooCommerce sent them, and
+isn't a replay), `verified-over-rate-202-overflow`, `shopify-over-1mib-202-overflow`, `unreadable-body-202-overflow`
+(the recorded REST error body of a product deleted before delivery), `licence-lapsed-202-held-not-marked`,
+`licence-cache-missing-202-held`, `inbox-full-202-overflow`, `paused-schedule-not-marked` and `busy-run-deferred`.
+
+WordPress replays the receive cases through its own route URL (`/wp-json/flux-importer-pro/v1/push/<pushId>` instead
+of `?to=`), with the meta record's names in snake case, without `inflight`, and ignoring `markers` (it has none,
+`connectors.md` §11.7).
+
+**Inbox cases**: `{ description, platforms, sourceId, now, before, steps, after }`.
+
+- `platforms`: `["emdash", "wordpress"]`, or `["emdash"]` for the cases that split a delivery into its EmDash phases or
+  depend on `inflight`; WordPress serialises a delivery under its meta row lock and replays only the others.
+- `before`: `{ meta, rows, markers, rate, committed }`. `rows` is `[{ seq, recordId, receivedAt }]`, or `null` when
+  the case never reads them (`record-at-10000-sets-overflow`, whose 10,000 rows aren't listed); `committed` is the
+  last committed fetch's `state` (`connectors.md` §4.3), or `null`. The fetch was full when its `fullAt` equals its
+  `startedAt`.
+- `steps`, in order, each with its `expect`:
+  - `record` `{ now, recordId, deliveryKey }`: a whole delivery's recording; `expect.result` is `stored` (with its
+    `seq`), `pending` or `overflow`;
+  - EmDash's phases of one delivery, named by `delivery`: `check` `{ now, recordId }` (`expect.decision`: `store`,
+    `pending` or `overflow`), `reserve` `{ now }` (`expect.seq`), `write` `{ now }` (`expect.written`), `settle`
+    `{ now, deliveryKey }` (`expect.overflow`: whether the settle took an overflow), and `crash` (that delivery does
+    nothing more);
+  - `replayCheck` `{ deliveryKey }`: whether the key is in `recent` (`expect.replay`);
+  - `beginRead` `{ now }` (`expect`: `{ count, overflow, seq }`, what the fetch's `push` gets); `pages`
+    (`expect`: `{ rows, ids }`, the rows read up to `readMark` and the distinct IDs in `seq` order); `plan`
+    `{ fullDue }` (`expect.kind`: `full`, `hint-only` or `list`);
+  - `commit` `{ state }`: the fetch committed with that state; `fail`: it failed or was refused, committing nothing;
+  - `drain` `{ now }` (`expect`: `{ deleted, count, overflow }`) and `sweep` `{ now }` (the same).
+- `after`: `{ meta, rows, markers, rate }` once every step has run (`rows: null` when `before.rows` is, meaning no row
+  was added).
+
+The cases: `record-new`, `record-pending-key-adds-nothing`, `record-after-read-appends`,
+`record-concurrent-same-id-coalesced-on-read`, `record-at-10000-sets-overflow`, `drain-up-to-mark`,
+`drain-keeps-row-delivered-after-read`, `count-recomputed-after-drain`, `count-recomputed-after-crash-gap`,
+`sweep-unread-sets-overflow`, `refused-fetch-drains-nothing`, `overflow-cleared-after-full`,
+`no-hints-lists-and-reuses`, `one-hint-hint-only`, `row-landing-after-begin-read-not-drained`,
+`crash-before-row-retry-not-swallowed`, `stale-inflight-dropped-after-60s`, `late-row-write-sets-overflow`,
+`sweep-unread-means-above-committed-inbox-mark` and `rate-counter-counts-stored-hints-only`.

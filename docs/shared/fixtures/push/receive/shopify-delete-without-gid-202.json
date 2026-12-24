@@ -1,0 +1,100 @@
+{
+	"description": "Shopify's documented products/delete body, only id: the GID is built from the topic and the id's digits.",
+	"now": "2026-12-01T12:00:00.000Z",
+	"licence": "active",
+	"source": {
+		"id": "source-shop",
+		"kind": "shopify",
+		"pushId": "Zml4dHVyZS1wdXNoLWlkMQ",
+		"config": {
+			"shop": "flux-fixture-shop.myshopify.com",
+			"auth": "client-credentials",
+			"resource": "products",
+			"push": true,
+			"credentials": {
+				"credential": "shop-app"
+			}
+		},
+		"schedules": [
+			{
+				"id": "schedule-1",
+				"paused": false,
+				"busy": false,
+				"lastTriggerAt": null
+			}
+		]
+	},
+	"secrets": {
+		"current": "test-shopify-client-secret-not-real",
+		"previous": null
+	},
+	"before": {
+		"meta": null,
+		"markers": [],
+		"rate": 0,
+		"unverified": 0
+	},
+	"request": {
+		"method": "POST",
+		"query": "to=Zml4dHVyZS1wdXNoLWlkMQ",
+		"headers": {
+			"content-type": "application/json",
+			"content-length": "25",
+			"x-shopify-topic": "products/delete",
+			"x-shopify-hmac-sha256": "AYz03k5yKYl+t1fVVAsQ021r0T6b5Wt8H55eGgkW89E=",
+			"x-shopify-shop-domain": "flux-fixture-shop.myshopify.com",
+			"x-shopify-api-version": "2026-10",
+			"x-shopify-webhook-id": "1f6a7d3c-9e0b-4c52-8d41-6b2e9a07c5f8",
+			"x-shopify-event-id": "98880550-7158-44d4-b7cd-2c97c8a091b5",
+			"x-shopify-triggered-at": "2026-12-01T11:59:58.123456789Z"
+		},
+		"body": {
+			"base64": "eyJpZCI6Nzg4MDMyMTE5Njc0MjkyOTIyfQ=="
+		}
+	},
+	"expected": {
+		"status": 202,
+		"body": "{\"accepted\":1}",
+		"hmac": true,
+		"rows": [
+			{
+				"seq": 1,
+				"recordId": "gid://shopify/Product/788032119674292922",
+				"receivedAt": "2026-12-01T12:00:00.000Z"
+			}
+		],
+		"meta": {
+			"count": 1,
+			"seq": 1,
+			"readMark": 0,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"recent": [
+				"1f6a7d3c-9e0b-4c52-8d41-6b2e9a07c5f8"
+			]
+		},
+		"markers": [
+			{
+				"recordId": "gid://shopify/Product/788032119674292922",
+				"seq": 1
+			}
+		],
+		"rate": 1,
+		"unverified": 0,
+		"marks": [
+			{
+				"schedule": "schedule-1",
+				"result": "marked",
+				"dueAt": "2026-12-01T12:00:00.000Z"
+			}
+		],
+		"absent": [
+			"test-shopify-client-secret-not-real",
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+			"AYz03k5yKYl+t1fVVAsQ021r0T6b5Wt8H55eGgkW89E="
+		]
+	}
+}

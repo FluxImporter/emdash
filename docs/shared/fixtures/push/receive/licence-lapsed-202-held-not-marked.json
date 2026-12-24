@@ -1,0 +1,124 @@
+{
+	"description": "The cached licence answer is ok but lapsed (inactive): the hint is stored and held, no schedule is marked, 202.",
+	"now": "2026-12-01T12:00:00.000Z",
+	"licence": "inactive",
+	"source": {
+		"id": "source-woo",
+		"kind": "woocommerce",
+		"pushId": "Zml4dHVyZS1wdXNoLWlkMg",
+		"pushRotatedAt": null,
+		"config": {
+			"store": "https://shop.example.com",
+			"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567",
+			"resource": "products",
+			"push": true,
+			"credentials": {
+				"consumerSecret": "shop-read-key"
+			}
+		},
+		"schedules": [
+			{
+				"id": "schedule-1",
+				"paused": false,
+				"busy": false,
+				"lastTriggerAt": null
+			}
+		]
+	},
+	"secrets": {
+		"current": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		"previous": null
+	},
+	"before": {
+		"meta": {
+			"count": 2,
+			"seq": 12,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:50:00.000Z",
+			"recent": [
+				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+			]
+		},
+		"markers": [
+			{
+				"recordId": 40,
+				"seq": 11
+			},
+			{
+				"recordId": 41,
+				"seq": 12
+			}
+		],
+		"rate": 3,
+		"unverified": 0
+	},
+	"request": {
+		"method": "POST",
+		"query": "to=Zml4dHVyZS1wdXNoLWlkMg",
+		"headers": {
+			"content-type": "application/json",
+			"content-length": "1944",
+			"x-wc-webhook-source": "https://shop.example.com/",
+			"x-wc-webhook-topic": "product.updated",
+			"x-wc-webhook-resource": "product",
+			"x-wc-webhook-event": "updated",
+			"x-wc-webhook-signature": "Ee370+C+s+Ofet3loE13zskJh6JUSJ+8tflFw9hSiao=",
+			"x-wc-webhook-id": "10",
+			"x-wc-webhook-delivery-id": "dcccbf05f496847c1ca3a5a87381c1de"
+		},
+		"body": {
+			"base64": "eyJpZCI6MjIsIm5hbWUiOiJQdXNoIHNpbXBsZSIsInNsdWciOiJwdXNoLXNpbXBsZSIsInBlcm1hbGluayI6Imh0dHBzOlwvXC9zaG9wLmV4YW1wbGUuY29tXC9wcm9kdWN0XC9wdXNoLXNpbXBsZVwvIiwiZGF0ZV9jcmVhdGVkIjoiMjAyNi0xMi0yNFQwOToxNTowMCIsImRhdGVfY3JlYXRlZF9nbXQiOiIyMDI2LTEyLTI0VDA5OjE1OjAwIiwiZGF0ZV9tb2RpZmllZCI6IjIwMjYtMTItMjRUMDk6MTU6MjEiLCJkYXRlX21vZGlmaWVkX2dtdCI6IjIwMjYtMTItMjRUMDk6MTU6MjEiLCJ0eXBlIjoic2ltcGxlIiwic3RhdHVzIjoicHVibGlzaCIsImZlYXR1cmVkIjpmYWxzZSwiY2F0YWxvZ192aXNpYmlsaXR5IjoidmlzaWJsZSIsImRlc2NyaXB0aW9uIjoiIiwic2hvcnRfZGVzY3JpcHRpb24iOiIiLCJza3UiOiIiLCJwcmljZSI6IjEyLjAwIiwicmVndWxhcl9wcmljZSI6IjEyLjAwIiwic2FsZV9wcmljZSI6IiIsImRhdGVfb25fc2FsZV9mcm9tIjpudWxsLCJkYXRlX29uX3NhbGVfZnJvbV9nbXQiOm51bGwsImRhdGVfb25fc2FsZV90byI6bnVsbCwiZGF0ZV9vbl9zYWxlX3RvX2dtdCI6bnVsbCwib25fc2FsZSI6ZmFsc2UsInB1cmNoYXNhYmxlIjp0cnVlLCJ0b3RhbF9zYWxlcyI6MCwidmlydHVhbCI6ZmFsc2UsImRvd25sb2FkYWJsZSI6ZmFsc2UsImRvd25sb2FkcyI6W10sImRvd25sb2FkX2xpbWl0IjotMSwiZG93bmxvYWRfZXhwaXJ5IjotMSwiZXh0ZXJuYWxfdXJsIjoiIiwiYnV0dG9uX3RleHQiOiIiLCJ0YXhfc3RhdHVzIjoidGF4YWJsZSIsInRheF9jbGFzcyI6IiIsIm1hbmFnZV9zdG9jayI6ZmFsc2UsInN0b2NrX3F1YW50aXR5IjpudWxsLCJiYWNrb3JkZXJzIjoibm8iLCJiYWNrb3JkZXJzX2FsbG93ZWQiOmZhbHNlLCJiYWNrb3JkZXJlZCI6ZmFsc2UsImxvd19zdG9ja19hbW91bnQiOm51bGwsInNvbGRfaW5kaXZpZHVhbGx5IjpmYWxzZSwid2VpZ2h0IjoiIiwiZGltZW5zaW9ucyI6eyJsZW5ndGgiOiIiLCJ3aWR0aCI6IiIsImhlaWdodCI6IiJ9LCJzaGlwcGluZ19yZXF1aXJlZCI6dHJ1ZSwic2hpcHBpbmdfdGF4YWJsZSI6dHJ1ZSwic2hpcHBpbmdfY2xhc3MiOiIiLCJzaGlwcGluZ19jbGFzc19pZCI6MCwicmV2aWV3c19hbGxvd2VkIjp0cnVlLCJhdmVyYWdlX3JhdGluZyI6IjAuMDAiLCJyYXRpbmdfY291bnQiOjAsInVwc2VsbF9pZHMiOltdLCJjcm9zc19zZWxsX2lkcyI6W10sInBhcmVudF9pZCI6MCwicHVyY2hhc2Vfbm90ZSI6IiIsImNhdGVnb3JpZXMiOlt7ImlkIjoxNSwibmFtZSI6IlVuY2F0ZWdvcml6ZWQiLCJzbHVnIjoidW5jYXRlZ29yaXplZCJ9XSwiYnJhbmRzIjpbXSwidGFncyI6W10sImltYWdlcyI6W10sImF0dHJpYnV0ZXMiOltdLCJkZWZhdWx0X2F0dHJpYnV0ZXMiOltdLCJ2YXJpYXRpb25zIjpbXSwiZ3JvdXBlZF9wcm9kdWN0cyI6W10sIm1lbnVfb3JkZXIiOjAsInByaWNlX2h0bWwiOiI8c3BhbiBjbGFzcz1cIndvb2NvbW1lcmNlLVByaWNlLWFtb3VudCBhbW91bnRcIj48YmRpPjxzcGFuIGNsYXNzPVwid29vY29tbWVyY2UtUHJpY2UtY3VycmVuY3lTeW1ib2xcIiB0cmFuc2xhdGU9XCJub1wiPiYjMzY7PFwvc3Bhbj4xMi4wMDxcL2JkaT48XC9zcGFuPiIsInJlbGF0ZWRfaWRzIjpbMjNdLCJtZXRhX2RhdGEiOltdLCJzdG9ja19zdGF0dXMiOiJpbnN0b2NrIiwiaGFzX29wdGlvbnMiOmZhbHNlLCJwb3N0X3Bhc3N3b3JkIjoiIiwiZ2xvYmFsX3VuaXF1ZV9pZCI6IiIsIl9saW5rcyI6eyJzZWxmIjpbeyJocmVmIjoiaHR0cHM6XC9cL3Nob3AuZXhhbXBsZS5jb21cL3dwLWpzb25cL3djXC92M1wvcHJvZHVjdHNcLzIyIiwidGFyZ2V0SGludHMiOnsiYWxsb3ciOlsiR0VUIiwiUE9TVCIsIlBVVCIsIlBBVENIIiwiREVMRVRFIl19fV0sImNvbGxlY3Rpb24iOlt7ImhyZWYiOiJodHRwczpcL1wvc2hvcC5leGFtcGxlLmNvbVwvd3AtanNvblwvd2NcL3YzXC9wcm9kdWN0cyJ9XX19"
+		}
+	},
+	"expected": {
+		"status": 202,
+		"body": "{\"accepted\":1}",
+		"hmac": true,
+		"rows": [
+			{
+				"seq": 13,
+				"recordId": 22,
+				"receivedAt": "2026-12-01T12:00:00.000Z"
+			}
+		],
+		"meta": {
+			"count": 3,
+			"seq": 13,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"recent": [
+				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+				"dcccbf05f496847c1ca3a5a87381c1de:5d6fccec37a2ef7603648372600d0cc8423cc64c9584fe834fc40b02f5bb4399"
+			]
+		},
+		"markers": [
+			{
+				"recordId": 40,
+				"seq": 11
+			},
+			{
+				"recordId": 41,
+				"seq": 12
+			},
+			{
+				"recordId": 22,
+				"seq": 13
+			}
+		],
+		"rate": 4,
+		"unverified": 0,
+		"marks": [],
+		"absent": [
+			"test-shopify-client-secret-not-real",
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+			"Ee370+C+s+Ofet3loE13zskJh6JUSJ+8tflFw9hSiao="
+		]
+	}
+}

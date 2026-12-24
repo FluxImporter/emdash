@@ -1,0 +1,96 @@
+{
+	"description": "7's marker (seq 4) is above readMark 3, so 7 is pending: only recent and lastDeliveryAt change.",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 2,
+			"seq": 5,
+			"readMark": 3,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:50:00.000Z",
+			"recent": [
+				"k0"
+			]
+		},
+		"rows": [
+			{
+				"seq": 4,
+				"recordId": 7,
+				"receivedAt": "2026-12-01T11:40:00.000Z"
+			},
+			{
+				"seq": 5,
+				"recordId": 8,
+				"receivedAt": "2026-12-01T11:50:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 7,
+				"seq": 4
+			},
+			{
+				"recordId": 8,
+				"seq": 5
+			}
+		],
+		"rate": 0,
+		"committed": null
+	},
+	"steps": [
+		{
+			"op": "record",
+			"now": "2026-12-01T12:00:00.000Z",
+			"recordId": 7,
+			"deliveryKey": "k1",
+			"expect": {
+				"result": "pending"
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 2,
+			"seq": 5,
+			"readMark": 3,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"recent": [
+				"k0",
+				"k1"
+			]
+		},
+		"rows": [
+			{
+				"seq": 4,
+				"recordId": 7,
+				"receivedAt": "2026-12-01T11:40:00.000Z"
+			},
+			{
+				"seq": 5,
+				"recordId": 8,
+				"receivedAt": "2026-12-01T11:50:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 7,
+				"seq": 4
+			},
+			{
+				"recordId": 8,
+				"seq": 5
+			}
+		],
+		"rate": 0
+	}
+}

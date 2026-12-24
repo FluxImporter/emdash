@@ -1,0 +1,121 @@
+{
+	"description": "Recorded from WooCommerce 11.0.2: a product.created delivery whose product was deleted before WooCommerce built the payload, so the body is a REST error with no id. The receiver can't read it: overflow, a logged warning, 202.",
+	"now": "2026-12-01T12:00:00.000Z",
+	"licence": "active",
+	"source": {
+		"id": "source-woo",
+		"kind": "woocommerce",
+		"pushId": "Zml4dHVyZS1wdXNoLWlkMg",
+		"pushRotatedAt": null,
+		"config": {
+			"store": "https://shop.example.com",
+			"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567",
+			"resource": "products",
+			"push": true,
+			"credentials": {
+				"consumerSecret": "shop-read-key"
+			}
+		},
+		"schedules": [
+			{
+				"id": "schedule-1",
+				"paused": false,
+				"busy": false,
+				"lastTriggerAt": null
+			}
+		]
+	},
+	"secrets": {
+		"current": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		"previous": null
+	},
+	"before": {
+		"meta": {
+			"count": 2,
+			"seq": 12,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T11:50:00.000Z",
+			"recent": [
+				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+			]
+		},
+		"markers": [
+			{
+				"recordId": 40,
+				"seq": 11
+			},
+			{
+				"recordId": 41,
+				"seq": 12
+			}
+		],
+		"rate": 3,
+		"unverified": 0
+	},
+	"request": {
+		"method": "POST",
+		"query": "to=Zml4dHVyZS1wdXNoLWlkMg",
+		"headers": {
+			"content-type": "application/json",
+			"content-length": "92",
+			"x-wc-webhook-source": "https://shop.example.com/",
+			"x-wc-webhook-topic": "product.created",
+			"x-wc-webhook-resource": "product",
+			"x-wc-webhook-event": "created",
+			"x-wc-webhook-signature": "AjJQYC5JpaQBxTgexafNnyjzsPZY+Mj8eqOG0PanH2o=",
+			"x-wc-webhook-id": "9",
+			"x-wc-webhook-delivery-id": "3031ad3c07ee59378847a7088822a8f5"
+		},
+		"body": {
+			"base64": "eyJjb2RlIjoid29vY29tbWVyY2VfcmVzdF9wcm9kdWN0X2ludmFsaWRfaWQiLCJtZXNzYWdlIjoiSW52YWxpZCBJRC4iLCJkYXRhIjp7InN0YXR1cyI6NDA0fX0="
+		}
+	},
+	"expected": {
+		"status": 202,
+		"body": "{\"accepted\":1}",
+		"hmac": true,
+		"rows": [],
+		"meta": {
+			"count": 2,
+			"seq": 13,
+			"readMark": 10,
+			"inflight": [],
+			"overflow": true,
+			"overflowSeq": 13,
+			"lastDeliveryAt": "2026-12-01T12:00:00.000Z",
+			"recent": [
+				"0f2c41a9e7b35d8c6a14f09e2b7d5c31:4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+				"3031ad3c07ee59378847a7088822a8f5:8940b7b8f2e43ece6bb2000071fc7ce311d9a025cb7ffa4d85d1bc83be007e5b"
+			]
+		},
+		"markers": [
+			{
+				"recordId": 40,
+				"seq": 11
+			},
+			{
+				"recordId": 41,
+				"seq": 12
+			}
+		],
+		"rate": 3,
+		"unverified": 0,
+		"log": "warning",
+		"marks": [
+			{
+				"schedule": "schedule-1",
+				"result": "marked",
+				"dueAt": "2026-12-01T12:00:00.000Z"
+			}
+		],
+		"absent": [
+			"test-shopify-client-secret-not-real",
+			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+			"AjJQYC5JpaQBxTgexafNnyjzsPZY+Mj8eqOG0PanH2o="
+		]
+	}
+}

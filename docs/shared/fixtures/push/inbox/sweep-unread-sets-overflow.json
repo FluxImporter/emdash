@@ -1,0 +1,97 @@
+{
+	"description": "The sweep deletes rows older than 7 days: 3 (read by the committed fetch) and 4 (never read). Deleting 4 sets overflow; count is recomputed. Markers at or below readMark are stale and go, and so does the marker of a deleted row (8's).",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 3,
+			"seq": 5,
+			"readMark": 3,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"recent": []
+		},
+		"rows": [
+			{
+				"seq": 3,
+				"recordId": 7,
+				"receivedAt": "2026-11-23T12:00:00.000Z"
+			},
+			{
+				"seq": 4,
+				"recordId": 8,
+				"receivedAt": "2026-11-24T11:59:59.999Z"
+			},
+			{
+				"seq": 5,
+				"recordId": 9,
+				"receivedAt": "2026-11-30T12:00:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 7,
+				"seq": 3
+			},
+			{
+				"recordId": 8,
+				"seq": 4
+			},
+			{
+				"recordId": 9,
+				"seq": 5
+			}
+		],
+		"rate": 0,
+		"committed": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z",
+			"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+			"count": 3,
+			"inboxMark": 3
+		}
+	},
+	"steps": [
+		{
+			"op": "sweep",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"deleted": 2,
+				"overflow": true,
+				"count": 1
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 1,
+			"seq": 6,
+			"readMark": 3,
+			"inflight": [],
+			"overflow": true,
+			"overflowSeq": 6,
+			"lastDeliveryAt": null,
+			"recent": []
+		},
+		"rows": [
+			{
+				"seq": 5,
+				"recordId": 9,
+				"receivedAt": "2026-11-30T12:00:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 9,
+				"seq": 5
+			}
+		],
+		"rate": 0
+	}
+}

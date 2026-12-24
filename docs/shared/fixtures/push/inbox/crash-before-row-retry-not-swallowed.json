@@ -1,0 +1,97 @@
+{
+	"description": "A delivery reserves seq 6 and crashes before its row, so its key never reaches recent. The sender's retry (same key) isn't a replay and stores seq 7.",
+	"platforms": [
+		"emdash"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 0,
+			"seq": 5,
+			"readMark": 5,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"recent": []
+		},
+		"rows": [],
+		"markers": [],
+		"rate": 0,
+		"committed": null
+	},
+	"steps": [
+		{
+			"op": "check",
+			"delivery": "a",
+			"now": "2026-12-01T12:00:00.000Z",
+			"recordId": 7,
+			"expect": {
+				"decision": "store"
+			}
+		},
+		{
+			"op": "reserve",
+			"delivery": "a",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"seq": 6
+			}
+		},
+		{
+			"op": "crash",
+			"delivery": "a"
+		},
+		{
+			"op": "replayCheck",
+			"deliveryKey": "k1",
+			"expect": {
+				"replay": false
+			}
+		},
+		{
+			"op": "record",
+			"now": "2026-12-01T12:00:05.000Z",
+			"recordId": 7,
+			"deliveryKey": "k1",
+			"expect": {
+				"result": "stored",
+				"seq": 7
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 2,
+			"seq": 7,
+			"readMark": 5,
+			"inflight": [
+				{
+					"seq": 6,
+					"at": "2026-12-01T12:00:00.000Z"
+				}
+			],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": "2026-12-01T12:00:05.000Z",
+			"recent": [
+				"k1"
+			]
+		},
+		"rows": [
+			{
+				"seq": 7,
+				"recordId": 7,
+				"receivedAt": "2026-12-01T12:00:05.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 7,
+				"seq": 7
+			}
+		],
+		"rate": 1
+	}
+}

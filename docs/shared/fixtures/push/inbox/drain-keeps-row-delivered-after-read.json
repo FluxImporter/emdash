@@ -1,0 +1,110 @@
+{
+	"description": "7 was read at seq 7 and hinted again after the read (seq 9). The drain up to 8 deletes the first row and keeps the second.",
+	"platforms": [
+		"emdash",
+		"wordpress"
+	],
+	"sourceId": "source-woo",
+	"now": "2026-12-01T12:00:00.000Z",
+	"before": {
+		"meta": {
+			"count": 4,
+			"seq": 9,
+			"readMark": 8,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"recent": []
+		},
+		"rows": [
+			{
+				"seq": 6,
+				"recordId": 5,
+				"receivedAt": "2026-12-01T11:30:00.000Z"
+			},
+			{
+				"seq": 7,
+				"recordId": 7,
+				"receivedAt": "2026-12-01T11:35:00.000Z"
+			},
+			{
+				"seq": 8,
+				"recordId": 6,
+				"receivedAt": "2026-12-01T11:40:00.000Z"
+			},
+			{
+				"seq": 9,
+				"recordId": 7,
+				"receivedAt": "2026-12-01T11:59:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 5,
+				"seq": 6
+			},
+			{
+				"recordId": 6,
+				"seq": 8
+			},
+			{
+				"recordId": 7,
+				"seq": 9
+			}
+		],
+		"rate": 0,
+		"committed": {
+			"startedAt": "2026-12-01T11:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z",
+			"configHash": "14cf3955da2a0bab1963c2325f73a6e405f3eea97a8f4c156410b9e1b0d62710",
+			"count": 3,
+			"inboxMark": 8
+		}
+	},
+	"steps": [
+		{
+			"op": "drain",
+			"now": "2026-12-01T12:00:00.000Z",
+			"expect": {
+				"deleted": 3,
+				"count": 1,
+				"overflow": false
+			}
+		}
+	],
+	"after": {
+		"meta": {
+			"count": 1,
+			"seq": 9,
+			"readMark": 8,
+			"inflight": [],
+			"overflow": false,
+			"overflowSeq": 0,
+			"lastDeliveryAt": null,
+			"recent": []
+		},
+		"rows": [
+			{
+				"seq": 9,
+				"recordId": 7,
+				"receivedAt": "2026-12-01T11:59:00.000Z"
+			}
+		],
+		"markers": [
+			{
+				"recordId": 5,
+				"seq": 6
+			},
+			{
+				"recordId": 6,
+				"seq": 8
+			},
+			{
+				"recordId": 7,
+				"seq": 9
+			}
+		],
+		"rate": 0
+	}
+}
