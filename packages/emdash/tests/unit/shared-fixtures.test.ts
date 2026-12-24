@@ -2188,12 +2188,67 @@ function pushVerify(
 	return "invalid";
 }
 
-function pushDeliveryKey(receiver: string, headers: Record<string, string>, body: Buffer) {
+/** Section 11.7's `deliveryId({ headers, bodySha256 })`: synchronous, the core having hashed the body once. */
+function pushDeliveryKey(
+	receiver: string,
+	input: { headers: Record<string, string>; bodySha256: string },
+): string | null {
+	const { headers } = input;
 	if (receiver === "shopify") {
 		return headers["x-shopify-webhook-id"] ?? headers["x-shopify-event-id"] ?? null;
 	}
 	const id = headers["x-wc-webhook-delivery-id"];
-	return id === undefined ? null : `${id}:${createHash("sha256").update(body).digest("hex")}`;
+	return id === undefined ? null : `${id}:${input.bodySha256}`;
+}
+
+/** Section 11.7's `hints`, answering "unreadable" where a receiver throws. */
+function pushHints(
+	receiver: string,
+	headers: Record<string, string>,
+	text: string,
+	config: Record<string, unknown>,
+): (string | number)[] | "unreadable" {
+	// Each object's `id` as written (the reviver's `this` is the object holding the key).
+	const idSources = new WeakMap<object, string>();
+	let body: unknown;
+	try {
+		body = JSON.parse(text, function (this: object, key, value, context?: { source?: string }) {
+			if (key === "id" && context?.source !== undefined) idSources.set(this, context.source);
+			return value;
+		});
+	} catch {
+		return "unreadable";
+	}
+	const object =
+		typeof body === "object" && body !== null && !Array.isArray(body)
+			? (body as Record<string, unknown>)
+			: null;
+	if (receiver === "shopify") {
+		const types: Record<string, string> = { products: "Product", collections: "Collection" };
+		const [resource, action] = (headers["x-shopify-topic"] ?? "").split("/");
+		const type = types[resource ?? ""];
+		if (!type || !["create", "update", "delete"].includes(action ?? "")) return [];
+		if (resource !== config.resource) return [];
+		const domain = headers["x-shopify-shop-domain"];
+		if (domain !== undefined && domain.toLowerCase() !== config.shop) return [];
+		if (object === null) return "unreadable";
+		const gid = object.admin_graphql_api_id;
+		if (typeof gid === "string" && new RegExp(`^gid://shopify/${type}/[0-9]+$`).test(gid))
+			return [gid];
+		const digits = idSources.get(object);
+		if (typeof object.id === "number" && digits !== undefined && /^[1-9][0-9]*$/.test(digits)) {
+			return [`gid://shopify/${type}/${digits}`];
+		}
+		return "unreadable";
+	}
+	const topics = ["product.created", "product.updated", "product.deleted", "product.restored"];
+	if (!topics.includes(headers["x-wc-webhook-topic"] ?? "")) return [];
+	if (object === null) return "unreadable";
+	const positive = (v: unknown): v is number => Number.isInteger(v) && (v as number) > 0;
+	if (!positive(object.id)) return "unreadable";
+	if (object.type === "variation")
+		return positive(object.parent_id) ? [object.parent_id] : "unreadable";
+	return [object.id];
 }
 
 const PUSH_RECEIVE_CASES = [
@@ -2220,6 +2275,11 @@ const PUSH_RECEIVE_CASES = [
 	"inbox-full-202-overflow",
 	"paused-schedule-not-marked",
 	"busy-run-deferred",
+	"unresolved-secret-401",
+	"push-off-401",
+	"malformed-to-401",
+	"replayed-over-cap-200-no-overflow",
+	"topic-names-no-record-202",
 ];
 const PUSH_HINT_CASES = [
 	"shopify-products-update",
@@ -2228,6 +2288,13 @@ const PUSH_HINT_CASES = [
 	"woo-product-updated",
 	"woo-variation-updated-maps-to-parent",
 	"woo-product-deleted",
+	"shopify-other-resource-topic-no-record",
+	"shopify-gid-wrong-type-uses-id",
+	"shopify-not-an-object-unreadable",
+	"shopify-other-shop-no-record",
+	"woo-deleted-before-delivery-unreadable",
+	"woo-variation-parent-zero-unreadable",
+	"woo-unknown-topic-no-record",
 ];
 const PUSH_INBOX_CASES = [
 	"record-new",
@@ -2250,6 +2317,10 @@ const PUSH_INBOX_CASES = [
 	"late-row-write-sets-overflow",
 	"sweep-unread-means-above-committed-inbox-mark",
 	"rate-counter-counts-stored-hints-only",
+	"push-off-keeps-seq",
+	"overflow-during-busy-run-remarked",
+	"failed-run-remarks-nothing",
+	"overflow-pending-takes-no-seq",
 ];
 const PUSH_SECRETS = [
 	"test-shopify-client-secret-not-real",
@@ -2297,6 +2368,7 @@ describe("push/ (Wave 5: webhook push)", () => {
 				"woocommerce-ping",
 				"woocommerce-previous-within-24h",
 				"woocommerce-previous-after-24h",
+				"shopify-non-canonical-base64",
 			]),
 		);
 		for (const v of vectors) {
@@ -2327,9 +2399,11 @@ describe("push/ (Wave 5: webhook push)", () => {
 			const body = pushBody(c.request.body);
 			expect(c.request.headers["content-length"], name).toBe(String(body.length));
 			for (const text of expected.absent) expect(text.length, name).toBeGreaterThan(0);
-			if (c.source === null) {
+			if (c.source === null || c.secrets.current === null || c.source.config.push !== true) {
+				// No source, an unresolved secret, or push off: 401 as step 2 answers, before any HMAC.
 				expect(expected.status, name).toBe(401);
 				expect(expected.hmac, name).toBe(false);
+				expect(expected.unverified, name).toBe(c.before.unverified);
 				continue;
 			}
 			const rotated = c.source.pushRotatedAt;
@@ -2355,9 +2429,14 @@ describe("push/ (Wave 5: webhook push)", () => {
 				expect(expected.unverified, name).toBe(c.before.unverified + 1);
 				continue;
 			}
-			const key = pushDeliveryKey(c.source.kind, c.request.headers, body);
+			const bodySha256 = createHash("sha256").update(body).digest("hex");
+			const key = pushDeliveryKey(c.source.kind, { headers: c.request.headers, bodySha256 });
 			const ring = expected.meta?.recent ?? [];
 			if (expected.status === 200) {
+				expect(expected.rows, name).toEqual([]);
+				expect(expected.marks, name).toEqual([]);
+			} else if (JSON.stringify(expected.meta) === JSON.stringify(c.before.meta)) {
+				// A delivery naming no record records nothing, not even its key.
 				expect(expected.rows, name).toEqual([]);
 				expect(expected.marks, name).toEqual([]);
 			} else {
@@ -2376,15 +2455,27 @@ describe("push/ (Wave 5: webhook push)", () => {
 		expect(all).not.toMatch(/shpss_|shpat_|shpca_/);
 		for (const name of PUSH_RECEIVE_CASES) {
 			const c = readPush(`receive/${name}.json`);
-			if (c.secrets === null) continue;
+			if (c.secrets === null || c.secrets.current === null) continue;
 			expect(PUSH_SECRETS, name).toContain(c.secrets.current);
 			expect(c.expected.absent, name).toEqual(expect.arrayContaining(PUSH_SECRETS));
+		}
+	});
+
+	it("hint cases: section 11.7's rules give each expected answer", () => {
+		for (const name of PUSH_HINT_CASES) {
+			const c = readPush(`hints/${name}.json`);
+			const answer = pushHints(c.receiver, c.headers, c.body, c.config);
+			expect(answer, name).toEqual(c.expected.error ?? c.expected.recordIds);
 		}
 	});
 
 	it("hint cases: record IDs typed as the connector's ID key", () => {
 		for (const name of PUSH_HINT_CASES) {
 			const c = readPush(`hints/${name}.json`);
+			if (c.expected.error !== undefined) {
+				expect(c.expected.error, name).toBe("unreadable");
+				continue;
+			}
 			for (const id of c.expected.recordIds) {
 				if (c.receiver === "shopify") {
 					expect(id, name).toMatch(/^gid:\/\/shopify\/(Product|Collection)\/[0-9]+$/);
@@ -2411,12 +2502,20 @@ describe("push/ (Wave 5: webhook push)", () => {
 			"fail",
 			"drain",
 			"sweep",
+			"pushOff",
+			"runEnd",
 		]);
 		for (const name of PUSH_INBOX_CASES) {
 			const c = readPush(`inbox/${name}.json`);
 			const ops: string[] = c.steps.map((s: { op: string }) => s.op);
 			for (const op of ops) expect(known.has(op), `${name}: ${op}`).toBe(true);
 			if (ops.some((op) => phases.has(op))) expect(c.platforms, name).toEqual(["emdash"]);
+			for (const step of c.steps) {
+				// Section 11.7: never a re-mark after a failed run, or while the cached licence is inactive.
+				if (step.op === "runEnd" && (step.outcome !== "committed" || step.licence !== "active")) {
+					expect(step.expect.remark, name).toBe(false);
+				}
+			}
 			const { after } = c;
 			if (after.rows !== null) {
 				const seqs = after.rows.map((r: { seq: number }) => r.seq);

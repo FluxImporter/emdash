@@ -94,7 +94,8 @@
 			"test-shopify-client-secret-not-real",
 			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 			"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
-			"AYz03k5yKYl+t1fVVAsQ021r0T6b5Wt8H55eGgkW89E="
+			"AYz03k5yKYl+t1fVVAsQ021r0T6b5Wt8H55eGgkW89E=",
+			"Zml4dHVyZS1wdXNoLWlkMQ"
 		]
 	}
 }

@@ -9,7 +9,8 @@
 	},
 	"headers": {
 		"content-type": "application/json",
-		"x-shopify-topic": "products/update"
+		"x-shopify-topic": "products/update",
+		"x-shopify-shop-domain": "flux-fixture-shop.myshopify.com"
 	},
 	"body": "{\"id\":7710000000001,\"admin_graphql_api_id\":\"gid://shopify/Product/7710000000001\",\"updated_at\":\"2026-12-01T06:59:58-05:00\"}",
 	"expected": {

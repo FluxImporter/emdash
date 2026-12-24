@@ -1,0 +1,20 @@
+{
+	"description": "Recorded from WooCommerce 11.0.2: the product was deleted before WooCommerce built the body, so it is a REST error object with no id. It can't be read, which sets overflow.",
+	"receiver": "woocommerce",
+	"config": {
+		"store": "https://shop.example.com",
+		"consumerKey": "ck_0123456789abcdef0123456789abcdef01234567",
+		"resource": "products",
+		"push": true
+	},
+	"headers": {
+		"content-type": "application/json",
+		"x-wc-webhook-topic": "product.created",
+		"x-wc-webhook-resource": "product",
+		"x-wc-webhook-event": "created"
+	},
+	"body": "{\"code\":\"woocommerce_rest_product_invalid_id\",\"message\":\"Invalid ID.\",\"data\":{\"status\":404}}",
+	"expected": {
+		"error": "unreadable"
+	}
+}

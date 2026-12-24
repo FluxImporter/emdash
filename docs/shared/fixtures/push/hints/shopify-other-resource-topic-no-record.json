@@ -1,0 +1,19 @@
+{
+	"description": "A collections/update delivery to a products source names no record of its feed: no hint, nothing marked.",
+	"receiver": "shopify",
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "client-credentials",
+		"resource": "products",
+		"push": true
+	},
+	"headers": {
+		"content-type": "application/json",
+		"x-shopify-topic": "collections/update",
+		"x-shopify-shop-domain": "flux-fixture-shop.myshopify.com"
+	},
+	"body": "{\"id\":482865238,\"admin_graphql_api_id\":\"gid://shopify/Collection/482865238\",\"updated_at\":\"2026-12-01T06:59:58-05:00\"}",
+	"expected": {
+		"recordIds": []
+	}
+}

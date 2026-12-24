@@ -1,0 +1,19 @@
+{
+	"description": "A products/update body that is a JSON array, not an object: it can't be read.",
+	"receiver": "shopify",
+	"config": {
+		"shop": "flux-fixture-shop.myshopify.com",
+		"auth": "client-credentials",
+		"resource": "products",
+		"push": true
+	},
+	"headers": {
+		"content-type": "application/json",
+		"x-shopify-topic": "products/update",
+		"x-shopify-shop-domain": "flux-fixture-shop.myshopify.com"
+	},
+	"body": "[{\"id\":7710000000001}]",
+	"expected": {
+		"error": "unreadable"
+	}
+}

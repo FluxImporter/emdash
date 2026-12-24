@@ -1,5 +1,5 @@
 {
-	"description": "The recorded product.updated delivery for variation 24: the hint is its parent, 23. It shares its delivery ID with woo-update-202 (WooCommerce 11.0.2 gave both, a second apart in one batch, the same ID), and woo-update-202's key is already in the ring, yet this isn't a replay, since the key adds the body's hash.",
+	"description": "The recorded product.updated delivery for variation 24: the hint is its parent, 23. It shares its delivery ID with woo-update-202 (WooCommerce 11.0.2 sent both in the same second, from one webhook, with the same ID), and woo-update-202's key is already in the ring, yet this isn't a replay, since the key adds the body's hash.",
 	"now": "2026-12-01T12:00:00.000Z",
 	"licence": "active",
 	"source": {
@@ -126,7 +126,8 @@
 			"test-shopify-client-secret-not-real",
 			"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 			"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
-			"4hDH2i9NHv2kwRKup6zhEva/cPBx736mfx8QUYb7pJc="
+			"4hDH2i9NHv2kwRKup6zhEva/cPBx736mfx8QUYb7pJc=",
+			"Zml4dHVyZS1wdXNoLWlkMg"
 		]
 	}
 }

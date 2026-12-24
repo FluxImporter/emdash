@@ -60,6 +60,18 @@
 		"valid": false
 	},
 	{
+		"receiver": "shopify",
+		"name": "shopify-non-canonical-base64",
+		"source": "Flux: shopify-recipe's HMAC with the unused bits of its last base64 character set; it decodes to the same bytes but isn't the canonical encoding",
+		"secret": "test-shopify-client-secret-not-real",
+		"headers": {
+			"x-shopify-topic": "products/update",
+			"x-shopify-hmac-sha256": "tx4Xh5njww8oJ4VYH+cYDKHISGdKIFmf6ytfR7xYVZ9="
+		},
+		"body": "eyJpZCI6NzcxMDAwMDAwMDAwMSwiYWRtaW5fZ3JhcGhxbF9hcGlfaWQiOiJnaWQ6Ly9zaG9waWZ5L1Byb2R1Y3QvNzcxMDAwMDAwMDAwMSIsInVwZGF0ZWRfYXQiOiIyMDI2LTEyLTAxVDA2OjU5OjU4LTA1OjAwIn0=",
+		"valid": false
+	},
+	{
 		"receiver": "woocommerce",
 		"name": "woocommerce-recorded",
 		"source": "Recorded from WooCommerce 11.0.2: a product.updated delivery for a variation, headers and body as sent",
@@ -81,7 +93,7 @@
 	{
 		"receiver": "woocommerce",
 		"name": "woocommerce-tampered-body",
-		"source": "Flux: woocommerce-recorded's headers over the body with its price changed",
+		"source": "Flux: woocommerce-recorded's signature over the body with its price changed (content-length follows the body)",
 		"secret": "fixture-woocommerce-webhook-secret-0123456789abcdef0123456789abcdef",
 		"headers": {
 			"content-type": "application/json",
@@ -92,7 +104,7 @@
 			"x-wc-webhook-signature": "/6vNf9fnOyEpnTUzAO4S+kmfjpvJwdG8sYOs1qFsrO8=",
 			"x-wc-webhook-id": "10",
 			"x-wc-webhook-delivery-id": "dcccbf05f496847c1ca3a5a87381c1de",
-			"content-length": "2036"
+			"content-length": "2035"
 		},
 		"body": "eyJpZCI6MjQsIm5hbWUiOiJQdXNoIHZhcmlhYmxlIC0gUyIsInNsdWciOiJwdXNoLXZhcmlhYmxlLXMiLCJwZXJtYWxpbmsiOiJodHRwOlwvXC9sb2NhbGhvc3Q6OTQ1NVwvcHJvZHVjdFwvcHVzaC12YXJpYWJsZVwvP2F0dHJpYnV0ZV9zaXplPVMiLCJkYXRlX2NyZWF0ZWQiOiIyMDI2LTEyLTI0VDA5OjE1OjAxIiwiZGF0ZV9jcmVhdGVkX2dtdCI6IjIwMjYtMTItMjRUMDk6MTU6MDEiLCJkYXRlX21vZGlmaWVkIjoiMjAyNi0xMi0yNFQwOToxNToxMyIsImRhdGVfbW9kaWZpZWRfZ210IjoiMjAyNi0xMi0yNFQwOToxNToxMyIsInR5cGUiOiJ2YXJpYXRpb24iLCJzdGF0dXMiOiJwdWJsaXNoIiwiZmVhdHVyZWQiOmZhbHNlLCJjYXRhbG9nX3Zpc2liaWxpdHkiOiJ2aXNpYmxlIiwiZGVzY3JpcHRpb24iOiIiLCJzaG9ydF9kZXNjcmlwdGlvbiI6IiIsInNrdSI6IiIsInByaWNlIjoiMS4wMCIsInJlZ3VsYXJfcHJpY2UiOiIyMS4wMCIsInNhbGVfcHJpY2UiOiIiLCJkYXRlX29uX3NhbGVfZnJvbSI6bnVsbCwiZGF0ZV9vbl9zYWxlX2Zyb21fZ210IjpudWxsLCJkYXRlX29uX3NhbGVfdG8iOm51bGwsImRhdGVfb25fc2FsZV90b19nbXQiOm51bGwsIm9uX3NhbGUiOmZhbHNlLCJwdXJjaGFzYWJsZSI6dHJ1ZSwidG90YWxfc2FsZXMiOiIwIiwidmlydHVhbCI6ZmFsc2UsImRvd25sb2FkYWJsZSI6ZmFsc2UsImRvd25sb2FkcyI6W10sImRvd25sb2FkX2xpbWl0IjotMSwiZG93bmxvYWRfZXhwaXJ5IjotMSwiZXh0ZXJuYWxfdXJsIjoiIiwiYnV0dG9uX3RleHQiOiIiLCJ0YXhfc3RhdHVzIjoidGF4YWJsZSIsInRheF9jbGFzcyI6IiIsIm1hbmFnZV9zdG9jayI6ZmFsc2UsInN0b2NrX3F1YW50aXR5IjpudWxsLCJiYWNrb3JkZXJzIjoibm8iLCJiYWNrb3JkZXJzX2FsbG93ZWQiOmZhbHNlLCJiYWNrb3JkZXJlZCI6ZmFsc2UsImxvd19zdG9ja19hbW91bnQiOm51bGwsInNvbGRfaW5kaXZpZHVhbGx5IjpmYWxzZSwid2VpZ2h0IjoiIiwiZGltZW5zaW9ucyI6eyJsZW5ndGgiOiIiLCJ3aWR0aCI6IiIsImhlaWdodCI6IiJ9LCJzaGlwcGluZ19yZXF1aXJlZCI6dHJ1ZSwic2hpcHBpbmdfdGF4YWJsZSI6dHJ1ZSwic2hpcHBpbmdfY2xhc3MiOiIiLCJzaGlwcGluZ19jbGFzc19pZCI6MCwicmV2aWV3c19hbGxvd2VkIjpmYWxzZSwiYXZlcmFnZV9yYXRpbmciOiIwLjAwIiwicmF0aW5nX2NvdW50IjowLCJ1cHNlbGxfaWRzIjpbXSwiY3Jvc3Nfc2VsbF9pZHMiOltdLCJwYXJlbnRfaWQiOjIzLCJwdXJjaGFzZV9ub3RlIjoiIiwiY2F0ZWdvcmllcyI6W10sImJyYW5kcyI6W10sInRhZ3MiOltdLCJpbWFnZXMiOltdLCJhdHRyaWJ1dGVzIjpbeyJpZCI6MCwibmFtZSI6IlNpemUiLCJzbHVnIjoic2l6ZSIsIm9wdGlvbiI6IlMifV0sImRlZmF1bHRfYXR0cmlidXRlcyI6W10sInZhcmlhdGlvbnMiOltdLCJncm91cGVkX3Byb2R1Y3RzIjpbXSwibWVudV9vcmRlciI6MCwicHJpY2VfaHRtbCI6IjxzcGFuIGNsYXNzPVwid29vY29tbWVyY2UtUHJpY2UtYW1vdW50IGFtb3VudFwiPjxiZGk+PHNwYW4gY2xhc3M9XCJ3b29jb21tZXJjZS1QcmljZS1jdXJyZW5jeVN5bWJvbFwiIHRyYW5zbGF0ZT1cIm5vXCI+JiMzNjs8XC9zcGFuPjIxLjAwPFwvYmRpPjxcL3NwYW4+IiwicmVsYXRlZF9pZHMiOltdLCJtZXRhX2RhdGEiOltdLCJzdG9ja19zdGF0dXMiOiJpbnN0b2NrIiwiaGFzX29wdGlvbnMiOmZhbHNlLCJwb3N0X3Bhc3N3b3JkIjoiIiwiZ2xvYmFsX3VuaXF1ZV9pZCI6IiIsIl9saW5rcyI6eyJzZWxmIjpbeyJocmVmIjoiaHR0cDpcL1wvbG9jYWxob3N0Ojk0NTVcL3dwLWpzb25cL3djXC92M1wvcHJvZHVjdHNcLzI0IiwidGFyZ2V0SGludHMiOnsiYWxsb3ciOlsiR0VUIiwiUE9TVCIsIlBVVCIsIlBBVENIIiwiREVMRVRFIl19fV0sImNvbGxlY3Rpb24iOlt7ImhyZWYiOiJodHRwOlwvXC9sb2NhbGhvc3Q6OTQ1NVwvd3AtanNvblwvd2NcL3YzXC9wcm9kdWN0cyJ9XSwidXAiOlt7ImhyZWYiOiJodHRwOlwvXC9sb2NhbGhvc3Q6OTQ1NVwvd3AtanNvblwvd2NcL3YzXC9wcm9kdWN0c1wvMjMifV19fQ==",
 		"valid": false
@@ -136,7 +148,7 @@
 	{
 		"receiver": "woocommerce",
 		"name": "woocommerce-previous-within-24h",
-		"source": "Flux: signed with the previous secret 1 ms before its 24 hours end",
+		"source": "Flux: signed with the previous secret 1 ms before its 24 hours end. The core passes previous while now is before rotatedAt + 24 hours",
 		"secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 		"previous": {
 			"secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
@@ -160,7 +172,7 @@
 	{
 		"receiver": "woocommerce",
 		"name": "woocommerce-previous-after-24h",
-		"source": "Flux: signed with the previous secret exactly 24 hours after the rotation",
+		"source": "Flux: signed with the previous secret exactly 24 hours after the rotation. The core no longer passes previous then, so replay this vector with the current secret only",
 		"secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 		"previous": {
 			"secret": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",

@@ -634,15 +634,18 @@ more are generated, not stored (below).
 
 | File | Holds |
 | --- | --- |
-| `signatures.json` | `[{ receiver, name, source, secret, previous?, now?, headers, body, valid }]`: whether `verify` passes `body` (base64) with `headers` and the secrets. `previous` is `{ secret, rotatedAt }` and `now` the clock, for the rotation vectors: the core passes the previous secret only while `now` is before `rotatedAt` + 24 hours (`connectors.md` §11.7, "Secrets"), so a vector whose 24 hours are over is replayed with `previous: null`. `valid` is `true`, `false`, or `"ping"` (`verify` answers `"ping"`). Shopify: Flux's vector by the documented recipe (Shopify publishes none), a tampered body, the header name in another case, a hex digest, an empty secret. WooCommerce: a recorded delivery, a tampered body, the recorded ping, the current secret during the 24 hours, the previous one 1 ms before they end (valid) and exactly when they end (invalid). |
+| `signatures.json` | `[{ receiver, name, source, secret, previous?, now?, headers, body, valid }]`: whether `verify` passes `body` (base64) with `headers` and the secrets. `previous` is `{ secret, rotatedAt }` and `now` the clock, for the rotation vectors: the core passes the previous secret only while `now` is before `rotatedAt` + 24 hours (`connectors.md` §11.7, "Secrets"), so a vector whose 24 hours are over is replayed with `previous: null`. `valid` is `true`, `false`, or `"ping"` (`verify` answers `"ping"`). Shopify: Flux's vector by the documented recipe (Shopify publishes none), a tampered body, the header name in another case, a hex digest, an empty secret, and a non-canonical base64 of the right bytes (invalid: the comparison is of strings). WooCommerce: a recorded delivery, a tampered body, the recorded ping, the current secret during the 24 hours, the previous one 1 ms before they end (valid) and exactly when they end (invalid). |
 | `hints/<case>.json` | `{ description, receiver, config, headers, body, expected }`: `expected` is `{ "recordIds": [...] }` (typed as the connector's ID key) or `{ "error": "unreadable" }`. |
 | `receive/<case>.json` | One delivery through the route (below). |
 | `inbox/<case>.json` | One inbox script (below). |
 
 **Hint cases**: `shopify-products-update` (the GID from `admin_graphql_api_id`), `shopify-products-delete-id-only`
 (`gid://shopify/Product/<id>`, the ID past 2^53 kept to the digit), `shopify-collections-delete-id-only`,
-`woo-product-updated`, `woo-variation-updated-maps-to-parent` (recorded: variation 24's delivery hints 23) and
-`woo-product-deleted`.
+`shopify-other-resource-topic-no-record` (`[]`), `shopify-gid-wrong-type-uses-id`, `shopify-not-an-object-unreadable`,
+`shopify-other-shop-no-record` (`[]`), `woo-product-updated`, `woo-variation-updated-maps-to-parent` (recorded:
+variation 24's delivery hints 23), `woo-product-deleted`, `woo-deleted-before-delivery-unreadable` (recorded: the
+REST error body), `woo-variation-parent-zero-unreadable` (recorded: variation 25 deleted before its body was built)
+and `woo-unknown-topic-no-record` (`[]`).
 
 **Receive cases**: `{ description, now, licence, source, secrets, before, request, expected }`.
 
@@ -657,9 +660,10 @@ more are generated, not stored (below).
 - `request`: `{ method, query, headers, body }`, headers lower-case, as they reach the receiver.
 - `expected`: `status` and `body` (the answer, byte for byte); `hmac` (whether any HMAC was computed); `rows` (the rows
   added, `[{ seq, recordId, receivedAt }]`); `meta`, `markers`, `rate` and `unverified` after (the whole meta record and
-  marker list; `meta: null` means none was written); `marks` (`[{ schedule, result, dueAt }]`, `result` one of
+  marker list; `meta: null` means none was written, which WordPress, whose meta row always exists, reads as
+  "unchanged from `before`", and a `before.meta` of `null` as the default counters); `marks` (`[{ schedule, result, dueAt }]`, `result` one of
   `marked`, `deferred`, `busy`, `paused`); `log: "warning"` when a warning is logged; and `absent`, texts that must
-  appear in no answer, log line, error or warning (the secrets and the request's signature).
+  appear in no answer, log line, error or warning (the secrets, the request's signature and the source's `pushId`).
 
 The cases: `unknown-push-id-401`, `bad-signature-401`, `unverified-flood-1mib-valid-202`,
 `unverified-over-limit-over-1mib-401-no-hmac`, `replayed-delivery-200-no-mark`, `shopify-stale-triggered-at-200`,
@@ -668,7 +672,9 @@ The cases: `unknown-push-id-401`, `bad-signature-401`, `unverified-flood-1mib-va
 `woo-update-202`, `woo-variation-update-202` (it shares `woo-update-202`'s delivery ID, as WooCommerce sent them, and
 isn't a replay), `verified-over-rate-202-overflow`, `shopify-over-1mib-202-overflow`, `unreadable-body-202-overflow`
 (the recorded REST error body of a product deleted before delivery), `licence-lapsed-202-held-not-marked`,
-`licence-cache-missing-202-held`, `inbox-full-202-overflow`, `paused-schedule-not-marked` and `busy-run-deferred`.
+`licence-cache-missing-202-held`, `inbox-full-202-overflow`, `paused-schedule-not-marked`, `busy-run-deferred`,
+`unresolved-secret-401` (no HMAC), `push-off-401`, `malformed-to-401`, `replayed-over-cap-200-no-overflow` (the
+replay check comes before the cap) and `topic-names-no-record-202`.
 
 WordPress replays the receive cases through its own route URL (`/wp-json/flux-importer-pro/v1/push/<pushId>` instead
 of `?to=`), with the meta record's names in snake case, without `inflight`, and ignoring `markers` (it has none,
@@ -694,9 +700,14 @@ of `?to=`), with the meta record's names in snake case, without `inflight`, and 
     (`expect`: `{ rows, ids }`, the rows read up to `readMark` and the distinct IDs in `seq` order); `plan`
     `{ fullDue }` (`expect.kind`: `full`, `hint-only` or `list`);
   - `commit` `{ state }`: the fetch committed with that state; `fail`: it failed or was refused, committing nothing;
-  - `drain` `{ now }` (`expect`: `{ deleted, count, overflow }`) and `sweep` `{ now }` (the same).
+  - `drain` `{ now }` (`expect`: `{ deleted, count, overflow }`) and `sweep` `{ now }` (the same);
+  - `pushOff` `{ now }`: push turned off (`expect.deleted`, the rows deleted; `connectors.md` §11.7, "Turning push
+    off");
+  - `runEnd` `{ outcome, licence }`: the run ended (`outcome` `committed` or `failed`, `licence` what
+    `licenceCached` reads); `expect.remark` is whether the end-of-run re-mark marks the schedules.
 - `after`: `{ meta, rows, markers, rate }` once every step has run (`rows: null` when `before.rows` is, meaning no row
-  was added).
+  was added; `rate`, like `before.rate`, is the counter of the case's `now` minute, so a hint stored in a later minute
+  doesn't move it).
 
 The cases: `record-new`, `record-pending-key-adds-nothing`, `record-after-read-appends`,
 `record-concurrent-same-id-coalesced-on-read`, `record-at-10000-sets-overflow`, `drain-up-to-mark`,
@@ -704,4 +715,5 @@ The cases: `record-new`, `record-pending-key-adds-nothing`, `record-after-read-a
 `sweep-unread-sets-overflow`, `refused-fetch-drains-nothing`, `overflow-cleared-after-full`,
 `no-hints-lists-and-reuses`, `one-hint-hint-only`, `row-landing-after-begin-read-not-drained`,
 `crash-before-row-retry-not-swallowed`, `stale-inflight-dropped-after-60s`, `late-row-write-sets-overflow`,
-`sweep-unread-means-above-committed-inbox-mark` and `rate-counter-counts-stored-hints-only`.
+`sweep-unread-means-above-committed-inbox-mark`, `rate-counter-counts-stored-hints-only`, `push-off-keeps-seq`,
+`overflow-during-busy-run-remarked`, `failed-run-remarks-nothing` and `overflow-pending-takes-no-seq`.

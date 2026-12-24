@@ -9,7 +9,8 @@
 	},
 	"headers": {
 		"content-type": "application/json",
-		"x-shopify-topic": "collections/delete"
+		"x-shopify-topic": "collections/delete",
+		"x-shopify-shop-domain": "flux-fixture-shop.myshopify.com"
 	},
 	"body": "{\"id\":482865238}",
 	"expected": {
