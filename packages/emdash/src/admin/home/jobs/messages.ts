@@ -141,11 +141,6 @@ export const M = {
 		id: "fluximporter.home-jobs.scheduled",
 		message: "The schedule runs this job; its status updates here.",
 	},
-	/** After a row's first warnings, how many more the job has. */
-	moreWarnings: {
-		id: "fluximporter.home-jobs.more-warnings",
-		message: "And {count} more",
-	},
 } satisfies Record<string, Msg>;
 
 /** The summary line's counts (Jobs.dc.html: "23 imports · 1 running · 1 failed"). */

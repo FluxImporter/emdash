@@ -18,8 +18,6 @@ import type {
 
 export const RECORD_PAGE = 10;
 export const WARNINGS_SHOWN = 10;
-/** The most job warnings a Jobs list row carries; `warningCount` says how many there are. */
-export const LIST_WARNINGS_SHOWN = 3;
 export const CHANGES_SHOWN = 20;
 export const ERRORS_SHOWN = 5;
 export const NAMES_SHOWN = 5;
@@ -316,12 +314,12 @@ export interface JobListItem {
 	 */
 	staged?: true;
 	/**
-	 * The job's first warnings, redacted and cut as `JobSummary.warnings` are, and how many it
-	 * has: a fetch's (connectors.md D49), the publish warning (§2.18.5), a file's. So a
-	 * schedule's, an agent's or a re-run's warnings show on the Jobs tab. Absent without any.
+	 * Every warning of the job, each redacted and cut as `JobSummary.warnings` are: the publish
+	 * warning (§2.18.5), a fetch's (at most 20, connectors.md D49), a file's, and those the run
+	 * adds. So a schedule's, an agent's or a re-run's warnings show on the Jobs tab. Absent
+	 * without any.
 	 */
 	warnings?: string[];
-	warningCount?: number;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -434,12 +432,7 @@ export function listItem(
 		...(job.error === null ? {} : { errorCode: job.error.code }),
 		...(children === undefined ? {} : { children }),
 		...(staged ? { staged: true as const } : {}),
-		...(warnings.length === 0
-			? {}
-			: {
-					warnings: warnings.slice(0, LIST_WARNINGS_SHOWN).map(shown),
-					warningCount: warnings.length,
-				}),
+		...(warnings.length === 0 ? {} : { warnings: warnings.map(shown) }),
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
 	};

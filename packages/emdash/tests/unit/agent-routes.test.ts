@@ -567,6 +567,25 @@ describe("the M6c agent routes", () => {
 			expect(await warningsOf(unguarded.id)).toContain(WORDPRESS_PUBLISH_WARNING);
 		});
 
+		it("the real run of a guarded template's one-key dry run counts as guarded too", async () => {
+			const guarded = await saveGuarded();
+			const dry = await create({
+				sourceId: "S1",
+				templateId: guarded,
+				dryRun: true,
+				publish: true,
+				onlyKey: "A",
+			});
+			for (let i = 0; i < 20 && (await storedJob(dry.id))?.status !== "completed"; i++) {
+				await plugin.routes["jobs/next"]!.handler(context({ id: dry.id }));
+			}
+			expect((await storedJob(dry.id))?.status).toBe("completed");
+			// The engine stores the dry run's missing limit as false; the real run is still guarded.
+			const real = await create({ dryRunOf: dry.id, dryRun: false });
+			expect(real.onlyKey).toBe("A");
+			expect(await warningsOf(real.id)).not.toContain(WORDPRESS_PUBLISH_WARNING);
+		});
+
 		it("a template is guarded only by the filter the wizard inserted, until it is edited", async () => {
 			const guarded = await saveGuarded();
 			const safe = await create({

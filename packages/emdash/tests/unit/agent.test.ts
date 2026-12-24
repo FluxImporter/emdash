@@ -814,10 +814,7 @@ describe("importDryRun: jobs/create's dryRunOf (Task 34 fix 1, Ruling 38)", () =
 
 	it("builds the real run from the dry run's own file, revision, missing limit and onlyKey", async () => {
 		const { imports, jobs, requests } = await importSetup(owned);
-		await jobs.put(
-			"D1",
-			sourceDryRun({ missingLimit: { maxPercent: 10 }, onlyKey: "SKU-1", minRecords: 3 }),
-		);
+		await jobs.put("D1", sourceDryRun({ missingLimit: { maxPercent: 10 }, minRecords: 3 }));
 		const job = await importDryRun(imports, { dryRunOf: "D1" });
 		expect(requests).toEqual([
 			{
@@ -832,13 +829,18 @@ describe("importDryRun: jobs/create's dryRunOf (Task 34 fix 1, Ruling 38)", () =
 				budgetMs: 3000,
 				missing: { maxPercent: 10 },
 				minRecords: 3,
-				onlyKey: "SKU-1",
 				feedSourceId: "S1",
 				linkSourceId: "S1",
 			},
 		]);
 		expect(job).toMatchObject({ id: "R1", dryRun: false, dryRunOf: "D1" });
 		expect(await jobs.get("D1")).toMatchObject({ startedAs: "R1" });
+		// A one-key dry run's `missingLimit: false` is the engine's, not an override: left out, so
+		// the publish guard reads the template (Task 12 N4); `onlyKey` turns the phase off anyway.
+		await jobs.put("D2", sourceDryRun({ id: "D2", missingLimit: false, onlyKey: "SKU-1" }));
+		await importDryRun(imports, { dryRunOf: "D2" });
+		expect(requests[1]).toMatchObject({ dryRunOf: "D2", onlyKey: "SKU-1" });
+		expect(requests[1]).not.toHaveProperty("missing");
 	});
 
 	it("imports an XLSX dry run's workbook, an inline template, and a missing phase turned off", async () => {

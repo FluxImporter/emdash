@@ -160,22 +160,20 @@ function Name(props: { item: JobListItem; name: string }) {
 }
 
 /**
- * The job's warnings behind a "3 warnings" toggle (connectors.md D49): a fetch's, the publish
- * warning, a file's. The row carries the first few; "And 2 more" counts the rest. Nothing
- * without any.
+ * The job's warnings behind a "3 warnings" toggle (connectors.md D49): the publish warning, a
+ * fetch's, a file's and those its run added, all of them. Nothing without any.
  */
 function Warnings(props: { item: JobListItem }) {
-	const t = useT();
 	const tn = useTn();
 	const [open, setOpen] = useState(false);
-	const { warnings = [], warningCount = 0 } = props.item;
-	if (warningCount === 0) return null;
+	const { warnings = [] } = props.item;
+	if (warnings.length === 0) return null;
 	return (
 		<Collapsible.Root open={open} onOpenChange={setOpen}>
 			<Collapsible.Trigger className="inline-flex items-center gap-1 text-sm text-kumo-default">
 				{open ? <CaretDownIcon aria-hidden="true" /> : <CaretRightIcon aria-hidden="true" />}
 				<WarningIcon aria-hidden="true" className="shrink-0 text-kumo-warning" />
-				{tn(N.warnings, warningCount)}
+				{tn(N.warnings, warnings.length)}
 			</Collapsible.Trigger>
 			<Collapsible.Panel>
 				<ul className="mt-1 flex max-w-96 flex-col gap-1 text-sm break-words">
@@ -183,11 +181,6 @@ function Warnings(props: { item: JobListItem }) {
 						// biome-ignore lint/suspicious/noArrayIndexKey: the list never reorders.
 						<li key={n}>{warning}</li>
 					))}
-					{warningCount > warnings.length ? (
-						<li className="text-kumo-subtle">
-							{t(M.moreWarnings, { count: warningCount - warnings.length })}
-						</li>
-					) : null}
 				</ul>
 			</Collapsible.Panel>
 		</Collapsible.Root>

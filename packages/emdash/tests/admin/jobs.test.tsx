@@ -198,8 +198,9 @@ describe("JobsTab", () => {
 						"Collection prints has more than 250 products; only the first 250 are listed",
 						"Shopify answered with API version 2027-01",
 						"Third",
+						"Fourth",
+						"Nothing was unpublished: the feed lost too many entries",
 					],
-					warningCount: 5,
 				}),
 				row({ id: "J2" }),
 			]),
@@ -218,8 +219,11 @@ describe("JobsTab", () => {
 				"Collection prints has more than 250 products; only the first 250 are listed",
 			),
 		).toBeVisible();
+		// Every warning, the late runtime ones included.
 		expect(within(first!).getByText("Third")).toBeVisible();
-		expect(within(first!).getByText("And 2 more")).toBeVisible();
+		expect(
+			within(first!).getByText("Nothing was unpublished: the feed lost too many entries"),
+		).toBeVisible();
 	});
 
 	it("opens with a summary line: the exact total, running and failed once every row is loaded", async () => {

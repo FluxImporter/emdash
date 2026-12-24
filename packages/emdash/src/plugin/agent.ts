@@ -290,7 +290,11 @@ function importRequest(dryRun: Job, id: string, input: ImportInput, resolved: Re
 		publish: dryRun.publish,
 		batchSize: input.batchSize ?? dryRun.batchSize,
 		budgetMs: input.budgetMs ?? dryRun.budgetMs,
-		...(dryRun.missingLimit === undefined ? {} : { missing: dryRun.missingLimit }),
+		// A one-key dry run's limit is the engine's own `false` (its phase is off), not an override:
+		// left out, so a guarded template's real run stays guarded (Task 12 N4).
+		...(dryRun.missingLimit === undefined || dryRun.onlyKey !== undefined
+			? {}
+			: { missing: dryRun.missingLimit }),
 		...(dryRun.minRecords === undefined ? {} : { minRecords: dryRun.minRecords }),
 		...(dryRun.onlyKey === undefined ? {} : { onlyKey: dryRun.onlyKey }),
 		...(dryRun.origin === "wizard" ? { origin: "wizard" as const } : {}),
