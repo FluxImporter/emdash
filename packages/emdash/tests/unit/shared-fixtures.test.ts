@@ -744,6 +744,9 @@ const WAVE_5_WXR_CASES = [
 	"undeclared-prefix",
 	"leading-whitespace",
 	"control-characters",
+	"crlf-line-ends",
+	"depth-64",
+	"depth-over-64",
 ];
 const WAVE_5_MIRROR_CASES = [
 	"first-fetch",

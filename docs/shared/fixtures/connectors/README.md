@@ -480,7 +480,7 @@ reader opens it). The others:
   exactly `items`, and the case has no `.jsonl`.
 - `<case>.jsonl`: the staged output, byte for byte, as `expected.jsonl` above (0 bytes for no records).
 
-The cases, 28: `wxr-1.2-posts` (the container's own export, whole), `wxr-1.1`, `wxr-1.0` (no `wp:author`, each term
+The cases, 31: `wxr-1.2-posts` (the container's own export, whole), `wxr-1.1`, `wxr-1.0` (no `wp:author`, each term
 twice), `pages-and-custom-type` (`page`, from a file with posts and books), `statuses-filter` (a pending post left out),
 `featured-from-thumbnail-id` (the attachment after the post), `thumbnail-id-missing-attachment`, `terms-domains`
 (keys in order of first appearance, `post_format` included, empty lists where a post has none), `custom-domain`
@@ -497,8 +497,11 @@ output), `no-items-of-type`, `undeclared-prefix` (`wxr-1.2-posts` with a channel
 `<itunes:…>` elements in an item and an `itunes:order` attribute on one of its terms, none declared: read, and
 `wxr-1.2-posts`'s output), `leading-whitespace` (`wxr-1.2-posts` after a blank line and a line of spaces, before
 `<?xml`: read, and its output), `control-characters` (`comments-approved-only` with a U+000B in the post's content
-and a U+0008 in a comment, both written as themselves: dropped, and `comments-approved-only`'s output), and the
-picker's `picker-post-types` (`post`, `page` and `book`; the attachment, a `wp_navigation` and a `nav_menu_item` left
+and a U+0008 in a comment, both written as themselves: dropped, and `comments-approved-only`'s output),
+`crlf-line-ends` (the whole of `wxr-1.2-posts` with `\r\n` line ends: its output, with `\n` in the content),
+`depth-64` (`wxr-1.2-posts` with 61 nested `<x>` elements in its first post, so the deepest element is 64 deep counting
+`rss` as 1: read, and its output), `depth-over-64` (62 of them, one deeper: `BAD_CONFIG`, "nest more than 64 deep"),
+and the picker's `picker-post-types` (`post`, `page` and `book`; the attachment, a `wp_navigation` and a `nav_menu_item` left
 out). A WXR case's state isn't pinned: `{ upload, configHash }` needs no fixture.
 
 ### `mirror/<case>/`

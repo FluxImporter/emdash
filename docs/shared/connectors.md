@@ -2152,6 +2152,10 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
   skipped (`leading-whitespace`): a theme or plugin that prints a blank line before WordPress's output puts one
   there, and WordPress's importer reads such a file. Anything else before `<?xml` still makes the declaration a parse
   error.
+- **Line ends.** As XML 1.0 says (section 2.11), `\r\n` and a lone `\r` become `\n` before anything else is read, in
+  text, CDATA and attribute values alike, so a post's content never has a `\r` from a line end (`crlf-line-ends`: the
+  whole of `wxr-1.2-posts` with `\r\n` line ends gives its output). A `&#13;` reference still gives `\r`. Attribute
+  values then have their tabs and line feeds as spaces, as XML says.
 - **The prolog.** Before parsing, the bytes before the root element are read: a `<!DOCTYPE` with an internal subset
   (`[`), an external identifier (`SYSTEM` or `PUBLIC`), or both is `BAD_CONFIG`: "This export file declares a DOCTYPE
   with entities; Flux doesn't read it". Each refusal is pinned on its own: an internal subset with nested entities
@@ -2221,6 +2225,25 @@ no read. Otherwise the file is read, and an output whose SHA-256 equals `previou
   <wp:comment_author>, "date_gmt": <wp:comment_date_gmt as above>, "content": <wp:comment_content>, "parent":
   <wp:comment_parent> }` (`comments-approved-only`, `comments-no-email-or-ip`). An item with none gives `[]`.
 - **No items** of `postType` with those statuses write an empty file (0 bytes), a success (`no-items-of-type`).
+- **Limits.** Both platforms refuse the same files:
+  - **Depth.** Elements nest at most 64 deep, the root `rss` counting as 1. An element deeper than that is
+    `BAD_CONFIG`, with a message that names the depth: "This isn't a WordPress export file (WXR): its elements nest
+    more than 64 deep" (`depth-64` is read; `depth-over-64`, one element deeper, is refused). WXR itself nests 6
+    deep; libxml allows 256 by default, so the WordPress reader checks the depth itself.
+  - **An item's kept text.** The text and CDATA the reader keeps of an item count against 8,388,608 units, one per
+    UTF-16 code unit (JavaScript's `length`; in PHP, `strlen(mb_convert_encoding($text, 'UTF-16LE', 'UTF-8')) / 2`).
+    Pass 1 keeps, of every item, its `wp:post_id`, `wp:status`, `wp:post_type` and `wp:attachment_url`, its meta keys
+    and its `_wp_attachment_image_alt` values. Pass 2 keeps, of a selected item, its fields, its term names, its meta
+    keys, the values of `_thumbnail_id` and of the configured meta keys, and, when `comments` is on, every comment's
+    `wp:comment_id`, `wp:comment_author`, `wp:comment_date_gmt`, `wp:comment_content`, `wp:comment_approved` and
+    `wp:comment_parent`, approved or not. Each `<category>` with both `domain` and `nicename` of an item a pass reads
+    (every item in pass 1, a selected one in pass 2) also counts `32` plus the lengths of its `domain` and its
+    `nicename` as written, so no number of terms passes it. Only the first of a repeated field counts, as only it
+    is kept. The count starts again at each item and in each pass; an author's fields and the channel's `link` and
+    `wp:base_blog_url` each count the same way on their own. Past the limit is `TOO_LARGE`, "An item of the export
+    file has more than 8,388,608 characters of text to read", and the whole fetch fails, not only that record. Text
+    the reader doesn't keep (an unselected item's content, an unconfigured meta value, a comment's e-mail) never
+    counts.
 - The connector declares a 240 s total, and the bytes written count against the site's limit; the upload's own limit
   is section 2.8's.
 
