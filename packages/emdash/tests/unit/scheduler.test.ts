@@ -12,6 +12,7 @@ import { activate, cronHook } from "../../src/plugin/scheduler.js";
 import {
 	PUMP_SCHEDULE,
 	PUMP_TASK,
+	PUMP_WAKE_TASK,
 	type ScheduleRow,
 	sourcePinOf,
 } from "../../src/plugin/schedules.js";
@@ -299,6 +300,12 @@ describe('cronHook (spec "Cron tasks and the hook")', () => {
 		expect(state.authors).toEqual([null]);
 		// An idle tick is not logged.
 		expect(logs).toEqual([]);
+	});
+
+	it("the pump's wake only re-arms the pump, whose tick launches the mark (Task 21 re-review 2, Minor 2)", async () => {
+		await cronHook(event(PUMP_WAKE_TASK), context());
+		expect(cron.tasks.get(PUMP_TASK)).toEqual({ schedule: PUMP_SCHEDULE });
+		expect(cron.calls).toEqual([`schedule ${PUMP_TASK} ${PUMP_SCHEDULE}`]);
 	});
 
 	it("launches a due schedule as the schedule's job, then runs its batch with no actor", async () => {

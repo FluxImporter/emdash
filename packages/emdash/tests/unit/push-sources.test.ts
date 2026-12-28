@@ -11,6 +11,7 @@ import {
 	readMeta,
 	recordHints,
 } from "../../src/plugin/push-inbox.js";
+import { pushPinOf } from "../../src/plugin/push-pin.js";
 import {
 	checkPushHooks,
 	PUSH_SWEEP_BUDGET,
@@ -40,7 +41,7 @@ import {
 	type SourceProvider,
 } from "../../src/sources/provider.js";
 import { FakeStorage, MemoryKv, MemorySettings } from "./fakes.js";
-import { testInbox, wooReceiver } from "./push-fixtures.js";
+import { testInbox, wooForm, wooReceiver } from "./push-fixtures.js";
 
 const AT = "2026-12-01T12:00:00.000Z";
 
@@ -50,6 +51,7 @@ function wooProvider() {
 	const behave: { fail?: boolean } = {};
 	const provider: SourceProvider = {
 		kind: "woocommerce",
+		form: wooForm,
 		parseConfig(config) {
 			const { store, push } = (config ?? {}) as Record<string, unknown>;
 			if (typeof store !== "string") throw new ProviderError("BAD_CONFIG", "store must be text");
@@ -92,6 +94,7 @@ function setup(hooks: Partial<PushHooks> = {}) {
 	let next = 0;
 	const push: PushHooks = {
 		receivers: { woocommerce: wooReceiver },
+		pins: { woocommerce: pushPinOf("woocommerce", wooReceiver, wooForm) },
 		onSourceSaved: vi.fn(async () => {}),
 		onSourceDeleted: vi.fn(async () => {}),
 		...hooks,
@@ -301,6 +304,28 @@ describe("push on a source's save (connectors.md §11.2, §11.6)", () => {
 				providers,
 			),
 		).toThrow(/has no verify function/);
+		// Review I1: what the pin leaves out stays inside the kind's form.
+		const bad = (receiver: Partial<typeof wooReceiver>) =>
+			checkPushHooks(
+				{ pushReceivers: { woocommerce: { ...wooReceiver, ...receiver } } },
+				providers,
+			);
+		expect(() => bad({ pushOnlyFields: "hook" as never })).toThrow(/pushOnlyFields isn't a list/);
+		expect(() => bad({ pushOnlyFields: ["store"] })).toThrow(
+			/pushOnlyFields names "store", which isn't an optional secret or secret-textarea field of its form/,
+		);
+		expect(() => bad({ pushOnlyFields: ["credentials"] })).toThrow(/names "credentials"/);
+		expect(() => bad({ toggleField: "store" })).toThrow(
+			/toggleField "store" isn't a boolean field of its form/,
+		);
+		const { form: _form, ...formlessWoo } = wooProvider().provider;
+		const formless = providerRegistry([formlessWoo]);
+		expect(() => checkPushHooks({ pushReceivers: { woocommerce: wooReceiver } }, formless)).toThrow(
+			/isn't a boolean field of its form/,
+		);
+		expect(
+			checkPushHooks({ pushReceivers: { woocommerce: wooReceiver } }, providers)?.pins.woocommerce,
+		).toMatchObject({ toggleField: "push", fields: ["push"] });
 		expect(() => checkPushHooks({ onSourceSaved: 1 as never }, providers)).toThrow(
 			/onSourceSaved isn't a function/,
 		);

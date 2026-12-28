@@ -257,7 +257,8 @@ export interface SourceKindInfo {
 	label: string;
 	form: ProviderForm | null;
 	/** Wave 5: the kind has a push receiver; the form field that turns push on. */
-	push?: { toggleField: string };
+	/** `unpinned`: the config keys push owns, left out of the source pin (connectors.md §11.6). */
+	push?: { toggleField: string; unpinned?: string[] };
 }
 
 /** A choice field's picker request: empty maps are left out. */

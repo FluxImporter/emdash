@@ -55,13 +55,16 @@ async function deliver(pushId: string, body: string, signature: string, delivery
 }
 
 describe("push on Node", () => {
-	it("names the kind's push toggle", async () => {
+	it("names the kind's push toggle and the keys push owns", async () => {
 		const kinds = await client.plugin<{ kinds: { kind: string; push?: unknown }[] }>(
 			"sources/kinds",
 			{},
 		);
 		expect(kinds.kinds).toContainEqual(
-			expect.objectContaining({ kind: "fakepush", push: { toggleField: "push" } }),
+			expect.objectContaining({
+				kind: "fakepush",
+				push: { toggleField: "push", unpinned: ["push"] },
+			}),
 		);
 	});
 

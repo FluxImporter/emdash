@@ -16,7 +16,7 @@ import {
 	type PushMeta,
 	rateKey,
 } from "../../src/plugin/push-inbox.js";
-import type { PushReceiver } from "../../src/sources/provider.js";
+import type { ProviderForm, PushReceiver } from "../../src/sources/provider.js";
 import { MemoryKv, MemoryPluginKv } from "./fakes.js";
 
 export const pushFixtures = fileURLToPath(
@@ -244,6 +244,17 @@ export const shopifyReceiver: PushReceiver = {
 			return [`gid://shopify/${type}/${digits}`];
 		throw new Error("no id");
 	},
+};
+
+/** A WooCommerce form as Pro's (`store` optional there), with the push toggle a receiver needs (§11.6). */
+export const wooForm: ProviderForm = {
+	label: "WooCommerce",
+	fields: [
+		{ name: "store", label: "Store", type: "text" },
+		{ name: "consumerKey", label: "Consumer key", type: "text" },
+		{ name: "consumerSecret", label: "Consumer secret", type: "secret" },
+		{ name: "push", label: "Push changes", type: "boolean" },
+	],
 };
 
 export const wooReceiver: PushReceiver = {
