@@ -522,7 +522,8 @@ Admin resumes or cancels it.
    `current: { jobId, claimedAt }`, conditional on `current?.jobId` being what step 2 read
    (Ruling 34). A lost compare-and-set re-reads and repeats this step, at most 5 times.
    *Amended by Ruling 77* (a claim whose job finished is replaced; one whose job is unfinished is
-   in flight however old) *and Ruling 78* (a launch whose claim was lost cancels its job).
+   in flight however old), *Ruling 78* (a launch whose claim was lost cancels its job) *and Ruling
+   90* (after a claim that applies, step 1 runs again, and a match is `busy` and releases the claim).
 3. **Pins and creator**, each a pause on failure (the pause also clears `current` and `due`):
    - `resolveJobTemplate(templateId, templateRevision)`: `TEMPLATE_NOT_FOUND` pauses
      `template_gone`, `TEMPLATE_CHANGED` pauses `template_changed` (Ruling 11);
@@ -708,7 +709,7 @@ more than ten due, the pump may wait for the next tick.
 | Due marks | at most 8 beside the pump and `retention` | 4 each (get, compare-and-set, pump upsert, EmDash's finish): ≤ 32 | 40 for eight, 12 for one (each event re-created `pump`) |
 | Retention | one run, hourly (Ruling 39); past 1,000 job rows each purged job costs one more query (Ruling 86), inside the same target | ≤ `RETENTION_QUERY_TARGET` 150 | 156 over 995 job rows: 150 metered and about 6 the hook makes outside the meter |
 | Pump, fixed part | fence (1), schedules read (1), finalize query (1), two finalizations (job get and compare-and-set, schedule get and compare-and-set, `clearLastImport` up to 2: ≤ 6 each), batch query (1), idle check (≤ 4, Ruling 88) | ≤ 19 | 16 when idle, before Ruling 88's query (17 after); 27 with two finalizations, one of them a failed, rolled-back job (about 9 statements) |
-| Pump unit: **one** of | a batch at the tick caps (`PUMP_QUERY_TARGET`), or a launch (busy queries 2 with Ruling 87's open-job query, schedule get and claim 2, template 1, source 1, user 1, fetch's source get and compare-and-sets ≤ 3, `jobs/create`'s reads and write ≤ 9, `lastImport` ≤ 3, result 2: about 26) | ≤ 550 | whole pump events: launches 35-45 before Ruling 87's query (36-46 after), 6 plain creates 429-453, 6 plain published updates 506-508, 3 linked updates 498-511 |
+| Pump unit: **one** of | a batch at the tick caps (`PUMP_QUERY_TARGET`), or a launch (busy queries 2 with Ruling 87's open-job query, 2 more under the claim by Ruling 90, schedule get and claim 2, template 1, source 1, user 1, fetch's source get and compare-and-sets ≤ 3, `jobs/create`'s reads and write ≤ 9, `lastImport` ≤ 3, result 2: about 28) | ≤ 550 | whole pump events: launches 35-45 before Ruling 87's query (36-46 after), 6 plain creates 429-453, 6 plain published updates 506-508, 3 linked updates 498-511 |
 | **Worst flux-import tick** | | **about 790**, under the 900 V5 must show | **691** (eight marks, two finalizations, a linked batch of three updates, retention at its budget) |
 
 The tick caps, projected from M6c's measurements (a batch costs about 240 queries plus 57 per plain
@@ -1397,6 +1398,24 @@ From the final review:
     answered 500 although the change was made, and a retried create then answered `NAME_TAKEN`. Each
     is now logged redacted through a `warn` the routes pass in (as the launch's and the pump's), the
     answer carries `nextRunAt: null` when the list failed, and reconciliation repairs the task.
+90. **A launch repeats its busy check under its claim** (hardening; not the cause of the
+    quiet-machine run 6 failure, which was a wall-clock step back that tests 7 and 11 compared
+    times across). Step 1 reads the jobs before step 2's claim. If two pump hooks overlap (one past
+    EmDash's cron timeout, or a stale task lock recovered after 10 minutes), a launch whose step 1
+    ran before the other launch created its job could claim a mark set after the other launch
+    released its claim, and start a second job. Only the schedule's own cron task (`markDue`)
+    marks without a busy check; `schedules/run`, the trigger URL and push check `routeBusy` and
+    `busyJob` first and could re-mark only through their own check-then-write gap. After a claim
+    that applies, the launch runs step 1's queries again; a match records `busy` over the mark (a
+    push mark waits a minute, any other goes) and releases its claim in one write conditional on
+    it, and no job is created. An error there releases the claim, only while the row still holds
+    it, keeping the mark, before the error goes on, so a storage error does not hold the schedule
+    for `LAUNCH_CLAIM_STALE_MS`. Cost: step 1's queries again for each started launch (`busyJob`
+    reads pages of 20, at most `BUSY_SCAN_PAGES`; `openJobOf` reads the `scheduled: "open"` pages),
+    normally 2. Edge: after a stale-claim takeover (a launch stalled over 10 minutes before
+    creating its job), the new launch's re-check sees the stalled launch's job and records `busy`,
+    and the stalled launch's `record()` then cancels that job as an orphan (Ruling 78), so neither
+    runs until the next mark. Amends "Launch" steps 1 and 2.
 
 ## Out of scope
 

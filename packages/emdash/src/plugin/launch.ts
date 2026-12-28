@@ -326,29 +326,74 @@ function logFailure(deps: LaunchDeps, id: string, code: string, e: unknown): voi
 	deps.warn(`fluximporter: schedule ${id}: launch failed (${code}): ${messageOf(e)}`);
 }
 
+/**
+ * The job that makes the schedule busy: an unfinished real import or rollback reading its source
+ * (spec Ruling 33), or its own job until the pump finalizes it, whatever its status (spec Ruling 87).
+ */
+async function busyOf(deps: LaunchDeps, row: ScheduleRow): Promise<Job | null> {
+	return (await busyJob(deps.jobs, row.sourceId)) ?? (await openJobOf(deps.jobs, row.id));
+}
+
+/**
+ * Records a busy launch over the mark it was for, while the row's claim is still `expected`; the
+ * launch's own claim, when `expected` is one, goes with it. A push mark stays, so the hints it
+ * stands for launch once the source is free (review I1), and waits a minute, so it neither blocks
+ * the other due schedules nor is written each tick (review C1); any other mark goes.
+ */
+async function recordBusy(
+	deps: LaunchDeps,
+	id: string,
+	expected: string | undefined,
+	busy: Job,
+	ownClaim: boolean,
+): Promise<void> {
+	const lastLaunch = { at: iso(deps.now()), outcome: "busy" as const, jobId: busy.id };
+	await writeSchedule(deps.schedules, id, expected, (r) => {
+		const { due: mark, current, ...rest } = r;
+		const kept = ownClaim || current === undefined ? rest : { ...rest, current };
+		// Only over a mark: a launch that consumed it keeps its record. Its own claim always goes.
+		if (!mark) return ownClaim ? { ...kept, lastLaunch } : null;
+		if (!mark.push) return { ...kept, lastLaunch };
+		return { ...kept, due: { ...mark, at: iso(deps.now() + TRIGGER_INTERVAL_MS) }, lastLaunch };
+	});
+}
+
+/** Removes the launch's claim `jobId`, only while the row still holds it; the mark stays. */
+async function releaseClaim(deps: LaunchDeps, id: string, jobId: string): Promise<void> {
+	await writeSchedule(deps.schedules, id, jobId, (r) => {
+		const { current: _claim, ...rest } = r;
+		return rest;
+	});
+}
+
 /** One launch of a due schedule (spec "Launch"), the pump's step 4. Never throws for an expected failure. */
 export async function launch(deps: LaunchDeps, due: ScheduleRow): Promise<LaunchOutcome> {
-	// 1. Busy: any unfinished real import or rollback reading the source (spec Ruling 33), or the
-	// schedule's own job until the pump finalizes it, whatever its status (spec Ruling 87).
-	const busy = (await busyJob(deps.jobs, due.sourceId)) ?? (await openJobOf(deps.jobs, due.id));
+	// 1. Busy, from the row the pump read.
+	const busy = await busyOf(deps, due);
 	if (busy !== null) {
-		const lastLaunch = { at: iso(deps.now()), outcome: "busy" as const, jobId: busy.id };
-		// Only over the mark this launch was for: a launch that consumed it keeps its record. A push
-		// mark stays, so the hints it stands for launch once the source is free (review I1), and
-		// waits a minute, so it neither blocks the other due schedules nor is written each tick
-		// (review C1).
-		await writeSchedule(deps.schedules, due.id, due.current?.jobId, (r) => {
-			const { due: mark, ...rest } = r;
-			if (!mark) return null;
-			if (!mark.push) return { ...rest, lastLaunch };
-			return { ...r, due: { ...mark, at: iso(deps.now() + TRIGGER_INTERVAL_MS) }, lastLaunch };
-		});
+		await recordBusy(deps, due.id, due.current?.jobId, busy, false);
 		return "busy";
 	}
-	// 2. Claim.
+	// 2. Claim, then the busy check again under it (spec Ruling 90): hardening for two pump ticks
+	// that overlap (a hook past EmDash's cron timeout, a stale task lock). A launch whose step 1
+	// read the jobs before the other launch created its job, and that then claims a mark the
+	// schedule's own cron task set after that launch let its claim go, sees the job here and
+	// creates none, so two launches never both create a job.
 	const jobId = deps.newId();
 	const row = await claim(deps, due.id, jobId);
 	if (row === null) return "in_flight";
+	try {
+		const late = await busyOf(deps, row);
+		if (late !== null) {
+			await recordBusy(deps, row.id, jobId, late, true);
+			return "busy";
+		}
+	} catch (e) {
+		// A storage error: the claim goes, while it is still ours, and the mark stays for the next
+		// tick, so the schedule is not held for LAUNCH_CLAIM_STALE_MS by a claim with no job.
+		await releaseClaim(deps, row.id, jobId).catch(() => undefined);
+		throw e;
+	}
 	// 3. Pins and creator, each a pause before any fetch.
 	let resolved: ResolvedTemplate;
 	try {
