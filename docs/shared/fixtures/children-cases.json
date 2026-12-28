@@ -6942,6 +6942,347 @@
 				"warnings": [],
 				"site": {}
 			}
+		},
+		{
+			"name": "the next run writes over an editor's change to a parent and a child",
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "json",
+					"records": "courses"
+				},
+				"collection": "courses",
+				"locale": "en",
+				"key": {
+					"from": "id"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"from": "title"
+					},
+					"summary": {
+						"type": "text",
+						"from": "summary"
+					}
+				},
+				"children": {
+					"sessions": {
+						"from": "sessions",
+						"collection": "sessions",
+						"key": {
+							"expr": "$parent.id & '-' & id"
+						},
+						"fields": {
+							"title": {
+								"type": "text",
+								"expr": "$parent.title & ', ' & starts"
+							},
+							"starts_at": {
+								"type": "date",
+								"from": "starts"
+							},
+							"seats": {
+								"type": "number",
+								"from": "seats"
+							}
+						},
+						"parent": "course"
+					}
+				}
+			},
+			"steps": [
+				{
+					"run": [
+						{
+							"id": "C-101",
+							"title": "Course C-101",
+							"summary": "About C-101",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								},
+								{
+									"id": "2",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							]
+						}
+					]
+				},
+				{
+					"edit": {
+						"collection": "courses",
+						"key": "C-101",
+						"data": {
+							"summary": "Edited"
+						}
+					}
+				},
+				{
+					"edit": {
+						"collection": "sessions",
+						"key": "C-101-1",
+						"data": {
+							"seats": 30
+						}
+					}
+				},
+				{
+					"run": [
+						{
+							"id": "C-101",
+							"title": "Course C-101",
+							"summary": "About C-101",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								},
+								{
+									"id": "2",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							]
+						}
+					]
+				}
+			],
+			"result": {
+				"status": "completed",
+				"rows": [
+					{
+						"key": "C-101",
+						"status": "updated",
+						"action": "update",
+						"changes": [
+							{
+								"field": "summary",
+								"before": "Edited",
+								"after": "About C-101"
+							}
+						]
+					},
+					{
+						"key": "C-101-1",
+						"status": "updated",
+						"action": "update",
+						"map": "sessions",
+						"parent": "C-101",
+						"changes": [
+							{
+								"field": "seats",
+								"before": 30,
+								"after": 12
+							}
+						]
+					},
+					{
+						"key": "C-101-2",
+						"status": "unchanged",
+						"map": "sessions",
+						"parent": "C-101"
+					}
+				],
+				"counters": {
+					"created": 0,
+					"updated": 1,
+					"unchanged": 0,
+					"locked": 0,
+					"conflict": 0,
+					"failed": 0,
+					"filtered": 0,
+					"childrenCreated": 0,
+					"childrenUpdated": 1,
+					"childrenRemoved": 0
+				},
+				"warnings": [],
+				"site": {
+					"courses": {
+						"C-101": "published"
+					},
+					"sessions": {
+						"C-101-1": "published",
+						"C-101-2": "published"
+					}
+				}
+			}
+		},
+		{
+			"name": "protectEdited keeps an editor's change to a parent and a child",
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "json",
+					"records": "courses"
+				},
+				"collection": "courses",
+				"locale": "en",
+				"key": {
+					"from": "id"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"from": "title"
+					},
+					"summary": {
+						"type": "text",
+						"from": "summary"
+					}
+				},
+				"children": {
+					"sessions": {
+						"from": "sessions",
+						"collection": "sessions",
+						"key": {
+							"expr": "$parent.id & '-' & id"
+						},
+						"fields": {
+							"title": {
+								"type": "text",
+								"expr": "$parent.title & ', ' & starts"
+							},
+							"starts_at": {
+								"type": "date",
+								"from": "starts"
+							},
+							"seats": {
+								"type": "number",
+								"from": "seats"
+							}
+						},
+						"parent": "course"
+					}
+				},
+				"rules": {
+					"protectEdited": true
+				}
+			},
+			"steps": [
+				{
+					"run": [
+						{
+							"id": "C-101",
+							"title": "Course C-101",
+							"summary": "About C-101",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								},
+								{
+									"id": "2",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							]
+						}
+					]
+				},
+				{
+					"edit": {
+						"collection": "courses",
+						"key": "C-101",
+						"data": {
+							"summary": "Edited"
+						}
+					}
+				},
+				{
+					"edit": {
+						"collection": "sessions",
+						"key": "C-101-1",
+						"data": {
+							"seats": 30
+						}
+					}
+				},
+				{
+					"run": [
+						{
+							"id": "C-101",
+							"title": "Course C-101",
+							"summary": "About C-101",
+							"sessions": [
+								{
+									"id": "1",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								},
+								{
+									"id": "2",
+									"starts": "2027-01-01T09:00:00Z",
+									"seats": 12
+								}
+							]
+						}
+					]
+				}
+			],
+			"result": {
+				"status": "completed",
+				"rows": [
+					{
+						"key": "C-101",
+						"status": "unchanged",
+						"warnings": [
+							{
+								"field": "summary",
+								"code": "field_edited",
+								"message": "Not updated: the value was changed outside the import since the import last wrote it"
+							}
+						]
+					},
+					{
+						"key": "C-101-1",
+						"status": "unchanged",
+						"map": "sessions",
+						"parent": "C-101",
+						"warnings": [
+							{
+								"field": "seats",
+								"code": "field_edited",
+								"message": "Not updated: the value was changed outside the import since the import last wrote it"
+							}
+						]
+					},
+					{
+						"key": "C-101-2",
+						"status": "unchanged",
+						"map": "sessions",
+						"parent": "C-101"
+					}
+				],
+				"counters": {
+					"created": 0,
+					"updated": 0,
+					"unchanged": 1,
+					"locked": 0,
+					"conflict": 0,
+					"failed": 0,
+					"filtered": 0,
+					"childrenCreated": 0,
+					"childrenUpdated": 0,
+					"childrenRemoved": 0
+				},
+				"warnings": [],
+				"site": {
+					"courses": {
+						"C-101": "published"
+					},
+					"sessions": {
+						"C-101-1": "published",
+						"C-101-2": "published"
+					}
+				}
+			}
 		}
 	],
 	"rollbacks": [

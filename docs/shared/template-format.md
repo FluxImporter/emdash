@@ -19,6 +19,24 @@ what WordPress needs and says how each platform treats the keys the other one ha
   `records`, `sheet`, `headerRow`, `filter`); `key`; `slug`; `fields` with their mapping types and options; `from`
   paths and `expr` (JSONata, with the same function list and limits); `taxonomies`; `publishAt`; `rules` (`mode`,
   `updateFields`, `protectEdited`, `owner`, `missing`).
+- **An editor's change on the next run** (ruling 12-28). With `rules.protectEdited` off, the default, an update writes
+  each mapping it may write (every one, or the names `rules.updateFields` lists; never `user_pass` on an existing
+  user) whose value differs from what the entry holds, so a re-import writes the feed's value over a change made
+  outside the import, even when the source's value didn't change. With it on, a mapping changed outside the import
+  since the import last wrote it keeps its value, and the record warns `field_edited`. Protection lifts once the
+  feed's value is the entry's again, or when a run without `protectEdited` writes it. A mapping the import never wrote
+  (a blank slug or an empty date at the last write, or one the template gained since) is written while nobody has
+  saved the entry since the import's last write. Once someone has, it counts as changed and stays so (EmDash's
+  `unconfirmed`), even after later runs write other mappings, until a run writes it or finds the feed's value already
+  there. On WordPress the saved check reads a post's modified time, and the written state marks such a name; a user or
+  a term keeps no such time, so there it always counts as changed. WordPress reads each mapping but skips comparing it
+  while the feed sends what it sent at the last write and the entry still holds what that write left (after kses, slug
+  uniquing and anything else WordPress did to it in that write), compares a mapped `future` status whose date has
+  passed as `publish`, and a mapped `publish` on a post scheduled ahead whose date the update leaves alone as
+  `future`, so none of these, nor its cron publishing a scheduled post, makes an update of its own. A value WordPress
+  can't read back (a destination plugin's prefixed field, a user's role) is never compared or protected there: it is
+  written whenever the feed's value changes, and a change made to it on the site is neither written over before then
+  nor warned.
 - **A blank top-level `slug` writes no slug** (ruling 12-24). The top-level `slug`'s value is read as a `slug`
   mapping reads it (`value-cases.json`): a missing path, `null`, or text that is blank after trimming is empty, and
   an empty slug writes no slug. The record doesn't fail. A new entry gets the slug its platform makes for an entry
@@ -1161,7 +1179,12 @@ Each is a template problem with the code the platform uses for a malformed templ
   this sense: its date is written.
 - **After the import.** When an editor schedules a draft the import dated, the platforms differ: EmDash publishes it
   with the imported date (its scheduler uses the scheduled time only for an entry with no date), and WordPress makes
-  the schedule the post's date. The import can't change this.
+  the schedule the post's date. The import can't change this. At the next run both keep the editor's schedule while
+  the feed's `publishedAt` stays the same. When the feed changes it on a post an editor scheduled, they differ again.
+  On WordPress the post's date is its schedule, so a record that publishes the post (the job option `publish`, or a
+  mapped `publish`) writes the feed's date, which publishes the post when that date has passed, unless
+  `rules.protectEdited` keeps the editor's date (`field_edited`), and the schedule with it; a record that leaves the
+  post scheduled keeps its date, as above. EmDash keeps its schedule apart from the published date.
 
 ### 11.4 Create, update and the record rules
 
