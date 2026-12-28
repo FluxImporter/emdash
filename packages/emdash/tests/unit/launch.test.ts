@@ -670,6 +670,46 @@ describe('launch (spec "Launch")', () => {
 		expect(row.lastLaunch).toEqual({ at: AT, outcome: "busy", jobId: "J9" });
 	});
 
+	it("releases its claim and keeps the mark when the busy check under its claim throws", async () => {
+		const t = await setup();
+		const query = t.base.jobs.query.bind(t.base.jobs);
+		let reads = 0;
+		t.base.jobs.query = async (opts) => {
+			if (++reads === 3) throw new Error("D1_ERROR: storage hiccup");
+			return query(opts);
+		};
+		await expect(launch(t.deps, await t.row())).rejects.toThrow("storage hiccup");
+		expect(t.requests).toEqual([]);
+		const row = await t.row();
+		expect(row).not.toHaveProperty("current");
+		expect(row.due).toEqual({ at: AT });
+		// The next tick launches.
+		expect(await launch(t.deps, row)).toBe("started");
+	});
+
+	it("releases its claim and keeps the mark when recording busy under its claim throws", async () => {
+		const t = await setup();
+		await t.base.jobs.put("J9", jobRow("J9", { status: "running", feedSourceId: "S1" }));
+		const query = t.base.jobs.query.bind(t.base.jobs);
+		let reads = 0;
+		t.base.jobs.query = async (opts) => {
+			reads++;
+			return reads <= 2 ? { items: [], hasMore: false } : query(opts);
+		};
+		// The claim's write applies; the next one, recordBusy's, throws once.
+		const compareAndSet = t.base.schedules.compareAndSet.bind(t.base.schedules);
+		let writes = 0;
+		t.base.schedules.compareAndSet = async (id, revision, data) => {
+			if (++writes === 2) throw new Error("D1_ERROR: storage hiccup");
+			return compareAndSet(id, revision, data);
+		};
+		await expect(launch(t.deps, await t.row())).rejects.toThrow("storage hiccup");
+		expect(t.requests).toEqual([]);
+		const row = await t.row();
+		expect(row).not.toHaveProperty("current");
+		expect(row.due).toEqual({ at: AT });
+	});
+
 	it("creates nothing from a row read before another launch consumed its mark", async () => {
 		const t = await setup();
 		const stale = await t.row();

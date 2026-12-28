@@ -96,32 +96,49 @@ function stored(id: string): unknown {
 	});
 }
 
-/** SQLite's own clock, in the `datetime('now')` form EmDash writes into `revisions.created_at`. */
-function sqliteNow(): string {
+/** The IDs of every revision of `COLL` written so far. */
+function revisionIds(): Set<string> {
 	return withDb(server.dbPath, (db) => {
-		const row = db.prepare("SELECT datetime('now') AS now").get() as { now: string };
-		return row.now;
+		const rows = db.prepare("SELECT id FROM revisions WHERE collection = ?").all(COLL) as {
+			id: string;
+		}[];
+		return new Set(rows.map((r) => r.id));
 	});
 }
 
 /**
  * Entries with an author among `slugs` (all of them when omitted), and revisions of `COLL` with
- * an author created after `since` (all of them when omitted). Preflight F4: the Admin's own
- * rollback and import write authored revisions, so step 7 counts only what came after its mark.
+ * an author that are not in `earlier` (all of them when omitted). Preflight F4: the Admin's own
+ * rollback and import write authored revisions, so step 7 counts only those written after its
+ * snapshot. By ID, not by `created_at`: the wall clock can step back mid-run (WSL does, by about
+ * 2 s), and a time mark then counts revisions written before it.
  */
-function authoredRows(slugs?: ReadonlySet<string>, since?: string): number[] {
+function authoredRows(slugs?: ReadonlySet<string>, earlier?: ReadonlySet<string>): number[] {
 	return withDb(server.dbPath, (db) => {
 		const entries = db
 			.prepare("SELECT slug FROM ec_m6b_products WHERE locale = 'en' AND author_id IS NOT NULL")
 			.all() as { slug: string | null }[];
 		const revisions = db
-			.prepare(
-				"SELECT COUNT(*) AS n FROM revisions WHERE collection = ? AND author_id IS NOT NULL AND created_at > ?",
-			)
-			.get(COLL, since ?? "") as { n: number };
+			.prepare("SELECT id FROM revisions WHERE collection = ? AND author_id IS NOT NULL")
+			.all(COLL) as { id: string }[];
 		const counted = entries.filter((e) => !slugs || (e.slug !== null && slugs.has(e.slug)));
-		return [counted.length, revisions.n];
+		return [counted.length, revisions.filter((r) => !earlier?.has(r.id)).length];
 	});
+}
+
+/** The IDs of schedule `id`'s jobs, every page of `jobs/list` for its template. */
+async function jobIdsOf(id: string, templateId: string): Promise<string[]> {
+	const ids: string[] = [];
+	let cursor: string | undefined;
+	do {
+		const page = await client.plugin<{ items: Job[]; cursor?: string; hasMore: boolean }>(
+			"jobs/list",
+			{ templateId, ...(cursor ? { cursor } : {}) },
+		);
+		ids.push(...page.items.filter((j) => j.scheduleId === id).map((j) => j.id));
+		cursor = page.hasMore ? page.cursor : undefined;
+	} while (cursor);
+	return ids;
 }
 
 describe("scheduled URL imports (M6b)", { timeout: 600_000 }, () => {
@@ -359,14 +376,8 @@ describe("scheduled URL imports (M6b)", { timeout: 600_000 }, () => {
 		);
 		s = await run(a.id, (x) => x.lastLaunch?.outcome === "busy" && x.lastLaunch.jobId === job);
 		// Preflight F4: the Admin's rollback (step 3) and import (above) wrote authored revisions.
-		// Mark SQLite's clock (whole seconds) and wait past it, so every revision the scheduled
-		// job writes from here is strictly after the mark and every earlier one is not.
-		const since = sqliteNow();
-		await waitFor(
-			async () => sqliteNow(),
-			(now) => now > since,
-			{ timeoutMs: 5_000, label: "the next second" },
-		);
+		// Snapshot the revisions so far: every one the scheduled job writes from here is new.
+		const earlier = revisionIds();
 		// Resumed: one batch through jobs/next, the rest by the pump, sharing the lease.
 		await client.plugin("jobs/resume", { id: job });
 		await client.plugin<Job>("jobs/next", { id: job });
@@ -381,7 +392,7 @@ describe("scheduled URL imports (M6b)", { timeout: 600_000 }, () => {
 		});
 		// The entries this job created (SKU-20..119) have no author; no revision since has one.
 		const createdHere = new Set(Array.from({ length: 100 }, (_, i) => `product-${i + 20}`));
-		expect(authoredRows(createdHere, since)).toEqual([0, 0]);
+		expect(authoredRows(createdHere, earlier)).toEqual([0, 0]);
 		expect(created).toBe(100);
 	});
 
@@ -471,6 +482,9 @@ describe("scheduled URL imports (M6b)", { timeout: 600_000 }, () => {
 
 		feeds.feeds.set("/m6b-moved.csv", { body: productsCsv(20, (i) => `${i}.65`), etag: true });
 		const before = await schedule(a.id);
+		// The schedule's jobs so far, by ID: a filter on `createdAt` would let an earlier job
+		// through when the wall clock steps back mid-run.
+		const earlierJobs = new Set(await jobIdsOf(a.id, a.templateId));
 		// Over the 64 KiB cap: EmDash's own 413, before the token is checked; nothing is queued.
 		const huge = JSON.stringify({ pad: "x".repeat(70_000) });
 		expect((await trigger(a.id, token, huge)).status).toBe(413);
@@ -510,11 +524,8 @@ describe("scheduled URL imports (M6b)", { timeout: 600_000 }, () => {
 		// Exactly one run and one job came of it, and nothing is due after.
 		expect(s.runs.length).toBe(before.runs.length + 1);
 		expect(s.due).toBeUndefined();
-		const jobs = await client.plugin<{ items: Job[] }>("jobs/list", {});
-		const launched = jobs.items.filter(
-			(j) => j.scheduleId === a.id && j.createdAt > (before.runs[0]?.at ?? ""),
-		);
-		expect(launched.map((j) => j.id)).toEqual([s.runs[0]?.jobId]);
+		const launched = (await jobIdsOf(a.id, a.templateId)).filter((id) => !earlierJobs.has(id));
+		expect(launched).toEqual([s.runs[0]?.jobId]);
 
 		await client.plugin("schedules/trigger-token", { id: a.id, revoke: true });
 		expect((await trigger(a.id, token)).status).toBe(401);

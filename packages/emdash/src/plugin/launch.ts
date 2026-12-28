@@ -358,6 +358,14 @@ async function recordBusy(
 	});
 }
 
+/** Removes the launch's claim `jobId`, only while the row still holds it; the mark stays. */
+async function releaseClaim(deps: LaunchDeps, id: string, jobId: string): Promise<void> {
+	await writeSchedule(deps.schedules, id, jobId, (r) => {
+		const { current: _claim, ...rest } = r;
+		return rest;
+	});
+}
+
 /** One launch of a due schedule (spec "Launch"), the pump's step 4. Never throws for an expected failure. */
 export async function launch(deps: LaunchDeps, due: ScheduleRow): Promise<LaunchOutcome> {
 	// 1. Busy, from the row the pump read.
@@ -366,19 +374,25 @@ export async function launch(deps: LaunchDeps, due: ScheduleRow): Promise<Launch
 		await recordBusy(deps, due.id, due.current?.jobId, busy, false);
 		return "busy";
 	}
-	// 2. Claim. Two launches overlap when EmDash runs the pump again while an earlier tick is
-	// still going (a hook past its timeout, a stale task lock): the claim is the one write only one
-	// of them wins, and the busy check is repeated under it. A launch whose step 1 read the jobs
-	// before another launch created its job, and that claims a mark set after that launch let its
-	// claim go, sees the job here and creates none, so a schedule never has two jobs at once
-	// (spec Ruling 90).
+	// 2. Claim, then the busy check again under it (spec Ruling 90): hardening for two pump ticks
+	// that overlap (a hook past EmDash's cron timeout, a stale task lock). A launch whose step 1
+	// read the jobs before the other launch created its job, and that then claims a mark the
+	// schedule's own cron task set after that launch let its claim go, sees the job here and
+	// creates none, so two launches never both create a job.
 	const jobId = deps.newId();
 	const row = await claim(deps, due.id, jobId);
 	if (row === null) return "in_flight";
-	const late = await busyOf(deps, row);
-	if (late !== null) {
-		await recordBusy(deps, row.id, jobId, late, true);
-		return "busy";
+	try {
+		const late = await busyOf(deps, row);
+		if (late !== null) {
+			await recordBusy(deps, row.id, jobId, late, true);
+			return "busy";
+		}
+	} catch (e) {
+		// A storage error: the claim goes, while it is still ours, and the mark stays for the next
+		// tick, so the schedule is not held for LAUNCH_CLAIM_STALE_MS by a claim with no job.
+		await releaseClaim(deps, row.id, jobId).catch(() => undefined);
+		throw e;
 	}
 	// 3. Pins and creator, each a pause before any fetch.
 	let resolved: ResolvedTemplate;
