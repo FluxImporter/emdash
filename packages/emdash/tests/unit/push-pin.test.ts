@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { providerPinChanged } from "../../src/admin/home/pinned/pinned.js";
 import { pushUnpinnedKeys } from "../../src/plugin/push-pin.js";
@@ -90,5 +91,28 @@ describe("push outside the source pin (connectors.md §11.6)", () => {
 		expect(providerPinChanged(row, on, unpinned)).toBe(false);
 		expect(providerPinChanged(row, on)).toBe(true);
 		expect(providerPinChanged(row, { ...on, shop: "other" }, unpinned)).toBe(true);
+	});
+
+	// The shared cases (docs/shared/fixtures/push/pin-cases.json), which WordPress replays too.
+	const cases = JSON.parse(
+		readFileSync(
+			new URL("../../../../docs/shared/fixtures/push/pin-cases.json", import.meta.url),
+			"utf8",
+		),
+	) as {
+		cases: {
+			name: string;
+			kind: string;
+			before: Record<string, unknown>;
+			after: Record<string, unknown>;
+			samePin: boolean;
+		}[];
+	};
+	it.each(cases.cases.map((c) => [c.name, c] as const))("pin case %s", async (_name, c) => {
+		const before = await sourcePinOf(provider(c.kind, c.before), receivers);
+		const after = await sourcePinOf(provider(c.kind, c.after), receivers);
+		expect(after === before).toBe(c.samePin);
+		const unpinned = pushUnpinnedKeys(receivers[c.kind as keyof typeof receivers]);
+		expect(providerPinChanged({ config: c.before }, c.after, unpinned)).toBe(!c.samePin);
 	});
 });
