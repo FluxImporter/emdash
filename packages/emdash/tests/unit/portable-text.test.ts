@@ -1008,6 +1008,12 @@ describe("convertPortableText: Markdown", () => {
 		]);
 	});
 
+	it("converts two low surrogates in a row, which crashed parse5 7 (GHSA-wp8c-jm64-5g84)", () => {
+		const result = convert("<p>a\udc00\udc00b</p>");
+		expect(result.errors).toEqual([]);
+		expect(result.draft?.blocks).toHaveLength(1);
+	});
+
 	it("fails the record, not the batch, when a parser throws", () => {
 		vi.spyOn(MarkdownIt.prototype, "parse").mockImplementation(() => {
 			throw new RangeError("Maximum call stack size exceeded");

@@ -60,7 +60,7 @@ export const MAX_LIST_LEVEL = 6;
 export const MAX_CAPTION_LENGTH = 1000;
 /** The longest `href` kept. */
 export const MAX_HREF_LENGTH = 2048;
-/** Attributes on one tag: `parse5` checks each new name against all earlier ones. */
+/** Attributes on one tag: each costs `parse5` a duplicate check, and the tree keeps them all. */
 export const MAX_TAG_ATTRIBUTES = 1000;
 /**
  * The tokens `markdown-it` may create while parsing one field, block and inline ones together.
@@ -245,28 +245,20 @@ class TooComplex extends Error {}
 /** Thrown while building blocks once their estimated JSON passes the record's budget. */
 class TooLarge extends Error {}
 
-type ParentNode = DefaultTreeAdapterTypes.ParentNode;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
 
 /**
- * The default tree adapter with three bounds on `parse5`'s work. All rely on `parse5`'s internals
- * as of the exact pinned version, 7.3.0 (`package.json`); re-check them on any upgrade.
+ * The default tree adapter with two bounds on `parse5`'s work. Both rely on `parse5`'s internals
+ * as of the exact pinned version, 8.1.1 (`package.json`); re-check them on any upgrade.
  *
  * A count of created nodes: the parse stops (`TooMany`) as soon as more than `MAX_HTML_NODES`
  * elements, attributes, text and comment nodes are made. `adoptAttributes` (`<html>` and `<body>`
- * start tags) adds at linear cost and counts what it adds, and `insertBefore` and
- * `insertTextBefore` (foster parenting) find their reference from the end.
+ * start tags) adds at linear cost and counts what it adds, and `insertTextBefore` (foster
+ * parenting) finds its reference from the end.
  *
  * A count of open elements: the parse stops as soon as more than `MAX_PORTABLE_TEXT_NESTING` are
  * open, which bounds `parse5`'s quadratic scope checks. `onItemPush` and `onItemPop` are part of
  * the `TreeAdapter` interface, and every change to the open-element stack calls them.
- *
- * Linear moves of all of a node's children: `parse5` calls `getFirstChild` only to move every
- * child out, first to last (`getFragment` and `_adoptNodes`: the fragment's top-level nodes, and
- * the adoption agency's furthest block), and the default `detachNode` splices each one off the
- * front, which is quadratic. Here detaching the child that `getFirstChild` just returned only
- * moves a cursor past it; the moved-out prefix is removed when the last child goes, or before
- * any other change to or read of that parent's children.
  */
 function nestingGuard(): TreeAdapter<DefaultTreeAdapterMap> {
 	let open = 0;
@@ -276,14 +268,6 @@ function nestingGuard(): TreeAdapter<DefaultTreeAdapterMap> {
 	const created = (n: number) => {
 		nodes += n;
 		if (nodes > MAX_HTML_NODES) throw new TooMany("The markup expands to too many elements");
-	};
-	/** Parents being emptied: the children moved out so far, and the one returned last. */
-	const moving = new Map<ParentNode, { head: number; returned: ChildNode }>();
-	const compact = (parent: ParentNode) => {
-		const state = moving.get(parent);
-		if (state === undefined) return;
-		moving.delete(parent);
-		parent.childNodes.splice(0, state.head);
 	};
 	return {
 		...defaultTreeAdapter,
@@ -296,8 +280,8 @@ function nestingGuard(): TreeAdapter<DefaultTreeAdapterMap> {
 			return defaultTreeAdapter.createCommentNode(data);
 		},
 		adoptAttributes(recipient, attrs) {
-			// The default rebuilds a set of the recipient's names on each call, and every `<html>`
-			// start tag adopts into the root: quadratic. Same result, with one set per recipient.
+			// As the default, but counting each attribute added. Every `<html>` start tag adopts into
+			// the root, so one set of names is kept per recipient.
 			let names = adopted.get(recipient);
 			if (names === undefined) {
 				names = new Set(recipient.attrs.map((a) => a.name));
@@ -322,54 +306,15 @@ function nestingGuard(): TreeAdapter<DefaultTreeAdapterMap> {
 		onItemPop() {
 			open--;
 		},
-		getFirstChild(node) {
-			const head = moving.get(node)?.head ?? 0;
-			const child = node.childNodes[head];
-			if (child === undefined) {
-				compact(node);
-				return null;
-			}
-			moving.set(node, { head, returned: child });
-			return child;
-		},
-		detachNode(node) {
-			const parent = node.parentNode;
-			if (parent === null) return;
-			const state = moving.get(parent);
-			if (
-				state !== undefined &&
-				state.returned === node &&
-				parent.childNodes[state.head] === node
-			) {
-				state.head++;
-				node.parentNode = null;
-				return;
-			}
-			compact(parent);
-			defaultTreeAdapter.detachNode(node);
-		},
-		appendChild(parent, node) {
-			compact(parent);
-			defaultTreeAdapter.appendChild(parent, node);
-		},
-		insertBefore(parent, node, reference) {
-			compact(parent);
-			// The default finds the reference with `indexOf`. Foster parenting inserts each node
-			// before the open table, which is at or near the end, so searching from the end is
-			// linear where the default is quadratic.
-			parent.childNodes.splice(parent.childNodes.lastIndexOf(reference), 0, node);
-			node.parentNode = parent;
-		},
 		insertText(parent, text) {
-			compact(parent);
 			// Text joined to the text node before it makes no node.
 			const last = parent.childNodes[parent.childNodes.length - 1];
 			if (last === undefined || !defaultTreeAdapter.isTextNode(last)) created(1);
 			defaultTreeAdapter.insertText(parent, text);
 		},
 		insertTextBefore(parent, text, reference) {
-			compact(parent);
-			// As the default, searching for the reference from the end (see `insertBefore`).
+			// As the default, searching for the reference from the end: the open table is at or near
+			// the end, so this stays linear.
 			const at = parent.childNodes.lastIndexOf(reference);
 			const before = parent.childNodes[at - 1];
 			if (before !== undefined && defaultTreeAdapter.isTextNode(before)) {
@@ -381,10 +326,6 @@ function nestingGuard(): TreeAdapter<DefaultTreeAdapterMap> {
 			parent.childNodes.splice(at, 0, node);
 			node.parentNode = parent;
 		},
-		getChildNodes(node) {
-			compact(node);
-			return defaultTreeAdapter.getChildNodes(node);
-		},
 	};
 }
 
@@ -394,9 +335,9 @@ type CountedTokenizer = { currentToken: unknown; _leaveAttrName(): void };
 /**
  * Parses an HTML fragment like `parseFragment`, within the limits: at most
  * `MAX_PORTABLE_TEXT_NESTING` open elements (`nestingGuard`) and at most `MAX_TAG_ATTRIBUTES`
- * attribute names per tag. `parse5`'s tokenizer checks each new attribute name against all the
- * earlier ones of its tag, so the count wraps `_leaveAttrName`, which runs once per name: like
- * `nestingGuard`, this relies on `parse5` 7.3.0's internals (`dist/tokenizer/index.js`). Throws
+ * attribute names per tag. The count wraps the tokenizer's `_leaveAttrName`, which runs once per
+ * name, duplicates included: like
+ * `nestingGuard`, this relies on `parse5` 8.1.1's internals (`dist/tokenizer/index.js`). Throws
  * `TooComplex` past a limit. Exported for the tests, which compare it with `parseFragment`.
  */
 export function parseHtml(html: string): DefaultTreeAdapterTypes.DocumentFragment {
