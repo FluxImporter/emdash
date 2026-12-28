@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "../../src/engine/types.js";
 import { createPlugin, STORAGE } from "../../src/plugin/definition.js";
 import { readMeta } from "../../src/plugin/push-inbox.js";
-import type { ScheduleRow } from "../../src/plugin/schedules.js";
+import { pushPinOf } from "../../src/plugin/push-pin.js";
+import { type ScheduleRow, sourcePinOf } from "../../src/plugin/schedules.js";
 import type { SourceRow } from "../../src/plugin/sources.js";
 import { ProviderError, type SourceProvider } from "../../src/sources/provider.js";
 import { FakeStorage, MemoryKv, MemoryPluginKv, MemorySettings } from "./fakes.js";
-import { signShopify, wooReceiver } from "./push-fixtures.js";
+import { signShopify, wooForm, wooReceiver } from "./push-fixtures.js";
 import { FakeCron, jobRow, scheduleRow } from "./schedule-fakes.js";
 
 // The plugin's routes over fakes, as source-provider.test.ts runs them.
@@ -35,6 +36,7 @@ vi.mock("../../src/emdash/storage.js", async (importOriginal) => ({
 
 const woo: SourceProvider = {
 	kind: "woocommerce",
+	form: wooForm,
 	parseConfig(config) {
 		const { store, push } = (config ?? {}) as Record<string, unknown>;
 		if (typeof store !== "string") throw new ProviderError("BAD_CONFIG", "store must be text");
@@ -107,12 +109,15 @@ describe("push through the plugin's routes (connectors.md §11.2, §11.3)", () =
 		};
 	}
 
-	it("names each kind's push toggle in sources/kinds", async () => {
+	it("names each kind's push toggle and the keys push owns in sources/kinds", async () => {
 		const kinds = (await call("sources/kinds", {})) as {
 			kinds: { kind: string; push?: unknown }[];
 		};
 		expect(kinds.kinds).toEqual([
-			expect.objectContaining({ kind: "woocommerce", push: { toggleField: "push" } }),
+			expect.objectContaining({
+				kind: "woocommerce",
+				push: { toggleField: "push", unpinned: ["push"] },
+			}),
 		]);
 	});
 
@@ -168,6 +173,67 @@ describe("push through the plugin's routes (connectors.md §11.2, §11.3)", () =
 		expect((await schedules.get("A"))?.due).toBeUndefined();
 		const inbox = { kv: ctx.kv as MemoryPluginKv };
 		expect((await readMeta(inbox, created.id)).count).toBe(1);
+	});
+
+	it("turning push on or off warns no schedule, while another config change still does (connectors.md §11.6)", async () => {
+		const created = (await call("sources/create", {
+			name: "Shop",
+			kind: "woocommerce",
+			config: { store: "https://shop.example.com" },
+		})) as SourceRow;
+		const receivers = { woocommerce: pushPinOf("woocommerce", wooReceiver, wooForm) };
+		// A armed under the push rule; B by an older core, whose pin holds every key.
+		await schedules.put(
+			"A",
+			scheduleRow("A", { sourceId: created.id, sourcePin: await sourcePinOf(created, receivers) }),
+		);
+		await schedules.put(
+			"B",
+			scheduleRow("B", { sourceId: created.id, sourcePin: await sourcePinOf(created) }),
+		);
+		for (const push of [true, false, true]) {
+			const saved = (await call("sources/update", {
+				id: created.id,
+				config: { store: "https://shop.example.com", push },
+			})) as SourceRow & { warnings?: string[] };
+			expect(saved.warnings).toBeUndefined();
+			const pin = await sourcePinOf(saved, receivers);
+			expect((await schedules.get("A"))?.sourcePin).toBe(pin);
+			expect((await schedules.get("B"))?.sourcePin).toBe(pin);
+		}
+		const moved = (await call("sources/update", {
+			id: created.id,
+			config: { store: "https://other.example.com", push: true },
+		})) as SourceRow & { warnings?: string[] };
+		expect(moved.warnings).toHaveLength(2);
+	});
+
+	it("moves an older pin only after a save, retries once, and writes nothing on a refused request (review Minors 1 and 3)", async () => {
+		const created = (await call("sources/create", {
+			name: "Shop",
+			kind: "woocommerce",
+			config: { store: "https://shop.example.com", push: true },
+		})) as SourceRow;
+		// B was armed by an older core with push already on: its pin holds `push`.
+		const older = await sourcePinOf(created);
+		await schedules.put("B", scheduleRow("B", { sourceId: created.id, sourcePin: older }));
+		// Refused (parseConfig): the schedule isn't written.
+		const cas = vi.spyOn(schedules, "compareAndSet");
+		await expect(
+			call("sources/update", { id: created.id, config: { push: true } }),
+		).rejects.toBeTruthy();
+		expect(cas).not.toHaveBeenCalled();
+		expect((await schedules.get("B"))?.sourcePin).toBe(older);
+		// A first write that fails is tried again, so the toggle neither warns nor pauses.
+		cas.mockRejectedValueOnce(new Error("storage down"));
+		const saved = (await call("sources/update", {
+			id: created.id,
+			config: { store: "https://shop.example.com", push: false },
+		})) as SourceRow & { warnings?: string[] };
+		expect(saved.warnings).toBeUndefined();
+		const pins = { woocommerce: pushPinOf("woocommerce", wooReceiver, wooForm) };
+		expect((await schedules.get("B"))?.sourcePin).toBe(await sourcePinOf(saved, pins));
+		cas.mockRestore();
 	});
 
 	it("answers sources/push for a source with push off with 409", async () => {

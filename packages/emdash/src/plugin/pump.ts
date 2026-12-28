@@ -25,6 +25,7 @@ import {
 	MAX_SCHEDULES,
 	type PauseReason,
 	PUMP_TASK,
+	PUMP_WAKE_TASK,
 	pausedKeeping,
 	pumpDrives,
 	RUN_LOG_SIZE,
@@ -75,7 +76,8 @@ export interface PumpTick {
 	launch?: { scheduleId: string; outcome: LaunchOutcome };
 	/** Due schedules whose launch answered busy, passed over this tick (review C1). */
 	busy?: string[];
-	idle?: "cancelled" | "rearmed";
+	/** "waiting": only future marks wait, and `PUMP_WAKE_TASK` stands at the earliest. */
+	idle?: "cancelled" | "rearmed" | "waiting";
 }
 
 function countersOf(job: Job): RunEntry["counters"] {
@@ -396,9 +398,17 @@ export async function pumpTick(deps: PumpDeps): Promise<PumpTick> {
 	if (open === undefined) {
 		await deps.cron.cancel(PUMP_TASK);
 		tick.idle = "cancelled";
-		if ((await dueSchedules(deps.schedules)).length > 0 || (await anyOpenJob(deps.jobs))) {
+		const marks = await dueSchedules(deps.schedules);
+		const now = deps.now();
+		const dueNow = marks.some((r) => !(Date.parse(r.due?.at ?? "") > now));
+		if (dueNow || (await anyOpenJob(deps.jobs))) {
 			await armPump(deps.cron);
 			tick.idle = "rearmed";
+		} else if (marks[0]?.due !== undefined) {
+			// Only future marks (a deferred push mark): one one-shot wake at the earliest, which
+			// re-arms the pump then, instead of a re-arm every tick (Task 21 re-review 2, Minor 2).
+			await deps.cron.schedule(PUMP_WAKE_TASK, { schedule: marks[0].due.at });
+			tick.idle = "waiting";
 		}
 	}
 	return tick;

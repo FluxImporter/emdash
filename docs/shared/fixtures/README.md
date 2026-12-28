@@ -41,8 +41,8 @@ pins the connector fixtures and the presets as well. `oauth/` is pinned by all t
 core runs the callback cases and the core layer of the token cases), and the Pro and WordPress Pro repos (their
 protocols run the protocol layer of every token case). `push/` is pinned by the Pro repo (its receivers run
 `signatures.json` and `hints/`) and by WordPress Pro, which owns the WordPress route and inbox (it runs every file
-there); the EmDash core runs `receive/` and `inbox/` from this folder directly, and the WordPress repo doesn't pin it,
-since its free core only marks schedules due (`connectors.md` §11.6).
+there); the EmDash core runs `receive/` and `inbox/` from this folder directly, and the WordPress repo's free core,
+which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cases.json`.
 
 ## Files
 
@@ -666,6 +666,7 @@ more are generated, not stored (below).
 | `hints/<case>.json` | `{ description, receiver, config, headers, body, expected }`: `expected` is `{ "recordIds": [...] }` (typed as the connector's ID key) or `{ "error": "unreadable" }` (`hints` throws, anything). Times in every push fixture are ISO 8601 UTC strings; a core that stores epoch milliseconds converts before comparing. |
 | `receive/<case>.json` | One delivery through the route (below). |
 | `inbox/<case>.json` | One inbox script (below). |
+| `pin-cases.json` | `{ description, cases: [{ name, kind, before, after, samePin }] }`: whether a provider source's schedule pin moves from config `before` to `after`, with the keys push owns left out (`connectors.md` §11.6). Each core compares two of its own pins; the pins differ between the cores. Both cores replay every case, and EmDash's admin agrees on each (its "Also update these schedules" prompt shows exactly when the pin moves). |
 
 **Hint cases**: `shopify-products-update` (the GID from `admin_graphql_api_id`), `shopify-products-delete-id-only`
 (`gid://shopify/Product/<id>`, the ID past 2^53 kept to the digit), `shopify-collections-delete-id-only`,

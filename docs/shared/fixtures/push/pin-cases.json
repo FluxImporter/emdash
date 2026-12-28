@@ -1,0 +1,137 @@
+{
+	"description": "Whether a provider source's pin moves between two configs (connectors.md §11.6): the keys push owns (the `push` toggle, and the secret field a receiver names, Shopify's `webhookSecret`, a name in the `credentials` map) are left out, and every other change still moves it. Each core compares two pins of its own; the pins themselves differ between the cores. EmDash replays these with Flux Importer Pro's receivers (`push` as the toggle; Shopify's secret field `webhookSecret` with `auth: \"token\"`, the credential's `clientSecret` otherwise; WooCommerce's generated secret).",
+	"cases": [
+		{
+			"name": "woo-push-on",
+			"kind": "woocommerce",
+			"before": { "store": "https://shop.example.com", "resource": "products" },
+			"after": { "store": "https://shop.example.com", "resource": "products", "push": true },
+			"samePin": true
+		},
+		{
+			"name": "woo-push-off",
+			"kind": "woocommerce",
+			"before": { "store": "https://shop.example.com", "resource": "products", "push": true },
+			"after": { "store": "https://shop.example.com", "resource": "products", "push": false },
+			"samePin": true
+		},
+		{
+			"name": "woo-store-moves-the-pin",
+			"kind": "woocommerce",
+			"before": { "store": "https://shop.example.com", "resource": "products", "push": true },
+			"after": { "store": "https://other.example.com", "resource": "products", "push": true },
+			"samePin": false
+		},
+		{
+			"name": "shopify-token-push-on-with-its-secret",
+			"kind": "shopify",
+			"before": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "token",
+				"resource": "products",
+				"credentials": { "token": "shop-token" }
+			},
+			"after": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "token",
+				"resource": "products",
+				"push": true,
+				"credentials": { "token": "shop-token", "webhookSecret": "shop-webhook-secret" }
+			},
+			"samePin": true
+		},
+		{
+			"name": "shopify-token-secret-renamed",
+			"kind": "shopify",
+			"before": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "token",
+				"resource": "products",
+				"push": true,
+				"credentials": { "token": "shop-token", "webhookSecret": "shop-webhook-secret" }
+			},
+			"after": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "token",
+				"resource": "products",
+				"push": true,
+				"credentials": { "token": "shop-token", "webhookSecret": "shop-webhook-secret-2" }
+			},
+			"samePin": true
+		},
+		{
+			"name": "shopify-token-push-off-drops-its-secret",
+			"kind": "shopify",
+			"before": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "token",
+				"resource": "products",
+				"push": true,
+				"credentials": { "token": "shop-token", "webhookSecret": "shop-webhook-secret" }
+			},
+			"after": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "token",
+				"resource": "products",
+				"credentials": { "token": "shop-token" }
+			},
+			"samePin": true
+		},
+		{
+			"name": "shopify-fetch-token-moves-the-pin",
+			"kind": "shopify",
+			"before": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "token",
+				"resource": "products",
+				"push": true,
+				"credentials": { "token": "shop-token", "webhookSecret": "shop-webhook-secret" }
+			},
+			"after": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "token",
+				"resource": "products",
+				"push": true,
+				"credentials": { "token": "other-token", "webhookSecret": "shop-webhook-secret" }
+			},
+			"samePin": false
+		},
+		{
+			"name": "shopify-client-credentials-push-on",
+			"kind": "shopify",
+			"before": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "client-credentials",
+				"resource": "collections",
+				"credentials": { "credential": "shop-oauth" }
+			},
+			"after": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "client-credentials",
+				"resource": "collections",
+				"push": true,
+				"credentials": { "credential": "shop-oauth" }
+			},
+			"samePin": true
+		},
+		{
+			"name": "shopify-resource-moves-the-pin",
+			"kind": "shopify",
+			"before": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "client-credentials",
+				"resource": "products",
+				"push": true,
+				"credentials": { "credential": "shop-oauth" }
+			},
+			"after": {
+				"shop": "flux-fixture-shop.myshopify.com",
+				"auth": "client-credentials",
+				"resource": "collections",
+				"push": true,
+				"credentials": { "credential": "shop-oauth" }
+			},
+			"samePin": false
+		}
+	]
+}

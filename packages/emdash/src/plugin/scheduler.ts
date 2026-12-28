@@ -13,7 +13,15 @@ import {
 	RETENTION_TASK,
 	sweepOAuth,
 } from "./retention.js";
-import { cronOf, PUMP_TASK, reconcile, scheduleIdOf, schedulesCollection } from "./schedules.js";
+import {
+	armPump,
+	cronOf,
+	PUMP_TASK,
+	PUMP_WAKE_TASK,
+	reconcile,
+	scheduleIdOf,
+	schedulesCollection,
+} from "./schedules.js";
 import { withScheduledServices } from "./services.js";
 import { latestSourceUploads, sourcesCollection } from "./sources.js";
 import { redact } from "./summaries.js";
@@ -117,7 +125,7 @@ async function retention(ctx: PluginContext): Promise<void> {
 }
 
 /**
- * The plugin's cron hook: `retention`, `pump` and each `schedule-<id>`. An expected failure is
+ * The plugin's cron hook: `retention`, `pump`, `pump-wake` and each `schedule-<id>`. An expected failure is
  * recorded on its schedule and never thrown; an unexpected one is logged and rethrown as a new
  * error with the redacted message only, which EmDash logs, leaving a recurring task for its next
  * run (spec F4, preflight F12).
@@ -126,6 +134,13 @@ export async function cronHook(event: CronEvent, ctx: PluginContext): Promise<vo
 	try {
 		if (event.name === RETENTION_TASK) {
 			await retention(ctx);
+			return;
+		}
+		// The wake set while only a future mark waited (Task 21 re-review 2, Minor 2): it only
+		// re-arms the pump. A tick here could set the wake again from inside its own run, and
+		// EmDash deletes a one-shot task by its row once the run ends, so the new wake would go.
+		if (event.name === PUMP_WAKE_TASK) {
+			await armPump(cronOf(ctx));
 			return;
 		}
 		if (event.name === PUMP_TASK) {

@@ -7,9 +7,11 @@ import type { Job } from "../../src/engine/types.js";
 import type { JobRequest } from "../../src/plugin/job-templates.js";
 import { type PumpDeps, pumpDeps, pumpTick } from "../../src/plugin/pump.js";
 import {
+	armPump,
 	openRollback,
 	PUMP_SCHEDULE,
 	PUMP_TASK,
+	PUMP_WAKE_TASK,
 	type RunEntry,
 	type ScheduleRow,
 	sourcePinOf,
@@ -420,15 +422,30 @@ describe('pumpTick (spec "The pump")', () => {
 		expect(t.base.cron.tasks.get(PUMP_TASK)).toEqual({ schedule: PUMP_SCHEDULE });
 	});
 
-	it("waits for a push mark deferred into the future, keeping the pump armed (connectors.md §11.3)", async () => {
+	it("waits for a push mark deferred into the future with one wake at its time, not a re-arm each tick (Task 21 re-review 2, Minor 2)", async () => {
 		const later = new Date(NOW + 40_000).toISOString();
-		const t = await setup({ due: { at: later } });
+		const t = await setup({ due: { at: later, push: true } });
+		t.base.cron.calls.length = 0;
 		const tick = await pumpTick(t.deps);
 		expect(tick.launch).toBeUndefined();
-		expect(tick.idle).toBe("rearmed");
+		expect(tick.idle).toBe("waiting");
 		expect(t.requests).toEqual([]);
+		// The 10-second pump goes; one one-shot wake stands at the mark's time.
+		expect(t.base.cron.calls).toEqual(["cancel pump", `schedule ${PUMP_WAKE_TASK} ${later}`]);
+		expect(t.base.cron.tasks.has(PUMP_TASK)).toBe(false);
+		// The wake re-arms the pump, whose tick launches the mark.
+		await armPump(t.base.cron);
 		t.clock.t = NOW + 40_000;
 		expect((await pumpTick(t.deps)).launch?.scheduleId).toBe("A");
+	});
+
+	it("an earlier future mark moves the wake; one due now re-arms the pump", async () => {
+		const later = new Date(NOW + 40_000).toISOString();
+		const sooner = new Date(NOW + 20_000).toISOString();
+		const t = await setup({ due: { at: later, push: true } });
+		await addSchedule(t, "B", "S2", { at: sooner, push: true });
+		expect((await pumpTick(t.deps)).idle).toBe("waiting");
+		expect(t.base.cron.tasks.get(PUMP_WAKE_TASK)).toEqual({ schedule: sooner });
 	});
 
 	it("a deferred push mark survives a manual job starting before it falls due (review I1)", async () => {

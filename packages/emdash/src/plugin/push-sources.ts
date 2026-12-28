@@ -41,6 +41,7 @@ import {
 	sweepInbox,
 	wasFull,
 } from "./push-inbox.js";
+import { type PushPin, type PushPins, pushPinOf } from "./push-pin.js";
 import { ServiceError } from "./service.js";
 import type { SourceRow } from "./sources.js";
 
@@ -55,6 +56,8 @@ const PREVIOUS_SUFFIX = "-previous";
 /** The extension's push hooks, as `createPlugin` checked them (connectors.md §11.6). */
 export interface PushHooks {
 	receivers: Readonly<Record<string, PushReceiver>>;
+	/** What the source pin reads of each receiver, bounded by its kind's form (connectors.md §11.6). */
+	pins: PushPins;
 	licenceCached?: ((context: ProviderContext) => Promise<"active" | "inactive">) | undefined;
 	onSourceSaved?: FluxImporterExtensions["onSourceSaved"];
 	onSourceDeleted?: FluxImporterExtensions["onSourceDeleted"];
@@ -102,7 +105,7 @@ export function pushUrlOf(siteUrl: string | undefined, pushId: string): string |
 
 /** The receiver of a source's kind, when the extension has one. */
 export function receiverOf(
-	push: PushHooks | undefined,
+	push: Pick<PushHooks, "receivers"> | undefined,
 	kind: string | undefined,
 ): PushReceiver | undefined {
 	if (push === undefined || kind === undefined || !Object.hasOwn(push.receivers, kind)) return;
@@ -456,6 +459,7 @@ export function checkPushHooks(
 		}
 	}
 	const receivers: Record<string, PushReceiver> = {};
+	const pins: Record<string, PushPin> = {};
 	for (const [kind, receiver] of Object.entries(pushReceivers ?? {})) {
 		if (!providers.has(kind)) {
 			throw new Error(`fluximporter: the push receiver "${kind}" names no source provider's kind`);
@@ -475,6 +479,7 @@ export function checkPushHooks(
 			throw new Error(`fluximporter: the push receiver "${kind}" has no whole maxBytes`);
 		}
 		receivers[kind] = Object.freeze({ ...receiver });
+		pins[kind] = pushPinOf(kind, receiver, providers.get(kind)?.form);
 	}
 	if (
 		Object.keys(receivers).length === 0 &&
@@ -486,6 +491,7 @@ export function checkPushHooks(
 	}
 	return Object.freeze({
 		receivers: Object.freeze(receivers),
+		pins: Object.freeze(pins),
 		...(licenceCached ? { licenceCached } : {}),
 		...(onSourceSaved ? { onSourceSaved } : {}),
 		...(onSourceDeleted ? { onSourceDeleted } : {}),
