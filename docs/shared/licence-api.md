@@ -351,7 +351,7 @@ From the spec's "Runtime gating" decision:
 - **Activate** when the admin saves a key in the Pro settings, and again when the site's host changes. Show `SITE_LIMIT`
   and `LICENCE_LAPSED` messages as they come, with the `seats` numbers.
 - **Check** as section 5 says, before a Pro connector fetches (a cached `ok` within `checkAgainAfter` needs no call).
-  A sandboxed or Workers site checks the same way; Relay is gated separately.
+  A Workers site checks the same way; Relay is gated separately.
 - **Deactivate** when the admin removes the key or moves the licence to another site. On `409 LICENCE_LAPSED`
   show the message and keep the key.
 - **List** on the licence settings screen (`GET /v1/activations`), so the admin can see which sites use seats.
