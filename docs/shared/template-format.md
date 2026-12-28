@@ -25,12 +25,15 @@ what WordPress needs and says how each platform treats the keys the other one ha
   outside the import, even when the source's value didn't change. With it on, a mapping changed outside the import
   since the import last wrote it keeps its value, and the record warns `field_edited`. Protection lifts once the
   feed's value is the entry's again, or when a run without `protectEdited` writes it. A mapping the import never wrote
-  (a blank slug or an empty date at the last write, or one the template gained since) counts as changed only once the
-  entry has been saved since that write: on WordPress, once a post's modified time has moved; a user or a term keeps
-  no such time, so there it always counts as changed. WordPress reads each mapping but skips comparing it while the
-  feed sends what it sent at the last write and the entry still holds what that write left (after kses, slug uniquing
-  and anything else WordPress did to it in that write), and compares a mapped `future` status whose date has passed as
-  `publish`, so none of these, nor its cron publishing a scheduled post, makes an update of its own. A value WordPress
+  (a blank slug or an empty date at the last write, or one the template gained since) is written while nobody has
+  saved the entry since the import's last write. Once someone has, it counts as changed and stays so (EmDash's
+  `unconfirmed`), even after later runs write other mappings, until a run writes it or finds the feed's value already
+  there. On WordPress the saved check reads a post's modified time, and the written state marks such a name; a user or
+  a term keeps no such time, so there it always counts as changed. WordPress reads each mapping but skips comparing it
+  while the feed sends what it sent at the last write and the entry still holds what that write left (after kses, slug
+  uniquing and anything else WordPress did to it in that write), compares a mapped `future` status whose date has
+  passed as `publish`, and a mapped `publish` on a post scheduled ahead whose date the update leaves alone as
+  `future`, so none of these, nor its cron publishing a scheduled post, makes an update of its own. A value WordPress
   can't read back (a destination plugin's prefixed field, a user's role) is never compared there, so a change to it is
   neither written over nor warned.
 - **A blank top-level `slug` writes no slug** (ruling 12-24). The top-level `slug`'s value is read as a `slug`
