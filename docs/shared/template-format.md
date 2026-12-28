@@ -20,12 +20,19 @@ what WordPress needs and says how each platform treats the keys the other one ha
   paths and `expr` (JSONata, with the same function list and limits); `taxonomies`; `publishAt`; `rules` (`mode`,
   `updateFields`, `protectEdited`, `owner`, `missing`).
 - **An editor's change on the next run** (ruling 12-28). With `rules.protectEdited` off, the default, an update writes
-  every mapping whose value differs from what the entry holds, so a re-import writes the feed's value over a change
-  made outside the import, even when the source's value didn't change. With it on, a mapping changed outside the
-  import since the import last wrote it keeps its value, and the record warns `field_edited`; protection lifts once
-  the feed's value is the entry's again. WordPress skips reading a mapping only while the feed sends what it sent at
-  the last write and the entry still holds what that write left (after kses and slug uniquing), so neither makes an
-  update of its own; any other mapping is compared as EmDash compares it.
+  each mapping it may write (every one, or the names `rules.updateFields` lists; never `user_pass` on an existing
+  user) whose value differs from what the entry holds, so a re-import writes the feed's value over a change made
+  outside the import, even when the source's value didn't change. With it on, a mapping changed outside the import
+  since the import last wrote it keeps its value, and the record warns `field_edited`. Protection lifts once the
+  feed's value is the entry's again, or when a run without `protectEdited` writes it. A mapping the import never wrote
+  (a blank slug or an empty date at the last write, or one the template gained since) counts as changed only once the
+  entry has been saved since that write: on WordPress, once a post's modified time has moved; a user or a term keeps
+  no such time, so there it always counts as changed. WordPress reads each mapping but skips comparing it while the
+  feed sends what it sent at the last write and the entry still holds what that write left (after kses, slug uniquing
+  and anything else WordPress did to it in that write), and compares a mapped `future` status whose date has passed as
+  `publish`, so none of these, nor its cron publishing a scheduled post, makes an update of its own. A value WordPress
+  can't read back (a destination plugin's prefixed field, a user's role) is never compared there, so a change to it is
+  neither written over nor warned.
 - **A blank top-level `slug` writes no slug** (ruling 12-24). The top-level `slug`'s value is read as a `slug`
   mapping reads it (`value-cases.json`): a missing path, `null`, or text that is blank after trimming is empty, and
   an empty slug writes no slug. The record doesn't fail. A new entry gets the slug its platform makes for an entry
