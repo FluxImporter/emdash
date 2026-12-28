@@ -70,7 +70,7 @@ since its free core only marks schedules due (`connectors.md` §11.6).
 | `presets/<feed>.expected.json` | Generated: for each feed or `.jsonl` sample and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target) or error code, an image role's alt text when its mapping has `alt`, and each taxonomy role's terms. |
 | `preset-cases.json` | Generated: `applyPreset` (`engine/presets.ts`) on a preset, a variant and a collection's fields and taxonomies, and the template and `unmatched` roles it gives. |
 | `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`, and an attachment's `expiresAt` and `refresh`), empty, or the error code; and one HTML case with the images it gives (Wave 3). |
-| `children-cases.json` | Generated: child records (`template-format.md` §13.7): how a parent's array reads, `invalid_children`, the 1,000-children limit, a `$parent` key, the template problems, and whole runs on a fake site with their rows, counters, warnings and entry statuses (removal, the threshold, the cascade, retry, resume, dry run, rollback). |
+| `children-cases.json` | Generated: child records (`template-format.md` §13.7): how a parent's array reads, `invalid_children`, the 1,000-children limit, a `$parent` key, the template problems, and whole runs on a fake site with their rows, counters, warnings and entry statuses (removal, the threshold, the cascade, retry, resume, dry run, rollback, an editor's change with and without `protectEdited`). |
 | `connectors/` | **Hand-written.** Recorded API exchanges for the Google Sheets and Airtable connectors, what each fetch gives, and the Google auth test key and JWT (`connectors/README.md`). |
 | `connectors/s3/`, `connectors/s3-sigv4/cases.json` | **Hand-written.** Recorded S3 exchanges, with the `object.bin` bodies of the cases that download, and SigV4 signing vectors, AWS's published examples first (`connectors/README.md`). |
 | `connectors/graphql/`, `connectors/graphql-documents.json` | **Hand-written.** Recorded GraphQL exchanges, and query documents with whether the connector accepts each and its operations. |
@@ -514,7 +514,8 @@ tests' fakes (`tests/fixtures/children-cases.ts`); nothing in it names an entry 
   imports those parent records as a new real job (`options` as job options; `batches` stops after that many batches,
   which leaves the job `running`), `retry` retries the last job, `lock` marks the entry of that collection and key as
   being edited, `refuse` makes the site refuse every child written with that many `seats` (`null` stops it), and
-  `block` makes a `content:beforeDelete` plugin refuse to trash the entry of that collection and key.
+  `block` makes a `content:beforeDelete` plugin refuse to trash the entry of that collection and key, and `edit` is an
+  editor saving the entry of that collection and key with the fields in `data` (and publishing it, on EmDash).
   `result` is the last job's: `status`, `rows` in order (`key`, `status`, `action`, `map` and `parent` for a child's
   row, `changes`, `errors`, `warnings`), `counters`, job `warnings`, `childCursor` while a parent's children are part
   written, `refused` (the maps whose threshold refused), and `site`: each entry's status by collection and key.

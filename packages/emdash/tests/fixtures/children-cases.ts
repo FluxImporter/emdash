@@ -323,6 +323,8 @@ type Step =
 	| { refuse: { seats: number } | null }
 	/** A `content:beforeDelete` plugin refuses to trash the entry of that collection and key. */
 	| { block: { collection: string; key: string } }
+	/** An editor saves and publishes the entry of that collection and key with these field values. */
+	| { edit: { collection: string; key: string; data: Json } }
 	| { rollback: true };
 
 type RunCase = { name: string; template: Json; steps: Step[] };
@@ -431,6 +433,18 @@ async function runCase(c: RunCase) {
 			const link = await deps.links.get(`${step.block.collection}:en:${step.block.key}`);
 			const blocked = link?.entryId;
 			deps.content.blockDelete = (id) => (id === blocked ? "The course has enrolments" : null);
+		} else if ("edit" in step) {
+			const link = await deps.links.get(`${step.edit.collection}:en:${step.edit.key}`);
+			if (link === null) throw new Error(`no entry to edit: ${step.edit.key}`);
+			const id = link.entryId;
+			const saved = await deps.content.update({
+				id,
+				rev: deps.content.revOf(id),
+				data: step.edit.data,
+			});
+			if (!saved.ok) throw new Error(`the edit was refused: ${saved.reason}`);
+			const published = await deps.content.publish({ id, rev: deps.content.revOf(id) });
+			if (!published.ok) throw new Error(`the edit's publish was refused: ${published.reason}`);
 		}
 	}
 	if (job === null) throw new Error("no run");
@@ -682,6 +696,20 @@ function runCases(): RunCase[] {
 			template: template(),
 			steps: [{ run: [C101], options: { dryRun: true } }],
 		},
+		// An editor's change and the next run of an unchanged feed (template-format.md §1: `rules`
+		// mean the same on both platforms): written over without `protectEdited`, kept with it.
+		...[false, true].map((protect) => ({
+			name: protect
+				? "protectEdited keeps an editor's change to a parent and a child"
+				: "the next run writes over an editor's change to a parent and a child",
+			template: template(protect ? { rules: { protectEdited: true } } : {}),
+			steps: [
+				{ run: [C101] },
+				{ edit: { collection: "courses", key: "C-101", data: { summary: "Edited" } } },
+				{ edit: { collection: "sessions", key: "C-101-1", data: { seats: 30 } } },
+				{ run: [C101] },
+			],
+		})),
 	];
 	return cases;
 }

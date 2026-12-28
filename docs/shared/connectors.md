@@ -1942,10 +1942,12 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   `"expr": "protected = true or status = 'future' ? 'draft' : status"`. A private post stays private, a draft stays a
   draft, a protected post becomes a draft (a template has no `post_password` target), and a scheduled post becomes a
   draft (below). A mapped `post_status` overrides the job option `publish` for each record (`template-format.md` §3).
-  Like every mapping, it is sent on an update only when its value differs from the one the import last wrote (the
-  record planner's fingerprints, `RecordPlanner` and `RecordWriter`): a post whose status changes at the source gets
-  the new status at the next run, and a status an editor set on the site stays until the source's status changes. A
-  post that leaves the feed is left unless the template has `rules.missing` (section 2.18.2).
+  Like every mapping, it is written on each update of a post the feed still holds whenever the post's status differs
+  from the mapped one, unless `rules.protectEdited` protects it (`template-format.md` §1: the record rules mean the
+  same on both platforms). So a status an editor sets on the site goes back to the mapped status at the next run, even
+  when the source's status didn't change. A job whose posts editors change on the site turns `protectEdited` on: the
+  editor's status then stays, with the warning `field_edited`, until the source's status is the post's again. A post
+  that leaves the feed is left unless the template has `rules.missing` (section 2.18.2).
 - **On EmDash** the role is normally left unmatched. EmDash matches a role to a field by name (`applyPreset`, which
   scores the role's name and `match`, not its label): `wp_post_status` gives the tokens `wp`, `post` and `status`,
   and a field takes the role when it shares two of them (`post_status`, "Post status", "Post state", "WP status"),
@@ -1997,10 +1999,11 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   `publishedAt` refuses (`published_in_future`, `template-format.md` §11.1), and a mapped `post_status` of `future`
   with an empty date would publish them at once (§11.3). So the preset's `publishedAt` is
   `"expr": "status = 'future' ? null : date_gmt"`, and the status role makes them drafts. On WordPress the role
-  writes `draft` when the post is created and isn't sent again while the source post stays `future` (its value
-  hasn't changed), so a post an editor schedules on the site keeps its schedule; when the source publishes the post,
-  the role's value becomes `publish` and the next run publishes it with its date. A hand-made template can schedule with `publishAt` instead (which can't also map
-  `post_status`, `template-format.md` §3).
+  writes `draft` on every update while the source post is still `future`, so a post an editor schedules on the site
+  goes back to a draft at the next run unless the job protects edited fields (`rules.protectEdited`), which keeps the
+  schedule with the warning `field_edited`. Without it, the editor should wait for the source to publish the post,
+  after which the next run publishes it with its date. A hand-made template can schedule with `publishAt` instead
+  (which can't also map `post_status`, `template-format.md` §3).
 - `publishedAt` is otherwise `date_gmt`, which is already `null` for a draft or pending post (section 2.18.2), as
   `template-format.md` §11.3 asks.
 
