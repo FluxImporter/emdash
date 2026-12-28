@@ -1179,12 +1179,15 @@ Each is a template problem with the code the platform uses for a malformed templ
   this sense: its date is written.
 - **After the import.** When an editor schedules a draft the import dated, the platforms differ: EmDash publishes it
   with the imported date (its scheduler uses the scheduled time only for an entry with no date), and WordPress makes
-  the schedule the post's date. The import can't change this. At the next run both keep the editor's schedule while
-  the feed's `publishedAt` stays the same. When the feed changes it on a post an editor scheduled, they differ again.
-  On WordPress the post's date is its schedule, so a record that publishes the post (the job option `publish`, or a
-  mapped `publish`) writes the feed's date, which publishes the post when that date has passed, unless
-  `rules.protectEdited` keeps the editor's date (`field_edited`), and the schedule with it; a record that leaves the
-  post scheduled keeps its date, as above. EmDash keeps its schedule apart from the published date.
+  the schedule the post's date. The import can't change this. At the next run, a `publishedAt` the feed didn't change
+  leaves the editor's schedule alone on both. A time the template schedules with is another matter: on WordPress a
+  `publishAt` or `post_date` mapping writes the feed's time over an editor's schedule at the next run, as any mapping
+  does, unless `rules.protectEdited` keeps it, and a time that has passed publishes the post. When the feed changes
+  `publishedAt` on a post an editor scheduled, the platforms differ again. On WordPress the post's date is its
+  schedule, so a record that publishes the post (the job option `publish`, or a mapped `publish`) writes the feed's
+  date, which publishes the post when that date has passed, unless `rules.protectEdited` keeps the editor's date
+  (`field_edited`), and the schedule with it; a record that leaves the post scheduled keeps its date, as above. EmDash
+  keeps its schedule apart from the published date.
 
 ### 11.4 Create, update and the record rules
 
