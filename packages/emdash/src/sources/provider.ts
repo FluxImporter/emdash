@@ -473,8 +473,8 @@ export interface PushReceiver {
 	toggleField: string;
 	/**
 	 * Config fields that exist only for push, which the source pin leaves out with `toggleField`
-	 * and the secret field `secretOf` names (connectors.md §11.6). Optional; each is a field of
-	 * the kind's form that isn't `required`, isn't a credential field and isn't `credentials`.
+	 * and the secret field `secretOf` names (connectors.md §11.6). Optional; each is an optional
+	 * `secret` or `secret-textarea` field of the kind's form.
 	 */
 	pushOnlyFields?: readonly string[];
 	/** The receiver's own body cap; a larger body sets `overflow` (Shopify 1 MiB, WooCommerce 8 MiB). */

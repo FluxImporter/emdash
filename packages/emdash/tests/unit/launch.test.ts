@@ -356,7 +356,7 @@ describe('launch (spec "Launch")', () => {
 			woocommerce: pushPinOf("woocommerce", PUSH_RECEIVER, {
 				label: "WooCommerce",
 				fields: [
-					{ name: "store", label: "Store", type: "text", required: true },
+					{ name: "store", label: "Store", type: "text" },
 					{ name: "push", label: "Push", type: "boolean" },
 				],
 			}),

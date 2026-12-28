@@ -9,7 +9,7 @@ export interface PushPin {
 	readonly toggleField: string;
 	/** The toggle and the receiver's `pushOnlyFields`. */
 	readonly fields: readonly string[];
-	/** The form's optional `secret` and `secret-textarea` fields: a secret answer outside them pins. */
+	/** The form's optional `secret` and `secret-textarea` fields: any other secret answer pins. */
 	readonly secretFields: ReadonlySet<string>;
 	readonly secretOf: PushReceiver["secretOf"];
 }
@@ -18,15 +18,17 @@ export interface PushPin {
 export type PushPins = Readonly<Record<string, PushPin>>;
 
 /**
- * Whether the source pin may leave `field` out besides the toggle: a field of the kind's form that
- * isn't required, isn't a credential field and isn't `credentials` (the whole secrets map), so no
- * key that says what is fetched, or with what, ever leaves the pin.
+ * Whether the source pin may leave `field` out besides the toggle: an optional `secret` or
+ * `secret-textarea` field of the kind's form (and never `credentials`, the whole secrets map). A
+ * text, choice or boolean field (`store`, `shop`, `resource`, `status`, `auth`) says what is
+ * fetched, so it always pins. A fetch token is a secret field too: one left out only skips the
+ * pause for a rotated token, which doesn't make it another source.
  */
-function optional(field: ProviderFormField | undefined): field is ProviderFormField {
+function pushSecret(field: ProviderFormField | undefined): field is ProviderFormField {
 	return (
 		field !== undefined &&
 		field.required !== true &&
-		field.type !== "credential" &&
+		(field.type === "secret" || field.type === "secret-textarea") &&
 		field.name !== "credentials"
 	);
 }
@@ -34,7 +36,7 @@ function optional(field: ProviderFormField | undefined): field is ProviderFormFi
 /**
  * The push pin of `kind`'s receiver against the kind's form. Throws on a receiver outside the
  * rule: a `toggleField` that isn't a boolean field of the form, or a `pushOnlyFields` that isn't a
- * list of the form's optional fields (`optional`).
+ * list of the form's optional secret fields (`pushSecret`).
  */
 export function pushPinOf(
 	kind: string,
@@ -52,18 +54,14 @@ export function pushPinOf(
 	if (extra !== undefined && !Array.isArray(extra)) fail("pushOnlyFields isn't a list");
 	const fields = [receiver.toggleField];
 	for (const name of (extra ?? []) as unknown[]) {
-		if (typeof name !== "string" || !optional(byName.get(name))) {
+		if (typeof name !== "string" || !pushSecret(byName.get(name))) {
 			fail(
-				`pushOnlyFields names ${JSON.stringify(name)}, which isn't an optional field of its form (not required, not a credential, not credentials)`,
+				`pushOnlyFields names ${JSON.stringify(name)}, which isn't an optional secret or secret-textarea field of its form`,
 			);
 		}
 		if (!fields.includes(name as string)) fields.push(name as string);
 	}
-	const secretFields = new Set(
-		[...byName.values()]
-			.filter((f) => optional(f) && (f.type === "secret" || f.type === "secret-textarea"))
-			.map((f) => f.name),
-	);
+	const secretFields = new Set([...byName.values()].filter(pushSecret).map((f) => f.name));
 	return Object.freeze({
 		toggleField: receiver.toggleField,
 		fields: Object.freeze(fields),

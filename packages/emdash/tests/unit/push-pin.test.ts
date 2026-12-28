@@ -26,7 +26,7 @@ const shopify: PushReceiver = {
 			? { from: "secret", field: "webhookSecret" }
 			: { from: "credential", field: "credential", key: "clientSecret" },
 };
-// Their kinds' forms, as Pro's (`emdash-pro/src/forms.ts`) as far as the pin reads them.
+// Their kinds' forms, as Pro's (`emdash-pro/src/forms.ts`): WooCommerce's `store` is optional there.
 const field = (name: string, type: ProviderFormField["type"], required = false) => ({
 	name,
 	label: name,
@@ -36,9 +36,14 @@ const field = (name: string, type: ProviderFormField["type"], required = false) 
 const wooForm: ProviderForm = {
 	label: "WooCommerce",
 	fields: [
-		field("store", "text", true),
-		field("resource", "text"),
-		field("hookNote", "text"),
+		field("store", "text"),
+		field("consumerKey", "text"),
+		field("consumerSecret", "secret"),
+		field("keyInQuery", "boolean"),
+		field("resource", "choice"),
+		field("status", "text"),
+		field("variations", "boolean"),
+		field("hookNote", "secret-textarea"),
 		field("push", "boolean"),
 	],
 };
@@ -46,10 +51,12 @@ const shopifyForm: ProviderForm = {
 	label: "Shopify",
 	fields: [
 		field("shop", "text", true),
-		field("auth", "text"),
-		field("resource", "text"),
+		field("auth", "choice"),
 		field("token", "secret"),
 		field("credential", "credential"),
+		field("resource", "choice"),
+		field("status", "text"),
+		field("inventory", "boolean"),
 		field("push", "boolean"),
 		field("webhookSecret", "secret"),
 	],
@@ -88,9 +95,16 @@ describe("push outside the source pin (connectors.md §11.6)", () => {
 		refuse(
 			{ ...woo, pushOnlyFields: [1 as never] },
 			wooForm,
-			/names 1, which isn't an optional field/,
+			/names 1, which isn't an optional secret/,
 		);
-		refuse({ ...woo, pushOnlyFields: ["store"] }, wooForm, /names "store"/);
+		// Optional, but not secret fields: each says what is fetched (re-review I1).
+		for (const name of ["store", "resource", "status", "consumerKey", "variations", "push"]) {
+			refuse(
+				{ ...woo, pushOnlyFields: [name] },
+				wooForm,
+				new RegExp(`names "${name}", which isn't an optional secret or secret-textarea field`),
+			);
+		}
 		refuse({ ...woo, pushOnlyFields: ["nope"] }, wooForm, /names "nope"/);
 		const shop = (fields: string[]) => () =>
 			pushPinOf("shopify", { ...shopify, pushOnlyFields: fields }, shopifyForm);
@@ -112,7 +126,16 @@ describe("push outside the source pin (connectors.md §11.6)", () => {
 				{ ...shopify, secretOf: () => ({ from: "secret", field }) },
 				shopifyForm,
 			);
-		for (const name of ["shop", "credentials", "credential", "nope"]) {
+		for (const name of [
+			"shop",
+			"auth",
+			"resource",
+			"status",
+			"inventory",
+			"credentials",
+			"credential",
+			"nope",
+		]) {
 			expect(pushUnpinnedKeys(naming(name), { push: true })).toEqual(["push"]);
 		}
 		const pins = { shopify: naming("shop") };
@@ -160,6 +183,23 @@ describe("push outside the source pin (connectors.md §11.6)", () => {
 		expect(await sourcePinOf(provider("shopify", token), receivers)).toBe(
 			await sourcePinOf(provider("shopify", token)),
 		);
+	});
+
+	it("store, resource and auth still move the pin on Pro's forms, push on or off (re-review I1)", async () => {
+		const woos = { store: "https://a", resource: "products", status: "publish", push: true };
+		const base = await sourcePinOf(provider("woocommerce", woos), receivers);
+		for (const change of [{ store: "https://b" }, { resource: "orders" }, { status: "draft" }]) {
+			expect(
+				await sourcePinOf(provider("woocommerce", { ...woos, ...change }), receivers),
+			).not.toBe(base);
+		}
+		const shop = { shop: "s", auth: "token", resource: "products", push: true };
+		const shopPin = await sourcePinOf(provider("shopify", shop), receivers);
+		for (const change of [{ auth: "client-credentials" }, { resource: "collections" }]) {
+			expect(await sourcePinOf(provider("shopify", { ...shop, ...change }), receivers)).not.toBe(
+				shopPin,
+			);
+		}
 	});
 
 	it("every other config change still moves the pin, and a kind without a receiver keeps every key", async () => {

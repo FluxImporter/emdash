@@ -1367,6 +1367,9 @@ export const routes: Record<string, PluginRoute> = {
 								);
 					const row = await updateSource(sources, ctx.input);
 					// The source is saved; tried twice, as a pin left older would pause the next launch.
+					// Known window (parked, re-review Minor 1): an older-pinned schedule that launches
+					// between the row's write (before onSourceSaved) and this rewrite pauses
+					// source_changed once, with its normal warning; resuming it clears that.
 					for (let attempt = 0; attempt < 2; attempt++) {
 						const kept = await bestEffort(
 							ctx,

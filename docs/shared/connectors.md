@@ -5208,11 +5208,13 @@ Each addition is dormant until Flux Importer Pro uses it.
       names (`{ from: "secret", field }`, Shopify's `webhookSecret`; each left out as a config key and as a name in the
       config's `credentials` map), so turning push on or off, or setting or rotating a push-only secret, neither
       pauses a schedule nor asks to update one, while every other config change pins as before. The set is bounded
-      by the kind's form: `toggleField` is a `boolean` field, every other key is a field that isn't `required`, isn't
-      a `credential` field and isn't `credentials`, and a secret answer names a `secret` or `secret-textarea` field;
-      EmDash refuses a receiver outside these at start-up and ignores a `secretOf` answer outside them, and WordPress
-      (whose add-on names the keys through the `flux_importer/push_keys` filter) drops the names outside them with a
-      notice. A config holding none of these keys pins as before on both cores. On EmDash a schedule pinned by an
+      by the kind's form: `toggleField` is a `boolean` field, and every other key is an optional `secret` or
+      `secret-textarea` field (never `credentials`), so a text, choice or other field that says what is fetched
+      (`store`, `shop`, `resource`, `status`, `auth`) always pins; EmDash refuses a receiver outside these at start-up
+      and ignores a `secretOf` answer outside them, and WordPress (whose add-on names the toggle, then the secrets,
+      through the `flux_importer/push_keys` filter) drops the names outside them with a notice. A fetch token is a
+      secret field too: a receiver that declared one would only skip the pause for a rotated token, which isn't
+      another source. A config holding none of these keys pins as before on both cores. On EmDash a schedule pinned by an
       older core keeps running, its pin rewritten at its next launch or after a source save; WordPress rewrites no
       pin, so a schedule whose source already held a push key when its add-on began naming the keys pauses once;
     - `licenceCached(context): Promise<"active" | "inactive">`, which reads the gate's cached state from KV and never

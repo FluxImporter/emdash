@@ -246,11 +246,13 @@ export const shopifyReceiver: PushReceiver = {
 	},
 };
 
-/** A WooCommerce-like form with the push toggle, which a receiver's kind needs (§11.6). */
+/** A WooCommerce form as Pro's (`store` optional there), with the push toggle a receiver needs (§11.6). */
 export const wooForm: ProviderForm = {
 	label: "WooCommerce",
 	fields: [
-		{ name: "store", label: "Store", type: "text", required: true },
+		{ name: "store", label: "Store", type: "text" },
+		{ name: "consumerKey", label: "Consumer key", type: "text" },
+		{ name: "consumerSecret", label: "Consumer secret", type: "secret" },
 		{ name: "push", label: "Push changes", type: "boolean" },
 	],
 };

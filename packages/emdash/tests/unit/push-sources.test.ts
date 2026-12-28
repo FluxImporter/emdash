@@ -312,7 +312,7 @@ describe("push on a source's save (connectors.md §11.2, §11.6)", () => {
 			);
 		expect(() => bad({ pushOnlyFields: "hook" as never })).toThrow(/pushOnlyFields isn't a list/);
 		expect(() => bad({ pushOnlyFields: ["store"] })).toThrow(
-			/pushOnlyFields names "store", which isn't an optional field of its form/,
+			/pushOnlyFields names "store", which isn't an optional secret or secret-textarea field of its form/,
 		);
 		expect(() => bad({ pushOnlyFields: ["credentials"] })).toThrow(/names "credentials"/);
 		expect(() => bad({ toggleField: "store" })).toThrow(
