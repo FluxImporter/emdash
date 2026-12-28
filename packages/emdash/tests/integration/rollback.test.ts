@@ -17,6 +17,7 @@ import { Client, devBypass, type Product } from "./client.js";
 import { withDb } from "./db.js";
 import { FeedServer } from "./feed-server.js";
 import { productsCsv, template } from "./fixtures.js";
+import { stopCronTimer } from "./schedules-client.js";
 import { type DevServer, startServer, stopServer } from "./server.js";
 
 const PORT = 4391;
@@ -477,6 +478,9 @@ describe("M5a rollback order and drafts", () => {
 
 describe("M5a kill and resume of a rollback", () => {
 	it("finishes a rollback a crash cut off mid-batch, deleting every entry once", async () => {
+		// The pump drives real rollbacks on its cron tick. A tick that takes the lease between the
+		// two jobs/next calls leaves the second with nothing to do, so the kill lands after it.
+		await stopCronTimer(server.baseUrl);
 		await client.createProducts("it_rb_crash");
 		const rowsCount = 300;
 		const job = await importCsv(productsCsv(rowsCount), template("it_rb_crash"), {
@@ -494,6 +498,7 @@ describe("M5a kill and resume of a rollback", () => {
 		await stopServer(server, "SIGKILL");
 		const interrupted = (await inFlight) === null;
 		await restart();
+		await stopCronTimer(server.baseUrl);
 		const killed = await waitForLease(created.id);
 		if (!interrupted) throw new Error("The kill did not cut off a jobs/next call in flight");
 		expect(killed.status).toBe("running");
