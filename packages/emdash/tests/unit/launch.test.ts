@@ -21,8 +21,14 @@ import {
 	writeSchedule,
 } from "../../src/plugin/schedules.js";
 import { ServiceError } from "../../src/plugin/service.js";
-import { jobFromSource, type SkippedJob, type SourceDeps } from "../../src/plugin/sources.js";
+import {
+	jobFromSource,
+	type SkippedJob,
+	type SourceDeps,
+	type SourceRow,
+} from "../../src/plugin/sources.js";
 import { dismissPublishWarning } from "../../src/plugin/templates.js";
+import type { PushReceiver } from "../../src/sources/provider.js";
 import { FakeStorage, fakeProviderContext, MemorySettings, makeDeps } from "./fakes.js";
 import {
 	jobRow,
@@ -124,6 +130,15 @@ async function setup(extra: RowOptions = {}) {
 		}));
 	return { deps, base, clock, requests, warnings, fake, row, markAgain };
 }
+
+const PUSH_RECEIVER: PushReceiver = {
+	toggleField: "push",
+	maxBytes: 1,
+	secretOf: () => ({ from: "generated" }),
+	deliveryId: () => null,
+	verify: async () => "invalid",
+	hints: () => [],
+};
 
 describe('launch (spec "Launch")', () => {
 	it("creates the job under the claimed ID with the schedule's options, and records it started", async () => {
@@ -333,6 +348,35 @@ describe('launch (spec "Launch")', () => {
 		await t.base.sources.put("S1", sourceRow("S1", { credential: "renamed" }));
 		expect(await launch(t.deps, await t.row())).toBe("paused");
 		expect((await t.row()).pause).toMatchObject({ reason: "source_changed" });
+	});
+
+	it("turning push on or off pauses nothing, and an older core's pin is kept under the push rule (connectors.md §11.6)", async () => {
+		const receivers = { woocommerce: PUSH_RECEIVER };
+		const { url: _url, ...base } = sourceRow("S1");
+		const woo: SourceRow = {
+			...base,
+			kind: "woocommerce",
+			config: { store: "https://shop.example.com", push: true },
+		};
+		await t0(woo);
+		async function t0(source: SourceRow) {
+			// The schedule was armed by an older core: its pin holds `push`.
+			const t = await setup({ sourcePin: await sourcePinOf(source) });
+			t.deps.pushReceivers = receivers;
+			await t.base.sources.put("S1", source);
+			expect(await launch(t.deps, await t.row())).toBe("started");
+			expect((await t.row()).sourcePin).toBe(await sourcePinOf(source, receivers));
+			// Push turned off, then a store change: only the second pauses.
+			await t.base.sources.put("S1", { ...source, config: { store: "https://shop.example.com" } });
+			await t.base.jobs.delete("J1");
+			await t.markAgain();
+			expect(await launch(t.deps, await t.row())).toBe("started");
+			await t.base.sources.put("S1", { ...source, config: { store: "https://other.example.com" } });
+			await t.base.jobs.delete("J2");
+			await t.markAgain();
+			expect(await launch(t.deps, await t.row())).toBe("paused");
+			expect((await t.row()).pause).toMatchObject({ reason: "source_changed" });
+		}
 	});
 
 	it("pauses creator_gone without ctx.users, releasing the claim (preflight F18)", async () => {

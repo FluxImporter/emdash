@@ -75,18 +75,21 @@ function without(config: Readonly<Record<string, unknown>>, keys: readonly strin
 /**
  * Whether a provider source's new `config` moves its pin, as `sourcePinOf` and `updateSource` do:
  * the pin leaves out the keys a fetch pinned, and a pinned key stays pinned only while the new
- * config keeps its value. So forgetting a pinned key (SFTP's host key) moves no pin.
+ * config keeps its value. So forgetting a pinned key (SFTP's host key) moves no pin. It also
+ * leaves out `unpinned`, the keys push owns (`sources/kinds`, connectors.md §11.6), so turning
+ * push on or off moves no pin.
  */
 export function providerPinChanged(
 	row: Pick<SourceRow, "config" | "pinnedKeys">,
 	config: Readonly<Record<string, unknown>>,
+	unpinned: readonly string[] = [],
 ): boolean {
 	const stored = row.config ?? {};
 	const pinned = row.pinnedKeys ?? [];
 	const kept = pinned.filter(
 		(k) => Object.hasOwn(config, k) && canonicalJson(config[k]) === canonicalJson(stored[k]),
 	);
-	return without(stored, pinned) !== without(config, kept);
+	return without(stored, [...pinned, ...unpinned]) !== without(config, [...kept, ...unpinned]);
 }
 
 /**

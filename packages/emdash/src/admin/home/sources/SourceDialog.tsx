@@ -128,7 +128,11 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 		source !== undefined &&
 		(edit.config === undefined
 			? sourcePinChanged(source, edit)
-			: providerPinChanged(source, edit.config));
+			: providerPinChanged(
+					source,
+					edit.config,
+					kinds.data?.find((k) => k.kind === source.kind)?.push?.unpinned,
+				));
 	const pinned =
 		source && pinChanged && schedules.data
 			? pinnedSchedules(schedules.data, { kind: "source", sourceId: source.id })

@@ -25,7 +25,7 @@ const KINDS = {
 					{ name: "push", label: "Push changes", type: "boolean" },
 				],
 			},
-			push: { toggleField: "push" },
+			push: { toggleField: "push", unpinned: ["push"] },
 		},
 	],
 };
@@ -140,9 +140,30 @@ describe("the push section (connectors.md §11.2)", () => {
 		});
 		const dialog = await edit(user);
 		await user.click(within(dialog).getByRole("checkbox", { name: "Push changes" }));
+		// Push alone moves no pin (§11.6): the store moves it, so the schedule is updated.
+		const store = within(dialog).getByRole("textbox", { name: "Store" });
+		await user.clear(store);
+		await user.type(store, "https://other.example.com");
 		await user.click(within(dialog).getByRole("button", { name: "Save" }));
 		expect(await within(dialog).findByText(/Couldn't update Nightly/)).toBeVisible();
 		expect(await within(dialog).findByRole("textbox", { name: "Secret" })).toHaveValue(SECRET);
+	});
+
+	it("turning push on or off asks to update no schedule; another config change still asks (connectors.md §11.6)", async () => {
+		const { user } = setup({
+			"schedules/list": () => page([schedule({ sourceId: "S2" })]),
+		});
+		const dialog = await edit(user);
+		const toggle = within(dialog).getByRole("checkbox", { name: "Push changes" });
+		await user.click(toggle);
+		expect(within(dialog).queryByText(/These schedules read this source/)).toBeNull();
+		await user.click(toggle);
+		const store = within(dialog).getByRole("textbox", { name: "Store" });
+		await user.clear(store);
+		await user.type(store, "https://other.example.com");
+		expect(
+			await within(dialog).findByText("These schedules read this source: Nightly."),
+		).toBeVisible();
 	});
 
 	it("shows a hook's warning after a save, and keeps the dialog open to read it", async () => {

@@ -664,6 +664,18 @@ describe("runSchedule", () => {
 		expect((await busyJob(deps.jobs, "S1"))?.id).toBe("Z9");
 	});
 
+	it("Run now brings a push mark deferred by a busy launch back to now, and keeps an older mark (Task 21 re-review 2, Minor 1)", async () => {
+		const { deps } = await scheduleDeps();
+		const later = new Date(NOW + 60_000).toISOString();
+		await deps.schedules.put("A", scheduleRow("A", { due: { at: later, push: true } }));
+		await runSchedule(deps, { id: "A" });
+		expect((await deps.schedules.get("A"))?.due).toEqual({ at: AT, push: true });
+		const older = new Date(NOW - 5_000).toISOString();
+		await deps.schedules.put("A", scheduleRow("A", { due: { at: older } }));
+		await runSchedule(deps, { id: "A" });
+		expect((await deps.schedules.get("A"))?.due).toEqual({ at: older });
+	});
+
 	it("answers why a due mark was lost: disabled, busy, or else CONFLICT", async () => {
 		const { deps } = await scheduleDeps();
 		await deps.schedules.put("A", scheduleRow("A"));

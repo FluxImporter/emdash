@@ -5203,6 +5203,11 @@ Each addition is dormant until Flux Importer Pro uses it.
       `"valid"`, `"invalid"` or `"ping"`).
       `secretOf` names where the secret lives (a credential's `clientSecret`, a secret field, or the generated
       secret), and the core resolves it;
+      **The source pin** (the fingerprint that pauses a source's schedules when its config changes) leaves out the
+      keys push owns: the receiver's `toggleField`, its optional `pushOnlyFields`, and the secret field `secretOf`
+      names (`{ from: "secret", field }`, Shopify's `webhookSecret`), so turning push on or off, or setting or rotating
+      a push-only secret, neither pauses a schedule nor asks to update one, while every other config change pins as
+      before (a schedule pinned by an older core keeps running, its pin rewritten at its next launch or source save);
     - `licenceCached(context): Promise<"active" | "inactive">`, which reads the gate's cached state from KV and never
       calls the licence service;
     - `onSourceSaved?(input: { source, previous, pushUrl | null, tokens, context })` and `onSourceDeleted?(input)`
@@ -5446,7 +5451,9 @@ implementation asserts them through each schedule's stored state and next due ti
 deferred due at `lastTriggerAt` + 60 s, marked due at `now`). A push mark that falls due while the source is busy
 stays: the launch records `busy` and moves the mark to `now` + 60 s, so a deferred mark survives a manual run started
 before it was due and launches within a minute of that run ending. The pump then goes on to the next due schedule in
-the same tick (EmDash tries up to 5), so a source held by a paused or abandoned job never stops the other schedules.
+the same tick (EmDash tries up to 5), so a source held by a paused or abandoned job never stops the other schedules. "Run now" and the trigger URL bring a mark
+waiting in the future back to `now`. While only future marks wait, EmDash sets one one-shot wake at the earliest
+instead of re-arming its pump every tick.
 
 **Configuration.** Shopify's `push` and `webhookSecret` are section 2.19.8's, WooCommerce's `push` section 2.20.6's.
 The receiver's `toggleField` is `push`.

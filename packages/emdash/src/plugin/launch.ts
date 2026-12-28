@@ -17,6 +17,7 @@ import {
 	shouldAlert,
 	sourceLabel,
 } from "./notify.js";
+import type { PushReceivers } from "./push-pin.js";
 import { remarkAfterRun } from "./push-sources.js";
 import {
 	armPump,
@@ -24,11 +25,13 @@ import {
 	type CronPort,
 	cronOf,
 	iso,
+	keepPin,
 	LAUNCH_CLAIM_STALE_MS,
 	markDueSoon,
 	openJobOf,
 	type PauseReason,
 	pausedKeeping,
+	pinOfSource,
 	type ScheduleRow,
 	schedulesCollection,
 	scheduleTask,
@@ -71,6 +74,8 @@ export interface LaunchDeps {
 	 * push receivers; best effort, it never throws.
 	 */
 	remark?: (sourceId: string) => Promise<void>;
+	/** The extension's push receivers, which the source pin reads (connectors.md §11.6). */
+	pushReceivers?: PushReceivers | undefined;
 }
 
 export type LaunchOutcome = "busy" | "in_flight" | "started" | "unchanged" | "failed" | "paused";
@@ -301,8 +306,12 @@ async function checkPins(deps: LaunchDeps, row: ScheduleRow): Promise<ResolvedTe
 	}
 	const source = await deps.sources.get(row.sourceId);
 	if (source === null) return { code: "SOURCE_NOT_FOUND", reason: "source_gone" };
-	if ((await sourcePinOf(source)) !== row.sourcePin) {
-		return { code: "SOURCE_CHANGED", reason: "source_changed" };
+	const pin = await pinOfSource(source, row.sourcePin, deps.pushReceivers);
+	if (pin === false) return { code: "SOURCE_CHANGED", reason: "source_changed" };
+	if (pin === "older") {
+		// An older core's pin of the unchanged source: kept under the push rule (§11.6).
+		const to = await sourcePinOf(source, deps.pushReceivers);
+		await keepPin(deps.schedules, row.id, row.current?.jobId, row.sourcePin, to);
 	}
 	const role = await deps.userRole(row.armedBy);
 	// Negated, so a role that is not a number fails closed (preflight F18).
@@ -505,6 +514,7 @@ export function launchDeps(ctx: PluginContext, services: Services): LaunchDeps {
 		now: Date.now,
 		newId,
 		mail: mailerOf(ctx),
+		pushReceivers: services.sources.push?.receivers,
 		...remarkOf(ctx, services),
 	};
 }

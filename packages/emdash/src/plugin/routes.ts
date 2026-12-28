@@ -9,6 +9,7 @@ import { pluginCollections } from "../emdash/storage.js";
 import { readSiteTimezone } from "../emdash/timezone.js";
 import { isUploadId } from "../emdash/uploads.js";
 import { JobError, withoutPlannedTerms } from "../engine/jobs.js";
+import type { KvCollection } from "../engine/ports.js";
 import { createRollback } from "../engine/rollback.js";
 import { MAX_UPDATE_FIELDS, OWNER_PATTERN, OWNER_RULE } from "../engine/template.js";
 import {
@@ -65,6 +66,7 @@ import {
 	listPresets,
 	type Presets,
 } from "./presets.js";
+import { type PushReceivers, pushUnpinnedKeys } from "./push-pin.js";
 import { pushRoute } from "./push-route.js";
 import {
 	type PushHooks,
@@ -81,6 +83,7 @@ import {
 	cronOf,
 	deleteSchedule,
 	inUse,
+	keepPin,
 	listSchedules,
 	MAX_SCHEDULES,
 	openRollback,
@@ -141,6 +144,7 @@ import {
 	noteFetchRecords,
 	pagedSourceOf,
 	providerContext,
+	type SourceRow,
 	stagedFileOf,
 	updateSource,
 } from "./sources.js";
@@ -393,6 +397,30 @@ function presetDeps(services: RouteServices, presets: Presets): ApplyPresetDeps 
 	};
 }
 
+/**
+ * Moves each schedule pinning `sourceId` as an older core did (every config key) to the push
+ * rule's pin of the same source (connectors.md §11.6). Nothing without receivers.
+ */
+async function keepOlderPins(
+	ctx: RouteContext<unknown>,
+	sources: Pick<KvCollection<SourceRow>, "get">,
+	sourceId: string,
+	receivers: PushReceivers | undefined,
+): Promise<void> {
+	if (receivers === undefined) return;
+	const source = await sources.get(sourceId);
+	if (source === null) return;
+	const older = await sourcePinOf(source);
+	const current = await sourcePinOf(source, receivers);
+	if (older === current) return;
+	const schedules = schedulesCollection(ctx.storage);
+	for (const row of await schedulesUsing(schedules, { sourceId }, MAX_SCHEDULES)) {
+		if (row.sourcePin === older) {
+			await keepPin(schedules, row.id, row.current?.jobId, older, current);
+		}
+	}
+}
+
 /** The schedule service's dependencies for one request (M6b). */
 function scheduleDeps(ctx: RouteContext<unknown>, services: RouteServices): ScheduleDeps {
 	const templates = templateDeps(ctx, services);
@@ -407,6 +435,7 @@ function scheduleDeps(ctx: RouteContext<unknown>, services: RouteServices): Sche
 		newId,
 		warn: (message) => ctx.log.warn(message),
 		siteUrl: siteUrlOf(ctx),
+		pushReceivers: services.sources.push?.receivers,
 	};
 }
 
@@ -509,7 +538,7 @@ export function sourceKinds(
 		kind: string;
 		label: string;
 		form: ProviderForm | null;
-		push?: { toggleField: string };
+		push?: { toggleField: string; unpinned: string[] };
 	}[];
 	oauth?: OAuthAvailability;
 } {
@@ -520,7 +549,10 @@ export function sourceKinds(
 			kind: p.kind,
 			label: p.form?.label ?? p.kind,
 			form: p.form ?? null,
-			...(receiver ? { push: { toggleField: receiver.toggleField } } : {}),
+			// The keys push owns, which the admin leaves out of the pin as the core does (§11.6).
+			...(receiver
+				? { push: { toggleField: receiver.toggleField, unpinned: pushUnpinnedKeys(receiver) } }
+				: {}),
 		};
 	});
 	kinds.sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
@@ -1317,6 +1349,15 @@ export const routes: Record<string, PluginRoute> = {
 			}),
 			(ctx) =>
 				withServices(ctx, async ({ sources }) => {
+					const receivers = sources.push?.receivers;
+					// connectors.md §11.6: an older core's pins of this source move to the push rule
+					// first, so turning push on or off warns and pauses nothing.
+					await bestEffort(
+						ctx,
+						"keeping the schedules' source pins",
+						() => keepOlderPins(ctx, sources.sources, ctx.input.id, receivers),
+						undefined,
+					);
 					const row = await updateSource(sources, ctx.input);
 					// M6b (spec Ruling 40, plan Ruling 14): `warnings` only when a schedule pins another
 					// URL or credential, so the response is unchanged otherwise. Best effort: the source is
@@ -1330,7 +1371,7 @@ export const routes: Record<string, PluginRoute> = {
 								{ sourceId: row.id },
 								MAX_SCHEDULES,
 							);
-							return sourceWarnings(using, await sourcePinOf(row));
+							return sourceWarnings(using, await sourcePinOf(row, receivers));
 						},
 						[],
 					);

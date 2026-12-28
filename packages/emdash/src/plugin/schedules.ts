@@ -17,6 +17,7 @@ import { isUrlKind } from "../sources/provider.js";
 import { CRON_RULE, cronProblem } from "./cron-syntax.js";
 import type { ScheduleNotify } from "./notify.js";
 import { publishDefaultOf } from "./publish-guards.js";
+import { type PushReceivers, pushUnpinnedKeys } from "./push-pin.js";
 import { syncRetentionTask } from "./retention.js";
 import { type Page, page, ServiceError } from "./service.js";
 import type { SourceRow } from "./sources.js";
@@ -39,6 +40,11 @@ export const WRITE_ATTEMPTS = 5;
 export const LAUNCH_CLAIM_STALE_MS = 600_000;
 export const PUMP_TASK = "pump";
 export const PUMP_SCHEDULE = "*/10 * * * * *";
+/**
+ * A one-shot task at the earliest future due mark, set when only future marks wait (a deferred
+ * push mark): it re-arms the pump then, so the pump isn't cancelled and re-armed every tick.
+ */
+export const PUMP_WAKE_TASK = "pump-wake";
 export const SCHEDULE_DEFAULTS = { publish: true, batchSize: 50, budgetMs: 4_000 } as const;
 /** Task 33: the random bytes of a push trigger's token (base64url, 43 characters). */
 export const TRIGGER_TOKEN_BYTES = 32;
@@ -203,6 +209,8 @@ export interface ScheduleDeps {
 	warn: (message: string) => void;
 	/** `ctx.site.url`, the site's configured address, for the trigger URL (Task 33 fix 1). */
 	siteUrl?: string | undefined;
+	/** The extension's push receivers, which the source pin reads (connectors.md §11.6). */
+	pushReceivers?: PushReceivers | undefined;
 }
 
 /**
@@ -290,19 +298,58 @@ export function armPump(cron: CronPort): Promise<void> {
 
 /**
  * The pin of a source: its URL and credential name (spec Ruling 40); a provider's source: its
- * kind and config, without the keys a fetch pinned (`pinnedKeys`), so a pin never pauses it.
+ * kind and config, without the keys a fetch pinned (`pinnedKeys`), so a pin never pauses it, and
+ * without the keys push owns when its kind has a receiver in `receivers` (connectors.md §11.6),
+ * so turning push on or off pauses nothing. Without `receivers`, the pin older cores stored.
  */
 export function sourcePinOf(
 	source: Pick<SourceRow, "url" | "credential" | "kind" | "config" | "pinnedKeys">,
+	receivers: PushReceivers = {},
 ): Promise<string> {
 	if (!isUrlKind(source.kind)) {
-		const pinned = new Set(source.pinnedKeys ?? []);
+		const receiver = Object.hasOwn(receivers, source.kind as string)
+			? receivers[source.kind as string]
+			: undefined;
+		const pinned = new Set([
+			...(source.pinnedKeys ?? []),
+			...(receiver ? pushUnpinnedKeys(receiver, source.config ?? {}) : []),
+		]);
 		const config = Object.fromEntries(
 			Object.entries(source.config ?? {}).filter(([key]) => !pinned.has(key)),
 		);
 		return fingerprint({ kind: source.kind, config });
 	}
 	return fingerprint({ url: source.url, credential: source.credential ?? null });
+}
+
+/**
+ * Whether `pin` is `source`'s: "current" under the push rule (connectors.md §11.6), "older" as a
+ * core before it stored it (every config key), false when the source changed.
+ */
+export async function pinOfSource(
+	source: Pick<SourceRow, "url" | "credential" | "kind" | "config" | "pinnedKeys">,
+	pin: string,
+	receivers: PushReceivers = {},
+): Promise<"current" | "older" | false> {
+	const current = await sourcePinOf(source, receivers);
+	if (current === pin) return "current";
+	return (await sourcePinOf(source)) === pin ? "older" : false;
+}
+
+/**
+ * Rewrites a schedule's older pin of its unchanged source to the push rule's (§11.6), while the
+ * row still holds `from` and its claim is still `expected`, so a later push toggle pauses nothing.
+ */
+export async function keepPin(
+	schedules: KvCollection<ScheduleRow>,
+	id: string,
+	expected: string | undefined,
+	from: string,
+	to: string,
+): Promise<void> {
+	await writeSchedule(schedules, id, expected, (r) =>
+		r.sourcePin === from ? { ...r, sourcePin: to } : null,
+	);
 }
 
 const notFound = (id: string) => new ServiceError("NOT_FOUND", `Schedule ${id} not found`, 404);
@@ -769,7 +816,7 @@ export async function createSchedule(
 		templateId: input.templateId,
 		templateRevision: input.templateRevision,
 		sourceId: input.sourceId,
-		sourcePin: await sourcePinOf(source),
+		sourcePin: await sourcePinOf(source, deps.pushReceivers),
 		cron: input.cron,
 		// connectors.md §2.18.5 (D43, D50): a WordPress, Shopify or WooCommerce source's schedule
 		// drafts unless told to publish.
@@ -835,7 +882,8 @@ export async function updateSchedule(
 	const enabling = input.enabled === true;
 	const source =
 		sourceId !== first.sourceId || enabling ? await checkedSource(deps, sourceId) : null;
-	const sourcePin = source === null ? first.sourcePin : await sourcePinOf(source);
+	const sourcePin =
+		source === null ? first.sourcePin : await sourcePinOf(source, deps.pushReceivers);
 	const draftsOnMove =
 		input.publish === undefined &&
 		source !== null &&
@@ -959,7 +1007,9 @@ export async function runSchedule(
 			? {
 					...r,
 					due: {
-						at: r.due?.at ?? at,
+						// A mark already due keeps its time; one in the future (a push mark a busy
+						// launch deferred) is due now: Run now and the trigger URL mean now.
+						at: r.due !== undefined && r.due.at <= at ? r.due.at : at,
 						...(input.force === true || r.due?.force ? { force: true as const } : {}),
 						...(r.due?.push ? { push: true as const } : {}),
 					},

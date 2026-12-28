@@ -471,6 +471,11 @@ export type PushSecretRef =
 export interface PushReceiver {
 	/** The boolean form field that turns push on (`"push"`). */
 	toggleField: string;
+	/**
+	 * Config fields that exist only for push, which the source pin leaves out with `toggleField`
+	 * and the secret field `secretOf` names (connectors.md §11.6). Optional.
+	 */
+	pushOnlyFields?: readonly string[];
 	/** The receiver's own body cap; a larger body sets `overflow` (Shopify 1 MiB, WooCommerce 8 MiB). */
 	maxBytes: number;
 	secretOf(config: Readonly<Record<string, unknown>>): PushSecretRef | null;
