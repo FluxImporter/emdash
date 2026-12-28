@@ -66,7 +66,7 @@ import {
 	listPresets,
 	type Presets,
 } from "./presets.js";
-import { type PushReceivers, pushUnpinnedKeys } from "./push-pin.js";
+import { type PushPins, pushUnpinnedKeys } from "./push-pin.js";
 import { pushRoute } from "./push-route.js";
 import {
 	type PushHooks,
@@ -398,25 +398,27 @@ function presetDeps(services: RouteServices, presets: Presets): ApplyPresetDeps 
 }
 
 /**
- * Moves each schedule pinning `sourceId` as an older core did (every config key) to the push
- * rule's pin of the same source (connectors.md §11.6). Nothing without receivers.
+ * After a save of `before`, moves each schedule still pinning it as an older core did (every
+ * config key) to the push rule's pin of the saved source, when the save changed only keys push
+ * owns (connectors.md §11.6), so turning push on or off warns and pauses nothing. A real change
+ * moves nothing: the launch pauses as before. Nothing without push pins.
  */
 async function keepOlderPins(
 	ctx: RouteContext<unknown>,
 	sources: Pick<KvCollection<SourceRow>, "get">,
-	sourceId: string,
-	receivers: PushReceivers | undefined,
+	before: SourceRow | null,
+	pins: PushPins | undefined,
 ): Promise<void> {
-	if (receivers === undefined) return;
-	const source = await sources.get(sourceId);
-	if (source === null) return;
-	const older = await sourcePinOf(source);
-	const current = await sourcePinOf(source, receivers);
-	if (older === current) return;
+	if (pins === undefined || before === null) return;
+	const after = await sources.get(before.id);
+	if (after === null) return;
+	const older = await sourcePinOf(before);
+	const to = await sourcePinOf(after, pins);
+	if (older === to || (await sourcePinOf(before, pins)) !== to) return;
 	const schedules = schedulesCollection(ctx.storage);
-	for (const row of await schedulesUsing(schedules, { sourceId }, MAX_SCHEDULES)) {
+	for (const row of await schedulesUsing(schedules, { sourceId: before.id }, MAX_SCHEDULES)) {
 		if (row.sourcePin === older) {
-			await keepPin(schedules, row.id, row.current?.jobId, older, current);
+			await keepPin(schedules, row.id, row.current?.jobId, older, to);
 		}
 	}
 }
@@ -435,7 +437,7 @@ function scheduleDeps(ctx: RouteContext<unknown>, services: RouteServices): Sche
 		newId,
 		warn: (message) => ctx.log.warn(message),
 		siteUrl: siteUrlOf(ctx),
-		pushReceivers: services.sources.push?.receivers,
+		pushPins: services.sources.push?.pins,
 	};
 }
 
@@ -545,13 +547,14 @@ export function sourceKinds(
 	const kinds = [...providers.values()].map((p) => {
 		// Wave 5: a kind with a push receiver names its toggle field, for the admin's push section.
 		const receiver = receiverOf(push, p.kind);
+		const pin = push?.pins[p.kind];
 		return {
 			kind: p.kind,
 			label: p.form?.label ?? p.kind,
 			form: p.form ?? null,
 			// The keys push owns, which the admin leaves out of the pin as the core does (§11.6).
-			...(receiver
-				? { push: { toggleField: receiver.toggleField, unpinned: pushUnpinnedKeys(receiver) } }
+			...(receiver && pin
+				? { push: { toggleField: receiver.toggleField, unpinned: pushUnpinnedKeys(pin) } }
 				: {}),
 		};
 	});
@@ -1349,16 +1352,33 @@ export const routes: Record<string, PluginRoute> = {
 			}),
 			(ctx) =>
 				withServices(ctx, async ({ sources }) => {
-					const receivers = sources.push?.receivers;
-					// connectors.md §11.6: an older core's pins of this source move to the push rule
-					// first, so turning push on or off warns and pauses nothing.
-					await bestEffort(
-						ctx,
-						"keeping the schedules' source pins",
-						() => keepOlderPins(ctx, sources.sources, ctx.input.id, receivers),
-						undefined,
-					);
+					const pins = sources.push?.pins;
+					// connectors.md §11.6: read before the save, so that after it an older core's pins
+					// of this source move to the push rule, and turning push on or off warns and pauses
+					// nothing. Only a read here: a refused request writes nothing.
+					const before =
+						pins === undefined
+							? null
+							: await bestEffort(
+									ctx,
+									"reading the source before its save",
+									() => sources.sources.get(ctx.input.id),
+									null,
+								);
 					const row = await updateSource(sources, ctx.input);
+					// The source is saved; tried twice, as a pin left older would pause the next launch.
+					for (let attempt = 0; attempt < 2; attempt++) {
+						const kept = await bestEffort(
+							ctx,
+							"keeping the schedules' source pins",
+							async () => {
+								await keepOlderPins(ctx, sources.sources, before, pins);
+								return true;
+							},
+							false,
+						);
+						if (kept) break;
+					}
 					// M6b (spec Ruling 40, plan Ruling 14): `warnings` only when a schedule pins another
 					// URL or credential, so the response is unchanged otherwise. Best effort: the source is
 					// already saved (preflight F11).
@@ -1371,7 +1391,7 @@ export const routes: Record<string, PluginRoute> = {
 								{ sourceId: row.id },
 								MAX_SCHEDULES,
 							);
-							return sourceWarnings(using, await sourcePinOf(row, receivers));
+							return sourceWarnings(using, await sourcePinOf(row, pins));
 						},
 						[],
 					);

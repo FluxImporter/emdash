@@ -17,7 +17,7 @@ import {
 	shouldAlert,
 	sourceLabel,
 } from "./notify.js";
-import type { PushReceivers } from "./push-pin.js";
+import type { PushPins } from "./push-pin.js";
 import { remarkAfterRun } from "./push-sources.js";
 import {
 	armPump,
@@ -74,8 +74,8 @@ export interface LaunchDeps {
 	 * push receivers; best effort, it never throws.
 	 */
 	remark?: (sourceId: string) => Promise<void>;
-	/** The extension's push receivers, which the source pin reads (connectors.md §11.6). */
-	pushReceivers?: PushReceivers | undefined;
+	/** The push pins of the extension's receivers, which the source pin reads (connectors.md §11.6). */
+	pushPins?: PushPins | undefined;
 }
 
 export type LaunchOutcome = "busy" | "in_flight" | "started" | "unchanged" | "failed" | "paused";
@@ -306,11 +306,11 @@ async function checkPins(deps: LaunchDeps, row: ScheduleRow): Promise<ResolvedTe
 	}
 	const source = await deps.sources.get(row.sourceId);
 	if (source === null) return { code: "SOURCE_NOT_FOUND", reason: "source_gone" };
-	const pin = await pinOfSource(source, row.sourcePin, deps.pushReceivers);
+	const pin = await pinOfSource(source, row.sourcePin, deps.pushPins);
 	if (pin === false) return { code: "SOURCE_CHANGED", reason: "source_changed" };
 	if (pin === "older") {
 		// An older core's pin of the unchanged source: kept under the push rule (§11.6).
-		const to = await sourcePinOf(source, deps.pushReceivers);
+		const to = await sourcePinOf(source, deps.pushPins);
 		await keepPin(deps.schedules, row.id, row.current?.jobId, row.sourcePin, to);
 	}
 	const role = await deps.userRole(row.armedBy);
@@ -514,7 +514,7 @@ export function launchDeps(ctx: PluginContext, services: Services): LaunchDeps {
 		now: Date.now,
 		newId,
 		mail: mailerOf(ctx),
-		pushReceivers: services.sources.push?.receivers,
+		pushPins: services.sources.push?.pins,
 		...remarkOf(ctx, services),
 	};
 }

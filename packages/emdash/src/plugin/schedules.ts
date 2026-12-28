@@ -17,7 +17,7 @@ import { isUrlKind } from "../sources/provider.js";
 import { CRON_RULE, cronProblem } from "./cron-syntax.js";
 import type { ScheduleNotify } from "./notify.js";
 import { publishDefaultOf } from "./publish-guards.js";
-import { type PushReceivers, pushUnpinnedKeys, withoutKeys } from "./push-pin.js";
+import { type PushPins, pushUnpinnedKeys, withoutKeys } from "./push-pin.js";
 import { syncRetentionTask } from "./retention.js";
 import { type Page, page, ServiceError } from "./service.js";
 import type { SourceRow } from "./sources.js";
@@ -209,8 +209,8 @@ export interface ScheduleDeps {
 	warn: (message: string) => void;
 	/** `ctx.site.url`, the site's configured address, for the trigger URL (Task 33 fix 1). */
 	siteUrl?: string | undefined;
-	/** The extension's push receivers, which the source pin reads (connectors.md §11.6). */
-	pushReceivers?: PushReceivers | undefined;
+	/** The push pins of the extension's receivers, which the source pin reads (connectors.md §11.6). */
+	pushPins?: PushPins | undefined;
 }
 
 /**
@@ -299,22 +299,22 @@ export function armPump(cron: CronPort): Promise<void> {
 /**
  * The pin of a source: its URL and credential name (spec Ruling 40); a provider's source: its
  * kind and config, without the keys a fetch pinned (`pinnedKeys`), so a pin never pauses it, and
- * without the keys push owns when its kind has a receiver in `receivers` (connectors.md §11.6),
- * so turning push on or off pauses nothing. Without `receivers`, the pin older cores stored.
+ * without the keys push owns when its kind has a push pin in `pins` (connectors.md §11.6), so
+ * turning push on or off pauses nothing. Without `pins`, the pin older cores stored.
  */
 export function sourcePinOf(
 	source: Pick<SourceRow, "url" | "credential" | "kind" | "config" | "pinnedKeys">,
-	receivers: PushReceivers = {},
+	pins: PushPins = {},
 ): Promise<string> {
 	if (!isUrlKind(source.kind)) {
-		const receiver = Object.hasOwn(receivers, source.kind as string)
-			? receivers[source.kind as string]
+		const push = Object.hasOwn(pins, source.kind as string)
+			? pins[source.kind as string]
 			: undefined;
 		const pinned = new Set(source.pinnedKeys ?? []);
 		let config = Object.fromEntries(
 			Object.entries(source.config ?? {}).filter(([key]) => !pinned.has(key)),
 		);
-		if (receiver) config = withoutKeys(config, new Set(pushUnpinnedKeys(receiver, config)));
+		if (push) config = withoutKeys(config, new Set(pushUnpinnedKeys(push, config)));
 		return fingerprint({ kind: source.kind, config });
 	}
 	return fingerprint({ url: source.url, credential: source.credential ?? null });
@@ -327,9 +327,9 @@ export function sourcePinOf(
 export async function pinOfSource(
 	source: Pick<SourceRow, "url" | "credential" | "kind" | "config" | "pinnedKeys">,
 	pin: string,
-	receivers: PushReceivers = {},
+	pins: PushPins = {},
 ): Promise<"current" | "older" | false> {
-	const current = await sourcePinOf(source, receivers);
+	const current = await sourcePinOf(source, pins);
 	if (current === pin) return "current";
 	return (await sourcePinOf(source)) === pin ? "older" : false;
 }
@@ -814,7 +814,7 @@ export async function createSchedule(
 		templateId: input.templateId,
 		templateRevision: input.templateRevision,
 		sourceId: input.sourceId,
-		sourcePin: await sourcePinOf(source, deps.pushReceivers),
+		sourcePin: await sourcePinOf(source, deps.pushPins),
 		cron: input.cron,
 		// connectors.md §2.18.5 (D43, D50): a WordPress, Shopify or WooCommerce source's schedule
 		// drafts unless told to publish.
@@ -880,8 +880,7 @@ export async function updateSchedule(
 	const enabling = input.enabled === true;
 	const source =
 		sourceId !== first.sourceId || enabling ? await checkedSource(deps, sourceId) : null;
-	const sourcePin =
-		source === null ? first.sourcePin : await sourcePinOf(source, deps.pushReceivers);
+	const sourcePin = source === null ? first.sourcePin : await sourcePinOf(source, deps.pushPins);
 	const draftsOnMove =
 		input.publish === undefined &&
 		source !== null &&

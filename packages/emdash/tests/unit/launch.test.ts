@@ -12,6 +12,7 @@ import {
 	markDue,
 	userRoleOf,
 } from "../../src/plugin/launch.js";
+import { pushPinOf } from "../../src/plugin/push-pin.js";
 import {
 	BUSY_SCAN_PAGES,
 	PUMP_SCHEDULE,
@@ -351,7 +352,15 @@ describe('launch (spec "Launch")', () => {
 	});
 
 	it("turning push on or off pauses nothing, and an older core's pin is kept under the push rule (connectors.md §11.6)", async () => {
-		const receivers = { woocommerce: PUSH_RECEIVER };
+		const receivers = {
+			woocommerce: pushPinOf("woocommerce", PUSH_RECEIVER, {
+				label: "WooCommerce",
+				fields: [
+					{ name: "store", label: "Store", type: "text", required: true },
+					{ name: "push", label: "Push", type: "boolean" },
+				],
+			}),
+		};
 		const { url: _url, ...base } = sourceRow("S1");
 		const woo: SourceRow = {
 			...base,
@@ -362,7 +371,7 @@ describe('launch (spec "Launch")', () => {
 		async function t0(source: SourceRow) {
 			// The schedule was armed by an older core: its pin holds `push`.
 			const t = await setup({ sourcePin: await sourcePinOf(source) });
-			t.deps.pushReceivers = receivers;
+			t.deps.pushPins = receivers;
 			await t.base.sources.put("S1", source);
 			expect(await launch(t.deps, await t.row())).toBe("started");
 			expect((await t.row()).sourcePin).toBe(await sourcePinOf(source, receivers));

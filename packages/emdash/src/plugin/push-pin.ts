@@ -1,24 +1,94 @@
-import type { PushReceiver } from "../sources/provider.js";
-
-/** The receivers by source kind, as an extension registers them. */
-export type PushReceivers = Readonly<Record<string, PushReceiver>>;
+import type { ProviderForm, ProviderFormField, PushReceiver } from "../sources/provider.js";
 
 /**
- * The config keys a source pin leaves out for push (connectors.md §11.6): the receiver's toggle
- * field, the fields it declares push-only (`pushOnlyFields`), and the secret field it names for a
- * config with push on (Shopify's `webhookSecret`, a name in the `credentials` map). With `config`, also the secret field it names
- * for that config. Turning push on or off, or setting or rotating a push-only secret, then
- * neither pauses a schedule nor asks to update one. A `secretOf` that throws adds nothing.
+ * What the source pin reads of a kind's push receiver (connectors.md §11.6), bounded by the kind's
+ * form when the extension is checked (`pushPinOf`): the toggle, the push-only fields, and the
+ * fields a `secretOf` answer may name.
+ */
+export interface PushPin {
+	readonly toggleField: string;
+	/** The toggle and the receiver's `pushOnlyFields`. */
+	readonly fields: readonly string[];
+	/** The form's optional `secret` and `secret-textarea` fields: a secret answer outside them pins. */
+	readonly secretFields: ReadonlySet<string>;
+	readonly secretOf: PushReceiver["secretOf"];
+}
+
+/** The push pins by source kind. */
+export type PushPins = Readonly<Record<string, PushPin>>;
+
+/**
+ * Whether the source pin may leave `field` out besides the toggle: a field of the kind's form that
+ * isn't required, isn't a credential field and isn't `credentials` (the whole secrets map), so no
+ * key that says what is fetched, or with what, ever leaves the pin.
+ */
+function optional(field: ProviderFormField | undefined): field is ProviderFormField {
+	return (
+		field !== undefined &&
+		field.required !== true &&
+		field.type !== "credential" &&
+		field.name !== "credentials"
+	);
+}
+
+/**
+ * The push pin of `kind`'s receiver against the kind's form. Throws on a receiver outside the
+ * rule: a `toggleField` that isn't a boolean field of the form, or a `pushOnlyFields` that isn't a
+ * list of the form's optional fields (`optional`).
+ */
+export function pushPinOf(
+	kind: string,
+	receiver: PushReceiver,
+	form: ProviderForm | undefined,
+): PushPin {
+	const fail = (what: string): never => {
+		throw new Error(`fluximporter: the push receiver "${kind}"'s ${what}`);
+	};
+	const byName = new Map((form?.fields ?? []).map((f) => [f.name, f]));
+	if (byName.get(receiver.toggleField)?.type !== "boolean") {
+		fail(`toggleField ${JSON.stringify(receiver.toggleField)} isn't a boolean field of its form`);
+	}
+	const extra: unknown = receiver.pushOnlyFields;
+	if (extra !== undefined && !Array.isArray(extra)) fail("pushOnlyFields isn't a list");
+	const fields = [receiver.toggleField];
+	for (const name of (extra ?? []) as unknown[]) {
+		if (typeof name !== "string" || !optional(byName.get(name))) {
+			fail(
+				`pushOnlyFields names ${JSON.stringify(name)}, which isn't an optional field of its form (not required, not a credential, not credentials)`,
+			);
+		}
+		if (!fields.includes(name as string)) fields.push(name as string);
+	}
+	const secretFields = new Set(
+		[...byName.values()]
+			.filter((f) => optional(f) && (f.type === "secret" || f.type === "secret-textarea"))
+			.map((f) => f.name),
+	);
+	return Object.freeze({
+		toggleField: receiver.toggleField,
+		fields: Object.freeze(fields),
+		secretFields,
+		secretOf: receiver.secretOf,
+	});
+}
+
+/**
+ * The config keys a source pin leaves out for push (connectors.md §11.6): the toggle field, the
+ * push-only fields, and the secret field `secretOf` names for a config with push on (Shopify's
+ * `webhookSecret`, a name in the `credentials` map); with `config`, also the one it names for that
+ * config. A secret answer that isn't one of the form's optional secret fields, or a `secretOf`
+ * that throws, adds nothing. Turning push on or off, or setting or rotating a push-only secret,
+ * then neither pauses a schedule nor asks to update one.
  */
 export function pushUnpinnedKeys(
-	receiver: PushReceiver,
+	pin: PushPin,
 	config?: Readonly<Record<string, unknown>>,
 ): string[] {
-	const keys = new Set([receiver.toggleField, ...(receiver.pushOnlyFields ?? [])]);
-	for (const probe of [{ [receiver.toggleField]: true }, ...(config ? [config] : [])]) {
+	const keys = new Set(pin.fields);
+	for (const probe of [{ [pin.toggleField]: true }, ...(config ? [config] : [])]) {
 		try {
-			const ref = receiver.secretOf(probe);
-			if (ref?.from === "secret") keys.add(ref.field);
+			const ref = pin.secretOf(probe);
+			if (ref?.from === "secret" && pin.secretFields.has(ref.field)) keys.add(ref.field);
 		} catch {
 			// A receiver that can't answer for this config names no secret field.
 		}

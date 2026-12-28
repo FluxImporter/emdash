@@ -1,9 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { providerPinChanged } from "../../src/admin/home/pinned/pinned.js";
-import { pushUnpinnedKeys } from "../../src/plugin/push-pin.js";
+import { type PushPin, pushPinOf, pushUnpinnedKeys } from "../../src/plugin/push-pin.js";
 import { sourcePinOf } from "../../src/plugin/schedules.js";
-import type { PushReceiver, PushSecretRef } from "../../src/sources/provider.js";
+import type {
+	ProviderForm,
+	ProviderFormField,
+	PushReceiver,
+	PushSecretRef,
+} from "../../src/sources/provider.js";
 
 // Pro's two receivers, as far as the pin reads them: the toggle and where the secret lives.
 const base = {
@@ -21,25 +26,113 @@ const shopify: PushReceiver = {
 			? { from: "secret", field: "webhookSecret" }
 			: { from: "credential", field: "credential", key: "clientSecret" },
 };
-const receivers = { woocommerce: woo, shopify };
+// Their kinds' forms, as Pro's (`emdash-pro/src/forms.ts`) as far as the pin reads them.
+const field = (name: string, type: ProviderFormField["type"], required = false) => ({
+	name,
+	label: name,
+	type,
+	...(required ? { required } : {}),
+});
+const wooForm: ProviderForm = {
+	label: "WooCommerce",
+	fields: [
+		field("store", "text", true),
+		field("resource", "text"),
+		field("hookNote", "text"),
+		field("push", "boolean"),
+	],
+};
+const shopifyForm: ProviderForm = {
+	label: "Shopify",
+	fields: [
+		field("shop", "text", true),
+		field("auth", "text"),
+		field("resource", "text"),
+		field("token", "secret"),
+		field("credential", "credential"),
+		field("push", "boolean"),
+		field("webhookSecret", "secret"),
+	],
+};
+const receivers = {
+	woocommerce: pushPinOf("woocommerce", woo, wooForm),
+	shopify: pushPinOf("shopify", shopify, shopifyForm),
+};
 
 const provider = (kind: string, config: Record<string, unknown>) => ({ kind, config });
 
 describe("push outside the source pin (connectors.md §11.6)", () => {
 	it("names the toggle, the receiver's push-only fields and its own secret field", () => {
-		expect(pushUnpinnedKeys(woo)).toEqual(["push"]);
-		expect(pushUnpinnedKeys(shopify)).toEqual(["push", "webhookSecret"]);
-		expect(pushUnpinnedKeys({ ...woo, pushOnlyFields: ["hookNote"] })).toEqual([
-			"push",
-			"hookNote",
-		]);
+		expect(pushUnpinnedKeys(receivers.woocommerce)).toEqual(["push"]);
+		expect(pushUnpinnedKeys(receivers.shopify)).toEqual(["push", "webhookSecret"]);
+		const noted = pushPinOf("woocommerce", { ...woo, pushOnlyFields: ["hookNote"] }, wooForm);
+		expect(pushUnpinnedKeys(noted)).toEqual(["push", "hookNote"]);
 		const throwing: PushReceiver = {
 			...base,
 			secretOf: () => {
 				throw new Error("no");
 			},
 		};
-		expect(pushUnpinnedKeys(throwing, { push: true })).toEqual(["push"]);
+		expect(pushUnpinnedKeys(pushPinOf("woocommerce", throwing, wooForm), { push: true })).toEqual([
+			"push",
+		]);
+	});
+
+	it("refuses a receiver whose excluded keys leave its form's bounds (review I1)", () => {
+		const refuse = (receiver: PushReceiver, form: ProviderForm | undefined, message: RegExp) =>
+			expect(() => pushPinOf("woocommerce", receiver, form)).toThrow(message);
+		refuse(woo, undefined, /toggleField "push" isn't a boolean field of its form/);
+		refuse({ ...woo, toggleField: "hookNote" }, wooForm, /isn't a boolean field/);
+		refuse({ ...woo, pushOnlyFields: "hook" as never }, wooForm, /pushOnlyFields isn't a list/);
+		refuse({ ...woo, pushOnlyFields: 1 as never }, wooForm, /pushOnlyFields isn't a list/);
+		refuse(
+			{ ...woo, pushOnlyFields: [1 as never] },
+			wooForm,
+			/names 1, which isn't an optional field/,
+		);
+		refuse({ ...woo, pushOnlyFields: ["store"] }, wooForm, /names "store"/);
+		refuse({ ...woo, pushOnlyFields: ["nope"] }, wooForm, /names "nope"/);
+		const shop = (fields: string[]) => () =>
+			pushPinOf("shopify", { ...shopify, pushOnlyFields: fields }, shopifyForm);
+		expect(shop(["credential"])).toThrow(/names "credential"/);
+		expect(shop(["credentials"])).toThrow(/names "credentials"/);
+		const withMap: ProviderForm = {
+			...shopifyForm,
+			fields: [...(shopifyForm.fields ?? []), field("credentials", "text")],
+		};
+		expect(() =>
+			pushPinOf("shopify", { ...shopify, pushOnlyFields: ["credentials"] }, withMap),
+		).toThrow(/names "credentials"/);
+	});
+
+	it("ignores a secret answer outside the form's optional secret fields: a declared store or token still moves the pin", async () => {
+		const naming = (field: string): PushPin =>
+			pushPinOf(
+				"shopify",
+				{ ...shopify, secretOf: () => ({ from: "secret", field }) },
+				shopifyForm,
+			);
+		for (const name of ["shop", "credentials", "credential", "nope"]) {
+			expect(pushUnpinnedKeys(naming(name), { push: true })).toEqual(["push"]);
+		}
+		const pins = { shopify: naming("shop") };
+		const at = (shop: string) =>
+			sourcePinOf(provider("shopify", { shop, push: true, credentials: { token: "t" } }), pins);
+		expect(await at("b")).not.toBe(await at("a"));
+		const credentials = { shopify: naming("credentials") };
+		const keyed = (token: string) =>
+			sourcePinOf(provider("shopify", { shop: "a", credentials: { token } }), credentials);
+		expect(await keyed("t2")).not.toBe(await keyed("t1"));
+		// `token` is an optional secret field of the form, but `credentials` is never left out whole.
+		const required: ProviderForm = {
+			...shopifyForm,
+			fields: (shopifyForm.fields ?? []).map((f) =>
+				f.name === "webhookSecret" ? { ...f, required: true } : f,
+			),
+		};
+		expect(pushUnpinnedKeys(pushPinOf("shopify", shopify, required), { push: true })).toEqual([
+			"push",
+		]);
 	});
 
 	it("turning push on or off, or setting its secret, keeps the pin", async () => {
@@ -85,7 +178,7 @@ describe("push outside the source pin (connectors.md §11.6)", () => {
 	});
 
 	it("the admin leaves out the same keys, from the config and its credentials map", () => {
-		const unpinned = pushUnpinnedKeys(shopify);
+		const unpinned = pushUnpinnedKeys(receivers.shopify);
 		const row = { config: { shop: "s", auth: "token", credentials: { token: "t" } } };
 		const on = { ...row.config, push: true, credentials: { token: "t", webhookSecret: "hook" } };
 		expect(providerPinChanged(row, on, unpinned)).toBe(false);
