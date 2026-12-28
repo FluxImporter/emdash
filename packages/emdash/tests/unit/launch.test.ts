@@ -608,6 +608,68 @@ describe('launch (spec "Launch")', () => {
 		expect((await t.base.jobs.query({ limit: 10 })).items).toHaveLength(1);
 	});
 
+	it("creates no second job when its busy check went stale: another launch started a job, then the schedule came due again", async () => {
+		const t = await setup();
+		t.fake.answer = async (request) =>
+			jobRow(request.id ?? "", {
+				origin: "schedule",
+				scheduleId: "A",
+				scheduled: "open",
+				feedSourceId: "S1",
+			});
+		// The late launch reads the jobs (busy check: the source, then the schedule's own open job)
+		// before the other launch creates its job, and waits there.
+		const query = t.base.jobs.query.bind(t.base.jobs);
+		let reads = 0;
+		let checked!: () => void;
+		let resume!: () => void;
+		const busyChecked = new Promise<void>((r) => {
+			checked = r;
+		});
+		const resumed = new Promise<void>((r) => {
+			resume = r;
+		});
+		t.base.jobs.query = async (opts) => {
+			const page = await query(opts);
+			if (++reads === 2) {
+				checked();
+				await resumed;
+			}
+			return page;
+		};
+		const late = launch(t.deps, await t.row());
+		await busyChecked;
+		// Meanwhile the other launch takes the mark and starts J1, and the schedule's cron task
+		// marks it due again while J1 runs.
+		expect(await launch(t.deps, await t.row())).toBe("started");
+		expect(await markDue(t.deps, "A", "2026-11-17T03:00:00.000Z")).toBe("marked");
+		resume();
+		expect(await late).toBe("busy");
+		expect(t.requests.map((r) => r.id)).toEqual(["J1"]);
+		const row = await t.row();
+		expect(row.lastLaunch).toEqual({ at: AT, outcome: "busy", jobId: "J1" });
+		expect(row).not.toHaveProperty("current");
+		expect(row).not.toHaveProperty("due");
+	});
+
+	it("keeps a push mark it found busy under its claim, a minute later, and releases the claim", async () => {
+		const t = await setup({ due: { at: AT, push: true } });
+		await t.base.jobs.put("J9", jobRow("J9", { status: "running", feedSourceId: "S1" }));
+		// The busy check ran before J9 existed: it is seen only under the claim.
+		const query = t.base.jobs.query.bind(t.base.jobs);
+		let reads = 0;
+		t.base.jobs.query = async (opts) => {
+			reads++;
+			return reads <= 2 ? { items: [], hasMore: false } : query(opts);
+		};
+		expect(await launch(t.deps, await t.row())).toBe("busy");
+		expect(t.requests).toEqual([]);
+		const row = await t.row();
+		expect(row).not.toHaveProperty("current");
+		expect(row.due).toEqual({ at: new Date(NOW + 60_000).toISOString(), push: true });
+		expect(row.lastLaunch).toEqual({ at: AT, outcome: "busy", jobId: "J9" });
+	});
+
 	it("creates nothing from a row read before another launch consumed its mark", async () => {
 		const t = await setup();
 		const stale = await t.row();

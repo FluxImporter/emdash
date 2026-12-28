@@ -522,7 +522,8 @@ Admin resumes or cancels it.
    `current: { jobId, claimedAt }`, conditional on `current?.jobId` being what step 2 read
    (Ruling 34). A lost compare-and-set re-reads and repeats this step, at most 5 times.
    *Amended by Ruling 77* (a claim whose job finished is replaced; one whose job is unfinished is
-   in flight however old) *and Ruling 78* (a launch whose claim was lost cancels its job).
+   in flight however old), *Ruling 78* (a launch whose claim was lost cancels its job) *and Ruling
+   90* (after a claim that applies, step 1 runs again, and a match is `busy` and releases the claim).
 3. **Pins and creator**, each a pause on failure (the pause also clears `current` and `due`):
    - `resolveJobTemplate(templateId, templateRevision)`: `TEMPLATE_NOT_FOUND` pauses
      `template_gone`, `TEMPLATE_CHANGED` pauses `template_changed` (Ruling 11);
@@ -1397,6 +1398,14 @@ From the final review:
     answered 500 although the change was made, and a retried create then answered `NAME_TAKEN`. Each
     is now logged redacted through a `warn` the routes pass in (as the launch's and the pump's), the
     answer carries `nextRunAt: null` when the list failed, and reconciliation repairs the task.
+90. **A launch repeats its busy check under its claim** (double-launch fix). Step 1 reads the jobs
+    before step 2's claim, so two overlapping pump ticks (a hook past EmDash's cron timeout, a
+    stale task lock) could each start a job: a launch whose step 1 ran before the other launch
+    created its job, and that then claimed a mark set after the other launch released its claim
+    (the schedule's cron task, `schedules/run`, a push), saw nothing busy. After a claim that
+    applies, the launch runs step 1's queries again; a match records `busy` over the mark (a push
+    mark waits a minute, any other goes) and releases its claim in one write conditional on it,
+    and no job is created. Two more queries per started launch. Amends "Launch" steps 1 and 2.
 
 ## Out of scope
 
