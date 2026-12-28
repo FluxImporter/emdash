@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { providerPinChanged } from "../../src/admin/home/pinned/pinned.js";
 import { pushUnpinnedKeys } from "../../src/plugin/push-pin.js";
 import { sourcePinOf } from "../../src/plugin/schedules.js";
 import type { PushReceiver, PushSecretRef } from "../../src/sources/provider.js";
@@ -47,18 +48,24 @@ describe("push outside the source pin (connectors.md §11.6)", () => {
 			receivers,
 		);
 		expect(on).toBe(off);
-		const token = { store: "s", auth: "token", credential: "t" };
+		// The secret field is a name in the `credentials` map, as the core resolves it (§11.7).
+		const token = { shop: "s", auth: "token", credentials: { token: "shop-token" } };
 		const shopifyOff = await sourcePinOf(provider("shopify", token), receivers);
-		const shopifyOn = await sourcePinOf(
-			provider("shopify", { ...token, push: true, webhookSecret: "shopify-api-secret" }),
-			receivers,
+		const withSecret = (name: string) =>
+			provider("shopify", {
+				...token,
+				push: true,
+				credentials: { token: "shop-token", webhookSecret: name },
+			});
+		expect(await sourcePinOf(withSecret("shop-hook"), receivers)).toBe(shopifyOff);
+		expect(await sourcePinOf(withSecret("shop-hook-2"), receivers)).toBe(shopifyOff);
+		// The token that fetches still pins.
+		const otherToken = provider("shopify", { ...token, credentials: { token: "other" } });
+		expect(await sourcePinOf(otherToken, receivers)).not.toBe(shopifyOff);
+		// With nothing push owns in it, the pin is the one older cores stored.
+		expect(await sourcePinOf(provider("shopify", token), receivers)).toBe(
+			await sourcePinOf(provider("shopify", token)),
 		);
-		const rotated = await sourcePinOf(
-			provider("shopify", { ...token, push: true, webhookSecret: "shopify-api-secret-2" }),
-			receivers,
-		);
-		expect(shopifyOn).toBe(shopifyOff);
-		expect(rotated).toBe(shopifyOff);
 	});
 
 	it("every other config change still moves the pin, and a kind without a receiver keeps every key", async () => {
@@ -74,5 +81,14 @@ describe("push outside the source pin (connectors.md §11.6)", () => {
 			receivers,
 		);
 		expect(plainPush).not.toBe(plain);
+	});
+
+	it("the admin leaves out the same keys, from the config and its credentials map", () => {
+		const unpinned = pushUnpinnedKeys(shopify);
+		const row = { config: { shop: "s", auth: "token", credentials: { token: "t" } } };
+		const on = { ...row.config, push: true, credentials: { token: "t", webhookSecret: "hook" } };
+		expect(providerPinChanged(row, on, unpinned)).toBe(false);
+		expect(providerPinChanged(row, on)).toBe(true);
+		expect(providerPinChanged(row, { ...on, shop: "other" }, unpinned)).toBe(true);
 	});
 });

@@ -5205,7 +5205,8 @@ Each addition is dormant until Flux Importer Pro uses it.
       secret), and the core resolves it;
       **The source pin** (the fingerprint that pauses a source's schedules when its config changes) leaves out the
       keys push owns: the receiver's `toggleField`, its optional `pushOnlyFields`, and the secret field `secretOf`
-      names (`{ from: "secret", field }`, Shopify's `webhookSecret`), so turning push on or off, or setting or rotating
+      names (`{ from: "secret", field }`, Shopify's `webhookSecret`; each left out as a config key and as a name in the
+      config's `credentials` map), so turning push on or off, or setting or rotating
       a push-only secret, neither pauses a schedule nor asks to update one, while every other config change pins as
       before (a schedule pinned by an older core keeps running, its pin rewritten at its next launch or source save);
     - `licenceCached(context): Promise<"active" | "inactive">`, which reads the gate's cached state from KV and never

@@ -17,7 +17,7 @@ import { isUrlKind } from "../sources/provider.js";
 import { CRON_RULE, cronProblem } from "./cron-syntax.js";
 import type { ScheduleNotify } from "./notify.js";
 import { publishDefaultOf } from "./publish-guards.js";
-import { type PushReceivers, pushUnpinnedKeys } from "./push-pin.js";
+import { type PushReceivers, pushUnpinnedKeys, withoutKeys } from "./push-pin.js";
 import { syncRetentionTask } from "./retention.js";
 import { type Page, page, ServiceError } from "./service.js";
 import type { SourceRow } from "./sources.js";
@@ -310,13 +310,11 @@ export function sourcePinOf(
 		const receiver = Object.hasOwn(receivers, source.kind as string)
 			? receivers[source.kind as string]
 			: undefined;
-		const pinned = new Set([
-			...(source.pinnedKeys ?? []),
-			...(receiver ? pushUnpinnedKeys(receiver, source.config ?? {}) : []),
-		]);
-		const config = Object.fromEntries(
+		const pinned = new Set(source.pinnedKeys ?? []);
+		let config = Object.fromEntries(
 			Object.entries(source.config ?? {}).filter(([key]) => !pinned.has(key)),
 		);
+		if (receiver) config = withoutKeys(config, new Set(pushUnpinnedKeys(receiver, config)));
 		return fingerprint({ kind: source.kind, config });
 	}
 	return fingerprint({ url: source.url, credential: source.credential ?? null });
