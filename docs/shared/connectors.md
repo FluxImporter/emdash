@@ -65,7 +65,7 @@ still decides how the file is read.
 
 Where each connector runs:
 
-| Connector | `kind` | EmDash on Node | EmDash on Workers, sandboxed sites | WordPress |
+| Connector | `kind` | EmDash on Node | EmDash on Workers | WordPress |
 | --- | --- | --- | --- | --- |
 | FTP | `ftp` | direct | Relay | direct (cURL, one client for FTP and FTPS) |
 | FTPS (explicit) | `ftps` | direct | Relay | direct (cURL, the same client as FTP, verifying certificates, section 2.2) |
@@ -89,7 +89,9 @@ Where each connector runs:
 "Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
 with a credential, on WordPress as the staged-file URL source of parity slice 3 with a credential header (section 8.7).
 The HTTPS API connectors never go through Relay: they need only `fetch()` and WebCrypto on EmDash, so they run on
-Node, on Workers and on sandboxed sites alike, from the Node-free entry `@fluximporter/connectors/api`. S3 is HTTPS as
+Node and on Workers alike, from the Node-free entry `@fluximporter/connectors/api`. Flux Importer Pro is a native
+plugin (`format: "native"`, with a Node and a workerd entry), as the free importer is, so neither runs on a site that
+allows only sandboxed plugins. S3 is HTTPS as
 well and runs the same way, though it produces a file (section 3.1) rather than API records.
 
 The tested database versions are MySQL 8.4, MariaDB 11.4 and PostgreSQL 16, in Docker (`docs/shared/sql-fixtures/`).
@@ -1939,9 +1941,11 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
 - **On WordPress** the preset's `wp_post_status` role (WordPress target `post_status`) maps
   `"expr": "protected = true or status = 'future' ? 'draft' : status"`. A private post stays private, a draft stays a
   draft, a protected post becomes a draft (a template has no `post_password` target), and a scheduled post becomes a
-  draft (below). A mapped `post_status` overrides the job option `publish` for each record (`template-format.md` §3),
-  and is written on every update of a post the feed still holds; a post that leaves the feed is left unless the
-  template has `rules.missing` (section 2.18.2).
+  draft (below). A mapped `post_status` overrides the job option `publish` for each record (`template-format.md` §3).
+  Like every mapping, it is sent on an update only when its value differs from the one the import last wrote (the
+  record planner's fingerprints, `RecordPlanner` and `RecordWriter`): a post whose status changes at the source gets
+  the new status at the next run, and a status an editor set on the site stays until the source's status changes. A
+  post that leaves the feed is left unless the template has `rules.missing` (section 2.18.2).
 - **On EmDash** the role is normally left unmatched. EmDash matches a role to a field by name (`applyPreset`, which
   scores the role's name and `match`, not its label): `wp_post_status` gives the tokens `wp`, `post` and `status`,
   and a field takes the role when it shares two of them (`post_status`, "Post status", "Post state", "WP status"),
@@ -1993,9 +1997,9 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   `publishedAt` refuses (`published_in_future`, `template-format.md` §11.1), and a mapped `post_status` of `future`
   with an empty date would publish them at once (§11.3). So the preset's `publishedAt` is
   `"expr": "status = 'future' ? null : date_gmt"`, and the status role makes them drafts. On WordPress the role
-  writes `draft` on every update while the source post is still `future`, so a post an editor schedules on the site
-  goes back to a draft at the next run; the editor should wait for the source to publish it, after which the next run
-  publishes it with its date. A hand-made template can schedule with `publishAt` instead (which can't also map
+  writes `draft` when the post is created and isn't sent again while the source post stays `future` (its value
+  hasn't changed), so a post an editor schedules on the site keeps its schedule; when the source publishes the post,
+  the role's value becomes `publish` and the next run publishes it with its date. A hand-made template can schedule with `publishAt` instead (which can't also map
   `post_status`, `template-format.md` §3).
 - `publishedAt` is otherwise `date_gmt`, which is already `null` for a draft or pending post (section 2.18.2), as
   `template-format.md` §11.3 asks.
@@ -3948,27 +3952,44 @@ D39 records why this can't be exact between full refreshes for WordPress term re
 - **One answer** of a Wave 6 connector (Contentful, Sanity, Strapi, Ghost), and of Shopify and WooCommerce (Wave 5),
   is at most `max(8 MiB, maxBytes)` bytes, and one of its picker requests at most 8 MiB. Past the cap the fetch or the picker is `TOO_LARGE`, naming the host, with
   no further request.
-- **On Workers** every API connector builds its output in memory and returns it whole, within 128 MB per isolate. So
-  from Wave 6, Pro's `providerFor` passes each connector `min(limits.maxBytes, limits.bufferBytes)` as `maxBytes` on
-  Workers (`limits.bufferBytes` is the core's 32 MiB Workers cap), and `limits.maxBytes` on Node as before. Every API
-  connector, Wave 1's and Wave 3's included, stops with `TOO_LARGE` past `maxBytes` instead of running out of memory.
-- **Requests per fetch** on Workers, which allow 50 subrequests per invocation on the Free plan and 10,000 on Paid
-  (<https://developers.cloudflare.com/workers/platform/limits/>). Media downloads happen later, in the import job, not
-  in the fetch. On Workers the guard resolves each host by DNS over HTTPS, one subrequest for A and one for AAAA, and
-  keeps the answer for its TTL within the route call or cron task (`dohResolver` in the core's `sources/net.ts`). So a
-  fetch spends 2 subrequests on DNS for its one host, and 2 more each time that host's TTL runs out during the fetch;
-  the counts below assume one lookup:
+- **On Workers** every API connector but S3 builds its output in memory, or streams it without a known length, which
+  the core then buffers, within 128 MB per isolate. So from Wave 6, Pro's `providerFor` passes each of them
+  `min(limits.maxBytes, limits.bufferBytes)` as `maxBytes` on Workers (`limits.bufferBytes` is the core's 32 MiB
+  Workers cap), and `limits.maxBytes` on Node as before; each, Wave 1's and Wave 3's included, stops with `TOO_LARGE`
+  past `maxBytes` instead of running out of memory. S3 streams the object with its length known
+  (`streamsWithKnownLength`), which the core writes to storage without buffering, so it keeps `limits.maxBytes` on
+  Workers too. WordPress export files are buffered like the rest.
+- **Requests per fetch** on Workers, which allow 50 external subrequests per invocation on the Free plan and 10,000 on
+  Paid (<https://developers.cloudflare.com/workers/platform/limits/>; calls to Cloudflare services such as R2 and D1
+  have their own limit). Media downloads happen later, in the import job, not in the fetch. A scheduled tick launches
+  at most one fetch, so a fetch has the invocation's 50 to itself.
+  - **DNS.** The guard resolves each host by DNS over HTTPS, one subrequest for A and one for AAAA, and keeps the
+    answer for its TTL within the route call or cron task (`dohResolver` in the core's `sources/net.ts`). Only the
+    sources that send their requests through the guard pay for it (S3, GraphQL, Strapi, Ghost, WordPress,
+    WooCommerce): 2 subrequests for the one host, and 2 more each time its TTL runs out during the fetch. The
+    sources pinned to their own hosts (Google Sheets, Airtable, Notion, Contentful, Sanity, Shopify) use the plain
+    `fetch`, whose DNS costs no subrequest (`providers.ts` in Pro).
+  - **The licence check.** Every Pro fetch passes the licence gate first; when the cached answer is older than
+    `checkAgainAfter` (7 days, `licence-api.md` §5) it asks the licence service, one subrequest (two when the site's
+    host moved and is activated first). The counts below include one.
+  - **OAuth.** A fetch whose credential's token must be refreshed spends one more subrequest on the token request,
+    and 2 on DNS when the token host isn't resolved yet (the core's token source uses the guarded fetch, section
+    10.5). The counts below leave this out; the GraphQL row names it.
+  - Retries (a `429` waited out, a `5xx` tried again) add one request each. The counts below assume none.
 
-  | CMS | Requests for `n` records | Within 50 (Workers Free) | Within 10,000 (Workers Paid) |
+  | Source | Requests for `n` records | Within 50 (Workers Free) | Within 10,000 (Workers Paid) |
   | --- | --- | --- | --- |
-  | Contentful | 2 DNS + 2 checks + 1 schema + tag pages (usually 1) + `ceil(n / 100)` (more after halving) | about 4,300 entries | about 1,000,000, so the 120 s total and the size limit bind first |
-  | Sanity | 2 DNS + 1 check + `2 × ceil(n / 500)`, `3 ×` with `baseLanguage` | about 11,500 documents (7,500 with translations) | the time and size limits bind first |
-  | Strapi | 2 DNS + 1 check + `ceil(n / 100)` (more if `maxLimit` is lower) | about 4,700 entries | the time and size limits bind first |
-  | Ghost | 2 DNS + 1 check + `ceil(n / 100)` | about 4,700 posts | the time and size limits bind first |
-  | WordPress (`rest`) | full: 2 DNS + 1 or 2 discovery + 2 + `ceil(n / 100)`; list: the same + `ceil(changed / 100)` + `ceil(confirm / 100)`, the listing taking `ceil(n / 100)` and `confirm` being the previous posts the listing left out (section 4.3, "Confirming"; usually 0) | about 4,300 posts, every run, since the listing alone needs `ceil(n / 100)`; near that, a run with a post gone needs one more and fails until the next full refresh | the 240 s total and the size limit bind first |
-  | WordPress (`wxr`) | none: the upload is read from the site's storage | any size within the upload limit | the same |
-  | Shopify (products) | full: `ceil(n / 5)` + the follow-ups (one per 100 variants past 10, one each for media past 10 and collections past 10); list: `ceil(n / 250)` + `ceil(changed / 5)` + their follow-ups; no DNS, since Shopify uses the plain fetch (section 2.19.8) | about 250 simple products on a full fetch; a list fetch with few changes, about 10,000 | the 240 s total and Shopify's bucket bind first (section 2.19.5) |
-  | WooCommerce (products) | full: 2 DNS + 1 or 2 discovery + `ceil(n / 100)` + one per page of each variable product's variations; list: the same discovery + `ceil(n / 100)` + `ceil(changed / 100)` + `ceil(left out / 100)` (section 4.3, "Confirming") + the variation pages of the changed and confirmed variable products | about 4,500 simple products, or about 45 variable ones | the 240 s total binds first (section 2.20.4) |
+  | Airtable | 1 licence + 1 schema + `ceil(n / 100)`, + 1 check on a run that isn't full (section 4) | about 4,700 records (1 + 1 + 1 + 47 = 50) | the 120 s total and the size limit bind first |
+  | GraphQL | 1 licence + 2 DNS + one per page; offset paging adds the empty page that stops it | about 45 pages, whatever their size: 47 by cursor (1 + 2 + 47), 46 by offset (1 + 2 + 46 + 1), 3 fewer when an OAuth token is refreshed during the fetch | the 120 s total and the size limit bind first |
+  | Notion | 1 licence + 1 schema + `ceil(n / 100)` + one per relation cut short or people list of 25 or more; with content, + at least one per page, one more for each further 100 blocks and for each block with children | without content, about 4,800 pages (1 + 1 + 48 = 50) when no relation or people list is cut short; with content, at most 47 pages (1 + 1 + 1 + 47 = 50), fewer when pages have nested blocks | 240 s binds first (section 2.11) |
+  | Contentful | 1 licence + 2 checks + 1 schema + tag pages (usually 1) + `ceil(n / 100)` (more after halving) | about 4,500 entries (1 + 2 + 1 + 1 + 45 = 50) | about 1,000,000, so the 120 s total and the size limit bind first |
+  | Sanity | 1 licence + 1 check + `floor(n / 500) + 1` document queries + one assets query per page with assets (`ceil(n / 500)` at most), + `ceil(n / 500)` translation queries with `baseLanguage` | about 11,500 documents: 11,999 fit (1 + 1 + 24 + 24 = 50), 12,000 don't; with translations about 7,500: 7,999 fit (1 + 1 + 16 + 32 = 50) | the time and size limits bind first |
+  | Strapi | 1 licence + 2 DNS + 1 check + `ceil(n / 100)` (more if `maxLimit` is lower) | about 4,600 entries (1 + 2 + 1 + 46 = 50) | the time and size limits bind first |
+  | Ghost | 1 licence + 2 DNS + 1 check + `ceil(n / 100)` | about 4,600 posts (1 + 2 + 1 + 46 = 50) | the time and size limits bind first |
+  | WordPress (`rest`) | full: 1 licence + 2 DNS + 1 or 2 discovery + 2 + `ceil(n / 100)`; list: the same + `ceil(changed / 100)` + `ceil(confirm / 100)`, the listing taking `ceil(n / 100)` and `confirm` being the previous posts the listing left out (section 4.3, "Confirming"; usually 0) | about 4,200 posts, every run (1 + 2 + 2 + 2 + 42 + 1 = 50 with one batch of changes), since the listing alone needs `ceil(n / 100)`; near that, a run with a post gone needs one more and fails until the next full refresh | the 240 s total and the size limit bind first |
+  | WordPress (`wxr`) | 1 licence: the upload is read from the site's storage | any size within the upload limit | the same |
+  | Shopify (products) | full: 1 licence + `ceil(n / 5)` + the follow-ups (one per 100 variants past 10, one each for media past 10 and collections past 10); list: 1 licence + `ceil(n / 250)` + `ceil(changed / 5)` + their follow-ups; no DNS, since Shopify uses the plain fetch (section 2.19.8) | about 240 simple products on a full fetch (1 + 49 = 50 allows 245 with no follow-up); a list fetch with few changes, about 10,000 | the 240 s total and Shopify's bucket bind first (section 2.19.5) |
+  | WooCommerce (products) | full: 1 licence + 2 DNS + 1 or 2 discovery + `ceil(n / 100)` + one per page of each variable product's variations; list: the same discovery + `ceil(n / 100)` + `ceil(changed / 100)` + `ceil(left out / 100)` (section 4.3, "Confirming") + the variation pages of the changed and confirmed variable products | about 4,500 simple products (1 + 2 + 2 + 45 = 50), or about 45 variable ones of up to 100 variations each (1 + 2 + 1 + 1 + 45 = 50 with one discovery request, 44 with two) | the 240 s total binds first (section 2.20.4) |
 
   A fetch past 50 on Workers Free fails with `CONNECT_FAILED` naming the subrequest limit, and the docs say large
   migrations on Workers need the Paid plan (owner question 5). CPU time counts as well: the converters are linear in
@@ -4616,7 +4637,7 @@ the cores know both kinds, keep them, and refuse to use them with `PRO_REQUIRED`
 | `shopify` | `auth: "client-credentials"` or `"authorization-code"`, `credential` | `oauth2-client` (`shopify`); `oauth2-code` (`shopify`) |
 
 Notion's public connections and Airtable's OAuth integrations are left out (design appendix §13). The `shopify`
-connector joins this document with train 5C (design appendix §6).
+connector is section 2.19.
 
 ### 10.2 The credential kinds
 
