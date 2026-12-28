@@ -4282,7 +4282,7 @@ Settled:
 - **D8 WordPress time limits (owner, 2026-11-30).** Handled per platform. WordPress runs a fetch in steps that fit the
   host's time limit and resumes downloads by offset (FTP and FTPS `REST`, an SFTP offset read, Relay's `Range` with
   `If-Range`, section 8.4), with the 120 s total summed over the steps (WordPress track plan, Decision P5). EmDash on
-  Node runs a fetch within the limits of section 6; Workers and sandboxed sites read from Relay, whose requests never
+  Node runs a fetch within the limits of section 6; Workers sites read from Relay, whose requests never
   wait on a fetch (section 8.3).
 - **D9 (controller call, accepted as written).** Implicit FTPS isn't supported (section 2.2); Relay's `GET /health` is
   unauthenticated and returns the version (section 8.2); Relay's `maxBytes` defaults to 50 MiB (section 8.6).
