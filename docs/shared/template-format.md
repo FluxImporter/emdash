@@ -34,8 +34,9 @@ what WordPress needs and says how each platform treats the keys the other one ha
   uniquing and anything else WordPress did to it in that write), compares a mapped `future` status whose date has
   passed as `publish`, and a mapped `publish` on a post scheduled ahead whose date the update leaves alone as
   `future`, so none of these, nor its cron publishing a scheduled post, makes an update of its own. A value WordPress
-  can't read back (a destination plugin's prefixed field, a user's role) is never compared there, so a change to it is
-  neither written over nor warned.
+  can't read back (a destination plugin's prefixed field, a user's role) is never compared or protected there: it is
+  written whenever the feed's value changes, and a change made to it on the site is neither written over before then
+  nor warned.
 - **A blank top-level `slug` writes no slug** (ruling 12-24). The top-level `slug`'s value is read as a `slug`
   mapping reads it (`value-cases.json`): a missing path, `null`, or text that is blank after trimming is empty, and
   an empty slug writes no slug. The record doesn't fail. A new entry gets the slug its platform makes for an entry
@@ -1178,7 +1179,12 @@ Each is a template problem with the code the platform uses for a malformed templ
   this sense: its date is written.
 - **After the import.** When an editor schedules a draft the import dated, the platforms differ: EmDash publishes it
   with the imported date (its scheduler uses the scheduled time only for an entry with no date), and WordPress makes
-  the schedule the post's date. The import can't change this.
+  the schedule the post's date. The import can't change this. At the next run both keep the editor's schedule while
+  the feed's `publishedAt` stays the same. When the feed changes it on a post an editor scheduled, they differ again.
+  On WordPress the post's date is its schedule, so a record that publishes the post (the job option `publish`, or a
+  mapped `publish`) writes the feed's date, which publishes the post when that date has passed, unless
+  `rules.protectEdited` keeps the editor's date (`field_edited`), and the schedule with it; a record that leaves the
+  post scheduled keeps its date, as above. EmDash keeps its schedule apart from the published date.
 
 ### 11.4 Create, update and the record rules
 
