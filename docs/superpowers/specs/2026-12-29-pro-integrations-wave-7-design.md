@@ -615,8 +615,8 @@ includes them, section 10 F7).
 | any other type (reference data, asset collections, tables) | the value's `data` as given |
 
 The type names are Akeneo's (<https://api.akeneo.com/concepts/products.html>); the contract task quotes the list from the
-attributes concept page and the CE recording. `linked_data` is available from Akeneo 5.0 (R-ERP §4.1); older versions
-aren't supported.
+attributes concept page and the CE recording. `linked_data` is available from Akeneo 5.0 (R-ERP §4.1), but `products-uuid` starts at
+7.0, so the connector supports Akeneo 7.0 or later, or SaaS.
 
 **Media files.** The value's `data` is the media file's code (`f/2/e/6/f2e6674e0766acdc70f814_myFile.pdf`). The
 attachment object is `{ id, url, filename, auth }`:

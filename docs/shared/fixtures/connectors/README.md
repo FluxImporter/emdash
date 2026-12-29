@@ -210,7 +210,8 @@ category without labels. They are trimmed to the records each case needs (so `at
 those used, and item properties the connector never reads, such as `associations`, are left out), with the host
 `akeneo.example.com` and test credentials. Cases that need an answer the recording couldn't give are edited by hand:
 the `429` (no rate limit on Community Edition), a download link or a `next` link on another origin, media codes
-without or with several `_`, the `301`, and text added to one product for `wysiwyg-textarea`. `expected.*` are
+without or with several `_`, the `301`, the text (with a forged attribute in a non-WYSIWYG area) added to one product
+for `wysiwyg-textarea`, and the collection added to one for `select-labels-linked-data`. `expected.*` are
 written by the recording scripts' own reading of §2.22, not by a connector. A `rate-limited` request waits at least
 `Retry-After`; `guard-refused` uses `https://169.254.169.254`, and `http-refused` expects `BAD_CONFIG` before any
 request.
@@ -413,15 +414,15 @@ first is never `primary_tag`; a post with only an internal tag has `null`), `con
 answer that carries `status` and `email_only`: both written `null`), `malformed-post` (a post without an `id`:
 `NOT_FOUND` with the remedy).
 
-Akeneo (`connectors.md` §2.22), 41 cases: `token-then-products`, `simple-products`, `models-with-variants`,
+Akeneo (`connectors.md` §2.22), 42 cases: `token-then-products`, `simple-products`, `models-with-variants`,
 `two-level-models`, `variants-out-of-order` (variants of two root models over three product pages),
 `variant-model-filtered-out` (a warning), `search-after-paging`, `family-filter`, `enabled-only`,
 `disabled-included`, `values-locale-and-scope`, `values-null-fallback`, `select-labels-linked-data` (a model takes its
-labels from its variants; one with none keeps codes), `price-and-metric`, `wysiwyg-textarea`,
+labels from any listed product; an option no product has keeps its code), `price-and-metric`, `wysiwyg-textarea`,
 `html-data-flux-stripped`, `media-attachments`, `media-href-other-origin`, `media-filename-from-code` (under a path
 prefix), `categories`, `categories-labels`, `check-unchanged`, `check-changed-model`, `check-changed-product`,
 `check-timezone` (the filter's value is the PIM's own wall clock), `full-due`, `token-refused` (`422`),
-`channel-locale-invalid`, `forbidden-resource`, `unprocessable`, `rate-limited`, `next-other-origin-refused`,
+`channel-locale-invalid`, `forbidden-resource`, `unprocessable`, `rate-limited`, `next-other-origin-refused`, `next-outside-path-refused`,
 `http-refused`, `http-allowed-in-development`, `guard-refused`, `redirect-refused`, `picker-channels`,
 `picker-locales`, `picker-families`, `download-headers-own-origin`, `download-headers-other-origin`.
 

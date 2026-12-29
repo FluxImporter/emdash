@@ -3025,8 +3025,8 @@ where it adds to the appendix:
 
 Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.2). Reads the
 products, with their product models and variants, or the categories of an Akeneo PIM through its REST API
-(<https://api.akeneo.com/api-reference-index.html>) and writes API records (section 3.3). Akeneo 5.0 or later (option
-labels, `linked_data`, start there). Image and file values are attachments that need the source's credentials to
+(<https://api.akeneo.com/api-reference-index.html>) and writes API records (section 3.3). Akeneo 7.0 or later, or SaaS
+(`products-uuid` starts at 7.0). Image and file values are attachments that need the source's credentials to
 download (`template-format.md` §12.3).
 
 | Field | Type | Required | Rule |
@@ -3083,7 +3083,7 @@ cut as Strapi's is (section 2.16).
 **Paging.** `attributes`, `categories`, `channels` and `families` page with `limit=100`; `product-models` and
 `products-uuid` also with `pagination_type=search_after`. The next page is `_links.next.href`, requested as Akeneo
 writes it (it carries the page or `search_after` value, `with_count=false` and the filter). A page without
-`_links.next`, or with no items, is the last. A `next` link that isn't on the `url`'s origin and under its path is
+`_links.next`, or with no items, is the last. A `next` link that isn't on the `url`'s origin with a path starting with the `url`'s path and `/api/` is
 `CONNECT_FAILED` naming the link's origin ("set the source's URL to the PIM's public address"), and is not requested.
 
 **Reading products**, in this order:
@@ -3163,7 +3163,7 @@ Edition demo catalogue has. Their `data` formats are Akeneo's (<https://api.aken
 | Attribute type | Akeneo's `data` | Output |
 | --- | --- | --- |
 | `pim_catalog_identifier`, `pim_catalog_text` | "a string" | the string |
-| `pim_catalog_textarea` | "a string" | the string; HTML when the attribute's `wysiwyg_enabled` is `true` |
+| `pim_catalog_textarea` | "a string" | the string, without `data-flux-*` attributes (below); HTML when the attribute's `wysiwyg_enabled` is `true` |
 | `pim_catalog_number` | an integer, or "a string representing a number" when decimals are allowed | as given |
 | `pim_catalog_boolean` | "either `true` or `false`" | boolean |
 | `pim_catalog_date` | "in ISO-8601 format" (`2012-02-02T00:00:00+00:00`) | its first 10 characters (`YYYY-MM-DD`) |
@@ -3176,12 +3176,12 @@ Edition demo catalogue has. Their `data` formats are Akeneo's (<https://api.aken
 
 An option's label is `linked_data.labels[locale]` when it is a non-empty string, else the option's code. For a multi
 select, `linked_data` is an object keyed by option code. Product models have no `linked_data` (the model endpoints
-have no `with_attribute_options`), so a model's option takes its label from the `linked_data` of any of its variants'
-products for the same attribute and code, else the code.
+have no `with_attribute_options`), so a model's option takes its label from the `linked_data` of any product the
+fetch lists (simple, or a variant of any model, left out or not) for the same attribute and code, else the code.
 
-**WYSIWYG HTML** loses every `data-flux-*` attribute, by the rule of
-`docs/shared/fixtures/connectors/html-attributes.json`. A text area without `wysiwyg_enabled` is a plain
-string, left as it is. Akeneo stores whatever HTML a client writes.
+**Text areas.** Every `pim_catalog_textarea` value, with `wysiwyg_enabled` or not, loses every `data-flux-*`
+attribute, by the rule of `docs/shared/fixtures/connectors/html-attributes.json`: Akeneo stores whatever a client
+writes, and a preset may map any text area as HTML.
 
 **Media files.** The attachment object is `{ "id", "url", "filename", "auth": "source" }`:
 
@@ -5178,7 +5178,10 @@ fetches (a SQL kind's watermark check and the Wave 6 check still run, only to st
   PIM's time zone, which is the offset it writes `updated` with (checked on Community Edition with the PIM in
   `Asia/Kolkata`; on SaaS both are UTC). Akeneo's filter also answers a variant whose product model changed. The
   check doesn't see deletions, or a product that was disabled or moved out of the family while `enabledOnly` or
-  `family` filters it away: the 24-hour full fetch and `force` do. Categories have no check and no `state`.
+  `family` filters it away: the 24-hour full fetch and `force` do. It can also miss an edit made while a full fetch
+  was reading: `updated` is the newest value listed, so a record edited after its page was read (product models are
+  listed before products), then passed by a later page's newer edit, falls below it, as does an edit in the same
+  second as `updated`. Those too wait for the full fetch. Categories have no check and no `state`.
 
 - **Webflow** (Wave 7, section 2.23) follows the four steps above, with `state`
   `{ region, collection, locale, count, updated, fullAt }` (`locale` `""` when unset). The check is one request on
@@ -6243,7 +6246,7 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
 - **D61 Akeneo's records (Wave 7).** A record is a simple product or a root product model, whose variant products,
   through any sub-model, are one child array: the import has one level of children, and a sub-model adds only values
   its variants already carry. What the Community Edition recording showed, and the contract pins: variant products
-  include inherited values; only the product endpoints give option labels, so models borrow their variants';
+  include inherited values; only the product endpoints give option labels, so models borrow the products';
   `products-uuid` has no `identifier`; refused credentials are `422`; a media download answers directly; the
   `updated` filter is read in the PIM's time zone. The design appendix had records written as products arrive, but
   every record carries every attribute key, so all are held to the end.

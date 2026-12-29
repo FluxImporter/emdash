@@ -320,6 +320,25 @@
 							{
 								"_links": {
 									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/notice"
+									}
+								},
+								"code": "notice",
+								"type": "pim_catalog_file",
+								"group": "medias",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 15,
+								"labels": {
+									"de_DE": "Notice",
+									"en_US": "Notice",
+									"fr_FR": "Notice"
+								}
+							},
+							{
+								"_links": {
+									"self": {
 										"href": "https://akeneo.example.com/api/rest/v1/attributes/optical_zoom"
 									}
 								},
@@ -579,6 +598,21 @@
 							{
 								"_links": {
 									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/categories/master_accessories_bags"
+									}
+								},
+								"code": "master_accessories_bags",
+								"parent": "master_accessories",
+								"updated": "2026-12-29T15:15:51+05:30",
+								"labels": {
+									"en_US": "Bags",
+									"de_DE": "Bags",
+									"fr_FR": "Bags"
+								}
+							},
+							{
+								"_links": {
+									"self": {
 										"href": "https://akeneo.example.com/api/rest/v1/categories/master_men_blazers"
 									}
 								},
@@ -634,6 +668,21 @@
 									"en_US": "Cameras",
 									"de_DE": "Cameras",
 									"fr_FR": "Caméras"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/categories/print_accessories"
+									}
+								},
+								"code": "print_accessories",
+								"parent": "print",
+								"updated": "2026-12-29T15:15:52+05:30",
+								"labels": {
+									"en_US": "Accessories",
+									"de_DE": "Accessories",
+									"fr_FR": "Accessories"
 								}
 							},
 							{
@@ -1314,6 +1363,102 @@
 								},
 								"created": "2026-12-29T15:16:10+05:30",
 								"updated": "2026-12-29T15:16:10+05:30"
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/products-uuid/b0fbdc75-89f6-4235-9a1b-0060f994d92e"
+									}
+								},
+								"uuid": "b0fbdc75-89f6-4235-9a1b-0060f994d92e",
+								"enabled": true,
+								"family": "accessories",
+								"categories": [
+									"master_accessories_bags",
+									"print_accessories",
+									"supplier_zaro"
+								],
+								"groups": [],
+								"parent": null,
+								"values": {
+									"notice": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "f/d/6/8/fd681dcdb365e81fa64babf3c6273fb8980dc8bf_myFile_v2.pdf",
+											"_links": {
+												"download": {
+													"href": "https://akeneo.example.com/api/rest/v1/media-files/f/d/6/8/fd681dcdb365e81fa64babf3c6273fb8980dc8bf_myFile_v2.pdf/download"
+												}
+											}
+										}
+									],
+									"image": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "4/3/b/6/43b6db2412c81ac7a4bbcb9af3b333ae79059d42_bag.jpg",
+											"_links": {
+												"download": {
+													"href": "https://akeneo.example.com/api/rest/v1/media-files/4/3/b/6/43b6db2412c81ac7a4bbcb9af3b333ae79059d42_bag.jpg/download"
+												}
+											}
+										}
+									],
+									"sku": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "1111111171"
+										}
+									],
+									"name": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "Bag"
+										}
+									],
+									"ean": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "1234567890183"
+										}
+									],
+									"weight": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": {
+												"amount": "500.0000",
+												"unit": "GRAM"
+											}
+										}
+									],
+									"collection": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": [
+												"summer_2016"
+											],
+											"linked_data": {
+												"summer_2016": {
+													"attribute": "collection",
+													"code": "summer_2016",
+													"labels": {
+														"de_DE": "Summer 2016",
+														"en_US": "Summer 2016",
+														"fr_FR": "Eté 2016"
+													}
+												}
+											}
+										}
+									]
+								},
+								"created": "2026-12-29T15:15:59+05:30",
+								"updated": "2026-12-29T15:18:29+05:30"
 							}
 						]
 					}
