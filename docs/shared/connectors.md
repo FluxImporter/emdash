@@ -2997,7 +2997,8 @@ ID, a 23-character site ID, a `cmsLocaleId` ending in `g`).
 **Live items only.** The connector reads the live list, "List all published items in a collection". The staged list,
 "List of all Items within a Collection", would also include never-published drafts, items queued for the next site
 publish, archived items and the unpublished changes held on live items; neither list documents a filter on `isDraft` or
-`isArchived`. A staged mode comes later, with a core guard that keeps those out of public view.
+`isArchived`. A staged mode comes later, with a core guard that keeps those out of public view. Until then, an archived item that the live list still
+returns is a draft on WordPress (the preset), but nothing holds it back on EmDash.
 
 **Hosts.** `api.webflow.com`, or `api.eu.webflow.com` with `region` `eu`, both pinned. "Credentials from one region
 don't work in the other": "The US API rejects EU tokens, and the EU API rejects US tokens" (`eu-hosting`).
