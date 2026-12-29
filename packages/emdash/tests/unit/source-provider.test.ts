@@ -1569,6 +1569,19 @@ describe("extension inputs (connectors.md section 4.2, Wave 3 design sections 3.
 		expect(registry.get("x")?.refreshAttachment).toBe(refreshAttachment);
 	});
 
+	it("refuses a downloadHeaders that isn't a function, and keeps one that is (Wave 7)", () => {
+		const { provider } = fakeProvider();
+		for (const bad of ["no", 1, {}, null]) {
+			expect(() =>
+				providerRegistry([{ ...provider, kind: "x", downloadHeaders: bad } as never]),
+			).toThrow('fluximporter: source provider "x" has a downloadHeaders that isn\'t a function');
+		}
+		const downloadHeaders: NonNullable<SourceProvider["downloadHeaders"]> = async (input) =>
+			input.origin === "https://pim.example.com" ? { authorization: "Basic dGVzdA" } : null;
+		const registry = providerRegistry([{ ...provider, kind: "x", downloadHeaders }]);
+		expect(registry.get("x")?.downloadHeaders).toBe(downloadHeaders);
+	});
+
 	it("gives the provider a guarded fetch over the core's net options", async () => {
 		const { deps, fake } = setup();
 		const sent: { url: string; init: RequestInit }[] = [];

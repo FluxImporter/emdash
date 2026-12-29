@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	acceptsUploadable,
@@ -11,6 +12,7 @@ import {
 	mediaUrlConverter,
 	normalizeMediaUrl,
 } from "../../src/engine/media.js";
+import { convertPortableText } from "../../src/engine/portable-text.js";
 import {
 	applyTemplate,
 	type CompileContext,
@@ -325,6 +327,65 @@ describe("attachment objects (template-format.md section 12.2)", () => {
 					},
 				},
 			},
+		});
+	});
+});
+
+describe("attachments that need the source's credentials (template-format.md section 12.3)", () => {
+	type MediaCase =
+		| { input: unknown; output: Record<string, unknown> }
+		| { html: string; output: { images: Record<string, unknown>[] } };
+	const mediaCases = JSON.parse(
+		readFileSync(
+			new URL("../../../../docs/shared/fixtures/media-cases.json", import.meta.url),
+			"utf8",
+		),
+	) as MediaCase[];
+
+	it("mediaUrlConverter keeps auth only when it is exactly 'source'", () => {
+		const url = "https://pim.example.com/f.jpg";
+		const keep = mediaUrlConverter({ id: "a1", url, auth: "source" });
+		expect(keep).toEqual({ ok: true, value: { url, key: attachmentMapKey("a1"), auth: "source" } });
+		for (const auth of [true, "Source", "source ", 1, null, {}, ["source"]]) {
+			expect(mediaUrlConverter({ id: "a1", url, auth }), String(auth)).toEqual({
+				ok: true,
+				value: { url, key: attachmentMapKey("a1") },
+			});
+		}
+		// The media-cases inputs that carry auth give what the shared file says.
+		const withAuth = mediaCases.filter(
+			(c): c is { input: Record<string, unknown>; output: Record<string, unknown> } =>
+				"input" in c && typeof c.input === "object" && c.input !== null && "auth" in c.input,
+		);
+		expect(withAuth.map((c) => c.input.auth)).toEqual(["source", true]);
+		for (const c of withAuth) {
+			const r = mediaUrlConverter(c.input);
+			if (!r.ok || r.value === null) throw new Error("expected a request");
+			const { url: u, key, auth } = r.value;
+			expect({ url: u, key, ...(auth === undefined ? {} : { auth }) }).toEqual(c.output);
+		}
+	});
+
+	it("stored Portable Text has no data-flux-attachment-auth; the image keeps auth", () => {
+		const html =
+			'<p><img data-flux-attachment-id="a2" data-flux-attachment-auth="source" src="https://pim.example.com/g.jpg">' +
+			'<img data-flux-attachment-id="a3" data-flux-attachment-auth="yes" src="https://pim.example.com/h.jpg">' +
+			'<img data-flux-attachment-auth="source" src="https://pim.example.com/i.jpg"></p>';
+		const converted = convertPortableText(html, {
+			format: "html",
+			baseUrl: null,
+			images: "import",
+			imageErrors: "drop",
+			unknownMarkup: "warn",
+		});
+		expect(JSON.stringify(converted.draft?.blocks)).not.toContain("data-flux");
+		expect(converted.draft?.images.map((i) => i.auth)).toEqual(["source", undefined, undefined]);
+		const htmlCase = mediaCases.find((c) => "html" in c);
+		expect(htmlCase && "html" in htmlCase && htmlCase.output.images.at(-1)).toEqual({
+			url: "https://pim.example.com/g.jpg",
+			key: attachmentMapKey("a2"),
+			alt: null,
+			auth: "source",
 		});
 	});
 });

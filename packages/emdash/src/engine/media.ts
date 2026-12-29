@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { MediaError, mediaFilename, mediaFilenameOf, mediaTypeOf } from "../sources/media-fetch.js";
 import { parseSourceUrl } from "../sources/net.js";
+import { type DownloadAuthoriser, MediaAuthDeferred } from "./download-auth.js";
 import { ContentWriteError, type MediaInfo, MediaUploadError } from "./ports.js";
 import type { AttachmentRefresher } from "./refresh.js";
 import { COST_CALL, COST_MEDIA, type LinkError, type LookupCache } from "./resolve.js";
@@ -63,6 +64,11 @@ export type MediaRequest = {
 	 * fresh URL (`engine/refresh.ts`). Named apart from the mapping's `refresh` flag above.
 	 */
 	refreshRef?: string;
+	/**
+	 * Wave 7 (template-format.md §12.3): the attachment's URL needs the source's credentials, so a
+	 * download asks the batch's authoriser for its origin's header (`engine/download-auth.ts`).
+	 */
+	auth?: "source";
 };
 
 /**
@@ -79,6 +85,8 @@ export interface Attachment {
 	expiresAt?: string;
 	/** 1 to 500 characters. */
 	refresh?: string;
+	/** Wave 7: exactly `"source"` when its URL needs the source's credentials; any other value is ignored. */
+	auth?: "source";
 }
 
 /** The longest attachment `id`, in characters (code points, as PHP's `mb_strlen` counts). */
@@ -237,11 +245,14 @@ export function attachmentMapKey(id: string): string {
  * and a number; other keys are ignored. The URL is not checked here. Wave 3: `expiresAt` is kept
  * when it is an ISO 8601 date and time with a zone (`expiryOf`), and ignored otherwise; a
  * `refresh` other than text of 1 to 500 characters makes `raw` no attachment, as a bad `id` does,
- * and `null` counts as absent.
+ * and `null` counts as absent. Wave 7: `auth` is kept only when it is exactly `"source"`.
  */
 export function attachmentOf(raw: unknown): Attachment | null {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-	const { id, url, filename, type, size, expiresAt, refresh } = raw as Record<string, unknown>;
+	const { id, url, filename, type, size, expiresAt, refresh, auth } = raw as Record<
+		string,
+		unknown
+	>;
 	if (typeof url !== "string" || !isAttachmentId(id)) return null;
 	if (refresh !== undefined && refresh !== null && !isRefreshRef(refresh)) return null;
 	return {
@@ -252,12 +263,13 @@ export function attachmentOf(raw: unknown): Attachment | null {
 		...(typeof size === "number" ? { size } : {}),
 		...(typeof expiresAt === "string" && expiryOf(expiresAt) !== null ? { expiresAt } : {}),
 		...(isRefreshRef(refresh) ? { refresh } : {}),
+		...(auth === "source" ? { auth } : {}),
 	};
 }
 
 /**
  * What an `image` or `file` mapping's value gives: the URL, the map key and a file name, and an
- * attachment's `expiresAt` and `refresh` (Wave 3).
+ * attachment's `expiresAt` and `refresh` (Wave 3) and `auth` (Wave 7).
  */
 export type MediaSource = {
 	url: string;
@@ -265,6 +277,7 @@ export type MediaSource = {
 	filename?: string;
 	expiresAt?: string;
 	refresh?: string;
+	auth?: "source";
 };
 
 type MediaConverted =
@@ -316,6 +329,7 @@ export function mediaUrlConverter(raw: unknown): MediaSourceConverted {
 			...(filename === "" ? {} : { filename }),
 			...(attachment.expiresAt === undefined ? {} : { expiresAt: attachment.expiresAt }),
 			...(attachment.refresh === undefined ? {} : { refresh: attachment.refresh }),
+			...(attachment.auth === undefined ? {} : { auth: attachment.auth }),
 		},
 	};
 }
@@ -323,6 +337,15 @@ export function mediaUrlConverter(raw: unknown): MediaSourceConverted {
 /** The sentence a refused attachment download adds (template-format.md section 12.2). */
 export const ATTACHMENT_EXPIRED = "The attachment link may have expired: fetch the source again.";
 const EXPIRED_STATUSES: ReadonlySet<number> = new Set([403, 404, 410]);
+/**
+ * What a refused download with `auth: "source"` adds for a `401` or a refused origin
+ * (template-format.md §12.3 step 8), in place of `ATTACHMENT_EXPIRED`.
+ */
+export const CREDENTIALS_NEEDED =
+	"This file needs the source's credentials: check the source's sign-in, and that Flux Importer Pro is active.";
+/** What a refused download with `auth: "source"` adds for a `403`, in place of `ATTACHMENT_EXPIRED`. */
+export const PERMISSION_NEEDED =
+	"The source doesn't allow this file: check that the source's account can read it, and that Flux Importer Pro is active.";
 /** A link with less than this left, or past it, is refreshed before its download (Wave 3). */
 export const REFRESH_LEAD_MS = 300_000;
 /**
@@ -500,6 +523,12 @@ function uploadError(field: string, e: MediaUploadError): LinkError {
  * of the download's time: with less than `MEDIA_MIN_LEFT_MS` left (not the batch's first
  * download), it throws `MediaDeferred`. Without a fresh link the download's message says the link
  * may have expired.
+ *
+ * Wave 7 (template-format.md §12.3): a request with `auth: "source"` asks the batch's authoriser
+ * (`cache.authoriser`) for its URL's origin, after any refresh before the download, and sends the
+ * header (`withHeader`). The final status picks one sentence: the credentials one for a `401` or
+ * a refused origin, the permission one for a `403`, `ATTACHMENT_EXPIRED` as before otherwise. A
+ * header that can't be had now (a busy token source, too little time) throws `MediaDeferred`.
  */
 export async function obtainMedia(
 	deps: MediaDeps,
@@ -545,16 +574,25 @@ export async function obtainMedia(
 	// Wave 3: only an attachment's link is refreshed, and only when the job's source can.
 	const ref = fromAttachment(request) ? request.refreshRef : undefined;
 	const refresher = ref === undefined ? null : cache.refresher;
+	// Wave 7: only a request marked `auth: "source"` asks for the source's header.
+	const sourceAuth = request.auth === "source";
+	const authoriser = sourceAuth ? cache.authoriser : null;
 	let url = request.url;
 	let asked = false;
+	/** Whether `url` is a fresh link from a refresh (downloaded even on a refused origin). */
+	let refreshed = false;
 	const expiry = request.expiresAt === undefined ? null : expiryOf(request.expiresAt);
 	if (refresher && ref !== undefined && expiry !== null && expiry - deps.now() < REFRESH_LEAD_MS) {
 		asked = true;
-		url = (await freshUrl(deps, refresher, ref)) ?? url;
+		const fresh = await freshUrl(deps, refresher, ref);
+		if (fresh !== null) {
+			url = fresh;
+			refreshed = true;
+		}
 	}
 	for (;;) {
 		try {
-			return await download(url);
+			return await withHeader(url, refreshed);
 		} catch (e) {
 			// A download cut short by the batch's deadline is not the file's fault: the next batch retries.
 			if (e instanceof MediaError && e.deadline && !first) throw new MediaDeferred();
@@ -567,6 +605,7 @@ export async function obtainMedia(
 				const fresh = await freshUrl(deps, refresher, ref);
 				if (fresh !== null) {
 					url = fresh;
+					refreshed = true;
 					continue;
 				}
 			}
@@ -578,10 +617,20 @@ export async function obtainMedia(
 					fromAttachment(request) &&
 					status !== undefined &&
 					(EXPIRED_STATUSES.has(status) || (asked && refused));
+				// Wave 7: one sentence, picked by the final status. For a file that needs the source's
+				// credentials, a 401 or a 403 says so in place of the expired link's.
+				const sentence =
+					sourceAuth && status === 401
+						? CREDENTIALS_NEEDED
+						: sourceAuth && status === 403
+							? PERMISSION_NEEDED
+							: expired
+								? ATTACHMENT_EXPIRED
+								: null;
 				error = fieldError(
 					field,
 					e.code,
-					expired ? `${e.message}. ${ATTACHMENT_EXPIRED}` : e.message,
+					sentence === null ? e.message : `${e.message}. ${sentence}`,
 				);
 			} else if (e instanceof MediaUploadError) error = uploadError(field, e);
 			else throw e;
@@ -591,9 +640,57 @@ export async function obtainMedia(
 		}
 	}
 
+	/**
+	 * Downloads `from` with the source's header when the request needs one (template-format.md
+	 * §12.3): none without an authoriser or when it has none for the origin. After a `401` from the
+	 * header's own origin, one fresh header and one more download; a second `401` refuses the
+	 * origin. A refused origin makes no request and counts as a `401`, except for a refreshed link
+	 * (`refreshedLink`), downloaded once without the header. A header that can't be had now defers.
+	 */
+	async function withHeader(
+		from: string,
+		refreshedLink: boolean,
+	): Promise<{ ok: true; item: MediaInfo; downloaded: boolean } | { ok: false; error: LinkError }> {
+		if (authoriser === null) return download(from);
+		if (authoriser.isRefused(from)) {
+			if (refreshedLink) return download(from);
+			throw refusedOrigin(from);
+		}
+		const header = await headerFor(authoriser, from, false);
+		if (header === null) return download(from);
+		try {
+			return await download(from, header);
+		} catch (e) {
+			if (!headerRefused(e, from)) throw e;
+			const again = await headerFor(authoriser, from, true);
+			if (again === null) throw e;
+			try {
+				return await download(from, again);
+			} catch (e2) {
+				if (headerRefused(e2, from)) authoriser.refuse(from);
+				throw e2;
+			}
+		}
+	}
+
+	/** The authoriser's header for `from`; a header that can't be had now defers the record. */
+	async function headerFor(
+		auth: DownloadAuthoriser,
+		from: string,
+		fresh: boolean,
+	): Promise<string | null> {
+		try {
+			return await auth.headerFor(from, fresh, first);
+		} catch (e) {
+			if (e instanceof MediaAuthDeferred) throw new MediaDeferred();
+			throw e;
+		}
+	}
+
 	/** Downloads `from` and stores the file; throws the fetch's and the upload's errors. */
 	async function download(
 		from: string,
+		authorization?: string,
 	): Promise<{ ok: true; item: MediaInfo; downloaded: boolean } | { ok: false; error: LinkError }> {
 		const at = deps.monotonic();
 		const fetched = await deps.mediaFetcher.fetch(from, {
@@ -603,6 +700,7 @@ export async function obtainMedia(
 			deadline: first ? Math.max(deadline, at + MEDIA_MIN_LEFT_MS) : deadline,
 			...(hit && row?.etag !== undefined ? { etag: row.etag } : {}),
 			...(hit && row?.lastModified !== undefined ? { lastModified: row.lastModified } : {}),
+			...(authorization === undefined ? {} : { authorization }),
 		});
 		if (fetched.status === 304) {
 			if (hit) {
@@ -682,6 +780,31 @@ export async function obtainMedia(
 		}
 		return { ok: true, item, downloaded: true };
 	}
+}
+
+/**
+ * Whether `e` is a `401` the source's header got: the final request was on the header's origin
+ * (template-format.md §12.3 step 6). A `401` from a hop on another origin, which the header never
+ * reached, isn't.
+ */
+function headerRefused(e: unknown, url: string): boolean {
+	return (
+		e instanceof MediaError &&
+		e.status === 401 &&
+		!e.deadline &&
+		e.finalOrigin === new URL(url).origin
+	);
+}
+
+/** A download to an origin refused for the batch: no request, counted as a `401`. */
+function refusedOrigin(url: string): MediaError {
+	const error = new MediaError(
+		"media_http_error",
+		"The server refused the source's credentials for this host earlier in this batch",
+		401,
+	);
+	error.finalOrigin = new URL(url).origin;
+	return error;
 }
 
 /**

@@ -237,6 +237,39 @@ describe("the token source", () => {
 		expect(protocol.refresh).not.toHaveBeenCalled();
 	});
 
+	it("marks the too-late and busy refusals, and a fetch's token sources keep 40 s (Wave 7)", async () => {
+		await saveOAuth(
+			settings,
+			"api",
+			CODE_CREDENTIAL,
+			fixtureTokens({ expiresAt: FIXTURE_NOW - 1 }),
+		);
+		// A fetch's: 39,999 ms is too little.
+		const fetchSource = tokenSource("api", deps({ deadline: FIXTURE_NOW + 39_999 }));
+		const late = await fetchSource.get().catch((e: unknown) => e);
+		expect(late).toMatchObject({ code: "CONNECT_FAILED", status: 503, tokenTooLate: true });
+		expect(late).not.toHaveProperty("tokenBusy");
+		// A header call's: a 15 s request and a 5 s margin, so 20,000 ms is enough.
+		const header = tokenSource(
+			"api",
+			deps({ deadline: FIXTURE_NOW + 20_000, tokenRequestMs: 15_000, writeMarginMs: 5_000 }),
+		);
+		expect(await header.get()).toBe("new-access");
+		// The busy refusal of a source that doesn't wait.
+		await saveOAuth(
+			settings,
+			"api",
+			CODE_CREDENTIAL,
+			fixtureTokens({ expiresAt: FIXTURE_NOW - 1 }),
+		);
+		await kv.set("oauth:lock:api", { holder: "fetch", at: clock.now() });
+		const busy = await tokenSource("api", deps({ wait: false }))
+			.get()
+			.catch((e: unknown) => e);
+		expect(busy).toMatchObject({ code: "CONNECT_FAILED", tokenBusy: true });
+		expect(busy).not.toHaveProperty("tokenTooLate");
+	});
+
 	it("a refresh answered after the fetch's deadline still writes the rotated token", async () => {
 		await saveOAuth(settings, "api", CODE_CREDENTIAL, expired());
 		const deadline = FIXTURE_NOW + 45_000;

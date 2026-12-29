@@ -1449,9 +1449,10 @@ files.set("value-cases.json", json(valueCases));
 // ---------------------------------------------------------------------------------------------
 // media-cases.json: an `image` or `file` mapping's value (template-format.md §12.2) as
 // fieldConverter reads it: the media request it gives (the normalized URL and the media map key,
-// `u` or `a` and a SHA-256 in hex, and an attachment's `expiresAt` and `refresh`), empty, or the
-// error code. Wave 3 adds an HTML case: the images a `portableText` mapping's HTML gives, an
-// `<img>` with `data-flux-attachment-id` keyed by its attachment.
+// `u` or `a` and a SHA-256 in hex, and an attachment's `expiresAt`, `refresh` and `auth`), empty,
+// or the error code. Wave 3 adds an HTML case: the images a `portableText` mapping's HTML gives,
+// an `<img>` with `data-flux-attachment-id` keyed by its attachment. Wave 7 (§12.3) adds `auth`:
+// kept only when it is exactly "source", on an attachment and on an image with an attachment id.
 // ---------------------------------------------------------------------------------------------
 
 const ATTACHMENT = {
@@ -1488,6 +1489,9 @@ const MEDIA_INPUTS = [
 	// and a `refresh` of 501 characters fails as a bad `id` does.
 	NOTION_ATTACHMENT,
 	{ ...NOTION_ATTACHMENT, refresh: "r".repeat(501) },
+	// Wave 7 (§12.3): `auth: "source"` rides along with the request; any other value is ignored.
+	{ id: "a1", url: "https://pim.example.com/f.jpg", auth: "source" },
+	{ id: "a1", url: "https://pim.example.com/f.jpg", auth: true },
 ];
 
 const mediaConvert = engine.fieldConverter(
@@ -1505,7 +1509,7 @@ const mediaCases = MEDIA_INPUTS.map((input) => {
 	const r = mediaConvert(input);
 	if (!r.ok) return { input, output: { error: { code: r.code } } };
 	if (r.value === null) return { input, output: { empty: true } };
-	const { url, key, expiresAt, refresh } = r.value;
+	const { url, key, expiresAt, refresh, auth } = r.value;
 	return {
 		input,
 		output: {
@@ -1513,6 +1517,7 @@ const mediaCases = MEDIA_INPUTS.map((input) => {
 			key,
 			...(expiresAt === undefined ? {} : { expiresAt }),
 			...(refresh === undefined ? {} : { refresh }),
+			...(auth === undefined ? {} : { auth }),
 		},
 	};
 });
@@ -1523,7 +1528,9 @@ const MEDIA_HTML =
 	` data-flux-attachment-ref="block:7f1c" data-flux-attachment-expires="2026-12-01T13:00:00.000Z">` +
 	`<img src="https://prod-files-secure.s3.us-west-2.amazonaws.com/a/b/photo.png?X-Amz-Signature=2"` +
 	` data-flux-attachment-id="notion:b:7f1c">` +
-	`<img src="https://cdn.example.com/b.png" data-flux-attachment-ref="block:orphan"></p>`;
+	`<img src="https://cdn.example.com/b.png" data-flux-attachment-ref="block:orphan">` +
+	// Wave 7 (§12.3): an image that needs the source's credentials.
+	`<img data-flux-attachment-id="a2" data-flux-attachment-auth="source" src="https://pim.example.com/g.jpg"></p>`;
 const htmlConverted = engine.convertPortableText(MEDIA_HTML, {
 	format: "html",
 	baseUrl: null,
@@ -1543,6 +1550,7 @@ mediaCases.push({
 			alt: image.alt,
 			...(image.expiresAt === undefined ? {} : { expiresAt: image.expiresAt }),
 			...(image.refresh === undefined ? {} : { refresh: image.refresh }),
+			...(image.auth === undefined ? {} : { auth: image.auth }),
 		})),
 	},
 });
