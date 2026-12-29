@@ -4922,7 +4922,17 @@ const feeds = readdirSync(feedsDir)
 	.sort();
 
 /** The presets over the CMS, PIM and ERP connectors, by the sample name prefix that picks each. */
-const CMS_PRESETS = ["contentful", "sanity", "strapi", "ghost", "akeneo", "webflow", "drupal", "hubspot", "odoo"];
+const CMS_PRESETS = [
+	"contentful",
+	"sanity",
+	"strapi",
+	"ghost",
+	"akeneo",
+	"webflow",
+	"drupal",
+	"hubspot",
+	"odoo",
+];
 
 /** The presets a sample is read with: one, or all eight for an unprefixed .jsonl. */
 function samplePresets(feed) {
