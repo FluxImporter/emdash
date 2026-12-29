@@ -6,7 +6,14 @@
 #   node docs/shared/sql-fixtures/check.mjs --servers
 #   docker compose -f docs/shared/sql-fixtures/compose.yaml down -v
 #
-# Each health check connects over TCP, which the images open only once the seed has run.
+# Each health check connects over TCP, which the images open only once the seed has run (Oracle's
+# healthcheck.sh also waits for the start-up scripts).
+#
+# Oracle's image is the `full` one: TCPS needs a wallet, and only that variant ships the Java that
+# `orapki` runs on. The first start writes a self-signed certificate (for localhost and 127.0.0.1)
+# into a new wallet and adds a TCPS listener on port 2484. A client must trust the certificate:
+#
+#   docker compose -f docs/shared/sql-fixtures/compose.yaml cp oracle:/opt/oracle/wallet/ca.pem <file>
 name: flux-sql-fixtures
 
 services:
@@ -56,3 +63,55 @@ services:
       interval: 2s
       retries: 60
       start_period: 10s
+
+  oracle:
+    image: gvenzl/oracle-free:23-full@sha256:7e95311077d8d4a2d839883f7eb8717c0a7f04fe3d4b1cd330dde8b39aa588ab
+    environment:
+      ORACLE_PASSWORD: flux-root-pass
+    ports:
+      - "127.0.0.1:11521:1521"
+      - "127.0.0.1:12484:2484"
+    volumes:
+      - ./oracle.sql:/container-entrypoint-initdb.d/01-oracle.sql:ro
+    configs:
+      - source: oracle-tcps
+        target: /container-entrypoint-initdb.d/02-tcps.sh
+        mode: 0755
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 5s
+      retries: 120
+      start_period: 20s
+
+configs:
+  # The image documents no TCPS setup, so it is done by hand (`$$` is Compose's `$`).
+  oracle-tcps:
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      wallet=/opt/oracle/wallet
+      network=/opt/oracle/oradata/dbconfig/FREE
+      mkdir -p "$$wallet"
+      orapki wallet create -wallet "$$wallet" -auto_login_only
+      orapki wallet add -wallet "$$wallet" -dn CN=localhost -addext_san DNS:localhost,IPV4Address:127.0.0.1 \
+        -keysize 2048 -self_signed -validity 3650 -auto_login_only
+      orapki wallet export -wallet "$$wallet" -dn CN=localhost -cert "$$wallet/ca.pem"
+      chmod 644 "$$wallet/ca.pem"
+      location="WALLET_LOCATION = (SOURCE = (METHOD = FILE)(METHOD_DATA = (DIRECTORY = $$wallet)))"
+      cat > "$$network/listener.ora" <<LISTENER
+      LISTENER =
+        (DESCRIPTION_LIST =
+          (DESCRIPTION =
+            (ADDRESS = (PROTOCOL = IPC)(KEY = EXTPROC_FOR_FREE))
+            (ADDRESS = (PROTOCOL = TCP)(HOST=)(PORT = 1521))
+            (ADDRESS = (PROTOCOL = TCPS)(HOST=)(PORT = 2484))
+          )
+        )
+      DEFAULT_SERVICE_LISTENER = FREE
+      $$location
+      SSL_CLIENT_AUTHENTICATION = FALSE
+      LISTENER
+      printf '%s\nSSL_CLIENT_AUTHENTICATION = FALSE\n' "$$location" >> "$$network/sqlnet.ora"
+      lsnrctl stop
+      lsnrctl start
+      echo "ALTER SYSTEM REGISTER;" | sqlplus -s / as sysdba

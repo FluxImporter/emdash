@@ -10,7 +10,7 @@ Relay) and to the WordPress Pro add-on (PHP). Implements "Connectors" and "Flux 
 A connector produces one staged file that the existing readers parse. The import engines don't change.
 
 - **FTP, FTPS, SFTP** download the newest file matching a path or glob, byte for byte.
-- **SQL Server, MySQL and MariaDB, PostgreSQL** (the SQL kinds) run a query and write its rows as JSON Lines.
+- **SQL Server, MySQL and MariaDB, PostgreSQL, Oracle** (the SQL kinds) run a query and write its rows as JSON Lines.
 - **Google Sheets, Airtable** (HTTPS API connectors) read every record of a sheet or table through the service's API
   and write them as JSON Lines: the API records output (section 3.3).
 - **S3 and R2** download the newest object matching a key or glob from a bucket, byte for byte, as FTP and SFTP do
@@ -91,6 +91,7 @@ Where each connector runs:
 | Notion | `notion` | direct | direct | direct |
 | MySQL and MariaDB | `mysql` | direct (mysql2) | Relay | direct (`mysqli`), else Relay (section 8.7) |
 | PostgreSQL | `postgres` | direct (pg) | Relay | direct (`pgsql`, else `pdo_pgsql`), else Relay (section 8.7) |
+| Oracle | `oracle` | direct (node-oracledb Thin) | Relay | Relay |
 | Contentful | `contentful` | direct | direct | direct |
 | Sanity | `sanity` | direct | direct | direct |
 | Strapi | `strapi` | direct | direct | direct |
@@ -116,7 +117,8 @@ allows only sandboxed plugins. S3 is HTTPS as
 well and runs the same way, though it produces a file (section 3.1) rather than API records, as do the three
 drives.
 
-The tested database versions are MySQL 8.4, MariaDB 11.4 and PostgreSQL 16, in Docker (`docs/shared/sql-fixtures/`).
+The tested database versions are MySQL 8.4, MariaDB 11.4, PostgreSQL 16 and Oracle Database Free 23 (the 23.26 image),
+in Docker (`docs/shared/sql-fixtures/`).
 Nothing is promised for older ones. On WordPress, SQL Server stays on Relay: its PHP extension (`sqlsrv`) is rare on
 hosts.
 
@@ -3967,6 +3969,97 @@ requests per second" (`D/api-reference/legacy/cms/hubdb/guide`). The 10 s wait i
   `postBody`, `blogAuthorId`). HubDB and CRM have no preset. HubSpot's `slug` is the post's whole path
   (`blog/post-1`); the connector writes it as given, and the preset takes its last segment.
 
+### 2.26 Oracle
+
+Oracle Database through `oracledb` on npm in **Thin mode** (pure JavaScript, its default; "Apache-2.0 OR UPL-1.0"; no
+Oracle Instant Client). It runs direct on EmDash on Node, and through Flux Relay on EmDash on Workers and on WordPress:
+PHP's `oci8` left PHP's bundle in 8.4 and needs Instant Client. The package joins `@fluximporter/connectors`' Node
+entry, EmDash Pro's runtime `dependencies` and Relay, never the Node-free `./api` entry, and the engine imports it
+inside `open()`, so a site that never uses Oracle never loads it. The version pinned is the newest release at least 14
+days old on the day it is pinned.
+
+node-oracledb's Thin/Thick appendix (<https://node-oracledb.readthedocs.io/en/latest/user_guide/appendix_a.html>) says
+Thin mode "Connects directly to database version 12.1 and later", and "Node-oracledb Thin mode does not support
+connections using Oracle Database native network encryption or checksumming." Both are limits of this kind, which the
+docs state (D67).
+
+| Field | Type | Required | Default |
+| --- | --- | --- | --- |
+| `kind` | `"oracle"` | yes | |
+| `host` | string | yes | |
+| `port` | integer | no | `2484` when `encrypt` is `true`, `1521` when it is `false` |
+| `database` | string | yes | |
+| `user` | string | yes | |
+| `password` | string, secret | yes | |
+| `encrypt` | boolean | no | `true` |
+| `query` | string | yes | |
+| `pageSize` | integer | no | `1000` |
+| `watermark` | string | no | none |
+
+- `database` is the **service name** (the form labels it "Service name"), matching `^[A-Za-z0-9_.$#-]{1,128}$`.
+- `host` is a host name or an IP address, matching `^[A-Za-z0-9_.:-]{1,253}$` (an IPv6 address is bracketed in the
+  connect string). The engine builds the connect string `tcps://host:port/database` or `tcp://host:port/database` from
+  these fields, and node-oracledb reads settings from such a string's `?` parameters, certificate checks included, so
+  anything else is `BAD_CONFIG`.
+- `encrypt: true` is TCPS (TLS). Oracle's TCPS isn't negotiated in-band like the other SQL kinds' TLS: it is a separate
+  listener, by convention on port 2484. `false` is plain TCP: the login exchange is Oracle's own, but the rows travel
+  in clear text, and the admin says so as for the other kinds.
+- `query` is 1 to 65,536 characters, run as written, and must return exactly one result set. A query that, with
+  trailing whitespace removed, ends in `;` is refused before any connection with `BAD_CONFIG`, "Remove the semicolon at
+  the end of the query." (Oracle Database 23 accepts one, older versions don't, and the watermark check can't wrap one.)
+- `pageSize` and `watermark` are as for SQL Server (section 2.4).
+- The only secret is `password`.
+
+**TLS.** The certificate's chain must lead to a CA that Node.js trusts, and must name `host`. There is no `ca` field and
+no `trustServerCertificate` (D68). A private or self-signed CA is added to the process that connects (EmDash on Node,
+or Relay) with Node.js's `NODE_EXTRA_CA_CERTS` environment variable, set before it starts; the docs say so. What the
+contract task found with node-oracledb 26.1.0 against Oracle Database Free:
+
+- Without a wallet, Thin checks the server's certificate against Node.js's trusted CAs, `NODE_EXTRA_CA_CERTS` included.
+- `walletContent` takes PEM text, but Thin passes it to Node.js as the certificate, the **private key** and the CA list
+  at once, so CA certificates alone fail with `NJS-505`; and it would replace the trusted CAs, not add to them. So there
+  is no way to offer `ca`.
+- Thin does have switches that weaken the check (`sslServerDNMatch`, `sslAllowWeakDNMatch`, `useEzTLS`), all left at
+  their defaults.
+
+A connection that, with `encrypt` on, was refused (`NJS-503`), timed out (`NJS-510`) or was closed before the TLS
+handshake finished (`NJS-506` whose cause doesn't mention a certificate) adds the hint: "Oracle serves TLS on its own
+listener (often port 2484): check the port, or turn encryption off if the server has no TLS listener."
+
+**Session.** After the login (`connectTimeout: 15`), on one connection, with `callTimeout` set to the time left:
+
+1. `ALTER SESSION SET TIME_ZONE = 'UTC'`.
+2. `SELECT SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM DUAL`: the watermark check's `before` (section 4). It is read **before**
+   the snapshot, so it is at or before the moment the query's rows are fixed.
+3. `SET TRANSACTION READ ONLY`, so the watermark check and the query read the same data. Oracle's SET TRANSACTION
+   reference (<https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SET-TRANSACTION.html>): read-only
+   transactions' queries "see only changes that were committed before the transaction began", and the statement "must
+   be the first statement in your transaction". Oracle Database Free accepts it straight after step 2's query, so no
+   `COMMIT` comes between them.
+4. The watermark check, when `watermark` is set (section 4). It has no table alias `AS`: Oracle refuses one
+   (`ORA-03048`; SELECT reference,
+   <https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SELECT.html>).
+5. The query, as a result set read `pageSize` rows at a time (`getRows`), with a fetch type handler (section 3.2). A
+   statement without a result set is `QUERY_FAILED`, "The query returned no result set."
+6. `ROLLBACK`, then close.
+
+**Column names** are Oracle's: it upper-cases unquoted names, so `SELECT sku FROM products` gives the key `SKU`. The
+docs show `SELECT sku AS "sku"`, and `watermark` names the column as the output does.
+
+**Limits the docs state:**
+
+- Oracle Database 12.1 or later; TCPS or clear TCP; no native network encryption.
+- `callTimeout` limits each round trip on the client only: Oracle has no per-session statement limit like MySQL's
+  `max_execution_time`.
+- A `DATE` or `TIMESTAMP` has no zone, and node-oracledb hands it over as a JavaScript `Date` built in the process's
+  local time, which the connector reads back with the local getters. In a zone with daylight saving time, a wall-clock
+  time that the zone skips reads an hour later. A year from 0001 to 0099 reads as 1901 to 1999, a fault in the driver
+  that the connector can't detect. The docs say to run EmDash or Relay with `TZ=UTC`.
+- A `TIMESTAMP WITH LOCAL TIME ZONE` on a database whose time zone is a region name, not an offset, is refused by the
+  driver (`QUERY_FAILED` with its message).
+- The read-only transaction is defence in depth: Oracle commits before and after a DDL statement. The docs recommend a
+  user with `SELECT` only.
+
 ### 2.27 Google Drive
 
 Downloads one file from Google Drive, or the newest file matching a glob in a Drive folder, byte for byte, with the
@@ -4538,6 +4631,33 @@ from the server). PostgreSQL has no `base64` `values.json` case, because no driv
 bytes: `cases.json`'s "postgres: a SQL_ASCII database: bytes that aren't UTF-8" runs against a `SQL_ASCII` database in
 the fixture server, and expects the server's error.
 
+**Oracle** (the session is section 2.26's).
+
+| Oracle type | JSON value |
+| --- | --- |
+| `NULL` (any type) | `null` |
+| `NUMBER` with scale 0 and precision 1 to 18 | number when between -(2^53 - 1) and 2^53 - 1, else a string of its digits |
+| any other `NUMBER` (a scale, or no precision: `INTEGER`, `FLOAT`, `COUNT(*)` and most expressions) | string with the exact decimal value, as node-oracledb Thin's string fetch writes it: no trailing zeros (`"9.5"` for a `NUMBER(10,2)`), no leading zero (`".5"`, `"-.5"`), never an exponent |
+| `BINARY_FLOAT`, `BINARY_DOUBLE` | number (a `BINARY_FLOAT` is its value as a double: 1.1 is `1.100000023841858`); `NaN` and infinities are `QUERY_FAILED` |
+| `VARCHAR2`, `NVARCHAR2`, `CHAR`, `NCHAR`, `CLOB`, `NCLOB`, `LONG` | string (LOBs fetched as strings; `CHAR` and `NCHAR` keep their padding; an empty LOB is `null`, as Oracle's empty string is) |
+| `DATE` | ISO 8601 date and time to seconds with `.000`, without offset: `"2026-03-01T09:30:00.000"` |
+| `TIMESTAMP` | ISO 8601 to milliseconds, without offset (finer digits truncated) |
+| `TIMESTAMP WITH TIME ZONE`, `TIMESTAMP WITH LOCAL TIME ZONE` | ISO 8601 in UTC with `Z` |
+| `RAW`, `BLOB`, `LONG RAW` | string, base64 with padding |
+| `ROWID`, `UROWID` | string |
+| `BOOLEAN` (23ai) | `true` or `false` |
+| any other type (`INTERVAL`, `JSON`, `XMLTYPE`, object types, `VECTOR`) | `QUERY_FAILED` naming the column; `CAST` or `TO_CHAR` it in the query |
+
+- A date or timestamp with a year before 1 or after 9999 (`BC` dates included) is `QUERY_FAILED` naming the column,
+  and the message suggests a `CASE`.
+- The canonical type, which `values.json` uses, is node-oracledb's `dbTypeName` in lower case (`number`,
+  `timestamp with time zone`, `long raw`, …).
+- The fetch type handler reads `NUMBER`, `CLOB` and `NCLOB` as strings (`DB_TYPE_VARCHAR`) and `BLOB` as bytes
+  (`DB_TYPE_RAW`); the other types arrive as they are.
+- **Two columns with one name.** node-oracledb renames the second (`A` becomes `A_1`) instead of failing, so the engine
+  takes the names the fetch type handler is given, which are the server's, and refuses a repeated one with
+  `QUERY_FAILED`, "The query has two columns named "A": name them with AS."
+
 ### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, Akeneo, Webflow, Drupal, HubSpot, Odoo)
 
 Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
@@ -5044,7 +5164,7 @@ fetches (a SQL kind's watermark check and the Wave 6 check still run, only to st
   listing when the server supports it, else from `MDTM` for each matching file, else the server reports none.
 - **Odoo** (section 2.21.3). Every fetch asks the count and the newest `write_date`; unchanged when both, and the
   shaping settings, equal `previous.state`'s and the last full fetch is less than 24 hours old.
-- **SQL kinds** (SQL Server, MySQL and MariaDB, PostgreSQL). The query runs on every fetch, unless the watermark check
+- **SQL kinds** (SQL Server, MySQL and MariaDB, PostgreSQL, Oracle). The query runs on every fetch, unless the watermark check
   below finds nothing changed. The connector computes the SHA-256 of the JSON Lines bytes (lowercase hex) and compares
   it with the last fetch's: equal means unchanged.
 - **Paged URL sources.** A source with `source.paging` (`docs/shared/template-format.md` §10) is unchanged when the
@@ -5201,6 +5321,7 @@ query, which also reads the server's clock:
 | MySQL, MariaDB | ``SELECT COUNT(*), MAX(`<watermark>`), UTC_TIMESTAMP(6) FROM (\n<query>\n) AS flux_watermark`` |
 | PostgreSQL | `SELECT count(*), max("<watermark>"), now(), clock_timestamp() FROM (\n<query>\n) AS flux_watermark` (extended protocol) |
 | SQL Server | `SELECT COUNT_BIG(*), MAX([<watermark>]), SYSUTCDATETIME() FROM (\n<query>\n) AS flux_watermark`, then `SELECT SYSUTCDATETIME()` |
+| Oracle | `SELECT COUNT(*), MAX("<watermark>"), SYS_EXTRACT_UTC(SYSTIMESTAMP), DUMP(MAX("<watermark>"), 16) FROM (\n<query>\n) flux_watermark` |
 
 - The name is quoted the engine's way, a quote character in it doubled (`` ` `` to ` `` `` `, `"` to `""`, `]` to
   `]]`).
@@ -5217,6 +5338,9 @@ or `timestamptz` that moves by microseconds, must still change it. It is a strin
 - **SQL Server:** the value section 3.2 writes, except that `datetime2`, `datetimeoffset` and `time` keep seven
   fractional digits: tedious gives a `Date` (milliseconds) plus `nanosecondsDelta`, the seconds below the millisecond
   (`0.0001234`), so `2026-03-01T09:00:00.000` with `0.0001234` is `"2026-03-01T09:00:00.0001234"`.
+- **Oracle:** the fourth column, `DUMP`'s text of the maximum's stored bytes (`"Typ=180 Len=11: 78,7e,…"`), absent when
+  the second column is `NULL`. node-oracledb Thin hands a `TIMESTAMP` over as a JavaScript `Date`, which keeps only
+  milliseconds, so the second column gives the type and nothing else.
 
 The form is internal: each platform compares only the `state` it stored, so it needn't match across platforms.
 
@@ -5230,6 +5354,7 @@ miss that update until a write lands in a later second. So each check reads the 
 | MySQL, MariaDB | `UTC_TIMESTAMP(6)` from step 1 of section 3.2, before the snapshot | the check's `UTC_TIMESTAMP(6)`, after it |
 | PostgreSQL | the check's `now()`, the transaction's start | the check's `clock_timestamp()` |
 | SQL Server | the check's `SYSUTCDATETIME()`, read as the check starts, before the query runs | `SELECT SYSUTCDATETIME()` right after the check |
+| Oracle | `SELECT SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM DUAL`, read before `SET TRANSACTION READ ONLY` (section 2.26) | the check's third column, after the snapshot; there is no separate statement |
 
 The `state` keeps, besides `rows` and `watermark`, `seenAt`: the `after` of the fetch that first saw this `rows` and
 `watermark`; and `queriedAt`: the `before` of the last fetch that ran the query while they held. Both are ISO 8601 in
@@ -5238,6 +5363,11 @@ rounded down, which changes only SQL Server's seventh digit, so `"…:14.2045111
 `"…:14.204512Z"` and a `queriedAt` of `"…:14.204511Z"`. They are compared as whole microseconds since the epoch.
 JavaScript's `Date` keeps only milliseconds, so EmDash and Relay keep the microseconds beside it; PHP's
 `DateTimeImmutable` keeps them.
+
+Oracle's two clocks arrive as JavaScript `Date`s holding the UTC wall-clock time (read with the local getters, as any
+zoneless value, section 2.26), cut to milliseconds. So `before` is that millisecond, at or before the server's clock,
+and `after` is that millisecond **plus one**, at or after it. Both are written with six digits
+(`"2026-03-01T09:00:05.004000Z"`).
 
 **The tick** comes from the canonical type (section 3.2; SQL Server's type names in its table there) of the check's
 second column, the maximum, as the check's result metadata gives it. The maximum has the type of the column, after any
@@ -5249,6 +5379,9 @@ second column, the maximum, as the check's result metadata gives it. The maximum
 | `smalldatetime` (SQL Server) | 1 minute |
 | `time` (every engine), `timetz` (PostgreSQL), `year` (MySQL, MariaDB) | none: refused |
 | any other type, numbers and strings included | 1 second |
+
+Oracle's `DATE` holds a time to the second but has the canonical type `date`, so its tick is 25 hours too: a column
+filled with `TRUNC(SYSDATE)` can't be told from one with times. The docs say to use a `TIMESTAMP` column.
 
 A refused type fails every fetch with `QUERY_FAILED`, after the check and before the query, whatever the check
 returned: "The watermark column <name> is a <type> column: use a date-and-time column." A time of day starts again
@@ -5312,7 +5445,8 @@ whole seconds), a PostgreSQL `timestamptz` set by a trigger to `clock_timestamp(
 `SYSUTCDATETIME()`; or a version number taken from a sequence. They say what it misses, next to that advice, and that
 a regular forced run reads everything.
 
-- **Consistency.** MySQL and PostgreSQL run the check and the query in one repeatable-read snapshot, so they describe
+- **Consistency.** MySQL and PostgreSQL run the check and the query in one repeatable-read snapshot, and Oracle in one
+  read-only transaction, so they describe
   the same rows. SQL Server has no such transaction here, so the check runs first: a write between the check and the
   query can only make the next fetch run the query again, never skip a change.
 - **Cost.** The check runs the query inside an aggregate. The engines can usually skip reading the selected columns,
@@ -5623,6 +5757,9 @@ together never run past it:
 - PostgreSQL `statement_timeout` (milliseconds, at least 1), with `idle_in_transaction_session_timeout` at 120 s to
   close a session whose reader stalls.
 
+Oracle has no such server setting: node-oracledb's `connection.callTimeout` (milliseconds, the time left of the total)
+limits each round trip on the client, and its `NJS-123` is `TIMEOUT`. The connect limit is `connectTimeout: 15`.
+
 A limit of 0 means "no limit" on all three, so when no time is left the fetch fails with `TIMEOUT` without sending the
 statement.
 
@@ -5696,6 +5833,18 @@ connect. PostgreSQL's refusal of a login that `pg_hba.conf` allows only over TLS
 its message adds, when `encrypt` is `false`, that the server may require TLS. MySQL's equivalent (3159, or a server
 that requires TLS) stays `CONNECT_FAILED`, as the table says.
 
+Oracle's failures map as follows (the codes are node-oracledb 26.1.0's against Oracle Database Free):
+
+| Code | Oracle |
+| --- | --- |
+| `AUTH_FAILED` | `ORA-01017` (wrong password or unknown user) |
+| `CONNECT_FAILED` | `NJS-533` (the server requires native network encryption, `ORA-12660`), with "This server requires Oracle native network encryption, which Flux Importer doesn't support: connect over TCPS (encrypt on)"; any other connect or session-setup failure (`NJS-503` refused, `NJS-506` TLS handshake, `NJS-518` unknown service, …), with section 2.26's TLS-listener hint where it says |
+| `QUERY_FAILED` | an `ORA-` error for the check or the query (`ORA-01456` is a write in the read-only transaction), or the result rules of section 3.2 |
+| `TIMEOUT` | `NJS-510` (the connect limit) or `NJS-123` (`callTimeout`), or the total limit ran out |
+
+A server set to require native network encryption refuses a TCPS connection from Thin mode too, so there the hint's
+advice needs the server to allow TCPS without it.
+
 The SQL kinds' messages name `host:port` and "the query", and quote the server's text masked by `quoteSafely` (EmDash,
 Relay) or `RemoteFiles::quote` (WordPress). A password never appears.
 
@@ -5719,6 +5868,10 @@ Relay is a Node service, published as `ghcr.io/fluximporter/relay`, that runs th
 servers and serves their output over HTTPS. Its configuration file names each connection; a connection is a connector
 configuration from section 2. Credentials stay in that file, on the customer's server. The rest of the file (tokens,
 licence key, TLS) is described in Relay's own documentation.
+
+Relay's configuration accepts `kind: "oracle"` (section 2.26) and serves it as the other SQL kinds, as JSON Lines; its
+image carries `oracledb`, and no Oracle client. WordPress Pro's Relay setup names Oracle: "Database through Flux Relay
+(SQL Server, MySQL, PostgreSQL, Oracle)".
 
 ### 8.1 Authentication and transport
 
@@ -5820,7 +5973,7 @@ Errors are JSON (`Content-Type: application/json`), with the body:
 | `METHOD_NOT_ALLOWED` (with an `Allow` header) | `405` |
 | `INTERNAL` (Relay failed to answer) | `500` |
 
-The SQL kinds (`sqlserver`, `mysql`, `postgres`) all map their failures this way: `CONNECT_FAILED`, `AUTH_FAILED`,
+The SQL kinds (`sqlserver`, `mysql`, `postgres`, `oracle`) all map their failures this way: `CONNECT_FAILED`, `AUTH_FAILED`,
 `QUERY_FAILED` and `TIMEOUT` are `503`, `TOO_LARGE` is `413`.
 
 An upstream failure is `503`, never `502` or `504`: Cloudflare (a tunnel or a proxied host in front of Relay) replaces
@@ -5857,7 +6010,7 @@ resumes serving and the schedule.
 - **WordPress and the SQL kinds:** WordPress reads SQL Server through Relay, and PostgreSQL through Relay when its PHP
   has neither `pgsql` nor `pdo_pgsql`, and MySQL through Relay when it has no `mysqli` (section 7, `DRIVER_MISSING`).
   Relay also serves a database the web host can't reach. Its Relay setup (`RelaySetup`, ID `relay-sqlserver`, behaviour
-  unchanged) is labelled "Database through Flux Relay (SQL Server, MySQL, PostgreSQL)". Relay serves every SQL kind as
+  unchanged) is labelled "Database through Flux Relay (SQL Server, MySQL, PostgreSQL, Oracle)". Relay serves every SQL kind as
   JSON Lines from the same URL shape.
 - Neither plugin imports anything from a failed or incomplete response (a body shorter than `Content-Length` is a
   failure).
@@ -6273,6 +6426,14 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
 - **D66 HubSpot CRM without list and reuse (Wave 7 D11).** Section 4.3 needs a cheap "changed since" listing, which for
   CRM means the stricter Search API. CRM sources read every record on every fetch and the output's SHA-256 decides;
   list and reuse comes later if large catalogues need it.
+
+- **D67 Oracle through node-oracledb Thin only (Wave 7, owner, 2026-12-29).** No Thick mode and no Instant Client, so
+  Relay's image carries no Oracle binaries. The limits are accepted and documented: Oracle Database 12.1 or later, TCPS
+  or clear TCP, no native network encryption or checksumming.
+- **D68 No `trustServerCertificate` and no `ca` for Oracle (Wave 7, 2026-12-29; D12 of the design appendix).** TCPS
+  with a checked certificate, or plain TCP with the clear-text warning; nothing in between that pretends to be secure.
+  The appendix offered `ca` if Thin accepted CA certificates as PEM text; it doesn't (section 2.26), so a private CA
+  goes in `NODE_EXTRA_CA_CERTS`.
 
 Wave 7 adds (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.7):
 

@@ -3,12 +3,18 @@
 //   node docs/shared/sql-fixtures/check.mjs            # the four JSON files' shapes and coverage
 //   node docs/shared/sql-fixtures/check.mjs --servers  # also runs every case on the Docker servers
 //
+//   node docs/shared/sql-fixtures/check.mjs --servers --oracledb <path to the oracledb package>
+//
 // It exits 1 on the first problem, naming its path. `--servers` needs the servers of compose.yaml
-// running (README.md, "Checking the fixtures").
+// running (README.md, "Checking the fixtures"). Oracle has no command-line client here that shows a
+// connector's bytes, so its cases run through node-oracledb Thin, which this repository doesn't
+// depend on: `--oracledb` names an installed copy, and without it they are skipped, loudly.
 import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -25,7 +31,7 @@ const ERROR_CODES = [
 	"DRIVER_MISSING",
 ];
 
-const ENGINES = ["mysql", "postgres"];
+const ENGINES = ["mysql", "postgres", "oracle"];
 
 /**
  * The databases a case can name (`database`, default `flux`), by engine: `drupal7` is the Drupal 7
@@ -34,7 +40,7 @@ const ENGINES = ["mysql", "postgres"];
 const DATABASES = { mysql: ["drupal7"], postgres: ["flux_ascii"] };
 
 /** The engines a watermark scenario or a clock case can be for. */
-const WATERMARK_ENGINES = ["mysql", "postgres", "sqlserver"];
+const WATERMARK_ENGINES = ["mysql", "postgres", "sqlserver", "oracle"];
 
 /** SQL Server type names (connectors.md §3.2, its table), as the watermark's type. */
 const SQLSERVER_TYPES = [
@@ -159,9 +165,46 @@ const POSTGRES_TYPES = [
  */
 const POSTGRES_OTHER_TYPES = ["bit", "varbit", "point", "int4range", "tsvector"];
 
+/** Oracle canonical type names (connectors.md §3.2): node-oracledb's `dbTypeName`, lower-cased. */
+const ORACLE_TYPES = [
+	"number",
+	"binary_float",
+	"binary_double",
+	"varchar2",
+	"nvarchar2",
+	"char",
+	"nchar",
+	"clob",
+	"nclob",
+	"long",
+	"date",
+	"timestamp",
+	"timestamp with time zone",
+	"timestamp with local time zone",
+	"raw",
+	"long raw",
+	"blob",
+	"rowid",
+	"urowid",
+	"boolean",
+];
+
+/** Oracle types the fixtures use as examples of "any other type". */
+const ORACLE_OTHER_TYPES = [
+	"interval day to second",
+	"interval year to month",
+	"json",
+	"sys.xmltype",
+	"vector",
+];
+
+/** Oracle types whose values arrive as bytes (`base64` in values.json). */
+const ORACLE_BYTES = ["raw", "long raw", "blob"];
+
 const TYPES = {
 	mysql: MYSQL_TYPES,
 	postgres: [...POSTGRES_TYPES, ...POSTGRES_OTHER_TYPES],
+	oracle: [...ORACLE_TYPES, ...ORACLE_OTHER_TYPES],
 };
 
 /** The canonical types a watermark's maximum can have, by engine. */
@@ -271,6 +314,36 @@ const ROWS = [
 		row: "arrays, composite and range types, bit, varbit, geometric types, tsvector, any other type",
 		types: ["array", ...POSTGRES_OTHER_TYPES],
 	},
+	{ engine: "oracle", row: "NULL (any type)", types: TYPES.oracle },
+	{
+		engine: "oracle",
+		row: "NUMBER with scale 0 and precision 1 to 18",
+		types: ["number"],
+		column: (c) => c.scale === 0 && c.precision >= 1 && c.precision <= 18,
+	},
+	{
+		engine: "oracle",
+		row: "any other NUMBER",
+		types: ["number"],
+		column: (c) => !(c.scale === 0 && c.precision >= 1 && c.precision <= 18),
+	},
+	{ engine: "oracle", row: "BINARY_FLOAT, BINARY_DOUBLE", types: ["binary_float", "binary_double"] },
+	{
+		engine: "oracle",
+		row: "VARCHAR2, NVARCHAR2, CHAR, NCHAR, CLOB, NCLOB, LONG",
+		types: ["varchar2", "nvarchar2", "char", "nchar", "clob", "nclob", "long"],
+	},
+	{ engine: "oracle", row: "DATE", types: ["date"] },
+	{ engine: "oracle", row: "TIMESTAMP", types: ["timestamp"] },
+	{
+		engine: "oracle",
+		row: "TIMESTAMP WITH TIME ZONE, TIMESTAMP WITH LOCAL TIME ZONE",
+		types: ["timestamp with time zone", "timestamp with local time zone"],
+	},
+	{ engine: "oracle", row: "RAW, BLOB, LONG RAW", types: ORACLE_BYTES },
+	{ engine: "oracle", row: "ROWID, UROWID", types: ["rowid", "urowid"] },
+	{ engine: "oracle", row: "BOOLEAN (23ai)", types: ["boolean"] },
+	{ engine: "oracle", row: "any other type", types: ORACLE_OTHER_TYPES },
 ];
 
 /** A case that only one of the two `mysql` servers runs starts with one of these (README.md). */
@@ -397,12 +470,22 @@ function checkValues(values) {
 			["engine", "column", "expected"],
 		);
 		oneOf(`${path}.engine`, v.engine, ENGINES);
-		keys(`${path}.column`, v.column, ["name", "type", "scale", "length"], ["name", "type"]);
+		keys(
+			`${path}.column`,
+			v.column,
+			["name", "type", "precision", "scale", "length"],
+			["name", "type"],
+		);
 		string(`${path}.column.name`, v.column.name);
 		oneOf(`${path}.column.type`, v.column.type, TYPES[v.engine]);
-		for (const k of ["scale", "length"]) {
-			if (k in v.column && !(Number.isInteger(v.column[k]) && v.column[k] >= 0)) {
-				fail(`${path}.column.${k}`, "must be a non-negative integer");
+		// An Oracle NUMBER's precision and scale are node-oracledb's: a scale can be negative (-127 is
+		// none).
+		const oracle = v.engine === "oracle";
+		if ("precision" in v.column && !oracle) fail(`${path}.column.precision`, "only an oracle column");
+		for (const k of ["precision", "scale", "length"]) {
+			const least = oracle && k === "scale" ? -127 : 0;
+			if (k in v.column && !(Number.isInteger(v.column[k]) && v.column[k] >= least)) {
+				fail(`${path}.column.${k}`, `must be an integer of at least ${least}`);
 			}
 		}
 		if (v.engine === "mysql" && v.column.type === "bit") {
@@ -416,7 +499,9 @@ function checkValues(values) {
 		if (NULL_ONLY.includes(v.column.type) && !("null" in v)) {
 			fail(path, `a ${v.column.type} column holds only NULLs`);
 		}
-		const bytes = v.engine === "mysql" && MYSQL_BYTES.includes(v.column.type);
+		const bytes =
+			(v.engine === "mysql" && MYSQL_BYTES.includes(v.column.type)) ||
+			(oracle && ORACLE_BYTES.includes(v.column.type));
 		if ("null" in v && v.null !== true) fail(`${path}.null`, "must be true");
 		if ("text" in v) {
 			if (bytes) fail(`${path}.text`, `a ${v.column.type} value arrives as bytes: use base64`);
@@ -449,6 +534,7 @@ function checkValues(values) {
 		} else {
 			expectedError(`${path}.expected`, e, ["QUERY_FAILED"]);
 		}
+		if (oracle) checkOracleValue(path, v);
 	});
 
 	for (const engine of ENGINES) {
@@ -491,13 +577,27 @@ function checkCases(cases) {
 		keys(
 			path,
 			c,
-			["engine", "name", "database", "query", "expected"],
+			["engine", "name", "database", "connect", "query", "expected"],
 			["engine", "name", "query", "expected"],
 		);
 		oneOf(`${path}.engine`, c.engine, ENGINES);
 		if ("database" in c) {
 			if (!(c.engine in DATABASES)) fail(`${path}.database`, `no ${c.engine} case names one`);
 			oneOf(`${path}.database`, c.database, DATABASES[c.engine]);
+		}
+		if ("connect" in c) {
+			if (c.engine !== "oracle") fail(`${path}.connect`, "only an oracle case has one");
+			keys(
+				`${path}.connect`,
+				c.connect,
+				["encrypt", "listener", "password", "untrusted", "nativeEncryption"],
+				[],
+			);
+			for (const k of ["encrypt", "untrusted", "nativeEncryption"]) {
+				if (k in c.connect && c.connect[k] !== true) fail(`${path}.connect.${k}`, "must be true");
+			}
+			if ("listener" in c.connect) oneOf(`${path}.connect.listener`, c.connect.listener, ["tcp"]);
+			if ("password" in c.connect) string(`${path}.connect.password`, c.connect.password);
 		}
 		string(`${path}.name`, c.name);
 		if (names.has(c.name)) fail(`${path}.name`, `"${c.name}" is used twice`);
@@ -621,6 +721,7 @@ function checkWatermark(scenarios) {
 		["postgres", "date"],
 		["sqlserver", "date"],
 		["sqlserver", "smalldatetime"],
+		["oracle", "date"],
 		["mysql", "time"],
 		["postgres", "time"],
 		["sqlserver", "time"],
@@ -770,6 +871,400 @@ function checkClock(clockCases) {
 		has(`a refused ${type}`, (c) => c.type === type && "error" in c.expected);
 }
 
+// Oracle: the connector's session, reading and writing rules (connectors.md §2.26, §3.2 and §4),
+// written out so that `--oracledb` can produce each case's bytes from the server.
+
+/** A failure the connector reports: its code and message. */
+class Refusal extends Error {
+	constructor(code, message) {
+		super(message);
+		this.code = code;
+	}
+}
+
+const refuse = (message) => new Refusal("QUERY_FAILED", message);
+
+/**
+ * A DATE, TIMESTAMP or zoned timestamp as ISO 8601 to milliseconds. node-oracledb builds a zoneless
+ * value's `Date` from its wall-clock fields as local time, so those are read back with the local
+ * getters; a zoned one is an instant, read in UTC.
+ */
+function oracleTime(column, date, zoned) {
+	const get = (part) => date[`get${zoned ? "UTC" : ""}${part}`]();
+	const year = get("FullYear");
+	if (year < 1 || year > 9999) {
+		throw refuse(`Column ${column} has a year outside 1 to 9999: use a CASE in the query.`);
+	}
+	const two = (n) => String(n).padStart(2, "0");
+	const text = `${String(year).padStart(4, "0")}-${two(get("Month") + 1)}-${two(get("Date"))}T${two(get("Hours"))}:${two(get("Minutes"))}:${two(get("Seconds"))}.${String(get("Milliseconds")).padStart(3, "0")}`;
+	return zoned ? `${text}Z` : text;
+}
+
+/** The column's canonical type, or the refusal of a type the connector can't read. */
+function oracleType(column) {
+	if (!ORACLE_TYPES.includes(column.type)) {
+		throw refuse(
+			`Column ${column.name} has the type ${column.type}: CAST or TO_CHAR it in the query.`,
+		);
+	}
+	return column.type;
+}
+
+/** One value, as node-oracledb hands it over (a NUMBER as its string), as its JSON text. */
+function oracleJson(column, value) {
+	const type = oracleType(column);
+	if (value === null) return "null";
+	if (type === "number") {
+		const integer = column.scale === 0 && column.precision >= 1 && column.precision <= 18;
+		return integer && Number.isSafeInteger(Number(value)) ? value : JSON.stringify(value);
+	}
+	if (type === "binary_float" || type === "binary_double") {
+		if (!Number.isFinite(value)) {
+			throw refuse(`Column ${column.name} holds ${value}, which JSON can't write.`);
+		}
+		return JSON.stringify(value);
+	}
+	if (type === "date" || type === "timestamp") {
+		return JSON.stringify(oracleTime(column.name, value, false));
+	}
+	if (type.startsWith("timestamp with")) {
+		return JSON.stringify(oracleTime(column.name, value, true));
+	}
+	if (ORACLE_BYTES.includes(type)) return JSON.stringify(value.toString("base64"));
+	return JSON.stringify(value);
+}
+
+/** values.json's form of a value as the value node-oracledb would hand over. */
+function oracleDriverValue(path, v) {
+	if ("null" in v) return null;
+	if ("base64" in v) return Buffer.from(v.base64, "base64");
+	const { type } = v.column;
+	if (type === "binary_float" || type === "binary_double") return Number(v.text);
+	if (type === "boolean") return v.text === "true";
+	if (type !== "date" && !type.startsWith("timestamp")) return v.text;
+	const m = /^(-?\d+)-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)\.(\d{3})(Z?)$/.exec(v.text);
+	const zoned = type.startsWith("timestamp with");
+	if (!m || (m[8] === "Z") !== zoned) fail(`${path}.text`, "not the driver's date and time");
+	const [year, month, day, hour, minute, second, ms] = m.slice(1, 8).map(Number);
+	const date = new Date(0);
+	if (zoned) {
+		date.setUTCFullYear(year, month - 1, day);
+		date.setUTCHours(hour, minute, second, ms);
+	} else {
+		date.setFullYear(year, month - 1, day);
+		date.setHours(hour, minute, second, ms);
+	}
+	return date;
+}
+
+/** A values.json case against the rules above. */
+function checkOracleValue(path, v) {
+	let got;
+	try {
+		got = { json: oracleJson(v.column, oracleDriverValue(path, v)) };
+	} catch (e) {
+		if (!(e instanceof Refusal)) throw e;
+		got = { error: e.code, message: e.message };
+	}
+	const want = v.expected;
+	const same =
+		"json" in want
+			? got.json === want.json
+			: got.error === want.error && got.message.includes(want.messageIncludes);
+	if (!same) fail(`${path}.expected`, `connectors.md §3.2 gives ${JSON.stringify(got)}`);
+}
+
+const TLS_HINT =
+	"Oracle serves TLS on its own listener (often port 2484): check the port, or turn encryption off if the server has no TLS listener.";
+const NATIVE_HINT =
+	"This server requires Oracle native network encryption, which Flux Importer doesn't support: connect over TCPS (encrypt on)";
+
+/** A failed connect as the connector reports it. */
+function connectRefusal(error, encrypt) {
+	const message = error.message;
+	if (error.errorNum === 1017) return new Refusal("AUTH_FAILED", message);
+	if (error.code === "NJS-533") return new Refusal("CONNECT_FAILED", `${NATIVE_HINT}. ${message}`);
+	// Refused, timed out, or closed before the TLS handshake ended; not a refused certificate.
+	const unreached =
+		error.code === "NJS-503" ||
+		error.code === "NJS-510" ||
+		(error.code === "NJS-506" && !/certificate|altnames/i.test(message));
+	const code = error.code === "NJS-510" ? "TIMEOUT" : "CONNECT_FAILED";
+	return new Refusal(code, encrypt && unreached ? `${message} ${TLS_HINT}` : message);
+}
+
+/**
+ * One fetch of a source: the session, the watermark check when `watermark` is set, and the query.
+ * `previous` is the last fetch's `{ state, jsonl }`; `hooks` let the live checks write between two
+ * statements. Returns `{ skip: true }`, or `{ skip: false, state, jsonl }`.
+ */
+async function oracleFetch(oracle, connect, source, previous = null, force = false, hooks = {}) {
+	const { oracledb } = oracle;
+	const query = source.query;
+	if (query.trimEnd().endsWith(";")) {
+		throw new Refusal("BAD_CONFIG", "Remove the semicolon at the end of the query.");
+	}
+	const encrypt = connect.encrypt === true;
+	const port = encrypt && connect.listener !== "tcp" ? oracle.tlsPort : oracle.port;
+	let connection;
+	try {
+		connection = await oracledb.getConnection({
+			user: "flux_reader",
+			password: connect.password ?? "flux-reader-pass",
+			connectString: `${encrypt ? "tcps" : "tcp"}://127.0.0.1:${port}/FREEPDB1`,
+			connectTimeout: 15,
+		});
+	} catch (error) {
+		throw connectRefusal(error, encrypt);
+	}
+	try {
+		connection.callTimeout = 120_000;
+		/** The first column of one row, a UTC TIMESTAMP: its wall-clock fields, in milliseconds. */
+		const utc = (date) => Date.parse(`${oracleTime("clock", date, false)}Z`);
+		/** A clock as ISO 8601 with six digits: node-oracledb keeps milliseconds, so `up` adds one. */
+		const clockText = (date, up) => iso((utc(date) + (up ? 1 : 0)) * 1000);
+		await connection.execute("ALTER SESSION SET TIME_ZONE = 'UTC'");
+		const clockRow = await connection.execute("SELECT SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM DUAL");
+		const before = clockText(clockRow.rows[0][0], false);
+		await hooks.afterClock?.();
+		// Accepted straight after the clock query: no COMMIT is needed between them.
+		await connection.execute("SET TRANSACTION READ ONLY");
+		await hooks.afterReadOnly?.();
+		let state;
+		if (source.watermark !== undefined) {
+			const name = `"${source.watermark.replaceAll('"', '""')}"`;
+			const check = await connection.execute(
+				`SELECT COUNT(*), MAX(${name}), SYS_EXTRACT_UTC(SYSTIMESTAMP), DUMP(MAX(${name}), 16) FROM (\n${query}\n) flux_watermark`,
+			);
+			const [rows, maximum, after, dump] = check.rows[0];
+			const type = check.metaData[1].dbTypeName.toLowerCase();
+			if (source.type !== undefined && type !== source.type) {
+				fail("watermark.json", `the server's maximum is ${type}, the scenario says ${source.type}`);
+			}
+			const decision = decide({
+				type,
+				previous: previous?.state ?? null,
+				check: {
+					configHash: source.query,
+					rows,
+					...(maximum === null ? {} : { watermark: dump }),
+					before,
+					after: clockText(after, true),
+				},
+				force,
+			});
+			if (decision.skip) return { skip: true };
+			state = decision.state;
+		}
+		const names = [];
+		const result = await connection.execute(query, [], {
+			resultSet: true,
+			fetchArraySize: 1000,
+			// Called once per column, with the server's name: node-oracledb renames a repeated one.
+			fetchTypeHandler: (column) => {
+				names.push(column.name);
+				const type = column.dbTypeName;
+				if (type === "NUMBER" || type === "CLOB" || type === "NCLOB") {
+					return { type: oracledb.DB_TYPE_VARCHAR };
+				}
+				if (type === "BLOB") return { type: oracledb.DB_TYPE_RAW };
+				return undefined;
+			},
+		});
+		if (result.resultSet === undefined) throw refuse("The query returned no result set.");
+		const twice = names.find((name, i) => names.indexOf(name) !== i);
+		if (twice !== undefined) {
+			throw refuse(`The query has two columns named "${twice}": name them with AS.`);
+		}
+		const columns = result.metaData.map((m) => ({
+			name: m.name,
+			type: m.dbTypeName.toLowerCase(),
+			precision: m.precision,
+			scale: m.scale,
+		}));
+		columns.forEach(oracleType);
+		let jsonl = "";
+		for (;;) {
+			const page = await result.resultSet.getRows(1000);
+			for (const row of page) {
+				const fields = columns.map(
+					(c, i) => `${JSON.stringify(c.name)}:${oracleJson(c, row[i])}`,
+				);
+				jsonl += `{${fields.join(",")}}\n`;
+			}
+			if (page.length < 1000) break;
+		}
+		await result.resultSet.close();
+		return { skip: false, state, jsonl };
+	} catch (error) {
+		if (error instanceof Refusal) throw error;
+		throw new Refusal(error.code === "NJS-123" ? "TIMEOUT" : "QUERY_FAILED", error.message);
+	} finally {
+		await connection.rollback().catch(() => {});
+		await connection.close().catch(() => {});
+	}
+}
+
+/** `docker compose` on the fixtures' servers: its output, or the end of the run. */
+function compose(args, input) {
+	const r = spawnSync("docker", ["compose", "-f", COMPOSE, ...args], { input, encoding: "utf8" });
+	if (r.error || r.status !== 0) fail("oracle", `docker compose ${args[0]}: ${r.error ?? r.stderr}`);
+	return r.stdout.trim();
+}
+
+/** The published port of the Oracle server's `port`, whatever an override file made it. */
+const published = (port) => Number(compose(["port", "oracle", String(port)]).split(":").at(-1));
+
+/**
+ * Runs `body` with the server requiring native network encryption, which sqlnet.ora says for every
+ * new connection, and puts the file back, however the run ends.
+ */
+async function withNativeEncryption(body) {
+	const sqlnet = "/opt/oracle/oradata/dbconfig/FREE/sqlnet.ora";
+	const shell = (script) => compose(["exec", "-T", "oracle", "bash", "-c", script]);
+	const restore = () => shell(`cat /tmp/sqlnet.flux > ${sqlnet} && rm /tmp/sqlnet.flux`);
+	shell(
+		`cp ${sqlnet} /tmp/sqlnet.flux && printf 'SQLNET.ENCRYPTION_SERVER = REQUIRED\\n' >> ${sqlnet}`,
+	);
+	process.once("exit", restore);
+	await body();
+	process.off("exit", restore);
+	restore();
+}
+
+async function oracleCase(oracle, c) {
+	const path = `oracle: cases.json "${c.name}"`;
+	const run = async () => {
+		let got;
+		try {
+			got = { jsonl: (await oracleFetch(oracle, c.connect ?? {}, { query: c.query })).jsonl };
+		} catch (e) {
+			if (!(e instanceof Refusal)) throw e;
+			got = { error: e.code, message: e.message };
+		}
+		const want = c.expected;
+		if ("jsonl" in want) {
+			if (got.jsonl !== want.jsonl) {
+				fail(path, `gave ${JSON.stringify(got).slice(0, 2000)}`);
+			}
+		} else if (got.error !== want.error || !got.message.includes(want.messageIncludes)) {
+			fail(path, `gave ${JSON.stringify(got).slice(0, 2000)}`);
+		}
+		const hinted = got.message?.includes(TLS_HINT) === true;
+		if (hinted !== (want.messageIncludes !== undefined && TLS_HINT.includes(want.messageIncludes))) {
+			fail(path, `the TLS-listener hint is ${hinted ? "there" : "missing"}: ${got.message}`);
+		}
+	};
+	await (c.connect?.nativeEncryption ? withNativeEncryption(run) : run());
+}
+
+/** The owner's connection, committing each statement: the scenarios' writes. */
+async function oracleOwner(oracle) {
+	const connection = await oracle.oracledb.getConnection({
+		user: "flux",
+		password: "flux-root-pass",
+		connectString: `tcp://127.0.0.1:${oracle.port}/FREEPDB1`,
+	});
+	const clock = async () =>
+		(await connection.execute("SELECT SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM DUAL")).rows[0][0];
+	return {
+		/**
+		 * Waits until the server's clock has moved on by `seconds`: the rule reads that clock, and
+		 * Docker on WSL has stepped it back by more than a second during a timer's wait.
+		 */
+		wait: async (seconds) => {
+			const until = (await clock()).getTime() + seconds * 1000;
+			do {
+				await new Promise((done) => setTimeout(done, 100));
+			} while ((await clock()).getTime() < until);
+		},
+		run: (sql) => connection.execute(sql, [], { autoCommit: true }),
+		close: () => connection.close(),
+	};
+}
+
+/** A watermark scenario as the platform runs it: a session per fetch, real waits. */
+async function oracleScenario(oracle, owner, scenario) {
+	const source = {
+		query: scenario.query.oracle,
+		watermark: scenario.watermark,
+		type: scenario.type.oracle,
+	};
+	await owner.run(`DELETE FROM products WHERE scenario = '${scenario.name}'`);
+	let last = null;
+	for (const [n, step] of scenario.steps.entries()) {
+		const path = `oracle: watermark.json "${scenario.name}" step ${n}`;
+		if (step.sql) await owner.run(step.sql.oracle);
+		if (step.wait) await owner.wait(step.wait);
+		const got = await oracleFetch(oracle, {}, source, last, step.force === true);
+		const outcome = got.skip ? "unchanged" : got.jsonl === last?.jsonl ? "same-bytes" : "changed";
+		if (outcome !== step.expect) fail(path, `expected ${step.expect}, gave ${outcome}`);
+		if (!got.skip) last = got;
+	}
+}
+
+/**
+ * The two writes a fetch can meet: one committed between the clock and SET TRANSACTION is read,
+ * and, sharing the maximum's tick, makes the next fetch run the query again; one committed after
+ * SET TRANSACTION is seen by neither the check nor the query, and the next fetch reads it.
+ */
+async function oracleSnapshot(oracle, owner) {
+	const path = "oracle: the read-only snapshot";
+	const source = {
+		query: 'SELECT sku AS "sku", updated_at AS "updated_at" FROM products WHERE scenario = \'snapshot\' ORDER BY sku',
+		watermark: "updated_at",
+	};
+	const add = (sku) => () =>
+		owner.run(
+			`INSERT INTO products (scenario, sku, name, updated_at) VALUES ('snapshot', '${sku}', 'x', TIMESTAMP '2026-03-01 09:00:00')`,
+		);
+	await owner.run("DELETE FROM products WHERE scenario = 'snapshot'");
+	await add("A")();
+	const first = await oracleFetch(oracle, {}, source, null, false, { afterClock: add("B") });
+	if (!first.jsonl.includes('"B"')) fail(path, "a write before SET TRANSACTION isn't read");
+	const second = await oracleFetch(oracle, {}, source, first, false, { afterReadOnly: add("C") });
+	if (second.skip) fail(path, "a fetch less than a tick after a write skipped");
+	if (second.jsonl.includes('"C"')) fail(path, "a write after SET TRANSACTION is read");
+	const third = await oracleFetch(oracle, {}, source, second);
+	if (third.skip || !third.jsonl.includes('"C"')) fail(path, "the next fetch misses the write");
+}
+
+/**
+ * Everything Oracle: a case that needs the server's certificate trusted runs in a child process,
+ * as only a process's start can add a CA (NODE_EXTRA_CA_CERTS).
+ */
+async function runOracle(packagePath) {
+	const oracle = {
+		oracledb: createRequire(import.meta.url)(resolve(packagePath)),
+		port: published(1521),
+		tlsPort: published(2484),
+	};
+	const mine = cases.filter((c) => c.engine === "oracle");
+	const trusting = process.env.FLUX_ORACLE_TRUSTING === "1";
+	if (!trusting) {
+		for (const c of mine.filter((c) => c.connect?.untrusted)) await oracleCase(oracle, c);
+		const folder = mkdtempSync(join(tmpdir(), "flux-oracle-ca-"));
+		const ca = join(folder, "ca.pem");
+		compose(["cp", "oracle:/opt/oracle/wallet/ca.pem", ca]);
+		const child = spawnSync(process.execPath, process.argv.slice(1), {
+			env: { ...process.env, NODE_EXTRA_CA_CERTS: ca, FLUX_ORACLE_TRUSTING: "1" },
+			stdio: "inherit",
+		});
+		rmSync(folder, { recursive: true, force: true });
+		if (child.status !== 0) process.exit(1);
+		return;
+	}
+	for (const c of mine.filter((c) => !c.connect?.untrusted)) await oracleCase(oracle, c);
+	const scenarios = watermark.filter((s) => "oracle" in s.query);
+	const owner = await oracleOwner(oracle);
+	for (const scenario of scenarios) await oracleScenario(oracle, owner, scenario);
+	await oracleSnapshot(oracle, owner);
+	await owner.close();
+	console.log(
+		`ok: oracle (node-oracledb ${oracle.oracledb.versionString} Thin): ${mine.length} cases, ${scenarios.length} watermark scenarios, the snapshot writes`,
+	);
+}
+
 const values = load("values.json");
 const cases = load("cases.json");
 const watermark = load("watermark.json");
@@ -786,6 +1281,10 @@ if (!process.argv.includes("--servers")) {
 	);
 	process.exit(0);
 }
+
+const oracleAt = process.argv.indexOf("--oracledb");
+const oraclePackage = oracleAt === -1 ? undefined : process.argv[oracleAt + 1];
+if (oracleAt !== -1 && oraclePackage === undefined) fail("--oracledb", "needs the package's path");
 
 // --servers: each case's query, run with the reader login in the session the connector sets up
 // (connectors.md §3.2), through the server's command-line client. The client prints the server's
@@ -1050,49 +1549,58 @@ function replay(server, scenario) {
 	});
 }
 
-let replayed = 0;
-for (const server of SERVERS) {
-	for (const scenario of watermark) {
-		if (!(server.engine in scenario.query)) continue;
-		replay(server, scenario);
-		replayed++;
-	}
-}
-console.log(`ok: ${SERVERS.length} servers, ${replayed} watermark replays as expected`);
-
-let ran = 0;
-for (const server of SERVERS) {
-	for (const c of cases) {
-		if (c.engine !== server.engine || (server.skip && c.name.startsWith(server.skip))) continue;
-		const path = `${server.service}: cases.json "${c.name}"`;
-		const script = server.engine === "mysql" ? mysqlScript(c.query) : postgresScript(c.query);
-		const count = `SELECT COUNT(*) FROM (\n${c.query}\n) AS flux_count;`;
-		const serverFails = "error" in c.expected && !SERVER_RUNS.has(c.name);
-		const jsonl = "jsonl" in c.expected;
-		const { status, stdout, stderr } = run(
-			server,
-			jsonl ? `${script}\n${count}\n` : script,
-			"reader",
-			c.database,
-		);
-		const out = `${stdout}${stderr}`;
-		if (serverFails) {
-			if (status === 0) fail(path, "ran, but the server should refuse it");
-			if (!out.includes(c.expected.messageIncludes)) {
-				fail(
-					path,
-					`the server's message doesn't include "${c.expected.messageIncludes}": ${out.trim()}`,
-				);
-			}
-		} else {
-			if (status !== 0) fail(path, `failed: ${out.trim()}`);
-			if (jsonl) {
-				const rows = Number(stdout.trim().split("\n").at(-1));
-				const lines = c.expected.jsonl.split("\n").length - 1;
-				if (rows !== lines) fail(path, `the query has ${rows} rows, expected.jsonl ${lines} lines`);
-			}
+// Oracle's trusting child (runOracle) runs Oracle only: the parent has run the other three.
+if (process.env.FLUX_ORACLE_TRUSTING !== "1") {
+	let replayed = 0;
+	for (const server of SERVERS) {
+		for (const scenario of watermark) {
+			if (!(server.engine in scenario.query)) continue;
+			replay(server, scenario);
+			replayed++;
 		}
-		ran++;
 	}
+	console.log(`ok: ${SERVERS.length} servers, ${replayed} watermark replays as expected`);
+
+	let ran = 0;
+	for (const server of SERVERS) {
+		for (const c of cases) {
+			if (c.engine !== server.engine || (server.skip && c.name.startsWith(server.skip))) continue;
+			const path = `${server.service}: cases.json "${c.name}"`;
+			const script = server.engine === "mysql" ? mysqlScript(c.query) : postgresScript(c.query);
+			const count = `SELECT COUNT(*) FROM (\n${c.query}\n) AS flux_count;`;
+			const serverFails = "error" in c.expected && !SERVER_RUNS.has(c.name);
+			const jsonl = "jsonl" in c.expected;
+			const { status, stdout, stderr } = run(
+				server,
+				jsonl ? `${script}\n${count}\n` : script,
+				"reader",
+				c.database,
+			);
+			const out = `${stdout}${stderr}`;
+			if (serverFails) {
+				if (status === 0) fail(path, "ran, but the server should refuse it");
+				if (!out.includes(c.expected.messageIncludes)) {
+					fail(
+						path,
+						`the server's message doesn't include "${c.expected.messageIncludes}": ${out.trim()}`,
+					);
+				}
+			} else {
+				if (status !== 0) fail(path, `failed: ${out.trim()}`);
+				if (jsonl) {
+					const rows = Number(stdout.trim().split("\n").at(-1));
+					const lines = c.expected.jsonl.split("\n").length - 1;
+					if (rows !== lines) fail(path, `the query has ${rows} rows, expected.jsonl ${lines} lines`);
+				}
+			}
+			ran++;
+		}
+	}
+	console.log(`ok: ${SERVERS.length} servers, ${ran} cases ran as expected`);
 }
-console.log(`ok: ${SERVERS.length} servers, ${ran} cases ran as expected`);
+
+if (oraclePackage === undefined) {
+	console.log("SKIPPED: oracle's cases and watermark scenarios: pass --oracledb <path>");
+} else {
+	await runOracle(oraclePackage);
+}
