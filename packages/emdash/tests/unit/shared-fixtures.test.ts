@@ -2408,10 +2408,12 @@ describe("presets/ (Contentful, Sanity, Strapi, Ghost, HubSpot samples)", () => 
 
 	it("not-a-cms gives PRESET_NO_MATCH for each CMS preset", () => {
 		expect(readSample("not-a-cms")).toEqual(
-			["contentful", "sanity", "strapi", "ghost", "webflow", "drupal", "hubspot", "odoo"].map((preset) => ({
-				preset,
-				error: "PRESET_NO_MATCH",
-			})),
+			["contentful", "sanity", "strapi", "ghost", "webflow", "drupal", "hubspot", "odoo"].map(
+				(preset) => ({
+					preset,
+					error: "PRESET_NO_MATCH",
+				}),
+			),
 		);
 	});
 });

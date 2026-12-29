@@ -736,7 +736,7 @@ replay's clock must count it), `picker-sites` (a site without a `displayName` is
 
 ## Wave 7: Drupal
 
-`drupal/`, 46 cases on `https://cms.example.com` (`connectors.md` §2.24), clock `2026-12-01T12:00:00.000Z`. Recorded
+`drupal/`, 47 cases on `https://cms.example.com` (`connectors.md` §2.24), clock `2026-12-01T12:00:00.000Z`. Recorded
 from the official `drupal:11` image (11.5.1) with `drush` 13.8.1, `simple_oauth` 6.1.5 and `paragraphs` 1.23.0, the
 standard install with the article, tags, page and image-media recipes, and made-up content, then trimmed: resource
 links, most revision attributes, `meta` other than a file's, and included resources no kept record reaches. The sign-ins
@@ -756,7 +756,7 @@ The `id` of an attachment is over the base URL of the case (`connectors.md` §2.
 - **Reading**: `nodes-basic`, `paging-next`, `short-pages`, `next-other-origin-refused`, `language-prefix`,
   `subdirectory-install`, `taxonomy-terms`, `media-entities`.
 - **Values**: `formatted-text-processed`, `formatted-text-summary`, `html-data-flux-stripped`, `path-alias-absolute`,
-  `relationship-names`, `relationship-not-included`, `paragraphs-objects`, `media-image`.
+  `relationship-names`, `relationship-not-included`, `paragraphs-objects`, `paragraphs-partly-included` (one paragraph the visitor cannot see), `media-image`.
 - **`include`**: `images-included-by-default` (page 1 twice), `include-derived-empty-field-missed`,
   `media-needs-typed-include`, `include-given`.
 - **Published only**: `unpublished-left-out` (a draft page, and an unpublished paragraph and a draft article behind a

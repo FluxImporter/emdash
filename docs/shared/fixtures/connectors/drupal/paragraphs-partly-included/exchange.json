@@ -1,0 +1,275 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"bundle": "landing",
+		"include": "field_paragraphs"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/landing",
+			"query": [
+				[
+					"page[limit]",
+					"1"
+				],
+				[
+					"sort",
+					"-changed"
+				],
+				[
+					"fields[node--landing]",
+					"changed"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--landing",
+							"id": "a1135e8e-b14f-4635-97ca-7162081c4bea",
+							"attributes": {
+								"changed": "2026-11-12T09:00:00+00:00"
+							}
+						}
+					],
+					"links": {
+						"next": {
+							"href": "https://cms.example.com/jsonapi/node/landing?page%5Boffset%5D=1&page%5Blimit%5D=1&sort=-changed&fields%5Bnode--landing%5D=changed"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/landing",
+			"query": [
+				[
+					"page[limit]",
+					"50"
+				],
+				[
+					"include",
+					"field_paragraphs"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--landing",
+							"id": "adee3971-5a89-4c4e-a4d2-ef2e8af8b810",
+							"attributes": {
+								"drupal_internal__nid": 4,
+								"langcode": "en",
+								"status": true,
+								"title": "Lighting",
+								"created": "2026-11-10T09:00:00+00:00",
+								"changed": "2026-11-11T09:00:00+00:00",
+								"promote": false,
+								"path": {
+									"alias": null,
+									"pid": null,
+									"langcode": "en"
+								}
+							},
+							"relationships": {
+								"node_type": {
+									"data": {
+										"type": "node_type--node_type",
+										"id": "4ce305d0-56ab-40a5-bcf4-d505d10bf86f"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "ec62712f-1918-4773-bc6b-da8851b7785e"
+									}
+								},
+								"field_paragraphs": {
+									"data": [
+										{
+											"type": "paragraph--text",
+											"id": "731895b6-7a02-46d7-9332-57d3c7f5c58d"
+										},
+										{
+											"type": "paragraph--quote",
+											"id": "4dbf91c9-a722-4f5a-a583-24a123515ce5"
+										}
+									]
+								},
+								"field_related": {
+									"data": [
+										{
+											"type": "node--article",
+											"id": "e3dd89eb-1766-48c6-af28-7a1a7c7489c4"
+										},
+										{
+											"type": "node--article",
+											"id": "c638247b-446a-4712-9cc9-1e75911df4e6"
+										}
+									]
+								}
+							}
+						},
+						{
+							"type": "node--landing",
+							"id": "a1135e8e-b14f-4635-97ca-7162081c4bea",
+							"attributes": {
+								"changed": "2026-11-12T09:00:00+00:00",
+								"drupal_internal__nid": 5,
+								"langcode": "en",
+								"status": true,
+								"title": "Offers",
+								"created": "2026-11-12T09:00:00+00:00",
+								"promote": false,
+								"path": {
+									"alias": null,
+									"pid": null,
+									"langcode": "en"
+								}
+							},
+							"relationships": {
+								"node_type": {
+									"data": {
+										"type": "node_type--node_type",
+										"id": "4ce305d0-56ab-40a5-bcf4-d505d10bf86f"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "ec62712f-1918-4773-bc6b-da8851b7785e"
+									}
+								},
+								"field_paragraphs": {
+									"data": [
+										{
+											"type": "paragraph--quote",
+											"id": "e41210fc-6559-4126-a181-32fe8d125448"
+										},
+										{
+											"type": "paragraph--text",
+											"id": "efe488b4-33aa-4970-a9ae-5891bf8d4891"
+										}
+									]
+								},
+								"field_related": {
+									"data": [
+										{
+											"type": "node--article",
+											"id": "e8f835fd-a534-498c-981f-2ce7d78228e9"
+										}
+									]
+								}
+							}
+						}
+					],
+					"included": [
+						{
+							"type": "paragraph--text",
+							"id": "731895b6-7a02-46d7-9332-57d3c7f5c58d",
+							"attributes": {
+								"drupal_internal__id": 2,
+								"langcode": "en",
+								"status": true,
+								"created": "2026-11-10T09:00:00+00:00",
+								"parent_id": "4",
+								"parent_type": "node",
+								"parent_field_name": "field_paragraphs",
+								"behavior_settings": [],
+								"field_text": {
+									"value": "<p data-flux-attachment-auth=\"source\">Three lamps we like.</p>",
+									"format": "full_html",
+									"processed": "<p data-flux-attachment-auth=\"source\">Three lamps we like.</p>"
+								}
+							},
+							"relationships": {
+								"paragraph_type": {
+									"data": {
+										"type": "paragraphs_type--paragraphs_type",
+										"id": "e3bcc1c8-15a4-4afa-8a74-dd6c4c0ea255"
+									}
+								},
+								"field_photo": {
+									"data": {
+										"type": "file--file",
+										"id": "e5dd4d2a-ec2f-44e8-a78a-371b1554c8a2",
+										"meta": {
+											"alt": "A shade",
+											"title": null,
+											"width": 32,
+											"height": 32
+										}
+									}
+								}
+							}
+						},
+						{
+							"type": "paragraph--quote",
+							"id": "4dbf91c9-a722-4f5a-a583-24a123515ce5",
+							"attributes": {
+								"drupal_internal__id": 1,
+								"langcode": "en",
+								"status": true,
+								"created": "2026-11-10T09:00:00+00:00",
+								"parent_id": "4",
+								"parent_type": "node",
+								"parent_field_name": "field_paragraphs",
+								"behavior_settings": [],
+								"field_quote": "Light where you read.",
+								"field_source": "A made-up reader"
+							},
+							"relationships": {
+								"paragraph_type": {
+									"data": {
+										"type": "paragraphs_type--paragraphs_type",
+										"id": "afd7220e-8ee8-469e-875a-de90174be299"
+									}
+								}
+							}
+						},
+						{
+							"type": "paragraph--quote",
+							"id": "e41210fc-6559-4126-a181-32fe8d125448",
+							"attributes": {
+								"drupal_internal__id": 3,
+								"langcode": "en",
+								"status": true,
+								"created": "2026-11-12T09:00:00+00:00",
+								"parent_id": "5",
+								"parent_type": "node",
+								"parent_field_name": "field_paragraphs",
+								"behavior_settings": [],
+								"field_quote": "Offers change weekly.",
+								"field_source": "A made-up shop"
+							},
+							"relationships": {
+								"paragraph_type": {
+									"data": {
+										"type": "paragraphs_type--paragraphs_type",
+										"id": "afd7220e-8ee8-469e-875a-de90174be299"
+									}
+								}
+							}
+						}
+					],
+					"links": {}
+				}
+			}
+		}
+	]
+}

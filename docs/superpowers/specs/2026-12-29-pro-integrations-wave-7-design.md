@@ -778,7 +778,7 @@ repeat).
 | Other attributes | as given |
 | A relationship to `file--file` resources in `included` | an attachment object, or a list of them: `{ id, url, filename, type, size, width, height, alt, auth }`. `id` `drupal:` + SHA-256 hex of the base URL's origin and prefix and the file's UUID, each followed by LF; `url` the file's `uri.url`, absolute against the base URL's origin when it starts with `/`; `filename`, `type`, `size` from `filename`, `filemime`, `filesize`; `width`, `height`, `alt` from the relationship's `meta`; `auth: "source"` only when `uri.value` starts with `private://` and `auth` isn't `none` |
 | A relationship to `media--*` resources whose own file relationship is in `included` | the media item's file, as above (`alt` from the media's file relationship `meta`) |
-| A relationship to `paragraph--*` resources in `included` | a list of objects, each `{ _id, _type, <attributes and relationships normalised the same way> }`, for a child map (D8) |
+| A relationship to `paragraph--*` resources, at least one in `included` | a list of objects for the included, published ones (the rest dropped), each `{ _id, _type, <attributes and relationships normalised the same way> }`, for a child map (D8) |
 | Any other relationship | `<field>`: the target's UUID, or a list; `<field>_names`: the targets' `name` (terms) or `title` (nodes) in the same order, when every target is in `included` |
 | A relationship whose targets aren't in `included` | the UUID or the list, and no `_names` key |
 

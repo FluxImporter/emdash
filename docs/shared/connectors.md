@@ -3433,8 +3433,11 @@ no value anywhere in the output. An included `node`, `media`, `taxonomy_term` or
 `status` says permanent or temporary). The test reads each resource's own `status`, so no filter is sent, and the check
 is **not** filtered: unpublishing any item moves the newest `changed` and is noticed at once. To remove from the target
 what is later unpublished in Drupal, set Missing entries to Unpublish. An unpublished target that the sign-in cannot
-read is not in `included`, so its status is unknown: its identifier stays, and the relationship is written as UUIDs
-(recorded for paragraphs, read anonymously).
+read is not in `included`, so its status is unknown: its identifier stays, and the relationship is written as UUIDs.
+Paragraphs are the exception, so that one hidden paragraph does not cost the text of the others: when at least one
+paragraph of a relationship is in `included`, the value holds those that are (and are published), in order, and drops
+the rest, `[]` or `null` when none is left (recorded, read anonymously). When none is in `included`, as without an
+`include`, it is the UUIDs.
 
 **Output keys.** `_id` (the resource `id`, a UUID that a node's translations share), `_type` (`node--article`),
 `_locale` (`attributes.langcode`, or `null`), `_createdAt` (`created`), `_updatedAt` (`changed`), `_publishedAt`
@@ -3463,7 +3466,7 @@ Unpublished included targets are dropped too ("Published only"). Then, by the ta
 | --- | --- |
 | `file--file`, all included | an attachment object each (below) |
 | `media--*`, all included, each media item's own file included | the media item's file as an attachment, `alt` from the media's file relationship `meta`. The media item's own file is its first relationship other than `thumbnail` to a `file--file` |
-| `paragraph--*`, all included | an object each: `_id`, `_type`, then every attribute but `drupal_internal__*`, then every relationship, by these same rules; no key union across objects, so a child map reads them (D63). |
+| `paragraph--*`, at least one included | an object for each included one, in the relationship's order, the others dropped (below). Each is `_id`, `_type`, then every attribute but `drupal_internal__*`, then every relationship, by these same rules; no key union across objects, so a child map reads them (D63). |
 | `taxonomy_term--*` or `node--*`, all included | `<field>`: the UUID or list; `<field>_names`: each term's `name` or node's `title`, in the same shape and order. A record whose list is empty has `[]` in `<field>_names`, and one whose targets are not all included has `null` |
 | anything else, or not all included | the UUID or the list of UUIDs |
 
