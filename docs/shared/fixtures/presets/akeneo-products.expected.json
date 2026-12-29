@@ -1,0 +1,169 @@
+{
+	"preset": "akeneo",
+	"variant": "products",
+	"records": [
+		{
+			"key": "b0fbdc75-89f6-4235-9a1b-0060f994d92e",
+			"slug": {
+				"output": "bag"
+			},
+			"fields": {
+				"title": {
+					"output": "Bag"
+				},
+				"content": {
+					"output": null
+				},
+				"excerpt": {
+					"output": null
+				},
+				"featured_image": {
+					"output": {
+						"url": "https://akeneo.example.com/api/rest/v1/media-files/4/3/b/6/43b6db2412c81ac7a4bbcb9af3b333ae79059d42_bag.jpg/download",
+						"key": "a5b022f98302c2956062f172daa3285293d5d860fe63970917ffefed05e7f624c",
+						"filename": "bag.jpg"
+					}
+				},
+				"sku": {
+					"output": "1111111171"
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": [
+						{
+							"path": [
+								"Bags"
+							]
+						},
+						{
+							"path": [
+								"Accessories"
+							]
+						},
+						{
+							"path": [
+								"Zaro"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "apollon",
+			"slug": {
+				"output": "long-gray-suit-jacket-and-matching-pants-unstructured"
+			},
+			"fields": {
+				"title": {
+					"output": "Long gray suit jacket and matching pants unstructured"
+				},
+				"content": {
+					"output": "Long gray suit jacket and matching pants unstructured. 61% wool, 30% polyester, 9% ramie. Dry clean only."
+				},
+				"excerpt": {
+					"output": null
+				},
+				"featured_image": {
+					"output": {
+						"url": "https://akeneo.example.com/api/rest/v1/media-files/f/b/1/0/fb10aaefaf5e7218752765dd1a110cde60ab3036_apollon.jpg/download",
+						"key": "ac5eedef972b8d6027cc6ed1ba23ac725c55c2ea57876b8f4b8c3ca7ea9949349",
+						"filename": "apollon.jpg"
+					}
+				},
+				"sku": {
+					"output": null
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": [
+						{
+							"path": [
+								"Deals"
+							]
+						},
+						{
+							"path": [
+								"Zaro"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "00c2d813-192e-4385-bf5b-908393bfce1b",
+			"slug": {
+				"output": "fujifilm-finepix-s2980"
+			},
+			"fields": {
+				"title": {
+					"output": "Fujifilm FinePix S2980"
+				},
+				"content": {
+					"output": "<p>Compact <strong>zoom</strong> camera.</p>\n<p><img src=\"https://cdn.example.com/lens.jpg\" alt=\"Lens &amp; cap\"></p>"
+				},
+				"excerpt": {
+					"output": null
+				},
+				"featured_image": {
+					"output": null
+				},
+				"sku": {
+					"output": "12576582"
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": [
+						{
+							"path": [
+								"Cameras"
+							]
+						},
+						{
+							"path": [
+								"Digital cameras"
+							]
+						},
+						{
+							"path": [
+								"Fujifilm"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "3f0c1d2e-0000-4000-8000-000000000001",
+			"slug": {
+				"output": "3f0c1d2e-0000-4000-8000-000000000001"
+			},
+			"fields": {
+				"title": {
+					"output": "3f0c1d2e-0000-4000-8000-000000000001"
+				},
+				"content": {
+					"output": "<p>Compact <strong>zoom</strong> camera.</p>\n<p><img src=\"https://cdn.example.com/lens.jpg\" alt=\"Lens &amp; cap\"></p>"
+				},
+				"excerpt": {
+					"output": null
+				},
+				"featured_image": {
+					"output": null
+				},
+				"sku": {
+					"output": "AK-BARE"
+				}
+			},
+			"taxonomies": {
+				"categories": {
+					"output": null
+				}
+			}
+		}
+	]
+}

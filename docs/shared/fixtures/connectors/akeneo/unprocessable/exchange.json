@@ -1,0 +1,220 @@
+{
+	"config": {
+		"url": "https://akeneo.example.com",
+		"clientId": "1_test-akeneo-client-id",
+		"username": "flux_test",
+		"channel": "ecommerce",
+		"locale": "en_US",
+		"family": "nope"
+	},
+	"secrets": {
+		"clientSecret": "test-akeneo-client-secret",
+		"password": "test-akeneo-password"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "akeneo.example.com",
+			"path": "/api/oauth/v1/token",
+			"query": [],
+			"headers": {
+				"authorization": "Basic MV90ZXN0LWFrZW5lby1jbGllbnQtaWQ6dGVzdC1ha2VuZW8tY2xpZW50LXNlY3JldA==",
+				"content-type": "application/json"
+			},
+			"body": {
+				"grant_type": "password",
+				"username": "flux_test",
+				"password": "test-akeneo-password"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "test-akeneo-access-token",
+					"expires_in": 3600,
+					"token_type": "bearer",
+					"scope": null,
+					"refresh_token": "test-akeneo-refresh-token"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/channels/ecommerce",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/channels/ecommerce"
+						}
+					},
+					"code": "ecommerce",
+					"currencies": [
+						"USD",
+						"EUR"
+					],
+					"locales": [
+						"de_DE",
+						"en_US",
+						"fr_FR"
+					],
+					"category_tree": "master",
+					"conversion_units": {},
+					"labels": {
+						"en_US": "Ecommerce",
+						"de_DE": "Ecommerce",
+						"fr_FR": "Ecommerce"
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/attributes",
+			"query": [
+				[
+					"limit",
+					"100"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/attributes?limit=100"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/attributes?limit=100"
+						}
+					},
+					"_embedded": {
+						"items": [
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/sku"
+									}
+								},
+								"code": "sku",
+								"type": "pim_catalog_identifier",
+								"group": "erp",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 1,
+								"labels": {
+									"de_DE": "SKU",
+									"en_US": "SKU",
+									"fr_FR": "SKU"
+								}
+							}
+						]
+					},
+					"current_page": 1
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/categories",
+			"query": [
+				[
+					"limit",
+					"100"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/categories?limit=100"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/categories?limit=100"
+						}
+					},
+					"_embedded": {
+						"items": [
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/categories/master"
+									}
+								},
+								"code": "master",
+								"parent": null,
+								"updated": "2026-12-29T15:15:47+05:30",
+								"labels": {
+									"en_US": "Master catalog",
+									"de_DE": "Hauptkatalog",
+									"fr_FR": "Catalogue principal"
+								}
+							}
+						]
+					},
+					"current_page": 1
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/product-models",
+			"query": [
+				[
+					"limit",
+					"100"
+				],
+				[
+					"pagination_type",
+					"search_after"
+				],
+				[
+					"search",
+					"{\"family\":[{\"operator\":\"IN\",\"value\":[\"nope\"]}]}"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 422,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"code": 422,
+					"message": "Object \"family\" with code \"nope\" does not exist"
+				}
+			}
+		}
+	]
+}

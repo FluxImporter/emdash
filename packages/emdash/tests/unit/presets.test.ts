@@ -126,6 +126,7 @@ describe("presetProblems", () => {
 			.filter((name) => name.endsWith(".json"))
 			.sort();
 		expect(files).toEqual([
+			"akeneo.json",
 			"contentful.json",
 			"drupal.json",
 			"ghost.json",

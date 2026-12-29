@@ -38,6 +38,7 @@ contentful/<case>/exchange.json, expected.*            (Wave 6, below)
 sanity/<case>/exchange.json, expected.*
 strapi/<case>/exchange.json, expected.*
 ghost/<case>/exchange.json, expected.*
+akeneo/<case>/exchange.json, expected.*                (Wave 7, below)
 hubspot/<case>/exchange.json, expected.*              (Wave 7, below)
 ghost-jwt.json                                         the Ghost Admin token vector
 odoo/<case>/exchange.json, expected.*                 (Wave 7, below)
@@ -192,9 +193,9 @@ layout above as it is. Their conventions:
   (EmDash's guard names only the host; WordPress's `HostGuard` message is held to the same rule); no e-mail address in any
   Ghost output.
 
-#### Wave 7: Drupal
+#### Wave 7: Akeneo and Drupal
 
-Wave 7 (`connectors.md` §2.24 and §3.6) adds two things:
+Wave 7 (`connectors.md` §2.22, §2.24 and §3.6) adds two things, for both:
 
 - `allowPrivateNetwork: true`: the case runs as on a site whose guard allows private networks (development), so the
   connector accepts an `http` address with a secret (`ConnectorFetchInput.allowPrivateNetwork`). Absent: `false`.
@@ -202,6 +203,17 @@ Wave 7 (`connectors.md` §2.24 and §3.6) adds two things:
   expected }`. `fresh: true` is passed on as `DownloadHeadersInput.fresh` (absent: `false`).
   The case calls the source's `downloadHeaders` with `origin` instead of fetching, must make the case's requests, and
   must answer `expected`, `{ "authorization", "expiresAt"? }` or `null`. Such a case has no `expected.*` file.
+
+**Akeneo's recordings.** The exchanges were recorded from Akeneo PIM Community Edition v2026.5 with its `icecat_demo_dev` catalogue, the PIM's
+time zone `Asia/Kolkata`, plus one disabled product, HTML with forged `data-flux-*` attributes, one PDF value and a
+category without labels. They are trimmed to the records each case needs (so `attributes` and `categories` hold only
+those used, and item properties the connector never reads, such as `associations`, are left out), with the host
+`akeneo.example.com` and test credentials. Cases that need an answer the recording couldn't give are edited by hand:
+the `429` (no rate limit on Community Edition), a download link or a `next` link on another origin, media codes
+without or with several `_`, the `301`, and text added to one product for `wysiwyg-textarea`. `expected.*` are
+written by the recording scripts' own reading of §2.22, not by a connector. A `rate-limited` request waits at least
+`Retry-After`; `guard-refused` uses `https://169.254.169.254`, and `http-refused` expects `BAD_CONFIG` before any
+request.
 
 #### Wave 7: HubSpot
 
@@ -400,6 +412,18 @@ remedy), `rate-limit-no-retry-after` (`429` without `Retry-After`: a 2 s wait, t
 first is never `primary_tag`; a post with only an internal tag has `null`), `content-key-status-null` (a Content API
 answer that carries `status` and `email_only`: both written `null`), `malformed-post` (a post without an `id`:
 `NOT_FOUND` with the remedy).
+
+Akeneo (`connectors.md` §2.22), 41 cases: `token-then-products`, `simple-products`, `models-with-variants`,
+`two-level-models`, `variants-out-of-order` (variants of two root models over three product pages),
+`variant-model-filtered-out` (a warning), `search-after-paging`, `family-filter`, `enabled-only`,
+`disabled-included`, `values-locale-and-scope`, `values-null-fallback`, `select-labels-linked-data` (a model takes its
+labels from its variants; one with none keeps codes), `price-and-metric`, `wysiwyg-textarea`,
+`html-data-flux-stripped`, `media-attachments`, `media-href-other-origin`, `media-filename-from-code` (under a path
+prefix), `categories`, `categories-labels`, `check-unchanged`, `check-changed-model`, `check-changed-product`,
+`check-timezone` (the filter's value is the PIM's own wall clock), `full-due`, `token-refused` (`422`),
+`channel-locale-invalid`, `forbidden-resource`, `unprocessable`, `rate-limited`, `next-other-origin-refused`,
+`http-refused`, `http-allowed-in-development`, `guard-refused`, `redirect-refused`, `picker-channels`,
+`picker-locales`, `picker-families`, `download-headers-own-origin`, `download-headers-other-origin`.
 
 ## Wave 5, train 5B: WordPress, WXR and list and reuse
 

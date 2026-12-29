@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "Akeneo refused the connection's credentials"
+}

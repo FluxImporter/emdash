@@ -24,6 +24,8 @@ A connector produces one staged file that the existing readers parse. The import
 - **Shopify, WooCommerce** (HTTPS API connectors, Wave 5) read a store's products, with their variants or variations
   as child arrays, or its collections, articles, pages or product categories, and write API records (sections 2.19,
   2.20 and 3.3).
+- **Akeneo** (an HTTPS API connector, Wave 7) reads a PIM's products, with their product models and variants as a
+  child array, or its categories, and writes API records (sections 2.22 and 3.3).
 - **Webflow** (an HTTPS API connector, Wave 7) reads the items of one CMS collection and writes API records (sections
   2.23 and 3.3), with rich text as the HTML Webflow gives.
 - **Drupal** (an HTTPS API connector, Wave 7) reads the nodes, taxonomy terms or media of one bundle of a Drupal 9 to 12
@@ -96,6 +98,7 @@ Where each connector runs:
 | WordPress | `wordpress` | direct | direct | direct |
 | Shopify | `shopify` | direct | direct | direct |
 | WooCommerce | `woocommerce` | direct | direct | direct |
+| Akeneo | `akeneo` | direct | direct | direct |
 | Odoo | `odoo` | direct | direct | direct |
 | Webflow | `webflow` | direct | direct | direct |
 | Drupal | `drupal` | direct | direct | direct |
@@ -313,8 +316,8 @@ connector's kind. A source row (`packages/emdash/src/plugin/sources.ts`) stores:
 - `config`, the provider's `parseConfig` result: the non-secret fields of the tables above, with their defaults, plus
   `credentials`;
 - `config.credentials`, an object mapping each secret's name (`password`, `privateKey`, `passphrase`,
-  `serviceAccountKey`, `apiKey`, `token`, `secretAccessKey`, `sessionToken`, `contentKey`, `adminKey`, and Wave 5's
-  `credential`) to the name of a stored credential. The core checks that the map is well
+  `serviceAccountKey`, `apiKey`, `token`, `secretAccessKey`, `sessionToken`, `contentKey`, `adminKey`, Wave 5's
+  `credential`, and Wave 7's `clientSecret`) to the name of a stored credential. The core checks that the map is well
   formed and that each credential exists (`BAD_CONFIG` otherwise). A secret value is never in `config`;
   `parseConfig` refuses one (`BAD_CONFIG`).
 
@@ -3018,6 +3021,215 @@ where it adds to the appendix:
 - **Term names are escaped**, as in WordPress, so they go through the entity decoder.
 - **The listing needs `status`** to drop records of other statuses (step 1).
 
+### 2.22 Akeneo
+
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.2). Reads the
+products, with their product models and variants, or the categories of an Akeneo PIM through its REST API
+(<https://api.akeneo.com/api-reference-index.html>) and writes API records (section 3.3). Akeneo 5.0 or later (option
+labels, `linked_data`, start there). Image and file values are attachments that need the source's credentials to
+download (`template-format.md` §12.3).
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"akeneo"` | yes | |
+| `url` | string | yes | The PIM's address (`https://example.cloud.akeneo.com`, or a self-hosted URL): as a URL source's URL (`parseSourceUrl`, as for GraphQL, section 2.10), with no user info, query or fragment. A path is kept as a prefix: `/api/…` is appended after it, with one `/` between. `http` is refused outside development (below). |
+| `clientId` | string | yes | The Connection's client ID: 1 to 255 characters without control characters. Not a secret: it is the half of a Basic pair that the secret completes. |
+| `username` | string | yes | The Connection's username: 1 to 255 characters without control characters. |
+| `resource` | `"products"` \| `"categories"` | no, default `"products"` | A static choice. |
+| `channel` | string | products: yes | `^[A-Za-z0-9_]{1,100}$`. A choice from `pro/akeneo/channels`, `allowOther`. Ignored for categories. |
+| `locale` | string | yes | `^[a-z]{2,3}_[A-Za-z0-9]{2,8}$` (`en_US`). A choice from `pro/akeneo/locales`, `allowOther`. Products: one of the channel's locales, else `BAD_CONFIG`. |
+| `family` | string | no | `^[A-Za-z0-9_]{1,100}$`. Only the products and product models of that family. A choice from `pro/akeneo/families`. |
+| `enabledOnly` | boolean | no, default `true` | Only enabled products. |
+| `clientSecret` | string, secret | yes | The Connection's secret, 1 to 1,024 characters. |
+| `password` | string, secret | yes | The Connection user's password, 1 to 1,024 characters. |
+
+```json
+{
+  "kind": "akeneo",
+  "config": {
+    "url": "https://pim.example.com",
+    "clientId": "1_exampleclientid",
+    "username": "website_1234",
+    "channel": "ecommerce",
+    "locale": "en_US",
+    "credentials": { "clientSecret": "akeneo-secret", "password": "akeneo-password" }
+  }
+}
+```
+
+**Auth** (<https://api.akeneo.com/documentation/authentication.html>). A Connection (Connect, Connections) gives the
+client ID, the secret, the username and the password. The connector requests a token with
+`POST <url>/api/oauth/v1/token`, `Authorization: Basic base64(clientId ":" clientSecret)`,
+`Content-Type: application/json` and the body `{"grant_type":"password","username":…,"password":…}`, and sends
+`Authorization: Bearer <access_token>` on every other request. One token per fetch, per picker call and per
+`downloadHeaders` call, kept in memory for that call and never stored (D60). The `refresh_token` is never used. The
+client secret, the password, the Basic value and the token are withheld from every quoted text (`quoteSafely`). App
+connections (OAuth with Akeneo's code challenge) are not supported.
+
+**Hosts.** Every request goes through the core's guarded fetch (section 4.2, D15): public addresses only, private
+ones in development. A `url` with the `http` scheme is `BAD_CONFIG` outside development ("Akeneo needs https: the
+password and token would travel in clear text"), before any request. A guard refusal is `CONNECT_FAILED`. No
+redirect is followed: a `3xx` is `CONNECT_FAILED`, "<url> redirects to <target>: enter that URL instead", the target
+cut as Strapi's is (section 2.16).
+
+**Pickers** (section 2.8). Each requests a token, then:
+
+| Field | Route | `after` | Items |
+| --- | --- | --- | --- |
+| `channel` | `pro/akeneo/channels` | `url`, `clientId`, `username`, the secrets | `GET /channels?limit=100`, every page: `code`, labelled with its `en_US` label, else its first label, else the code, in API order. |
+| `locale` | `pro/akeneo/locales` | as above, and `channel` | `GET /channels/{channel}`: each of its `locales`, as value and label. Without a channel, no request and no items, with the notice "Choose a channel to list its locales, or type the locale code." |
+| `family` | `pro/akeneo/families` | as `channel` | `GET /families?limit=100`, every page: as channels. |
+
+**Paging.** `attributes`, `categories`, `channels` and `families` page with `limit=100`; `product-models` and
+`products-uuid` also with `pagination_type=search_after`. The next page is `_links.next.href`, requested as Akeneo
+writes it (it carries the page or `search_after` value, `with_count=false` and the filter). A page without
+`_links.next`, or with no items, is the last. A `next` link that isn't on the `url`'s origin and under its path is
+`CONNECT_FAILED` naming the link's origin ("set the source's URL to the PIM's public address"), and is not requested.
+
+**Reading products**, in this order:
+
+1. The token.
+2. The change check, when there is one (section 4).
+3. `GET /api/rest/v1/channels/{channel}`: `locale` must be among its `locales`.
+4. `GET …/attributes?limit=100`, every page: each attribute's `code`, `type` and `wysiwyg_enabled`, in API order.
+5. `GET …/categories?limit=100`, every page: each category's `code` and its label in `locale`.
+6. `GET …/product-models?limit=100&pagination_type=search_after`, every page, with `search` when `family` is set.
+7. `GET …/products-uuid?limit=100&pagination_type=search_after&with_attribute_options=true`, every page, with
+   `search` when `enabledOnly` or `family` asks for it. Only the product endpoints take `with_attribute_options`;
+   without it a product has no `linked_data`.
+
+`search` is Akeneo's JSON filter (<https://api.akeneo.com/documentation/filter.html>), one query parameter, written
+compactly with its properties in this order, each only when it applies:
+
+```json
+{"updated":[{"operator":">","value":"2026-12-29 15:17:53"}],"enabled":[{"operator":"=","value":true}],"family":[{"operator":"IN","value":["clothing"]}]}
+```
+
+`enabled` is never sent for product models.
+
+**Records.** Akeneo has one or two levels of product models above variant products. The output is:
+
+- one record per **simple product** (a product whose `parent` is `null`), in the listing's order;
+- then one record per **root product model** (`parent` `null`), in the listing's order, with every variant product
+  below it, directly or through a sub-model, in its `variants` array, in the product listing's order. A root model
+  with no variant read has `variants: []`.
+
+A variant product whose model, or whose model's root, isn't in the listing (filtered out by `family`, or changed
+mid-fetch) is left out, and the fetch warns (D49): "2 variant products skipped: their product model wasn't read"
+(for one: "1 variant product skipped: its product model wasn't read"). A model keeps at most 1,001 variants; past
+1,000 the import fails that record (`too_many_children`).
+
+Because every record has every key (below), and products arrive in UUID order, the connector holds every record until
+the listing ends: the shaped output values, never the API objects, counted in bytes against `maxBytes`
+(`TOO_LARGE`). WordPress keeps them in the step's temporary store.
+
+**Keys**, in this order:
+
+| Key | Simple product | Product model |
+| --- | --- | --- |
+| `_id` | `uuid` | `code` |
+| `_type` | `"product"` | `"product_model"` |
+| `_locale` | `locale` | `locale` |
+| `_createdAt` | `created` | `created` |
+| `_updatedAt` | `updated` | the latest `updated` of the root model, its sub-models and its variants read |
+| `_publishedAt` | `null` | `null` |
+| `family` | `family` (may be `null`) | `family` |
+| `categories` | its category codes | its category codes |
+| `categories_labels` | each category's label in `locale`, else its code | the same |
+| `enabled` | `enabled` | `null` |
+| each attribute | by its `code`, in attribute order | the same |
+| `variants` | `null` | list of variant objects |
+
+`_createdAt` and `_updatedAt` are written in UTC, to the second (`2026-12-29T09:45:59Z`). The attribute keys are
+those of every attribute that has a value (not `null`, for the chosen locale and channel) on any record or variant of
+the fetch; every record and every variant object has all of them, `null` where it has none.
+
+A variant object is `{ "_id": <uuid>, "identifier": …, "enabled": …, <attribute codes> }`. `identifier` is its value
+of the `pim_catalog_identifier` attribute (`products-uuid` has no `identifier` property), `null` without one. Its
+values include those it inherits from its models: Akeneo's product list carries them.
+
+An attribute named like a metadata key, or `family`, `categories`, `categories_labels`, `enabled` or `variants`, gets
+`_2` added in records; in variant objects, one named like a metadata key or `enabled` does. An identifier attribute
+whose code is `identifier` is written once in a variant object, as `identifier`; any other attribute named
+`identifier` is `identifier_2` there.
+
+**Values.** An attribute's value is the entry of `values[<code>]` whose `locale` is `locale` or `null` and whose
+`scope` is `channel` or `null`; of several, the one with most exact matches. None, or `data: null`, is `null`.
+
+The attribute types are Akeneo's
+(<https://api.akeneo.com/concepts/catalog-structure.html>, "Attribute"); the first twelve are the ones the Community
+Edition demo catalogue has. Their `data` formats are Akeneo's (<https://api.akeneo.com/concepts/products.html>).
+
+| Attribute type | Akeneo's `data` | Output |
+| --- | --- | --- |
+| `pim_catalog_identifier`, `pim_catalog_text` | "a string" | the string |
+| `pim_catalog_textarea` | "a string" | the string; HTML when the attribute's `wysiwyg_enabled` is `true` |
+| `pim_catalog_number` | an integer, or "a string representing a number" when decimals are allowed | as given |
+| `pim_catalog_boolean` | "either `true` or `false`" | boolean |
+| `pim_catalog_date` | "in ISO-8601 format" (`2012-02-02T00:00:00+00:00`) | its first 10 characters (`YYYY-MM-DD`) |
+| `pim_catalog_simpleselect` | "the code of an attribute option" | the option's label (below) |
+| `pim_catalog_multiselect` | "an array of strings, each string being the code of an attribute option" | list of labels |
+| `pim_catalog_price_collection` | "an array of price objects", each an `amount` and a `currency` | as given |
+| `pim_catalog_metric` | an object with `amount` and `unit` (SaaS adds `symbol`) | as given |
+| `pim_catalog_image`, `pim_catalog_file` | "the code of a product media file" | an attachment object (below) |
+| any other (`pim_reference_data_*`, `akeneo_reference_entity*`, `pim_catalog_asset_collection`, `pim_catalog_table`, `pim_catalog_product_link`) | | `data` as given |
+
+An option's label is `linked_data.labels[locale]` when it is a non-empty string, else the option's code. For a multi
+select, `linked_data` is an object keyed by option code. Product models have no `linked_data` (the model endpoints
+have no `with_attribute_options`), so a model's option takes its label from the `linked_data` of any of its variants'
+products for the same attribute and code, else the code.
+
+**WYSIWYG HTML** loses every `data-flux-*` attribute, by the rule of
+`docs/shared/fixtures/connectors/html-attributes.json`. A text area without `wysiwyg_enabled` is a plain
+string, left as it is. Akeneo stores whatever HTML a client writes.
+
+**Media files.** The attachment object is `{ "id", "url", "filename", "auth": "source" }`:
+
+- `url`: the value's `_links.download.href` when it is on the `url`'s origin; otherwise
+  `<url>/api/rest/v1/media-files/<code>/download`, the code's segments kept as Akeneo writes them;
+- `id`: `akeneo:` + SHA-256 hex of the `url`'s origin, LF, its path prefix without a trailing `/` (empty when none),
+  LF, the code, LF. A replaced file has a new code, so a new identity;
+- `filename`: the code's last segment after its first `_` (`…_myFile_v2.pdf` gives `myFile_v2.pdf`); the whole last
+  segment when it has no `_`.
+
+The download answers the file directly, with no redirect (checked on Community Edition; unconfirmed on SaaS). A
+redirect to another origin would lose the header (`template-format.md` §12.3).
+
+**`downloadHeaders`** (`template-format.md` §12.3). For the `url`'s origin only: the licence gate, a token request, and
+`{ "authorization": "Bearer <token>", "expiresAt": <now + expires_in seconds> }`, `expiresAt` as
+`Date.toISOString()` writes it. Any other origin is `null`, with no request.
+
+**Categories** (`resource: "categories"`): the token, then `GET …/categories?limit=100`, every page, with no channel
+request. Records, in the listing's order: `_id` (`code`), `_type` (`"category"`), `_locale`, `_createdAt` (`null`:
+Akeneo gives none), `_updatedAt` (`updated`, or `null`), `_publishedAt` (`null`), `parent`, `label` (the label in
+`locale`, else `null`), `labels` (the object as given; `{}` when empty). No change check and no `state`: the output's
+SHA-256 decides (section 4).
+
+**Errors** (`{ "code": <status>, "message": … }`):
+
+| Answer | Code and message |
+| --- | --- |
+| `400`, `401` or `422` from the token request (Community Edition answers `422`) | `AUTH_FAILED`: "Akeneo refused the connection's credentials" |
+| `401` from any other request | `AUTH_FAILED`, the same message |
+| `403` | `AUTH_FAILED`: "Akeneo refused access to the <resource>: check the Connection's permissions" (`channel`, `channels`, `attributes`, `categories`, `product models`, `products`, `families`) |
+| `404` from `channels/{channel}` | `NOT_FOUND`: "Akeneo has no channel <channel>" |
+| any other `404` | `NOT_FOUND`: "<url> doesn't answer Akeneo's API: check the address" |
+| `422` from any other request | `BAD_CONFIG`, with Akeneo's `message` |
+| `429` | Wait `Retry-After` (at most 60 s) at most 3 times while the total allows, then `RATE_LIMITED`. |
+| `5xx` | One retry after 2 s, then `CONNECT_FAILED`. |
+
+Akeneo's messages go through `quoteSafely`, cut to 500 characters. Limits and timeouts are the API connectors'
+(sections 5 and 6): 15 s per request, 120 s per fetch.
+
+**Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
+`{ "key": "_id", "referenceMatch": "key", "translationOf": "_id" }`: the UUID and the model code are the same in
+every locale, so one source per locale works as Contentful's does.
+
+**Tests.** `docs/shared/fixtures/connectors/akeneo/`, recorded from Community Edition v2026.5 with its demo
+catalogue, trimmed, with test hosts and secrets. The `429` answer is written from
+<https://api.akeneo.com/documentation/responses.html>: Community Edition has no rate limit. Automated tests replay
+these; no Akeneo runs in CI.
+
 ### 2.21 Odoo
 
 Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.1). Reads the
@@ -4326,7 +4538,7 @@ from the server). PostgreSQL has no `base64` `values.json` case, because no driv
 bytes: `cases.json`'s "postgres: a SQL_ASCII database: bytes that aren't UTF-8" runs against a `SQL_ASCII` database in
 the fixture server, and expects the server's error.
 
-### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, Webflow, Drupal, HubSpot, Odoo)
+### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, Akeneo, Webflow, Drupal, HubSpot, Odoo)
 
 Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
 `source.format: "jsonl"`, which the provider form names (section 2.8), so the wizard proposes it.
@@ -4406,6 +4618,9 @@ parent record (`too_many_children`), so the connector stops reading a product's 
 1,000 and writes the record with those it read; the import fails that record, not the fetch, and the docs say so.
 Their attachment objects are `{ id, url, filename, width, height, alt }` (Shopify) and `{ id, url, alt, filename }`
 (WooCommerce), without `type` or `size`, which neither API gives; neither has `expiresAt` or `refresh`.
+
+Wave 7's Akeneo (section 2.22) writes the same metadata keys. A product model's variant products are a child array
+(`variants`), and its media files are attachment objects `{ id, url, filename, auth }`, without `type` or `size`.
 
 Wave 7's Webflow (section 2.23) writes API records with the same metadata keys (`_id` is the item's `id`, `_type` the
 collection's `slug`, `_locale` its `cmsLocaleId`), then `isDraft`, `isArchived` and the collection's fields. Its
@@ -4951,6 +5166,20 @@ fetches (a SQL kind's watermark check and the Wave 6 check still run, only to st
   `crm` have no check: every fetch reads everything, and the output's SHA-256 decides, as for the SQL kinds without
   a watermark. The 24-hour full fetch catches what the blog check can't see.
 
+- **Akeneo** (Wave 7, section 2.22). For products, `state` is `{ url, resource, channel, locale, family, enabledOnly,
+  updated, fullAt }`: the configuration fields that shape the output (`enabledOnly` as `"true"` or `"false"`, `family`
+  `""` when unset), `updated`, the newest `updated` of every product model and product the last full fetch listed, as
+  Akeneo wrote it (`""` when it listed none), and `fullAt`. Unless there is no previous fetch, `force` is set, a
+  configuration field of `state` changed, `updated` is `""`, or 24 hours or more have passed since `fullAt`, the fetch
+  first asks `GET …/product-models?limit=1&search=…` with `updated` and the family filter, and, when that answers no
+  item, `GET …/products-uuid?limit=1&search=…` with `updated`, `enabled` and `family` as configured. Neither answering
+  an item means unchanged, with the state as it was; otherwise a full fetch follows, with the same token. The filter's
+  value is the stored `updated`'s own date and time, `YYYY-MM-DD HH:MM:SS`, its offset dropped: Akeneo reads it in the
+  PIM's time zone, which is the offset it writes `updated` with (checked on Community Edition with the PIM in
+  `Asia/Kolkata`; on SaaS both are UTC). Akeneo's filter also answers a variant whose product model changed. The
+  check doesn't see deletions, or a product that was disabled or moved out of the family while `enabledOnly` or
+  `family` filters it away: the 24-hour full fetch and `force` do. Categories have no check and no `state`.
+
 - **Webflow** (Wave 7, section 2.23) follows the four steps above, with `state`
   `{ region, collection, locale, count, updated, fullAt }` (`locale` `""` when unset). The check is one request on
   the live list, `…/items/live`:
@@ -5293,6 +5522,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
 - **One answer** of a Wave 6 connector (Contentful, Sanity, Strapi, Ghost), and of Shopify and WooCommerce (Wave 5),
   is at most `max(8 MiB, maxBytes)` bytes, and one of its picker requests at most 8 MiB. Past the cap the fetch or the picker is `TOO_LARGE`, naming the host, with
   no further request.
+- **Akeneo** (Wave 7) counts the bytes of the records it holds until the product listing ends (section 2.22).
 - **Webflow** (Wave 7) counts the bytes it writes, as the other API connectors do. One answer is at most
   `max(8 MiB, maxBytes)` bytes and a picker's at most 8 MiB, else `TOO_LARGE` naming the host.
 - **On Workers** every API connector but S3 builds its output in memory, or streams it without a known length, which
@@ -5309,7 +5539,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   - **DNS.** The guard resolves each host by DNS over HTTPS, one subrequest for A and one for AAAA, and keeps the
     answer for its TTL within the route call or cron task (`dohResolver` in the core's `sources/net.ts`). Only the
     sources that send their requests through the guard pay for it (S3, GraphQL, Strapi, Ghost, WordPress,
-    WooCommerce, Drupal): 2 subrequests for the one host, and 2 more each time its TTL runs out during the fetch. The
+    WooCommerce, Akeneo, Drupal): 2 subrequests for the one host, and 2 more each time its TTL runs out during the fetch. The
     sources pinned to their own hosts (Google Sheets, Airtable, Notion, Contentful, Sanity, Shopify) use the plain
     `fetch`, whose DNS costs no subrequest (`providers.ts` in Pro).
   - **The licence check.** Every Pro fetch passes the licence gate first; when the cached answer is older than
@@ -6007,6 +6237,16 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
 - **D59 An Odoo image's identity includes `write_date` (Wave 7 D7, 2026-12-29).** The image URL doesn't change when the
   image does, and reading `ir.attachment` checksums may be refused to an integration user. So an edit to a record
   downloads its images once more, and the docs say so.
+- **D60 Akeneo's token (Wave 7, design appendix D5).** Akeneo's Connections use the OAuth password grant, which
+  neither credential kind of section 10 has. The connector does it itself, one token per fetch, picker call and
+  `downloadHeaders` call, as Ghost signs its token, and stores nothing.
+- **D61 Akeneo's records (Wave 7).** A record is a simple product or a root product model, whose variant products,
+  through any sub-model, are one child array: the import has one level of children, and a sub-model adds only values
+  its variants already carry. What the Community Edition recording showed, and the contract pins: variant products
+  include inherited values; only the product endpoints give option labels, so models borrow their variants';
+  `products-uuid` has no `identifier`; refused credentials are `422`; a media download answers directly; the
+  `updated` filter is read in the PIM's time zone. The design appendix had records written as products arrive, but
+  every record carries every attribute key, so all are held to the end.
 - **D62 Webflow (Wave 7 Task 16, 2026-12-29).** Section 2.23, from the design appendix §4.3:
   - **One request a second on every plan.** Starter and Basic allow 60 a minute, the other plans 120, and no request
     says which plan a site is on.

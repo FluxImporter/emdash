@@ -1,0 +1,1026 @@
+{
+	"config": {
+		"url": "https://akeneo.example.com",
+		"clientId": "1_test-akeneo-client-id",
+		"username": "flux_test",
+		"channel": "ecommerce",
+		"locale": "de_DE"
+	},
+	"secrets": {
+		"clientSecret": "test-akeneo-client-secret",
+		"password": "test-akeneo-password"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "akeneo.example.com",
+			"path": "/api/oauth/v1/token",
+			"query": [],
+			"headers": {
+				"authorization": "Basic MV90ZXN0LWFrZW5lby1jbGllbnQtaWQ6dGVzdC1ha2VuZW8tY2xpZW50LXNlY3JldA==",
+				"content-type": "application/json"
+			},
+			"body": {
+				"grant_type": "password",
+				"username": "flux_test",
+				"password": "test-akeneo-password"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "test-akeneo-access-token",
+					"expires_in": 3600,
+					"token_type": "bearer",
+					"scope": null,
+					"refresh_token": "test-akeneo-refresh-token"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/channels/ecommerce",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/channels/ecommerce"
+						}
+					},
+					"code": "ecommerce",
+					"currencies": [
+						"USD",
+						"EUR"
+					],
+					"locales": [
+						"de_DE",
+						"en_US",
+						"fr_FR"
+					],
+					"category_tree": "master",
+					"conversion_units": {},
+					"labels": {
+						"en_US": "Ecommerce",
+						"de_DE": "Ecommerce",
+						"fr_FR": "Ecommerce"
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/attributes",
+			"query": [
+				[
+					"limit",
+					"100"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/attributes?limit=100"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/attributes?limit=100"
+						}
+					},
+					"_embedded": {
+						"items": [
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/collection"
+									}
+								},
+								"code": "collection",
+								"type": "pim_catalog_multiselect",
+								"group": "marketing",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 2,
+								"labels": {
+									"de_DE": "Collection",
+									"en_US": "Collection",
+									"fr_FR": "Collection"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/color"
+									}
+								},
+								"code": "color",
+								"type": "pim_catalog_simpleselect",
+								"group": "product",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 1,
+								"labels": {
+									"de_DE": "Color",
+									"en_US": "Color",
+									"fr_FR": "Couleur"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/description"
+									}
+								},
+								"code": "description",
+								"type": "pim_catalog_textarea",
+								"group": "marketing",
+								"localizable": true,
+								"scopable": true,
+								"wysiwyg_enabled": true,
+								"sort_order": 3,
+								"labels": {
+									"de_DE": "Beschreibung",
+									"en_US": "Description",
+									"fr_FR": "Description"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/ean"
+									}
+								},
+								"code": "ean",
+								"type": "pim_catalog_text",
+								"group": "erp",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 0,
+								"labels": {
+									"de_DE": "EAN",
+									"en_US": "EAN",
+									"fr_FR": "EAN"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/erp_name"
+									}
+								},
+								"code": "erp_name",
+								"type": "pim_catalog_text",
+								"group": "erp",
+								"localizable": true,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 10,
+								"labels": {
+									"de_DE": "ERP-Produktname",
+									"en_US": "ERP name",
+									"fr_FR": "Nom ERP"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/image"
+									}
+								},
+								"code": "image",
+								"type": "pim_catalog_image",
+								"group": "medias",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 11,
+								"labels": {
+									"de_DE": "Model bild",
+									"en_US": "Model picture",
+									"fr_FR": "Image du modèle"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/name"
+									}
+								},
+								"code": "name",
+								"type": "pim_catalog_text",
+								"group": "marketing",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 2,
+								"labels": {
+									"de_DE": "Name",
+									"en_US": "Name",
+									"fr_FR": "Nom"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/notice"
+									}
+								},
+								"code": "notice",
+								"type": "pim_catalog_file",
+								"group": "medias",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 15,
+								"labels": {
+									"de_DE": "Notice",
+									"en_US": "Notice",
+									"fr_FR": "Notice"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/price"
+									}
+								},
+								"code": "price",
+								"type": "pim_catalog_price_collection",
+								"group": "erp",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 6,
+								"labels": {
+									"de_DE": "Preis",
+									"en_US": "Price",
+									"fr_FR": "Prix"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/size"
+									}
+								},
+								"code": "size",
+								"type": "pim_catalog_simpleselect",
+								"group": "product",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 2,
+								"labels": {
+									"de_DE": "Size",
+									"en_US": "Size",
+									"fr_FR": "Taille"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/sku"
+									}
+								},
+								"code": "sku",
+								"type": "pim_catalog_identifier",
+								"group": "erp",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 1,
+								"labels": {
+									"de_DE": "SKU",
+									"en_US": "SKU",
+									"fr_FR": "SKU"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/supplier"
+									}
+								},
+								"code": "supplier",
+								"type": "pim_catalog_simpleselect",
+								"group": "erp",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 2,
+								"labels": {
+									"de_DE": "Lieferant",
+									"en_US": "Supplier",
+									"fr_FR": "Fournisseur"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/variation_name"
+									}
+								},
+								"code": "variation_name",
+								"type": "pim_catalog_text",
+								"group": "marketing",
+								"localizable": true,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 4,
+								"labels": {
+									"de_DE": "Variant Name",
+									"en_US": "Variant Name",
+									"fr_FR": "Nom de la variante"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/wash_temperature"
+									}
+								},
+								"code": "wash_temperature",
+								"type": "pim_catalog_simpleselect",
+								"group": "product",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 6,
+								"labels": {
+									"de_DE": "Wash temperature",
+									"en_US": "Wash temperature",
+									"fr_FR": "Température de lavage"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/weight"
+									}
+								},
+								"code": "weight",
+								"type": "pim_catalog_metric",
+								"group": "technical",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 1,
+								"labels": {
+									"de_DE": "Gewicht",
+									"en_US": "Weight",
+									"fr_FR": "Poids"
+								}
+							}
+						]
+					},
+					"current_page": 1
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/categories",
+			"query": [
+				[
+					"limit",
+					"100"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/categories?limit=100"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/categories?limit=100"
+						}
+					},
+					"_embedded": {
+						"items": [
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/categories/master_accessories_bags"
+									}
+								},
+								"code": "master_accessories_bags",
+								"parent": "master_accessories",
+								"updated": "2026-12-29T15:15:51+05:30",
+								"labels": {
+									"en_US": "Bags",
+									"de_DE": "Bags",
+									"fr_FR": "Bags"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/categories/master_men_blazers_deals"
+									}
+								},
+								"code": "master_men_blazers_deals",
+								"parent": "master_men_blazers",
+								"updated": "2026-12-29T15:15:51+05:30",
+								"labels": {
+									"en_US": "Deals",
+									"de_DE": "Deals",
+									"fr_FR": "Deals"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/categories/print_accessories"
+									}
+								},
+								"code": "print_accessories",
+								"parent": "print",
+								"updated": "2026-12-29T15:15:52+05:30",
+								"labels": {
+									"en_US": "Accessories",
+									"de_DE": "Accessories",
+									"fr_FR": "Accessories"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/categories/supplier_zaro"
+									}
+								},
+								"code": "supplier_zaro",
+								"parent": "suppliers",
+								"updated": "2026-12-29T15:15:52+05:30",
+								"labels": {
+									"en_US": "Zaro",
+									"de_DE": "Zaro",
+									"fr_FR": "Zaro"
+								}
+							}
+						]
+					},
+					"current_page": 1
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/product-models",
+			"query": [
+				[
+					"limit",
+					"100"
+				],
+				[
+					"pagination_type",
+					"search_after"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/product-models?limit=100&pagination_type=search_after"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/product-models?limit=100&pagination_type=search_after"
+						}
+					},
+					"_embedded": {
+						"items": [
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/product-models/apollon"
+									}
+								},
+								"code": "apollon",
+								"family": "clothing",
+								"family_variant": "clothing_color_size",
+								"parent": null,
+								"categories": [
+									"master_men_blazers_deals",
+									"supplier_zaro"
+								],
+								"values": {
+									"supplier": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "zaro"
+										}
+									],
+									"wash_temperature": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "600"
+										}
+									],
+									"collection": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": [
+												"winter_2016"
+											]
+										}
+									],
+									"price": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": [
+												{
+													"amount": "899.00",
+													"currency": "EUR"
+												}
+											]
+										}
+									],
+									"image": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "f/b/1/0/fb10aaefaf5e7218752765dd1a110cde60ab3036_apollon.jpg",
+											"_links": {
+												"download": {
+													"href": "https://akeneo.example.com/api/rest/v1/media-files/f/b/1/0/fb10aaefaf5e7218752765dd1a110cde60ab3036_apollon.jpg/download"
+												}
+											}
+										}
+									],
+									"name": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "Long gray suit jacket and matching pants unstructured"
+										}
+									],
+									"erp_name": [
+										{
+											"locale": "en_US",
+											"scope": null,
+											"data": "Apollon x"
+										}
+									],
+									"description": [
+										{
+											"locale": "en_US",
+											"scope": "ecommerce",
+											"data": "Long gray suit jacket and matching pants unstructured. 61% wool, 30% polyester, 9% ramie. Dry clean only."
+										}
+									]
+								},
+								"created": "2026-12-29T15:15:56+05:30",
+								"updated": "2026-12-29T15:17:58+05:30"
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/product-models/apollon_red"
+									}
+								},
+								"code": "apollon_red",
+								"family": "clothing",
+								"family_variant": "clothing_color_size",
+								"parent": "apollon",
+								"categories": [
+									"master_men_blazers_deals",
+									"supplier_zaro"
+								],
+								"values": {
+									"supplier": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "zaro"
+										}
+									],
+									"wash_temperature": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "600"
+										}
+									],
+									"color": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "red"
+										}
+									],
+									"collection": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": [
+												"winter_2016"
+											]
+										}
+									],
+									"price": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": [
+												{
+													"amount": "899.00",
+													"currency": "EUR"
+												}
+											]
+										}
+									],
+									"image": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "f/b/1/0/fb10aaefaf5e7218752765dd1a110cde60ab3036_apollon.jpg",
+											"_links": {
+												"download": {
+													"href": "https://akeneo.example.com/api/rest/v1/media-files/f/b/1/0/fb10aaefaf5e7218752765dd1a110cde60ab3036_apollon.jpg/download"
+												}
+											}
+										}
+									],
+									"name": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "Long gray suit jacket and matching pants unstructured"
+										}
+									],
+									"erp_name": [
+										{
+											"locale": "en_US",
+											"scope": null,
+											"data": "Apollon x"
+										}
+									],
+									"variation_name": [
+										{
+											"locale": "en_US",
+											"scope": null,
+											"data": "Apollon red"
+										}
+									],
+									"description": [
+										{
+											"locale": "en_US",
+											"scope": "ecommerce",
+											"data": "Long gray suit jacket and matching pants unstructured. 61% wool, 30% polyester, 9% ramie. Dry clean only."
+										}
+									]
+								},
+								"created": "2026-12-29T15:15:58+05:30",
+								"updated": "2026-12-29T15:15:58+05:30"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/products-uuid",
+			"query": [
+				[
+					"limit",
+					"100"
+				],
+				[
+					"pagination_type",
+					"search_after"
+				],
+				[
+					"with_attribute_options",
+					"true"
+				],
+				[
+					"search",
+					"{\"enabled\":[{\"operator\":\"=\",\"value\":true}]}"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/products-uuid?limit=100&pagination_type=search_after&with_attribute_options=true&search=%7B%22enabled%22%3A%5B%7B%22operator%22%3A%22%3D%22%2C%22value%22%3Atrue%7D%5D%7D"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/products-uuid?limit=100&pagination_type=search_after&with_attribute_options=true&search=%7B%22enabled%22%3A%5B%7B%22operator%22%3A%22%3D%22%2C%22value%22%3Atrue%7D%5D%7D"
+						}
+					},
+					"_embedded": {
+						"items": [
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/products-uuid/2b79f953-cbb0-4306-a4d3-2455827e1b99"
+									}
+								},
+								"uuid": "2b79f953-cbb0-4306-a4d3-2455827e1b99",
+								"enabled": true,
+								"family": "clothing",
+								"categories": [
+									"master_men_blazers_deals",
+									"supplier_zaro"
+								],
+								"groups": [],
+								"parent": "apollon_red",
+								"values": {
+									"color": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "red",
+											"linked_data": {
+												"attribute": "color",
+												"code": "red",
+												"labels": {
+													"de_DE": "Red",
+													"en_US": "Red",
+													"fr_FR": "Rouge"
+												}
+											}
+										}
+									],
+									"size": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "m",
+											"linked_data": {
+												"attribute": "size",
+												"code": "m",
+												"labels": {
+													"de_DE": "M",
+													"en_US": "M",
+													"fr_FR": "M"
+												}
+											}
+										}
+									],
+									"supplier": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "zaro",
+											"linked_data": {
+												"attribute": "supplier",
+												"code": "zaro",
+												"labels": {
+													"de_DE": "zaro",
+													"en_US": "zaro",
+													"fr_FR": "zaro"
+												}
+											}
+										}
+									],
+									"wash_temperature": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "600",
+											"linked_data": {
+												"attribute": "wash_temperature",
+												"code": "600",
+												"labels": {
+													"de_DE": "60°",
+													"en_US": "60°",
+													"fr_FR": "60°"
+												}
+											}
+										}
+									],
+									"collection": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": [
+												"winter_2016"
+											],
+											"linked_data": {
+												"winter_2016": {
+													"attribute": "collection",
+													"code": "winter_2016",
+													"labels": {
+														"de_DE": "Winter 2016",
+														"en_US": "Winter 2016",
+														"fr_FR": "Hiver 2016"
+													}
+												}
+											}
+										}
+									],
+									"price": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": [
+												{
+													"amount": "899.00",
+													"currency": "EUR"
+												}
+											]
+										}
+									],
+									"image": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "f/b/1/0/fb10aaefaf5e7218752765dd1a110cde60ab3036_apollon.jpg",
+											"_links": {
+												"download": {
+													"href": "https://akeneo.example.com/api/rest/v1/media-files/f/b/1/0/fb10aaefaf5e7218752765dd1a110cde60ab3036_apollon.jpg/download"
+												}
+											}
+										}
+									],
+									"sku": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "1111111127"
+										}
+									],
+									"name": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "Long gray suit jacket and matching pants unstructured"
+										}
+									],
+									"erp_name": [
+										{
+											"locale": "en_US",
+											"scope": null,
+											"data": "Apollon x"
+										}
+									],
+									"variation_name": [
+										{
+											"locale": "en_US",
+											"scope": null,
+											"data": "Apollon red"
+										}
+									],
+									"ean": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "1234567890139"
+										}
+									],
+									"weight": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": {
+												"amount": "800.0000",
+												"unit": "GRAM"
+											}
+										}
+									],
+									"description": [
+										{
+											"locale": "en_US",
+											"scope": "ecommerce",
+											"data": "Long gray suit jacket and matching pants unstructured. 61% wool, 30% polyester, 9% ramie. Dry clean only."
+										}
+									]
+								},
+								"created": "2026-12-29T15:16:10+05:30",
+								"updated": "2026-12-29T15:16:10+05:30"
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/products-uuid/b0fbdc75-89f6-4235-9a1b-0060f994d92e"
+									}
+								},
+								"uuid": "b0fbdc75-89f6-4235-9a1b-0060f994d92e",
+								"enabled": true,
+								"family": "accessories",
+								"categories": [
+									"master_accessories_bags",
+									"print_accessories",
+									"supplier_zaro"
+								],
+								"groups": [],
+								"parent": null,
+								"values": {
+									"notice": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "f/d/6/8/fd681dcdb365e81fa64babf3c6273fb8980dc8bf_myFile_v2.pdf",
+											"_links": {
+												"download": {
+													"href": "https://akeneo.example.com/api/rest/v1/media-files/f/d/6/8/fd681dcdb365e81fa64babf3c6273fb8980dc8bf_myFile_v2.pdf/download"
+												}
+											}
+										}
+									],
+									"image": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "4/3/b/6/43b6db2412c81ac7a4bbcb9af3b333ae79059d42_bag.jpg",
+											"_links": {
+												"download": {
+													"href": "https://akeneo.example.com/api/rest/v1/media-files/4/3/b/6/43b6db2412c81ac7a4bbcb9af3b333ae79059d42_bag.jpg/download"
+												}
+											}
+										}
+									],
+									"sku": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "1111111171"
+										}
+									],
+									"name": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "Bag"
+										}
+									],
+									"ean": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "1234567890183"
+										}
+									],
+									"weight": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": {
+												"amount": "500.0000",
+												"unit": "GRAM"
+											}
+										}
+									]
+								},
+								"created": "2026-12-29T15:15:59+05:30",
+								"updated": "2026-12-29T15:18:29+05:30"
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

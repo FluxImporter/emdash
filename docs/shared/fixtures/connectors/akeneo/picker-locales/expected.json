@@ -1,0 +1,16 @@
+{
+	"items": [
+		{
+			"value": "de_DE",
+			"label": "de_DE"
+		},
+		{
+			"value": "en_US",
+			"label": "en_US"
+		},
+		{
+			"value": "fr_FR",
+			"label": "fr_FR"
+		}
+	]
+}

@@ -1,0 +1,4 @@
+{
+	"error": "BAD_CONFIG",
+	"message": "Object \"family\" with code \"nope\" does not exist"
+}
