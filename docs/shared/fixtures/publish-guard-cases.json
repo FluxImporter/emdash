@@ -8,7 +8,8 @@
 		"filter": "status = 'publish' and protected = false",
 		"publishDefault": false,
 		"warning": "This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": "This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft)."
 	},
 	{
 		"kind": "wordpress",
@@ -17,7 +18,8 @@
 		"filter": "status = 'publish' and protected = false",
 		"publishDefault": false,
 		"warning": "This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": "This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft)."
 	},
 	{
 		"kind": "shopify",
@@ -26,7 +28,8 @@
 		"filter": "status = 'ACTIVE'",
 		"publishDefault": false,
 		"warning": "This job publishes Shopify products. Products that aren't active at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": "This job publishes Shopify products. Products that aren't active at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft)."
 	},
 	{
 		"kind": "shopify",
@@ -41,7 +44,8 @@
 		"filter": "status = 'ACTIVE'",
 		"publishDefault": false,
 		"warning": "This job publishes Shopify products. Products that aren't active at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": "This job publishes Shopify products. Products that aren't active at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft)."
 	},
 	{
 		"kind": "shopify",
@@ -52,7 +56,8 @@
 		"filter": "isPublished = true",
 		"publishDefault": false,
 		"warning": "This job publishes Shopify articles. Articles that are hidden at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": "This job publishes Shopify articles. Articles that are hidden at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft)."
 	},
 	{
 		"kind": "shopify",
@@ -63,7 +68,8 @@
 		"filter": "isPublished = true",
 		"publishDefault": false,
 		"warning": "This job publishes Shopify pages. Pages that are hidden at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": "This job publishes Shopify pages. Pages that are hidden at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft)."
 	},
 	{
 		"kind": "shopify",
@@ -74,7 +80,8 @@
 		"filter": null,
 		"publishDefault": false,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "woocommerce",
@@ -89,7 +96,8 @@
 		"filter": "status = 'publish'",
 		"publishDefault": false,
 		"warning": "This job publishes WooCommerce products. Products that are private, drafts or pending at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": "This job publishes WooCommerce products. Products that are private, drafts or pending at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft)."
 	},
 	{
 		"kind": "woocommerce",
@@ -100,7 +108,8 @@
 		"filter": null,
 		"publishDefault": false,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "sanity",
@@ -111,7 +120,8 @@
 		"filter": null,
 		"publishDefault": false,
 		"warning": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only.",
-		"warningWithAlternative": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only."
+		"warningWithAlternative": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only.",
+		"warningWithRecordedFilter": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only."
 	},
 	{
 		"kind": "sanity",
@@ -122,7 +132,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "sanity",
@@ -131,7 +142,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "strapi",
@@ -142,7 +154,8 @@
 		"filter": null,
 		"publishDefault": false,
 		"warning": "This job publishes Strapi entries read as drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published entries only.",
-		"warningWithAlternative": "This job publishes Strapi entries read as drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published entries only."
+		"warningWithAlternative": "This job publishes Strapi entries read as drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published entries only.",
+		"warningWithRecordedFilter": "This job publishes Strapi entries read as drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published entries only."
 	},
 	{
 		"kind": "strapi",
@@ -153,7 +166,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "strapi",
@@ -162,7 +176,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "ghost",
@@ -173,7 +188,8 @@
 		"filter": null,
 		"publishDefault": false,
 		"warning": "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and scheduled posts at the source can be published here. Keep publish off, or read published posts only.",
-		"warningWithAlternative": "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and scheduled posts at the source can be published here. Keep publish off, or read published posts only."
+		"warningWithAlternative": "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and scheduled posts at the source can be published here. Keep publish off, or read published posts only.",
+		"warningWithRecordedFilter": "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and scheduled posts at the source can be published here. Keep publish off, or read published posts only."
 	},
 	{
 		"kind": "ghost",
@@ -184,7 +200,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "ghost",
@@ -193,7 +210,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "contentful",
@@ -204,7 +222,8 @@
 		"filter": null,
 		"publishDefault": false,
 		"warning": "This job publishes Contentful entries read through the Preview API. Drafts and unpublished changes at the source can be published here. Keep publish off, or read entries through the Delivery API.",
-		"warningWithAlternative": "This job publishes Contentful entries read through the Preview API. Drafts and unpublished changes at the source can be published here. Keep publish off, or read entries through the Delivery API."
+		"warningWithAlternative": "This job publishes Contentful entries read through the Preview API. Drafts and unpublished changes at the source can be published here. Keep publish off, or read entries through the Delivery API.",
+		"warningWithRecordedFilter": "This job publishes Contentful entries read through the Preview API. Drafts and unpublished changes at the source can be published here. Keep publish off, or read entries through the Delivery API."
 	},
 	{
 		"kind": "contentful",
@@ -215,7 +234,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "contentful",
@@ -224,7 +244,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "notion",
@@ -235,7 +256,8 @@
 		"filter": null,
 		"publishDefault": false,
 		"warning": "This job publishes Notion pages read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived pages out.",
-		"warningWithAlternative": "This job publishes Notion pages read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived pages out."
+		"warningWithAlternative": "This job publishes Notion pages read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived pages out.",
+		"warningWithRecordedFilter": "This job publishes Notion pages read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived pages out."
 	},
 	{
 		"kind": "notion",
@@ -246,7 +268,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "notion",
@@ -255,7 +278,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "notion",
@@ -266,7 +290,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "sanity",
@@ -277,7 +302,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "sanity",
@@ -290,7 +316,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "ghost",
@@ -301,7 +328,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "strapi",
@@ -312,7 +340,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "contentful",
@@ -325,7 +354,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "sanity",
@@ -337,7 +367,34 @@
 		"filter": null,
 		"publishDefault": false,
 		"warning": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only.",
-		"warningWithAlternative": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only."
+		"warningWithAlternative": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only.",
+		"warningWithRecordedFilter": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only."
+	},
+	{
+		"kind": "ghost",
+		"config": {
+			"resource": "pages",
+			"status": "all"
+		},
+		"guardKey": "mode:drafts",
+		"filter": null,
+		"publishDefault": false,
+		"warning": "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and scheduled posts at the source can be published here. Keep publish off, or read published posts only.",
+		"warningWithAlternative": "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and scheduled posts at the source can be published here. Keep publish off, or read published posts only.",
+		"warningWithRecordedFilter": "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and scheduled posts at the source can be published here. Keep publish off, or read published posts only."
+	},
+	{
+		"kind": "ghost",
+		"config": {
+			"resource": "pages",
+			"status": "published"
+		},
+		"guardKey": "pages",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "airtable",
@@ -346,7 +403,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": "graphql",
@@ -357,7 +415,8 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	},
 	{
 		"kind": null,
@@ -366,6 +425,7 @@
 		"filter": null,
 		"publishDefault": true,
 		"warning": null,
-		"warningWithAlternative": null
+		"warningWithAlternative": null,
+		"warningWithRecordedFilter": null
 	}
 ]

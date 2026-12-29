@@ -1668,6 +1668,105 @@ describe("a source that reads drafts (connectors.md §2.18.5, D72)", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 
+	/** The Wiki source, not in a draft mode yet. */
+	function wikiRow(): SourceRow {
+		const { url: _url, ...base } = sourceRow();
+		return {
+			...base,
+			id: "S9",
+			name: "Wiki",
+			kind: "notion",
+			config: { dataSource: "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", archived: false },
+		};
+	}
+
+	/** Opens the Wiki's edit dialog and ticks Include archived pages. */
+	async function editIntoArchived(user: UserEvent) {
+		await screen.findByText("Wiki");
+		await waitFor(() => expect(screen.getByText("Wiki").closest("tr")).toHaveTextContent("Notion"));
+		await pick(user, "Wiki", "Edit");
+		const dialog = await screen.findByRole("dialog", { name: "Edit Wiki" });
+		await user.click(within(dialog).getByRole("checkbox", { name: "Include archived pages" }));
+		return dialog;
+	}
+
+	it("re-pins a schedule it just drafted at the schedule's new revision (review I1)", async () => {
+		const row = wikiRow();
+		const { calls, user } = setup({
+			"sources/list": () => page([row]),
+			"sources/kinds": () => NOTION_KINDS,
+			"schedules/list": () => page([schedule({ sourceId: "S9", revision: 3 })]),
+			"sources/update": (body) => ({
+				...row,
+				...(body as object),
+				draftedSchedules: [{ id: "SC1", name: "Nightly", revision: 4 }],
+			}),
+			"schedules/update": () => ({ schedule: schedule({ sourceId: "S9", revision: 5 }) }),
+		});
+		const dialog = await editIntoArchived(user);
+		expect(within(dialog).getByText("These schedules read this source: Nightly.")).toBeVisible();
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		expect(
+			await within(dialog).findByText(
+				"1 schedule of this source now saves drafts. Turn Publish on in the schedule if you want drafts published.",
+			),
+		).toBeVisible();
+		expect(bodies(calls, "schedules/update")).toEqual([{ id: "SC1", revision: 4, enabled: true }]);
+		expect(within(dialog).queryByText(/couldn't be updated|Not updated/)).toBeNull();
+	});
+
+	it("shows each schedule it couldn't draft, beside those it did, until Close (review I2)", async () => {
+		const row = wikiRow();
+		const STILL =
+			"Schedule Hourly (SC2) still publishes: turn Publish off in it, so it saves drafts";
+		const { calls, user } = setup({
+			"sources/list": () => page([row]),
+			"sources/kinds": () => NOTION_KINDS,
+			"schedules/list": () => ({ items: [], hasMore: false }),
+			"sources/update": (body) => ({
+				...row,
+				...(body as object),
+				draftedSchedules: [{ id: "SC1", name: "Nightly", revision: 2 }],
+				warnings: [STILL],
+				draftWarnings: [STILL],
+			}),
+		});
+		const dialog = await editIntoArchived(user);
+		const listed = bodies(calls, "schedules/list").length;
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		expect(await within(dialog).findByText(STILL)).toBeVisible();
+		// The schedules list is read again, as their Publish changed (review Minor 1).
+		await waitFor(() => expect(bodies(calls, "schedules/list").length).toBeGreaterThan(listed));
+		expect(
+			within(dialog).getByText(
+				"1 schedule of this source now saves drafts. Turn Publish on in the schedule if you want drafts published.",
+			),
+		).toBeVisible();
+		await user.click(within(dialog).getByRole("button", { name: "Close" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
+	it("stays open on a draft warning even when it drafted nothing (review I2)", async () => {
+		const row = wikiRow();
+		const UNCHECKED =
+			"The schedules of this source couldn't be checked: turn Publish off in each one that publishes, so it saves drafts";
+		const { user } = setup({
+			"sources/list": () => page([row]),
+			"sources/kinds": () => NOTION_KINDS,
+			"schedules/list": () => ({ items: [], hasMore: false }),
+			"sources/update": (body) => ({
+				...row,
+				...(body as object),
+				warnings: [UNCHECKED],
+				draftWarnings: [UNCHECKED],
+			}),
+		});
+		const dialog = await editIntoArchived(user);
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		expect(await within(dialog).findByText(UNCHECKED)).toBeVisible();
+		expect(within(dialog).queryByText(/now saves? drafts/)).toBeNull();
+	});
+
 	it("closes as before when a save drafted no schedule", async () => {
 		const { url: _url, ...base } = sourceRow();
 		const row: SourceRow = {

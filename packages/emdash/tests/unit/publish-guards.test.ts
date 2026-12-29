@@ -269,6 +269,7 @@ interface GuardCase {
 	publishDefault: boolean;
 	warning: string | null;
 	warningWithAlternative: string | null;
+	warningWithRecordedFilter: string | null;
 }
 
 const guardCases = JSON.parse(
@@ -468,6 +469,16 @@ describe("sources that read drafts (connectors.md §2.18.5, D72)", () => {
 			expect(admin.publishWarningOf(alternative)?.warning.message ?? null, label).toBe(
 				c.warningWithAlternative,
 			);
+			const recorded = {
+				...input,
+				filter: "status = 'published'",
+				wizardFilter: "status = 'published'",
+				missingAction: "unpublish",
+			};
+			expect(admin.publishWarningOf(recorded)?.warning.message ?? null, label).toBe(
+				c.warningWithRecordedFilter,
+			);
+			expect(c.warningWithRecordedFilter, label).toBe(c.warning);
 		}
 	});
 });

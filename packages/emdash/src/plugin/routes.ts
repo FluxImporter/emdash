@@ -147,7 +147,7 @@ import {
 	providerContext,
 	type SourceRow,
 	stagedFileOf,
-	updateSource,
+	updateSourceReplacing,
 } from "./sources.js";
 import { type SuggestDeps, suggestMapping } from "./suggest.js";
 import { redact, step, summarize } from "./summaries.js";
@@ -1354,30 +1354,35 @@ export const routes: Record<string, PluginRoute> = {
 			(ctx) =>
 				withServices(ctx, async ({ sources, actor, deps }) => {
 					const pins = sources.push?.pins;
-					// Read before the save. connectors.md §11.6: so that after it an older core's pins of
-					// this source move to the push rule, and turning push on or off warns and pauses
-					// nothing. §2.18.5 (D72): so that a save into a draft mode drafts its schedules. Only
-					// a read here: a refused request writes nothing.
-					const before = await sources.sources.get(ctx.input.id);
-					const row = await updateSource(sources, ctx.input);
-					// D72: in the same save, the source's publishing schedules now save drafts. A failure
-					// is answered as a warning: the source is already saved.
-					const drafting =
-						before === null
-							? { drafted: [], failed: [] }
+					// connectors.md §11.6: read before the save, so that after it an older core's pins
+					// of this source move to the push rule, and turning push on or off warns and pauses
+					// nothing. Only a read here: a refused request writes nothing.
+					const before =
+						pins === undefined
+							? null
 							: await bestEffort(
 									ctx,
-									"drafting the schedules of a source",
-									() =>
-										draftSchedulesOnSave(
-											schedulesCollection(ctx.storage),
-											before,
-											row,
-											actor.id,
-											deps.now(),
-										),
+									"reading the source before its save",
+									() => sources.sources.get(ctx.input.id),
 									null,
 								);
+					const { saved: row, replaced } = await updateSourceReplacing(sources, ctx.input);
+					// §2.18.5 (D72): in the same request, right after the source's write, a save into a
+					// draft mode (judged against the row it replaced) drafts the source's publishing
+					// schedules. A failure is answered as a warning: the source is already saved.
+					const drafting = await bestEffort(
+						ctx,
+						"drafting the schedules of a source",
+						() =>
+							draftSchedulesOnSave(
+								schedulesCollection(ctx.storage),
+								replaced,
+								row,
+								actor.id,
+								deps.now(),
+							),
+						null,
+					);
 					const draftWarnings =
 						drafting === null
 							? [
@@ -1426,6 +1431,7 @@ export const routes: Record<string, PluginRoute> = {
 						...row,
 						...(all.length === 0 ? {} : { warnings: all }),
 						...(drafted.length === 0 ? {} : { draftedSchedules: drafted }),
+						...(draftWarnings.length === 0 ? {} : { draftWarnings }),
 					};
 				}),
 		),

@@ -227,12 +227,23 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 			return;
 		}
 		void queryClient.invalidateQueries({ queryKey: queryKeys.sources });
-		const drafted = row.draftedSchedules?.length ?? 0;
+		// connectors.md §2.18.5 (D72): the schedules the save drafted have a new revision, which the
+		// re-pin below sends; the list is read again either way, as their Publish changed.
+		const draftedRows = row.draftedSchedules ?? [];
+		const drafted = draftedRows.length;
+		const draftWarnings = row.draftWarnings ?? [];
+		if (drafted > 0 || draftWarnings.length > 0) {
+			void queryClient.invalidateQueries({ queryKey: queryKeys.schedules });
+		}
 		let outcome = t(M.saved, { name: row.name });
 		let failures: { name: string; error: unknown }[] = [];
 		if (alsoUpdate && pinned.length > 0) {
+			const revised = pinned.map((s) => {
+				const d = draftedRows.find((r) => r.id === s.id);
+				return d === undefined ? s : { ...s, revision: d.revision };
+			});
 			const result = await updatePinned(
-				pinned,
+				revised,
 				{ kind: "source", sourceId: row.id },
 				undefined,
 				(i) => api.updateSchedule(i),
@@ -249,16 +260,26 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 							names: failures.map((f) => f.name).join(", "),
 						});
 		}
-		announce(drafted === 0 ? outcome : `${outcome} ${tn(N.draftedSchedules, drafted)}`);
+		announce(
+			[outcome, ...(drafted === 0 ? [] : [tn(N.draftedSchedules, drafted)]), ...draftWarnings].join(
+				" ",
+			),
+		);
 		setBusy(false);
 		if (failures.length > 0) {
 			setSavedName(row.name);
 			setFailed(failures);
 		}
 		// A secret is shown once: also beside the schedules that couldn't be updated (Minor 6). The
-		// schedules a save into a draft mode drafted (D72) are said before the dialog closes.
-		if (row.pushSecret !== undefined || row.hookWarning !== undefined || drafted > 0) setAfter(row);
-		else if (failures.length === 0) props.onClose();
+		// schedules a save into a draft mode drafted, or couldn't (D72), are said before it closes.
+		if (
+			row.pushSecret !== undefined ||
+			row.hookWarning !== undefined ||
+			drafted > 0 ||
+			draftWarnings.length > 0
+		) {
+			setAfter(row);
+		} else if (failures.length === 0) props.onClose();
 	};
 
 	const close = () => {
@@ -293,6 +314,9 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 								description={tn(N.draftedSchedules, after.draftedSchedules?.length ?? 0)}
 							/>
 						)}
+						{(after.draftWarnings ?? []).map((w) => (
+							<Banner key={w} variant="alert" description={w} />
+						))}
 						{after.hookWarning === undefined ? null : (
 							<Banner variant="alert" description={after.hookWarning.message} />
 						)}

@@ -42,8 +42,8 @@ export interface DraftMode {
 /**
  * The source modes that read unpublished content, by kind (connectors.md §2.18.5, D72): a source
  * whose `config[key]` is one of `values` drafts by default and warns when it publishes, as a
- * WordPress one does, with no filter to insert instead. Webflow's `items: "staged"` joins them
- * when its connector lands (Wave 7).
+ * WordPress one does, with no filter to insert instead. Webflow reads live items only; a later
+ * staged mode joins the table.
  */
 export const DRAFT_MODES: Readonly<Record<string, DraftMode>> = {
 	sanity: { key: "perspective", values: ["drafts"] },

@@ -4097,8 +4097,12 @@ files.set("published-at-cases.json", json(publishedAtCases));
 // `publishDefaultOf` and `publishingOf` (plugin/publish-guards.ts): the guard key, the filter the
 // wizard can insert (none for a draft mode), EmDash's default `publish`, and the warning of a job
 // that publishes, without and with the alternative. A guard with no filter is never guarded by a
-// template without one: `warningWithAlternative` pins that check.
+// template without one: `warningWithAlternative` pins that check, and `warningWithRecordedFilter`
+// that a filter the wizard recorded which isn't the guard's own (`RECORDED_FILTER`) never guards.
 // ---------------------------------------------------------------------------------------------
+
+/** A filter recorded as the wizard's that is no guard's own, on a template with unpublish. */
+const RECORDED_FILTER = "status = 'published'";
 
 /** [kind (null: a URL source), config (null: none)] */
 const publishGuardSources = [
@@ -4136,6 +4140,8 @@ const publishGuardSources = [
 	["contentful", { perspective: "drafts", status: "draft", archived: true }],
 	// A draft mode wins over a resource the config also names.
 	["sanity", { perspective: "drafts", resource: "products" }],
+	["ghost", { resource: "pages", status: "all" }],
+	["ghost", { resource: "pages", status: "published" }],
 	// No guard: kinds whose own query decides, and a URL source.
 	["airtable", {}],
 	["graphql", { url: "https://example.com/graphql" }],
@@ -4176,6 +4182,10 @@ for (const [kind, config] of publishGuardSources) {
 			filter === null
 				? await warningOf({ rules: unpublish }, undefined)
 				: await warningOf({ source: { filter }, rules: unpublish }, { wizardFilter: filter }),
+		warningWithRecordedFilter: await warningOf(
+			{ source: { filter: RECORDED_FILTER }, rules: unpublish },
+			{ wizardFilter: RECORDED_FILTER },
+		),
 	});
 }
 files.set("publish-guard-cases.json", json(publishGuardCases));

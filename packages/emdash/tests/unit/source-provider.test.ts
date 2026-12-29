@@ -29,6 +29,7 @@ import {
 	fetchSource,
 	getSource,
 	providerContext,
+	type SavedSource,
 	type SourceDeps,
 	type SourceRow,
 	updateSource,
@@ -2390,9 +2391,10 @@ describe("a save into a draft mode drafts the source's schedules (connectors.md 
 
 	const call = (name: string, input: unknown) => {
 		const route = plugin.routes[name]!;
-		return route.handler({ ...ctx, input: route.input!.parse(input) } as never) as Promise<
-			SourceRow & { warnings?: string[]; draftedSchedules?: { id: string; name: string }[] }
-		>;
+		return route.handler({
+			...ctx,
+			input: route.input!.parse(input),
+		} as never) as Promise<SavedSource>;
 	};
 
 	/** A Ghost source in `status`, with two publishing schedules, a drafting one and another's. */
@@ -2408,10 +2410,12 @@ describe("a save into a draft mode drafts the source's schedules (connectors.md 
 	it("turns Publish off in each publishing schedule of the source, in the same save", async () => {
 		const row = await withSchedules("published");
 		const saved = await call("sources/update", { id: row.id, config: { status: "all" } });
+		// Each with its new revision, which a re-pin after the save sends (review I1).
 		expect(saved.draftedSchedules).toEqual([
-			{ id: "A", name: "Nightly" },
-			{ id: "B", name: "Hourly" },
+			{ id: "A", name: "Nightly", revision: 2 },
+			{ id: "B", name: "Hourly", revision: 2 },
 		]);
+		expect(saved).not.toHaveProperty("draftWarnings");
 		// The pin warnings of the config change only (plan Ruling 14): no schedule still publishes.
 		expect(saved.warnings?.filter((w) => w.includes("still publishes")) ?? []).toEqual([]);
 		for (const id of ["A", "B"]) {
@@ -2452,9 +2456,42 @@ describe("a save into a draft mode drafts the source's schedules (connectors.md 
 			id === "B" ? { applied: false } : write(id, revision, value);
 		const saved = await call("sources/update", { id: row.id, config: { status: "all" } });
 		expect(saved.config).toEqual({ status: "all" });
-		expect(saved.draftedSchedules).toEqual([{ id: "A", name: "Nightly" }]);
-		expect(saved.warnings?.filter((w) => w.includes("still publishes"))).toEqual([
-			"Schedule Hourly (B) still publishes: turn Publish off in it, so it saves drafts",
+		expect(saved.draftedSchedules).toEqual([{ id: "A", name: "Nightly", revision: 2 }]);
+		const warning =
+			"Schedule Hourly (B) still publishes: turn Publish off in it, so it saves drafts";
+		expect(saved.warnings?.filter((w) => w.includes("still publishes"))).toEqual([warning]);
+		// Apart, for the dialog (review I2).
+		expect(saved.draftWarnings).toEqual([warning]);
+	});
+
+	it("says when the schedules couldn't be read at all", async () => {
+		const row = await withSchedules("published");
+		schedules.query = async () => {
+			throw new Error("storage down");
+		};
+		const saved = await call("sources/update", { id: row.id, config: { status: "all" } });
+		expect(saved.config).toEqual({ status: "all" });
+		expect(saved.draftWarnings).toEqual([
+			"The schedules of this source couldn't be checked: turn Publish off in each one that publishes, so it saves drafts",
 		]);
+	});
+
+	it("judges the move against the row the save replaced, not an earlier read (review Minor 2)", async () => {
+		const row = await withSchedules("all");
+		// Another save leaves the draft mode just before this one writes; this one puts it back.
+		const sources = ctx.storage as { sources: MemoryKv<SourceRow> };
+		const write = sources.sources.compareAndSet.bind(sources.sources);
+		let raced = false;
+		sources.sources.compareAndSet = async (id, revision, value) => {
+			if (!raced) {
+				raced = true;
+				const current = (await sources.sources.get(id))!;
+				await sources.sources.put(id, { ...current, config: { status: "published" } });
+				return { applied: false };
+			}
+			return write(id, revision, value);
+		};
+		const saved = await call("sources/update", { id: row.id, config: { status: "all" } });
+		expect(saved.draftedSchedules?.map((d) => d.id)).toEqual(["A", "B"]);
 	});
 });

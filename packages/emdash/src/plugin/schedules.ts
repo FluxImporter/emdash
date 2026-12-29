@@ -1283,7 +1283,8 @@ export async function reconcile(
 
 /** What `draftSchedulesOnSave` did: the schedules it set to drafts, and those it couldn't. */
 export interface DraftedSchedules {
-	drafted: { id: string; name: string }[];
+	/** With the revision the write gave each, which a client re-pinning them must send. */
+	drafted: { id: string; name: string; revision: number }[];
 	failed: { id: string; name: string }[];
 }
 
@@ -1310,7 +1311,7 @@ export async function draftSchedulesOnSave(
 	for (const listed of rows.filter((r) => r.publish)) {
 		const named = { id: listed.id, name: listed.name };
 		try {
-			let done: boolean | null = null;
+			let done: number | false | null = null;
 			for (let attempt = 0; attempt < WRITE_ATTEMPTS && done === null; attempt++) {
 				const read = await schedules.getVersioned(listed.id);
 				if (!read?.value.publish || read.value.sourceId !== before.id) done = false;
@@ -1322,10 +1323,12 @@ export async function draftSchedulesOnSave(
 						updatedAt: iso(now),
 						updatedBy: user,
 					};
-					if ((await schedules.compareAndSet(listed.id, read.revision, next)).applied) done = true;
+					if ((await schedules.compareAndSet(listed.id, read.revision, next)).applied) {
+						done = next.revision;
+					}
 				}
 			}
-			if (done === true) result.drafted.push(named);
+			if (typeof done === "number") result.drafted.push({ ...named, revision: done });
 			else if (done === null) result.failed.push(named);
 		} catch {
 			result.failed.push(named);

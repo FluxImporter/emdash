@@ -449,7 +449,8 @@ hours ahead of UTC is refused; and a local time ahead of UTC (`Pacific/Kiritimat
 
 ### `publish-guard-cases.json`
 
-An array of `{ kind, config, guardKey, filter, publishDefault, warning, warningWithAlternative }`, one source each
+An array of `{ kind, config, guardKey, filter, publishDefault, warning, warningWithAlternative,
+warningWithRecordedFilter }`, one source each
 (`connectors.md` §2.18.5, D43, D50, D72):
 
 - `kind`: the source's kind, or `null` for a URL source;
@@ -469,7 +470,10 @@ An array of `{ kind, config, guardKey, filter, publishDefault, warning, warningW
   "unpublish" }`, its template's `source.filter` being `filter` as the wizard inserted it (recorded beside the saved
   template). When `filter` is `null` the template has no `source.filter` and no record of one (an inline template):
   a guard without a filter is never guarded by a template without one, so a draft mode still warns. `null` when the
-  alternative guards the job, or when there is no guard.
+  alternative guards the job, or when there is no guard;
+- `warningWithRecordedFilter`: the same job, its template's `source.filter` being `status = 'published'` recorded as
+  the wizard's: a filter that is no guard's own never guards the job, so this is always `warning`. For a draft mode
+  it pins that a guard without a filter carries nothing (on WordPress, `carries()` refuses an empty guard).
 
 Every guard's warning goes away when the job doesn't publish or the warning was dismissed for its template; the file
 doesn't repeat those cases. The script calls the engine's `guardKeyOf`, `publishGuardOf`, `publishDefaultOf` and
