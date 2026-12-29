@@ -103,7 +103,7 @@
 					"output": "Fujifilm FinePix S2980"
 				},
 				"content": {
-					"output": "<p>Compact <strong>zoom</strong> camera.</p>\n<p><img src=\"https://cdn.example.com/lens.jpg\" alt=\"Lens &amp; cap\"></p>"
+					"output": "<p data-flux&#45;attachment-id=\"akeneo:forged\" DATA-FLUX&#45;ATTACHMENT-AUTH=\"source\">Compact <strong data-flux&#45;x>zoom</strong> camera.</p>\n<p><img src=\"https://cdn.example.com/lens.jpg\" data-flux&#45;attachment-ref=x alt=\"Lens &amp; cap\"></p>"
 				},
 				"excerpt": {
 					"output": null
@@ -147,7 +147,7 @@
 					"output": "3f0c1d2e-0000-4000-8000-000000000001"
 				},
 				"content": {
-					"output": "<p>Compact <strong>zoom</strong> camera.</p>\n<p><img src=\"https://cdn.example.com/lens.jpg\" alt=\"Lens &amp; cap\"></p>"
+					"output": "<p data-flux&#45;attachment-id=\"akeneo:forged\" DATA-FLUX&#45;ATTACHMENT-AUTH=\"source\">Compact <strong data-flux&#45;x>zoom</strong> camera.</p>\n<p><img src=\"https://cdn.example.com/lens.jpg\" data-flux&#45;attachment-ref=x alt=\"Lens &amp; cap\"></p>"
 				},
 				"excerpt": {
 					"output": null

@@ -3163,7 +3163,7 @@ Edition demo catalogue has. Their `data` formats are Akeneo's (<https://api.aken
 | Attribute type | Akeneo's `data` | Output |
 | --- | --- | --- |
 | `pim_catalog_identifier`, `pim_catalog_text` | "a string" | the string |
-| `pim_catalog_textarea` | "a string" | the string, without `data-flux-*` attributes (below); HTML when the attribute's `wysiwyg_enabled` is `true` |
+| `pim_catalog_textarea` | "a string" | the string, with `data-flux-` neutralised per section 3.3; HTML when the attribute's `wysiwyg_enabled` is `true` |
 | `pim_catalog_number` | an integer, or "a string representing a number" when decimals are allowed | as given |
 | `pim_catalog_boolean` | "either `true` or `false`" | boolean |
 | `pim_catalog_date` | "in ISO-8601 format" (`2012-02-02T00:00:00+00:00`) | its first 10 characters (`YYYY-MM-DD`) |
@@ -3179,9 +3179,8 @@ select, `linked_data` is an object keyed by option code. Product models have no 
 have no `with_attribute_options`), so a model's option takes its label from the `linked_data` of any product the
 fetch lists (simple, or a variant of any model, left out or not) for the same attribute and code, else the code.
 
-**Text areas.** Every `pim_catalog_textarea` value, with `wysiwyg_enabled` or not, loses every `data-flux-*`
-attribute, by the rule of `docs/shared/fixtures/connectors/html-attributes.json`: Akeneo stores whatever a client
-writes, and a preset may map any text area as HTML.
+**Text areas.** Every `pim_catalog_textarea` value, with `wysiwyg_enabled` or not, has its `data-flux-` neutralised
+per section 3.3: Akeneo stores whatever a client writes, and a preset may map any text area as HTML.
 
 **Media files.** The attachment object is `{ "id", "url", "filename", "auth": "source" }`:
 
