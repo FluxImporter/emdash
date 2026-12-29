@@ -158,6 +158,11 @@ export type PortableTextImage = {
 	refresh?: string;
 	/** Its `data-flux-attachment-expires` (ISO 8601 with a zone), with an attachment id only. */
 	expiresAt?: string;
+	/**
+	 * Wave 7: its `data-flux-attachment-auth`, kept only when it is exactly `source` and the image
+	 * has an attachment id (template-format.md §12.3).
+	 */
+	auth?: "source";
 };
 
 /** What an image is known by: its attachment's media key, else its URL. */
@@ -168,20 +173,23 @@ export function imageIdentity(image: PortableTextImage): string {
 /**
  * An `<img>`'s attachment data (Wave 3): with a `data-flux-attachment-id` of 1 to 200 characters,
  * its media key, and its `data-flux-attachment-ref` and `data-flux-attachment-expires` when they
- * are valid (`isRefreshRef`, `expiryOf`). Nothing without the id. The attributes are only read:
- * Portable Text keeps no `<img>` attribute, so none is stored.
+ * are valid (`isRefreshRef`, `expiryOf`), and Wave 7's `data-flux-attachment-auth` when it is
+ * exactly `source`. Nothing without the id. The attributes are only read: Portable Text keeps no
+ * `<img>` attribute, so none of them, `data-flux-attachment-auth` included, is stored.
  */
 function attachmentData(
 	element: Element,
-): Pick<PortableTextImage, "key" | "refresh" | "expiresAt"> {
+): Pick<PortableTextImage, "key" | "refresh" | "expiresAt" | "auth"> {
 	const id = attr(element, "data-flux-attachment-id");
 	if (!isAttachmentId(id)) return {};
 	const refresh = attr(element, "data-flux-attachment-ref");
 	const expiresAt = attr(element, "data-flux-attachment-expires");
+	const auth = attr(element, "data-flux-attachment-auth");
 	return {
 		key: attachmentMapKey(id),
 		...(isRefreshRef(refresh) ? { refresh } : {}),
 		...(expiresAt !== null && expiryOf(expiresAt) !== null ? { expiresAt } : {}),
+		...(auth === "source" ? { auth } : {}),
 	};
 }
 

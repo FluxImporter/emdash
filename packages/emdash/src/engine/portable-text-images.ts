@@ -76,7 +76,7 @@ const MAX_CARRIED_FAILURES = 50;
 /**
  * Looks every distinct image of the record's Portable Text up, without the network, as an image
  * request with the image's alt and no `refresh` (an attachment id's key, `expiresAt` and
- * `refreshRef` with it, Wave 3). A lookup error fails the record when the
+ * `refreshRef` with it, Wave 3, and `auth`, Wave 7). A lookup error fails the record when the
  * field's `imageErrors` is `"fail"`; otherwise the image is dropped with an `image_dropped`
  * warning.
  */
@@ -104,6 +104,7 @@ export async function lookupPortableTextImages(
 				refresh: false,
 				...(image.expiresAt === undefined ? {} : { expiresAt: image.expiresAt }),
 				...(image.refresh === undefined ? {} : { refreshRef: image.refresh }),
+				...(image.auth === undefined ? {} : { auth: image.auth }),
 			};
 			const found = await findMedia(deps, cache, ctx, field, request);
 			const failField = failFieldOf(drafts, options, identity);

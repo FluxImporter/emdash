@@ -28,6 +28,11 @@ export type MediaErrorCode =
 export class MediaError extends Error {
 	/** A timeout caused by the caller's deadline, not by the download's own limits. */
 	deadline = false;
+	/**
+	 * The origin (`URL.origin`) of the request that got the final answer, after redirects; set by
+	 * the fetcher, so a `401` can be told from another origin's (template-format.md §12.3 step 6).
+	 */
+	finalOrigin?: string;
 	constructor(
 		readonly code: MediaErrorCode,
 		message: string,
@@ -60,6 +65,11 @@ export type MediaFetchOptions = {
 	/** Validators of the earlier download, for a conditional GET (`refresh`). */
 	etag?: string;
 	lastModified?: string;
+	/**
+	 * Wave 7: the source's `Authorization` header for the URL's origin (template-format.md
+	 * §12.3). `guardedFetch` drops it at the first hop to another origin and never adds it back.
+	 */
+	authorization?: string;
 };
 
 export type MediaFetchResult =
@@ -80,6 +90,15 @@ export interface MediaFetcher {
 	checkHost(url: string): void;
 	/** Throws `MediaError`; a `304` comes back only to a conditional request. */
 	fetch(url: string, o: MediaFetchOptions): Promise<MediaFetchResult>;
+}
+
+/** `new URL(url).origin`, or "" for a URL that doesn't parse (then no origin matches it). */
+function originOf(url: string): string {
+	try {
+		return new URL(url).origin;
+	} catch {
+		return "";
+	}
 }
 
 const tooLarge = (limit: number) =>
@@ -184,15 +203,17 @@ export function createMediaFetcher(
 				limits.headersMs,
 			);
 			const signal = AbortSignal.any([total.signal, untilHeaders.signal]);
+			let finalUrl = url;
 			try {
 				const headers = new Headers({ accept: ACCEPT[o.kind] });
 				if (o.etag !== undefined) headers.set("if-none-match", o.etag);
 				if (o.lastModified !== undefined) headers.set("if-modified-since", o.lastModified);
-				let finalUrl = url;
+				if (o.authorization !== undefined) headers.set("authorization", o.authorization);
 				const response = await guardedFetch(
 					url,
 					{
 						headers,
+						...(o.authorization === undefined ? {} : { credentialHeader: "authorization" }),
 						signal,
 						onRequest: (next) => {
 							finalUrl = next.href;
@@ -241,6 +262,7 @@ export function createMediaFetcher(
 				if (totalFired && deadlineBound && error.code === "media_fetch_failed") {
 					error.deadline = true;
 				}
+				error.finalOrigin ??= originOf(finalUrl);
 				throw error;
 			} finally {
 				clearTimeout(totalTimer);

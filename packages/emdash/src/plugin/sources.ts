@@ -9,6 +9,11 @@ import {
 } from "../emdash/file-uploads.js";
 import { kvCollection } from "../emdash/storage.js";
 import { EmDashUploads, type UploadStorage } from "../emdash/uploads.js";
+import {
+	HEADER_TOKEN_REQUEST_MS,
+	HEADER_WRITE_MARGIN_MS,
+	type HeaderCall,
+} from "../engine/download-auth.js";
 import { type KvCollection, SourceMissingError } from "../engine/ports.js";
 import type { RefreshCall } from "../engine/refresh.js";
 import { sourceSchema } from "../engine/template.js";
@@ -1249,6 +1254,9 @@ interface TokenSourceOptions {
 	now?: () => number;
 	credentials?: CredentialSettings;
 	wait?: boolean;
+	/** A download header call's shorter token request and write margin (Wave 7). */
+	tokenRequestMs?: number;
+	writeMarginMs?: number;
 }
 
 /** The core's token-source dependencies over a provider context's parts (connectors.md §10.5). */
@@ -1267,20 +1275,24 @@ function tokenDeps(
 		...(opts.now ? { now: opts.now } : {}),
 		...(opts.deadline === undefined ? {} : { deadline: opts.deadline }),
 		...(opts.wait === undefined ? {} : { wait: opts.wait }),
+		...(opts.tokenRequestMs === undefined ? {} : { tokenRequestMs: opts.tokenRequestMs }),
+		...(opts.writeMarginMs === undefined ? {} : { writeMarginMs: opts.writeMarginMs }),
 	};
 }
 
 /**
  * A fetch's token source for the stored OAuth credential `name`, carrying its kind and profile:
- * its writes stop by the fetch's deadline.
+ * its writes stop by the fetch's deadline. A download header call's (Wave 7) passes `wait: false`
+ * and its shorter token request and write margin in `extra`.
  */
 function tokenSourceOf(
 	deps: SourceDeps,
 	name: string,
 	credential: Pick<OAuthCredential, "kind" | "profile" | "shop">,
 	deadline: number,
+	extra: Pick<TokenSourceOptions, "wait" | "tokenRequestMs" | "writeMarginMs"> = {},
 ): TokenSource {
-	const opts = { deadline, now: deps.now, credentials: deps.settings };
+	const opts = { deadline, now: deps.now, credentials: deps.settings, ...extra };
 	const context = providerContext(deps.context, deps.net, opts);
 	return createTokenSource(
 		tokenDeps(deps.context, deps.net, () => context, opts),
@@ -1380,6 +1392,64 @@ export async function attachmentRefreshOf(
 	return async (refresh) => {
 		base ??= inputs();
 		return refreshAttachment.call(provider, { ...(await base), refresh });
+	};
+}
+
+/**
+ * The download header call of a source's provider (template-format.md §12.3, connectors.md §3.6,
+ * Wave 7): its `downloadHeaders` with the source's config (a frozen copy), its secrets, a token
+ * source per OAuth credential and a provider context, as `fetch` gets them. Null for a source that
+ * is gone, a URL source, a kind no longer registered or a provider without `downloadHeaders`: no
+ * download carries a header. The secrets are read at the first call, once; a credential that is
+ * gone makes every call throw, which the batch's authoriser keeps as no header. The token sources
+ * are built for each call, with its `tokenDeadline`, `wait: false` (a held lock throws at once)
+ * and a header call's allowance (a 15 s token request, a 5 s write margin). A source with OAuth
+ * credentials but no OAuth extension (Pro inactive), whose fetch would throw `proRequired()`,
+ * answers null without calling the provider.
+ */
+export async function downloadAuthOf(
+	deps: SourceDeps,
+	sourceId: string,
+): Promise<HeaderCall | null> {
+	const row = await deps.sources.get(sourceId);
+	if (!row || isUrlKind(row.kind)) return null;
+	const provider = deps.providers?.get(row.kind as string);
+	const downloadHeaders = provider?.downloadHeaders;
+	if (!provider || typeof downloadHeaders !== "function") return null;
+	const config = row.config ?? {};
+	type Named = { secret: string; name: string; stored: OAuthCredential };
+	let base: Promise<{ secrets: Record<string, string>; oauth: Named[] }> | undefined;
+	const inputs = async () => {
+		const secrets: Record<string, string> = {};
+		const oauth: Named[] = [];
+		for (const [secret, name] of namedCredentials(config)) {
+			const stored = await storedCredential(deps, name);
+			if (isOAuthCredential(stored)) oauth.push({ secret, name, stored });
+			else secrets[secret] = stored.value;
+		}
+		return { secrets, oauth };
+	};
+	return async (origin, fresh, tokenDeadline) => {
+		base ??= inputs();
+		const { secrets, oauth } = await base;
+		if (oauth.length > 0 && !deps.context.oauth) return null;
+		const tokens: Record<string, TokenSource> = {};
+		for (const { secret, name, stored } of oauth) {
+			tokens[secret] = tokenSourceOf(deps, name, stored, tokenDeadline, {
+				wait: false,
+				tokenRequestMs: HEADER_TOKEN_REQUEST_MS,
+				writeMarginMs: HEADER_WRITE_MARGIN_MS,
+			});
+		}
+		return downloadHeaders.call(provider, {
+			config: frozenCopy(config),
+			secrets: { ...secrets },
+			tokens: Object.freeze(tokens),
+			context: providerContext(deps.context, deps.net),
+			origin,
+			fresh,
+			now: deps.now,
+		});
 	};
 }
 

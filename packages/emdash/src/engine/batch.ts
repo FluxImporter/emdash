@@ -24,6 +24,7 @@ import {
 	planRecord,
 	type RecordPlan,
 } from "./diff.js";
+import { batchAuthoriser } from "./download-auth.js";
 import { currentForms, fingerprintsOf, recordMappings, sentForms } from "./fingerprints.js";
 import {
 	JobError,
@@ -2732,6 +2733,14 @@ export async function runBatch(
 	// Wave 3: the job's source provider refreshes expiring attachment links, counted over its batches.
 	const refreshing = await batchRefresher(deps, job);
 	cache.refresher = refreshing?.refresher ?? null;
+	// Wave 7: the job's source provider supplies download headers, once per origin per batch.
+	cache.authoriser = await batchAuthoriser(
+		deps,
+		job,
+		{ now: deps.now, monotonic: deps.monotonic },
+		cache.mediaDeadline,
+		cache.leaseDeadline,
+	);
 	let outcome: Outcome;
 	try {
 		// A rollback reads its original's journal, not a source file (M5a).

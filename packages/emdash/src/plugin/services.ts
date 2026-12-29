@@ -32,6 +32,7 @@ import { mediaMaxBytes, type StartJobInput, type UploadKeeper } from "./service.
 import {
 	assertWholeFeed,
 	attachmentRefreshOf,
+	downloadAuthOf,
 	fetchWarningsFor,
 	formatOfTemplate,
 	hasMissingRule,
@@ -227,7 +228,8 @@ export function buildServices(
 			isEntryHeld(runtime.db, runtime.rooms, collection, entryId, userId),
 		),
 		lookups: new EmDashLookups(ctx.taxonomies, ctx.bylines, runtime),
-		// Media is fetched without credentials, behind the same SSRF guard as URL sources.
+		// Media is fetched behind the same SSRF guard as URL sources, without credentials unless a
+		// source's provider supplies a download header (Wave 7, `downloadAuth` below).
 		media: new EmDashMedia(runtime, actor?.id ?? null, runtime.config.maxUploadSize),
 		mediaFetcher: createMediaFetcher(net, monotonicNow),
 		source: uploads,
@@ -240,6 +242,13 @@ export function buildServices(
 			(p) => typeof p.refreshAttachment === "function",
 		)
 			? { attachmentRefresh: (sourceId: string) => attachmentRefreshOf(sources, sourceId) }
+			: {}),
+		// Wave 7: a job's source provider supplies the header for media that needs its credentials.
+		// Without any provider that can, no batch reads its source row for it.
+		...([...(sources.providers?.values() ?? [])].some(
+			(p) => typeof p.downloadHeaders === "function",
+		)
+			? { downloadAuth: (sourceId: string) => downloadAuthOf(sources, sourceId) }
 			: {}),
 	};
 	const xlsx: XlsxStaging = {

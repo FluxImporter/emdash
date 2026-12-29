@@ -1297,6 +1297,7 @@ export async function applyTemplate(
 				refresh: reader.refresh,
 				...(source.expiresAt === undefined ? {} : { expiresAt: source.expiresAt }),
 				...(source.refresh === undefined ? {} : { refreshRef: source.refresh }),
+				...(source.auth === undefined ? {} : { auth: source.auth }),
 			};
 		} else data[field] = result.value;
 	}
