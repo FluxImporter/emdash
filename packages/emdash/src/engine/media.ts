@@ -579,20 +579,20 @@ export async function obtainMedia(
 	const authoriser = sourceAuth ? cache.authoriser : null;
 	let url = request.url;
 	let asked = false;
-	/** Whether `url` is a fresh link from a refresh (downloaded even on a refused origin). */
-	let refreshed = false;
+	/**
+	 * Whether `url` came from the refresh after a failed status: the one URL downloaded, once and
+	 * without a header, on a refused origin (§12.3 step 6). The refresh before the download doesn't
+	 * set it, so its URL on a refused origin fails at once with no request.
+	 */
+	let refreshedAfterStatus = false;
 	const expiry = request.expiresAt === undefined ? null : expiryOf(request.expiresAt);
 	if (refresher && ref !== undefined && expiry !== null && expiry - deps.now() < REFRESH_LEAD_MS) {
 		asked = true;
-		const fresh = await freshUrl(deps, refresher, ref);
-		if (fresh !== null) {
-			url = fresh;
-			refreshed = true;
-		}
+		url = (await freshUrl(deps, refresher, ref)) ?? url;
 	}
 	for (;;) {
 		try {
-			return await withHeader(url, refreshed);
+			return await withHeader(url, refreshedAfterStatus);
 		} catch (e) {
 			// A download cut short by the batch's deadline is not the file's fault: the next batch retries.
 			if (e instanceof MediaError && e.deadline && !first) throw new MediaDeferred();
@@ -605,7 +605,7 @@ export async function obtainMedia(
 				const fresh = await freshUrl(deps, refresher, ref);
 				if (fresh !== null) {
 					url = fresh;
-					refreshed = true;
+					refreshedAfterStatus = true;
 					continue;
 				}
 			}
@@ -644,8 +644,9 @@ export async function obtainMedia(
 	 * Downloads `from` with the source's header when the request needs one (template-format.md
 	 * §12.3): none without an authoriser or when it has none for the origin. After a `401` from the
 	 * header's own origin, one fresh header and one more download; a second `401` refuses the
-	 * origin. A refused origin makes no request and counts as a `401`, except for a refreshed link
-	 * (`refreshedLink`), downloaded once without the header. A header that can't be had now defers.
+	 * origin. A refused origin makes no request and counts as a `401`, except for the link from the
+	 * refresh after a failed status (`refreshedLink`), downloaded once without the header. A header
+	 * that can't be had now defers.
 	 */
 	async function withHeader(
 		from: string,

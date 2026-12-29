@@ -125,9 +125,12 @@ header, a stored token nor the thrown error's message leaves the authoriser.
   re-ask answers `null`, throws, is malformed or is past the cap (`401-fresh-null-refuses`, `cap-then-fresh-refuses`),
   the origin is refused for the batch. A refused origin counts as a `401` received without a request: a later download
   to it makes no request and no call, and fails `media_http_error` with the credentials sentence
-  (`401-reask-once-per-origin`). An attachment with a `refresh` reference still gets its one Wave 3 refresh, and the
-  refreshed URL is downloaded once, without a header if it is on a refused origin (`401-refused-refresh-same-origin`,
-  `401-fresh-null-refuses`), or asked for as any URL if it isn't (`401-header-then-refresh`).
+  (`401-reask-once-per-origin`). An attachment with a `refresh` reference still gets its one Wave 3 refresh after the
+  status, and that refreshed URL is downloaded once, without a header if it is on a refused origin
+  (`401-refused-refresh-same-origin`, `401-fresh-null-refuses`), or asked for as any URL if it isn't
+  (`401-header-then-refresh`). Only that URL is exempt: a URL from the refresh before the download (an `expiresAt`
+  within 300 s) on a refused origin fails at once, with no request and no second refresh
+  (`refused-origin-early-refresh`).
 - **A `401` without a header** (the hook answered `null`, threw, or there is no hook) is not re-asked: the credentials
   sentence (`message-fixed-text`, `no-hook-401`).
 - **A `403`** fails its field with the permission sentence and doesn't refuse the origin: the next download still gets
@@ -182,7 +185,8 @@ and, from the contract's first review, `token-expired-refreshes`, `token-expired
 `401-fresh-null-refuses`, `401-header-then-refresh-fails`, `bad-value-non-ascii`, `redirect-downgrade-drops`,
 `refresh-hit-conditional`, `403-then-refresh`, `403-then-refresh-404`, `404-expired-sentence`, `expires-at-malformed`,
 `cap-then-fresh-refuses`, `no-hook-401`, `url-source-job`, and, from its second review,
-`token-fresh-call-media-deadline` and `token-busy-message-not-kept`.
+`token-fresh-call-media-deadline` and `token-busy-message-not-kept`, and, from the EmDash core's review (Task 6),
+`refused-origin-early-refresh`.
 
 ## The check
 

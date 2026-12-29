@@ -66,8 +66,8 @@ export interface DownloadAuthoriser {
 	isRefused(url: string): boolean;
 }
 
-/** Visible ASCII, space and tab, 1 to 8,192 of them, without space or tab at either end. */
-const HEADER_VALUE = /^[\x20-\x7E\t]{1,8192}$/;
+/** Visible ASCII, space and tab, 1 to `MAX_AUTHORIZATION_LENGTH` of them. */
+const HEADER_VALUE = new RegExp(`^[\\x20-\\x7E\\t]{1,${MAX_AUTHORIZATION_LENGTH}}$`);
 
 /**
  * `value` as a header the core sends, or null: an object whose `authorization` is a well-formed
@@ -87,16 +87,15 @@ export function wellFormedHeader(value: unknown): DownloadHeaders | null {
 }
 
 /**
- * Whether `e`, or an error it names as its `cause`, is a token source's "not now": the busy or
- * too-late refusal its token source marks (`plugin/oauth/tokens.ts`, `tokenBusy`, `tokenTooLate`).
+ * Whether `e` is a token source's "not now": the busy or too-late refusal its token source marks
+ * (`plugin/oauth/tokens.ts`, `tokenBusy`, `tokenTooLate`). Only the error itself counts, as on
+ * WordPress: connectors pass it through unchanged (connectors.md §3.6), so a wrapped one is any
+ * other throw, cached as no header.
  */
 export function isTokenWait(e: unknown): boolean {
-	for (let at = e, depth = 0; typeof at === "object" && at !== null && depth < 5; depth++) {
-		const marks = at as { tokenBusy?: unknown; tokenTooLate?: unknown; cause?: unknown };
-		if (marks.tokenBusy === true || marks.tokenTooLate === true) return true;
-		at = marks.cause;
-	}
-	return false;
+	if (typeof e !== "object" || e === null) return false;
+	const marks = e as { tokenBusy?: unknown; tokenTooLate?: unknown };
+	return marks.tokenBusy === true || marks.tokenTooLate === true;
 }
 
 /** `new URL(url).origin`: scheme, lower-cased host, and the port when not the default. */
@@ -192,11 +191,12 @@ export async function batchAuthoriser(
 				refused.add(origin);
 				return null;
 			}
-			if (!first && left() < MEDIA_MIN_LEFT_MS) throw new MediaAuthDeferred();
+			// Past the cap no call would be made, so the time rule doesn't apply (§12.3 step 7).
 			if (calls >= MAX_HEADER_CALLS) {
 				if (fresh) refused.add(origin);
 				return null;
 			}
+			if (!first && left() < MEDIA_MIN_LEFT_MS) throw new MediaAuthDeferred();
 			const answer = await callFor(origin, fresh);
 			if (fresh) {
 				freshAsked.add(origin);

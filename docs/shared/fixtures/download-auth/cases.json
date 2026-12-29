@@ -5136,5 +5136,83 @@
 				}
 			]
 		}
+	},
+	{
+		"name": "refused-origin-early-refresh",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "source",
+				"expiresAt": "2026-12-29T12:01:00.000Z",
+				"refresh": "ref-2"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			}
+		],
+		"refresh": [
+			{
+				"url": "https://pim.example.com/media/2-fresh.jpg",
+				"expiresAt": "2026-12-29T13:00:00.000Z"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-2"
+				}
+			],
+			"hookCalls": 2,
+			"refreshCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				},
+				{
+					"id": "a2",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				}
+			]
+		}
 	}
 ]

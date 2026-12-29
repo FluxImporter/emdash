@@ -4917,8 +4917,9 @@ files.set("agent-tools.json", json({ tools: agentTools }));
 //   slug; slugify; empty_slug when nothing is left);
 // - `publishedAt`: the UTC instant, empty, or the record's error code, and `noTimezone`;
 // - `fields`: each role's value as fieldConverter converts it with no target (value-cases.json;
-//   Portable Text is the text before its conversion, media the request's URL and key), and for
-//   an image mapping with `alt`, the alt text as altConverter reads it, under `alt`;
+//   Portable Text is the text before its conversion, media the whole request: `url`, `key` and,
+//   when present, `filename`, `expiresAt`, `refresh` and `auth`), and for an image mapping with
+//   `alt`, the alt text as altConverter reads it, under `alt`;
 // - `taxonomies`: each taxonomy role's terms, as term paths: split on `hierarchy` when the
 //   mapping sets one (as in a hierarchical taxonomy), else whole (as in a flat one).
 // Each value is `{ output }` or `{ error: { code } }`, as in value-cases.json.

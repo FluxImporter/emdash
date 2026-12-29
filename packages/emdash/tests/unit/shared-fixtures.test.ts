@@ -1415,6 +1415,7 @@ const DOWNLOAD_AUTH_CASES = [
 	"url-source-job",
 	"token-fresh-call-media-deadline",
 	"token-busy-message-not-kept",
+	"refused-origin-early-refresh",
 ];
 
 describe("download-auth/ (Wave 7: authenticated media downloads)", () => {

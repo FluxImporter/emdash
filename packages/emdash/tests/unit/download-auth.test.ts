@@ -492,8 +492,8 @@ afterEach(() => {
 });
 
 describe("download-auth shared cases", () => {
-	it("has the 51 cases", () => {
-		expect(downloadAuthCases).toHaveLength(51);
+	it("has the 52 cases", () => {
+		expect(downloadAuthCases).toHaveLength(52);
 	});
 	for (const c of downloadAuthCases) {
 		it(`download-auth: ${c.name}`, async () => {
@@ -626,18 +626,21 @@ describe("the batch's authoriser", () => {
 			MediaAuthDeferred,
 		);
 		expect(calls).toBe(2);
-		// A token error wrapped as another error's cause still counts.
+		// Only the token source's own error counts, as on WordPress: one a connector wrapped as
+		// another error's cause is any other throw, cached as no header.
+		let wrappedCalls = 0;
 		const wrapped = {
 			downloadAuth: async (): Promise<HeaderCall> => async () => {
+				wrappedCalls++;
 				throw new Error("wrapped", {
 					cause: Object.assign(new Error("busy"), { tokenBusy: true }),
 				});
 			},
 		};
 		const again = await batchAuthoriser(wrapped, job(), clock, 1e9, 1e9);
-		await expect(again.headerFor("https://pim.example.com/a.jpg")).rejects.toBeInstanceOf(
-			MediaAuthDeferred,
-		);
+		expect(await again.headerFor("https://pim.example.com/a.jpg")).toBeNull();
+		expect(await again.headerFor("https://pim.example.com/b.jpg")).toBeNull();
+		expect(wrappedCalls).toBe(1);
 	});
 
 	it("stops calling at MAX_HEADER_CALLS", async () => {
@@ -652,6 +655,48 @@ describe("the batch's authoriser", () => {
 		for (let i = 0; i < MAX_HEADER_CALLS + 5; i++)
 			await auth.headerFor(`https://h${i}.example.com/`);
 		expect(calls).toBe(MAX_HEADER_CALLS);
+	});
+
+	it("past the cap answers null with less than 5 s left, instead of deferring", async () => {
+		let calls = 0;
+		const deps = {
+			downloadAuth: async (): Promise<HeaderCall> => async () => {
+				calls++;
+				return { authorization: "Bearer test-download-token-1" };
+			},
+		};
+		const steady = { t: 0 };
+		const clock = { now: () => 0, monotonic: () => steady.t };
+		const auth = await batchAuthoriser(deps, job(), clock, 100_000, 1e9);
+		for (let i = 0; i < MAX_HEADER_CALLS; i++) await auth.headerFor(`https://h${i}.example.com/`);
+		expect(calls).toBe(MAX_HEADER_CALLS);
+		steady.t = 100_000 - 4_999;
+		// Under the cap this would defer; past it no call would be made, so no time is needed.
+		expect(await auth.headerFor("https://late.example.com/")).toBeNull();
+		// A fresh ask past the cap refuses its origin, also without deferring.
+		expect(await auth.headerFor("https://h0.example.com/", true)).toBeNull();
+		expect(auth.isRefused("https://h0.example.com/x")).toBe(true);
+		expect(calls).toBe(MAX_HEADER_CALLS);
+	});
+
+	it("defers a call under the cap with less than 5 s left, except for the batch's first download", async () => {
+		let calls = 0;
+		const deps = {
+			downloadAuth: async (): Promise<HeaderCall> => async () => {
+				calls++;
+				return { authorization: "Bearer test-download-token-1" };
+			},
+		};
+		const clock = { now: () => 0, monotonic: () => 100_000 - 4_999 };
+		const auth = await batchAuthoriser(deps, job(), clock, 100_000, 1e9);
+		await expect(auth.headerFor("https://a.example.com/")).rejects.toBeInstanceOf(
+			MediaAuthDeferred,
+		);
+		expect(calls).toBe(0);
+		expect(await auth.headerFor("https://a.example.com/", false, true)).toBe(
+			"Bearer test-download-token-1",
+		);
+		expect(calls).toBe(1);
 	});
 });
 
