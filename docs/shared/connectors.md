@@ -3418,7 +3418,9 @@ A `403`'s reason is read where section 2.6 reads it: `reason` of the `error.deta
 fetch while the total allows, then `RATE_LIMITED`. A `5xx` is retried once after 2 s, then `CONNECT_FAILED`. Any other
 answer a section doesn't name is `CONNECT_FAILED` naming the host and the status. A download whose `Content-Length`
 differs from the listed size, or whose body ends at another length, is `CONNECT_FAILED`: "the file changed since it
-was listed". Upstream text goes through `quoteSafely`, cut to 500 characters.
+was listed". An answer with a `Content-Encoding` other than `identity` is the exception: its body is decoded as it
+arrives, so its `Content-Length` is ignored and only the decoded bytes are counted. Upstream text goes through
+`quoteSafely`, cut to 500 characters.
 
 **Resuming a download** (all three drives, WordPress only: EmDash downloads in one fetch). WordPress downloads in
 resumable steps, as S3 does (section 2.9): a step that ends mid-file keeps what it wrote.
@@ -3431,7 +3433,8 @@ resumable steps, as S3 does (section 2.9): a step that ends mid-file keeps what 
 - With the same version it asks for the rest with `Range: bytes=<written>-`, on the request that returns the bytes:
   Drive's `files.get` and its redirect target, Dropbox's download, OneDrive's download URL. A `200` restarts the file
   from 0 with that answer. A `206` whose `Content-Range` is `bytes <written>-<size - 1>/<size>` is appended, its
-  `Content-Length`, when present, being `size - written`; any other `206` is `CONNECT_FAILED`.
+  `Content-Length`, when present, being `size - written`; any other `206` is `CONNECT_FAILED`. So is a `206` with a
+  `Content-Encoding` other than `identity`: its range counts the encoded bytes, which can't be appended.
 - With another version it drops what it wrote and downloads from 0, without `Range`, with the size just read (refused
   with `TOO_LARGE` when over the limit), and records that file's state. A second change is `CONNECT_FAILED`: "the file
   changed again during the download". Bytes written under one version are never joined to another's.
@@ -5346,7 +5349,8 @@ Wave 7 adds (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations
 
 - **D69 A drive's listed size is the known length.** Google Drive, Dropbox and OneDrive stream with the size their
   listing gave. A `Content-Length` must equal it, and without one the bytes are counted and must end at exactly that
-  size, so nothing depends on whether a provider sends the header.
+  size, so nothing depends on whether a provider sends the header. A compressed answer's `Content-Length` counts
+  other bytes than the decoded ones, so it is ignored.
 - **D70 Drive's download redirect is followed once, without the token.** Google's pages don't say whether
   `files.get?alt=media` answers directly or redirects, so both are handled. A `3xx`'s `Location` is fetched once
   through the core's guarded fetch with no `Authorization` header, and a second `3xx` is `CONNECT_FAILED`. This is the
