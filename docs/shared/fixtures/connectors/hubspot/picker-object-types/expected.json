@@ -1,0 +1,20 @@
+{
+	"items": [
+		{
+			"value": "products",
+			"label": "Products"
+		},
+		{
+			"value": "companies",
+			"label": "Companies"
+		},
+		{
+			"value": "2-3465404",
+			"label": "Cars"
+		},
+		{
+			"value": "2-3465405",
+			"label": "courses"
+		}
+	]
+}

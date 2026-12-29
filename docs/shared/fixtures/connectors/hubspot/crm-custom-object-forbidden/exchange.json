@@ -1,0 +1,42 @@
+{
+	"config": {
+		"mode": "crm",
+		"objectType": "Cars"
+	},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/crm/v3/objects/Cars",
+			"query": [
+				[
+					"limit",
+					"10"
+				],
+				[
+					"archived",
+					"false"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"status": "error",
+					"message": "This app hasn't been granted all required scopes to make this call.",
+					"correlationId": "c033cdaa-2c40-4a64-ae48-b4cec88dad24",
+					"category": "MISSING_SCOPES"
+				}
+			}
+		}
+	]
+}

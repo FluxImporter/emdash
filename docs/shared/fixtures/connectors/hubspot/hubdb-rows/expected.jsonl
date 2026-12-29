@@ -1,0 +1,2 @@
+{"_id":"170000000001","_type":"hubdb-row","_locale":null,"_createdAt":"2026-11-01T09:00:00.000Z","_updatedAt":"2026-11-11T09:00:00.000Z","_publishedAt":null,"path":"row-1","name":"Row 1","role":"Designer","floor":2,"bio":"<p>Ada draws lamps.</p>","profile":"https://www.example.com/team/ada","name_2":"Ada Martin"}
+{"_id":"170000000002","_type":"hubdb-row","_locale":null,"_createdAt":"2026-11-02T09:00:00.000Z","_updatedAt":"2026-11-12T09:00:00.000Z","_publishedAt":null,"path":"","name":null,"role":"Engineer","floor":null,"bio":null,"profile":null,"name_2":null}

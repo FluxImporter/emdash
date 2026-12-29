@@ -1,0 +1,52 @@
+{
+	"config": {},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"picker": "pro/hubspot/object-types",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/crm-object-schemas/v3/schemas",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"results": [
+						{
+							"id": "3465404",
+							"objectTypeId": "2-3465404",
+							"name": "cars",
+							"fullyQualifiedName": "p62515_cars",
+							"labels": {
+								"singular": "Car",
+								"plural": "Cars"
+							},
+							"properties": [],
+							"requiredProperties": [],
+							"associations": []
+						},
+						{
+							"id": "3465405",
+							"objectTypeId": "2-3465405",
+							"name": "courses",
+							"fullyQualifiedName": "p62515_courses",
+							"labels": {},
+							"properties": [],
+							"requiredProperties": [],
+							"associations": []
+						}
+					]
+				}
+			}
+		}
+	]
+}

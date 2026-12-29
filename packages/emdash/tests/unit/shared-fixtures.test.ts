@@ -2015,7 +2015,7 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 	});
 });
 
-/** The Wave 6 preset samples (design appendix §6.3): connector outputs, one JSON object a line. */
+/** The connector preset samples (Wave 6 §6.3, Wave 7 §7): outputs, one JSON object a line. */
 const WAVE_6_SAMPLES = [
 	"contentful-blog",
 	"contentful-custom",
@@ -2028,6 +2028,7 @@ const WAVE_6_SAMPLES = [
 	"ghost-pages",
 	"ghost-members-hidden",
 	"ghost-single-public-tag",
+	"hubspot-blog-posts",
 	"not-a-cms",
 ];
 
@@ -2052,7 +2053,7 @@ const presetFile = (id: string) =>
 		variants: { template: { fields: Record<string, { expr?: string; from?: string }> } }[];
 	};
 
-describe("presets/ (Wave 6: Contentful, Sanity, Strapi, Ghost samples)", () => {
+describe("presets/ (Contentful, Sanity, Strapi, Ghost, HubSpot samples)", () => {
 	it("holds the listed .jsonl samples, each with its expected file", () => {
 		const names = readdirSync(new URL("presets/", fixtures));
 		const samples = names.filter((n) => n.endsWith(".jsonl")).map((n) => n.replace(/\.jsonl$/, ""));
@@ -2111,9 +2112,9 @@ describe("presets/ (Wave 6: Contentful, Sanity, Strapi, Ghost samples)", () => {
 		}
 	});
 
-	it("not-a-cms gives PRESET_NO_MATCH for each of the four", () => {
+	it("not-a-cms gives PRESET_NO_MATCH for each of the five", () => {
 		expect(readSample("not-a-cms")).toEqual(
-			["contentful", "sanity", "strapi", "ghost"].map((preset) => ({
+			["contentful", "sanity", "strapi", "ghost", "hubspot"].map((preset) => ({
 				preset,
 				error: "PRESET_NO_MATCH",
 			})),

@@ -1,0 +1,182 @@
+{
+	"config": {},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"previous": {
+		"at": "2026-11-30T12:00:00.000Z",
+		"sha256": "9d5ed678fe57bcca610140957afab571d2e4f5a1c2b3d4e5f60718293a4b5c6d",
+		"state": {
+			"mode": "blog",
+			"updated": "2026-11-22T10:15:00.000Z",
+			"fullAt": "2026-11-30T12:00:00.000Z"
+		}
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/blogs/authors",
+			"query": [
+				[
+					"limit",
+					"100"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"results": [
+						{
+							"id": "4183274253",
+							"fullName": "Ada Martin",
+							"displayName": "Ada Martin",
+							"name": "Ada Martin",
+							"email": "ada@example.com",
+							"slug": "ada-martin",
+							"language": "",
+							"translatedFromId": 0,
+							"created": "2026-01-10T08:00:00.000Z",
+							"updated": "2026-01-10T08:00:00.000Z",
+							"deletedAt": "1970-01-01T00:00:00Z"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/blogs/tags",
+			"query": [
+				[
+					"limit",
+					"100"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"results": [
+						{
+							"id": "12345678901",
+							"name": "Lamps",
+							"slug": "lamps",
+							"language": "",
+							"translatedFromId": 0,
+							"created": "2026-01-10T08:00:00.000Z",
+							"updated": "2026-01-10T08:00:00.000Z",
+							"deletedAt": "1970-01-01T00:00:00Z"
+						},
+						{
+							"id": "12345678902",
+							"name": "Desks",
+							"slug": "desks",
+							"language": "",
+							"translatedFromId": 0,
+							"created": "2026-01-10T08:00:00.000Z",
+							"updated": "2026-01-10T08:00:00.000Z",
+							"deletedAt": "1970-01-01T00:00:00Z"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/blogs/posts",
+			"query": [
+				[
+					"limit",
+					"20"
+				],
+				[
+					"state",
+					"PUBLISHED"
+				],
+				[
+					"archived",
+					"false"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"total": 2,
+					"results": [
+						{
+							"id": "184993428781",
+							"slug": "blog/post-1",
+							"state": "PUBLISHED",
+							"currentState": "PUBLISHED",
+							"name": "Post 1",
+							"authorName": "Sam Publisher",
+							"blogAuthorId": "4183274253",
+							"tagIds": [
+								12345678901
+							],
+							"language": "en",
+							"translatedFromId": "",
+							"htmlTitle": "Post 1 | Example blog",
+							"metaDescription": "About post 1.",
+							"postBody": "<p>Body 1.</p>",
+							"postSummary": "<p>Summary 1.</p>",
+							"useFeaturedImage": false,
+							"featuredImage": "",
+							"featuredImageAltText": "",
+							"url": "https://www.example.com/blog/post-1",
+							"created": "2026-11-01T09:00:00.000Z",
+							"updated": "2026-11-21T10:15:00.000Z",
+							"publishDate": "2026-11-01T09:30:00.000Z"
+						},
+						{
+							"id": "184993428782",
+							"slug": "blog/post-2",
+							"state": "PUBLISHED",
+							"currentState": "PUBLISHED",
+							"name": "Post 2",
+							"authorName": "Sam Publisher",
+							"blogAuthorId": "4183274253",
+							"tagIds": [
+								12345678901
+							],
+							"language": "en",
+							"translatedFromId": "",
+							"htmlTitle": "Post 2 | Example blog",
+							"metaDescription": "About post 2.",
+							"postBody": "<p>Body 2.</p>",
+							"postSummary": "<p>Summary 2.</p>",
+							"useFeaturedImage": false,
+							"featuredImage": "",
+							"featuredImageAltText": "",
+							"url": "https://www.example.com/blog/post-2",
+							"created": "2026-11-02T09:00:00.000Z",
+							"updated": "2026-11-22T10:15:00.000Z",
+							"publishDate": "2026-11-02T09:30:00.000Z"
+						}
+					]
+				}
+			}
+		}
+	]
+}

@@ -1,0 +1,3 @@
+{"_id":"90000000001","_type":"products","_locale":null,"_createdAt":"2026-11-01T09:00:00.000Z","_updatedAt":"2026-11-11T09:00:00.000Z","_publishedAt":null,"name":"Lamp 1"}
+{"_id":"90000000002","_type":"products","_locale":null,"_createdAt":"2026-11-02T09:00:00.000Z","_updatedAt":"2026-11-12T09:00:00.000Z","_publishedAt":null,"name":"Lamp 2"}
+{"_id":"90000000003","_type":"products","_locale":null,"_createdAt":"2026-11-03T09:00:00.000Z","_updatedAt":"2026-11-13T09:00:00.000Z","_publishedAt":null,"name":"Lamp 3"}

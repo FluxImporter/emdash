@@ -1,7 +1,7 @@
 # Connector fixtures
 
 Recorded API exchanges for the HTTPS connectors (`docs/shared/connectors.md` §2.6, §2.7, §2.9 to §2.11, §2.14 to
-§2.18, §3.3 to §3.5 and §4), and what each fetch must give, plus the rich-text cases in `../rich-text/` (below).
+§2.18, §2.25, §3.3 to §3.5 and §4), and what each fetch must give, plus the rich-text cases in `../rich-text/` (below).
 **They are hand-written and normative**, like the preset files: nothing generates them, and `shared-fixtures.mjs`
 neither compares nor removes them. Its `--check` checks their shape only: every `exchange.json` is valid JSON; every
 `notion-blocks/<case>.json` has its `<case>.html` (and the other way round); every `../rich-text/<kind>/<case>.json`
@@ -38,6 +38,7 @@ contentful/<case>/exchange.json, expected.*            (Wave 6, below)
 sanity/<case>/exchange.json, expected.*
 strapi/<case>/exchange.json, expected.*
 ghost/<case>/exchange.json, expected.*
+hubspot/<case>/exchange.json, expected.*              (Wave 7, below)
 ghost-jwt.json                                         the Ghost Admin token vector
 ../rich-text/contentful/<case>.json, <case>.html       Wave 6 rich text (below)
 ../rich-text/sanity/<case>.json, <case>.html
@@ -183,6 +184,22 @@ layout above as it is. Their conventions:
   `ghost/jwt-echo-withheld`; no Content key in the message of `ghost/redirect-key-withheld` or `ghost/guard-refused`
   (EmDash's guard names only the host; WordPress's `HostGuard` message is held to the same rule); no e-mail address in any
   Ghost output.
+
+#### Wave 7: HubSpot
+
+HubSpot's cases (`hubspot/`, `connectors.md` §2.25) add no key.
+
+- **Doc-derived.** No HubSpot account existed when they were written: every recording is built from HubSpot's public API
+  reference and guide pages (`connectors.md` §2.25.1), not captured from the service. They are re-recorded from a
+  developer test account at the article capture, with the token replaced by the test value. Until then treat a response
+  body as the documented shape, not as proof of it. The `403` and `404` bodies follow the references' error schema with
+  made-up messages, and the `FILE` value's shape isn't documented (`connectors.md` §2.25.4).
+- **Clock and credentials.** The clock is `2026-12-01T12:00:00.000Z` and the token `test-hubspot-token`, which
+  `requests[].headers` pins on every request but the public table's.
+- **Pacing is pinned in `paced-100-ms`.** Every request after the first has `wait` `{ "min": 100, "max": 100 }`: the
+  100 ms the connector keeps between requests (`connectors.md` §2.25.3).
+- **What a case can't say.** Each suite also checks: no `authorization` header in `hubdb-public-portal`, and no e-mail
+  address in any blog output, and no post's password in any output or message.
 
 ### `expected.*`
 

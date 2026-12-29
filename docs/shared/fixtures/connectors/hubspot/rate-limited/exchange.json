@@ -1,0 +1,86 @@
+{
+	"config": {
+		"mode": "crm",
+		"objectType": "products"
+	},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/crm/v3/objects/products",
+			"query": [
+				[
+					"limit",
+					"10"
+				],
+				[
+					"archived",
+					"false"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json;charset=utf-8",
+					"retry-after": "2"
+				},
+				"body": {
+					"status": "error",
+					"message": "You have reached your ten_secondly_rolling limit.",
+					"errorType": "RATE_LIMIT",
+					"correlationId": "c033cdaa-2c40-4a64-ae48-b4cec88dad24",
+					"policyName": "TEN_SECONDLY_ROLLING",
+					"requestId": "3d3e35b7-0dae-4b9f-a6e3-9c230cbcf8dd"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/crm/v3/objects/products",
+			"query": [
+				[
+					"limit",
+					"10"
+				],
+				[
+					"archived",
+					"false"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"wait": {
+				"min": 2000,
+				"max": 2000
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"results": [
+						{
+							"id": "90000000001",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-11T09:00:00.000Z",
+							"archived": false,
+							"properties": {
+								"name": "Lamp 1"
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}

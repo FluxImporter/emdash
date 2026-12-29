@@ -1,0 +1,128 @@
+{
+	"config": {
+		"mode": "hubdb",
+		"table": "offices",
+		"portalId": "62515"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables/offices",
+			"query": [
+				[
+					"portalId",
+					"62515"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"id": "5510001",
+					"name": "offices",
+					"label": "offices",
+					"columns": [
+						{
+							"id": "1",
+							"name": "city",
+							"label": "city",
+							"type": "TEXT",
+							"description": "",
+							"deleted": false
+						}
+					],
+					"columnCount": 1,
+					"published": true,
+					"allowPublicApiAccess": true,
+					"createdAt": "2026-10-01T08:00:00.000Z",
+					"updatedAt": "2026-11-01T08:00:00.000Z"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables/offices/rows",
+			"query": [
+				[
+					"portalId",
+					"62515"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"total": 1,
+					"type": "STREAMING",
+					"results": [
+						{
+							"id": "170000000001",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-11T09:00:00.000Z",
+							"publishedAt": "2026-11-20T09:00:00.000Z",
+							"path": "row-1",
+							"name": "Row 1",
+							"childTableId": "0",
+							"values": {
+								"city": "Cluj"
+							}
+						}
+					],
+					"paging": {
+						"next": {
+							"after": "MQ%3D%3D",
+							"link": "https://api.hubapi.com/cms/v3/hubdb/tables/offices/rows?after=MQ%253D%253D"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables/offices/rows",
+			"query": [
+				[
+					"portalId",
+					"62515"
+				],
+				[
+					"after",
+					"MQ%3D%3D"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"total": 1,
+					"type": "STREAMING",
+					"results": [
+						{
+							"id": "170000000002",
+							"createdAt": "2026-11-02T09:00:00.000Z",
+							"updatedAt": "2026-11-12T09:00:00.000Z",
+							"publishedAt": "2026-11-20T09:00:00.000Z",
+							"path": "row-2",
+							"name": "Row 2",
+							"childTableId": "0",
+							"values": {
+								"city": "Lyon"
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}
