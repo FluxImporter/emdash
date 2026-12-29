@@ -171,8 +171,13 @@ each platform:
   media deadline for later ones, each capped at the step's stop point (its lease's end less `LEASE_MARGIN_SECONDS`).
   `OAuthTokenSource`'s deadline is a constructor argument, so they are built for each header call. `OAuthTokenSource`
   already yields on a held lock (`ProviderError::waiting`). Its `TOKEN_REQUEST_SECONDS` only feeds the threshold: the
-  token request's own 30 s is Flux Importer Pro's (`TokenRequests::TOKEN_REQUEST_SECONDS`), so the 15 s cut-off needs
-  a time limit passed to the protocol's `refresh()` and `clientCredentials()` (Task 7, with a Pro change).
+  token request's own 30 s is Flux Importer Pro's (`TokenRequests::TOKEN_REQUEST_SECONDS`). `OAuthProtocol`'s
+  signatures don't change (an older Pro's `Protocol` implements them and would fail to load against a new parameter).
+  Instead the free plugin adds a separate optional interface, `TimeLimitedOAuthProtocol`, with `refreshWithin(...,
+  int $timeoutSeconds)` and `clientCredentialsWithin(..., int $timeoutSeconds)`. A header call's token source uses
+  them, passing 15, when its protocol is an `instanceof` that interface, which a newer Pro's is; otherwise it calls
+  `refresh()` and `clientCredentials()` as a fetch does. With an older Pro a header call's token request can then run
+  30 s, past the 20 s allowance; at worst that costs a deferral, which is accepted.
 
 **`fresh`.** The core calls with `fresh: true` only on its one re-ask per origin per batch, after the provider's header
 got a `401` from that origin. The provider drops whatever it would reuse first (`invalidate()`, or its own cached
@@ -217,7 +222,8 @@ For each media download in a real run (never a dry run, which downloads nothing,
    - **The token sources' allowance and deadline.** The token sources a header call uses have a shorter token-request
      allowance than a fetch's: a 15 s token request and a 5 s write margin, 20 s in all (`HEADER_TOKEN_ALLOWANCE_MS =
      20_000` on EmDash, `DownloadAuthoriser::TOKEN_ALLOWANCE_SECONDS = 20` on WordPress), so they refuse a refresh only
-     with less than 20 s to their deadline, not 40 s, and the token request itself is cut off after 15 s. They are built
+     with less than 20 s to their deadline, not 40 s, and the token request itself is cut off after 15 s (on WordPress
+     by a Flux Importer Pro whose protocol implements `TimeLimitedOAuthProtocol`, `connectors.md` §3.6). They are built
      for each header call, with that call's deadline. The first header call of a batch (step) gets the deadline
      `max(media deadline, now + 20 s + 2 s)`: the 2 s (`HEADER_TOKEN_MARGIN_MS = 2_000` on EmDash,
      `DownloadAuthoriser::TOKEN_MARGIN_SECONDS = 2` on WordPress) cover what the call does before its token source

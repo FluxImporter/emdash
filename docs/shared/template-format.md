@@ -1408,7 +1408,8 @@ which downloads nothing, and never a rollback):
    - **The token sources' allowance and deadline.** The token sources a header call uses have a shorter token-request
      allowance than a fetch's: a 15 s token request and a 5 s write margin, 20 s in all (`HEADER_TOKEN_ALLOWANCE_MS =
      20_000` on EmDash, `DownloadAuthoriser::TOKEN_ALLOWANCE_SECONDS = 20` on WordPress), so they refuse a refresh only
-     with less than 20 s to their deadline, not 40 s, and the token request itself is cut off after 15 s. They are built
+     with less than 20 s to their deadline, not 40 s, and the token request itself is cut off after 15 s (on WordPress
+     by a Flux Importer Pro whose protocol implements `TimeLimitedOAuthProtocol`, `connectors.md` §3.6). They are built
      for each header call, with that call's deadline. The first header call of a batch (step) gets the deadline
      `max(media deadline, now + 20 s + 2 s)`: the 2 s (`HEADER_TOKEN_MARGIN_MS = 2_000` on EmDash,
      `DownloadAuthoriser::TOKEN_MARGIN_SECONDS = 2` on WordPress) cover what the call does before its token source

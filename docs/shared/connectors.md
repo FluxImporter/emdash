@@ -4570,8 +4570,13 @@ each platform:
   media deadline for later ones, each capped at the step's stop point (its lease's end less `LEASE_MARGIN_SECONDS`).
   `OAuthTokenSource`'s deadline is a constructor argument, so they are built for each header call. `OAuthTokenSource`
   already yields on a held lock (`ProviderError::waiting`). Its `TOKEN_REQUEST_SECONDS` only feeds the threshold: the
-  token request's own 30 s is Flux Importer Pro's (`TokenRequests::TOKEN_REQUEST_SECONDS`), so the 15 s cut-off needs
-  a time limit passed to the protocol's `refresh()` and `clientCredentials()` (Task 7, with a Pro change).
+  token request's own 30 s is Flux Importer Pro's (`TokenRequests::TOKEN_REQUEST_SECONDS`). `OAuthProtocol`'s
+  signatures don't change (an older Pro's `Protocol` implements them and would fail to load against a new parameter).
+  Instead the free plugin adds a separate optional interface, `TimeLimitedOAuthProtocol`, with `refreshWithin(...,
+  int $timeoutSeconds)` and `clientCredentialsWithin(..., int $timeoutSeconds)`. A header call's token source uses
+  them, passing 15, when its protocol is an `instanceof` that interface, which a newer Pro's is; otherwise it calls
+  `refresh()` and `clientCredentials()` as a fetch does. With an older Pro a header call's token request can then run
+  30 s, past the 20 s allowance; at worst that costs a deferral, which is accepted.
 
 **Secrets.**
 
