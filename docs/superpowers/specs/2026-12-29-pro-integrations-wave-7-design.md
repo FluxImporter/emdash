@@ -940,6 +940,10 @@ extension). They are HTTPS only, so direct on every runtime, from the Node-free 
   sends `Range: bytes=<written>-`, a `200` to a ranged request restarts the file from 0 with that answer, and a `206`
   whose `Content-Range` isn't the range asked for is `CONNECT_FAILED`. So the design doesn't depend on whether a
   provider honours `Range` either.
+- **A resumed download checks the file's version** (added in review). The first step records it (Drive `version`, or
+  `modifiedTime` without one, so Drive's `fields` include `version`; Dropbox `rev`; OneDrive `eTag`), and each later
+  step reads the file again and compares it. A changed version restarts the download from 0 once, instead of joining
+  two versions; a second change is `CONNECT_FAILED` (`connectors.md` §2.27).
 - **Pickers** list folders only (`pro/<kind>/folders`), at most 1,000 items, each labelled with its name.
 - **Errors.** `401` after the token source's one `invalidate()` (or a fresh service-account token) is `AUTH_FAILED`;
   `403` is `AUTH_FAILED` naming what to grant; `404` is `NOT_FOUND`; `429` as for every connector.

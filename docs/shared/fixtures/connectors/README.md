@@ -715,12 +715,18 @@ Wave 7 adds these optional keys:
   must pass as it does on its own. `google-drive/token-cache-by-scope` runs after `google-sheets/unchanged`: the Drive
   fetch must still ask for its own token and send that one.
 
+- `platforms`: the suites that replay the case; without it, both do. The resume cases have `["wordpress"]`: EmDash
+  downloads in one fetch.
+- `response.stopAfter`: the step ends once this many bytes of this answer's body are written. The suite then runs the
+  next step, which must make the next requests. The token cache and the step's saved state carry over. These cases
+  keep the whole file as `object.bin`, a `206`'s body as `rest.bin`, and an older version's body as `first.bin`.
+
 A Drive case's token request carries `google-auth/expected-drive.jwt`. A drive's `expected.json` is `{ "file",
 "sha256", "state" }`, `{ "unchanged": true, "state" }`, `{ "error", "message"? }` (`message` is a substring of the
 error's message) or a picker's answer. An error that a download shows only at its end (`short-body`) is the fetch's
 once the body has been read.
 
-Google Drive, 23 cases: `file-by-id`, `folder-glob-newest` (two files share the newest time, so the greater name wins; a
+Google Drive, 33 cases: `file-by-id`, `folder-glob-newest` (two files share the newest time, so the greater name wins; a
 newer Google Sheet and a newer folder whose names match are never files), `no-match`, `paging`,
 `unchanged-no-download`, `changed-downloads` (only `md5Checksum` differs), `too-large-listed`, `length-mismatch`,
 `short-body`, `no-content-length-counted`, `token-refused` (`401`, a new token, `401` again), `forbidden`, `not-found`,
@@ -728,22 +734,29 @@ newer Google Sheet and a newer folder whose names match are never files), `no-ma
 `RATE_LIMITED`), `picker-folders`, `native-sheet-refused`, `native-doc-refused`, `shared-drive` (a folder URL of a
 shared drive), `download-direct` (the default pattern `*`; `2xx` with the token), `redirect-once-no-token` (`302`, then
 the target through the guard with no `Authorization`), `redirect-twice-refused`, `scope-drive-readonly` (a `/file/d/`
-URL; the token request's scope is `drive.readonly` alone) and `token-cache-by-scope`.
+URL; the token request's scope is `drive.readonly` alone), `token-cache-by-scope`, `api-not-enabled`,
+`daily-limit-exceeded` (no retry), `shortcut-refused`, and the resume cases `resume-appends`,
+`range-ignored-restarts`, `content-range-mismatch`, `etag-changed-restarts-once` (a new `version`, the same size),
+`etag-changed-twice-refused`, `modified-time-changed-restarts` (no `version`) and `redirect-resume-appends` (`Range`
+to the redirect target too).
 
-Dropbox, 20 cases: `file-by-path`, `folder-glob-newest` (a tie; a matching folder and a file that isn't downloadable are
+Dropbox, 26 cases: `file-by-path`, `folder-glob-newest` (a tie; a matching folder and a file that isn't downloadable are
 never files), `no-match`, `paging`, `continue-cursor` (the top folder as `""`, an empty page with `has_more`, each
 request with the latest cursor), `unchanged-no-download`, `changed-downloads` (only `rev` differs), `too-large-listed`,
 `length-mismatch`, `short-body`, `no-content-length-counted`, `token-refused`, `token-refreshed-once`, `forbidden`,
 `not-found` (`get_metadata`'s `409 path/not_found`), `path-not-found-409` (the folder listing's),
 `other-409-quoted`, `rate-limited` (three waits, then `RATE_LIMITED`), `non-ascii-path-escaped` (`é`, `€`, U+007F and
-an emoji in `Dropbox-API-Arg`; the U+007F is in the folder's name) and `picker-folders`.
+an emoji in `Dropbox-API-Arg`; the U+007F is in the folder's name), `picker-folders`, `missing-scope` (`401`, no
+`invalidate()`), and the resume cases `resume-appends`, `range-ignored-restarts`, `content-range-mismatch`,
+`etag-changed-restarts-once` (a new `rev`) and `etag-changed-twice-refused`.
 
-OneDrive, 21 cases: `file-by-path`, `folder-glob-newest`, `no-match`, `paging` (`@odata.nextLink`),
+OneDrive, 26 cases: `file-by-path`, `folder-glob-newest`, `no-match`, `paging` (`@odata.nextLink`),
 `next-link-other-host-refused`, `unchanged-no-download`, `changed-downloads` (only `eTag` differs), `too-large-listed`,
 `length-mismatch`, `short-body`, `no-content-length-counted`, `token-refused`, `forbidden`, `not-found`,
 `rate-limited`, `me-drive-code` (a file in the top folder), `drive-id-app-only`, `drive-me-with-app-only-refused` (no
 request), `download-url-no-token`, `path-segments-encoded` (spaces, `&`, `'`, `#`, `%`, brackets, `!`, non-ASCII, and
-an item ID holding `!`) and `picker-folders`.
+an item ID holding `!`), `picker-folders`, and the resume cases `resume-appends`, `range-ignored-restarts`,
+`content-range-mismatch`, `etag-changed-restarts-once` and `etag-changed-twice-refused`.
 
 ## `s3-sigv4/cases.json`
 

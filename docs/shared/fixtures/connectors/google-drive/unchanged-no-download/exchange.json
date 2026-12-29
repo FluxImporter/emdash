@@ -58,7 +58,7 @@
 				],
 				[
 					"fields",
-					"nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum)"
+					"nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum,version)"
 				],
 				[
 					"pageSize",
@@ -89,7 +89,8 @@
 							"mimeType": "text/csv",
 							"size": "20",
 							"modifiedTime": "2026-12-31T16:04:05.000Z",
-							"md5Checksum": "33698b99515be12ea7bd2904b2e656b2"
+							"md5Checksum": "33698b99515be12ea7bd2904b2e656b2",
+							"version": "7"
 						}
 					]
 				}

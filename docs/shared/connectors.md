@@ -3227,15 +3227,18 @@ shared drive. Key rules, the JWT and the token cache are section 2.6's, with the
 <https://developers.google.com/workspace/drive/api/reference/rest/v3/files>):
 
 - A `file`: `GET https://www.googleapis.com/drive/v3/files/<id>` with
-  `fields=id,name,mimeType,size,modifiedTime,md5Checksum` and `supportsAllDrives=true`.
+  `fields=id,name,mimeType,size,modifiedTime,md5Checksum,version` and `supportsAllDrives=true`.
 - A `folder`: `GET https://www.googleapis.com/drive/v3/files` with `q='<folder>' in parents and trashed = false`,
-  `fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum)`, `pageSize=1000`,
+  `fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum,version)`, `pageSize=1000`,
   `supportsAllDrives=true` and `includeItemsFromAllDrives=true`, then again with `pageToken=<nextPageToken>` while
   there is one. At most 100 pages, past which it is `TOO_LARGE`. The ID matched its pattern, so it holds no quote.
-- `size` is a string holding an integer (`int64`), and `modifiedTime` an RFC 3339 time.
+- `size` and `version` are strings holding integers (`int64`), and `modifiedTime` an RFC 3339 time. `version` ("A
+  monotonically increasing version number for the file") only guards a resumed download (below); the state's `etag`
+  is `md5Checksum`.
 - A file whose `mimeType` starts with `application/vnd.google-apps.` never matches a glob, and neither does one whose
   name isn't a plain file name (it holds `/` or a control character). Named by `file`, a Google type is `BAD_CONFIG`:
-  `application/vnd.google-apps.spreadsheet` "This is a Google Sheets file: use the Google Sheets source", any other
+  `application/vnd.google-apps.spreadsheet` "This is a Google Sheets file: use the Google Sheets source",
+  `application/vnd.google-apps.shortcut` "This is a Drive shortcut: give the file it points to", any other
   "This is a Google Docs file, which can't be imported". Drive's export of them is limited to 10 MB, and Sheets has
   its own source.
 - The newest match is taken as section 3.1 says. No match is `NOT_FOUND`, naming the folder ID and the pattern.
@@ -3256,8 +3259,9 @@ A redirect anywhere else is `CONNECT_FAILED`. The listed size is checked against
 **Hosts.** `www.googleapis.com` and `oauth2.googleapis.com`, pinned, with the plain `fetch`. A redirect target only
 through the core's guard (D15). Its URL may carry a signature, so no message or log holds its query.
 
-**Folder picker** (section 2.8). `pro/google-drive/folders` (WordPress adds `flux-importer-pro/v1/`), after
-`serviceAccountKey`: `files.list` with `q=mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+**Folder picker** (section 2.8). `folder` is a choice field from `pro/google-drive/folders` with `allowOther: true`, so
+a URL or an ID can be typed and edited. The route (WordPress adds `flux-importer-pro/v1/`), after `serviceAccountKey`,
+makes `files.list` with `q=mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
 `fields=nextPageToken,files(id,name)`, `pageSize=1000` and the two shared-drive parameters, at most 1,000 folders.
 Each item's value is the folder ID and its label the name.
 
@@ -3265,17 +3269,38 @@ Each item's value is the folder ID and its label the name.
 
 | Answer | Code and message |
 | --- | --- |
-| `403` with reason `userRateLimitExceeded` or `rateLimitExceeded` | Treated as a `429` (<https://developers.google.com/workspace/drive/api/guides/handle-errors>). |
+| `403` with reason `userRateLimitExceeded` or `rateLimitExceeded` | Treated as a `429` (<https://developers.google.com/workspace/drive/api/guides/handle-errors>). Without a `Retry-After` it waits 2 s: our choice, in place of the exponential backoff Google suggests, with no more than the 3 retries of the common rule. |
+| `403` with reason `dailyLimitExceeded` | `RATE_LIMITED` at once, quoting Google: no wait within a fetch helps. |
 | `403` with reason `accessNotConfigured` or `SERVICE_DISABLED` | `BAD_CONFIG`: "Enable the Google Drive API in the Google Cloud project of this key". |
-| Any other `403` | `AUTH_FAILED`: "Share the file or folder with <client_email>", with Google's message. |
+| `403` with reason `insufficientFilePermissions` | `AUTH_FAILED`: "Share the file or folder with <client_email>", with Google's message. |
+| Any other `403` | `AUTH_FAILED`: "Google Drive refused the request", with Google's message. |
 | `404` | `NOT_FOUND`: not there, or not shared with <client_email>. |
 | Token endpoint errors | As section 2.6. |
+
+A `403`'s reason is read where section 2.6 reads it: `reason` of the `error.details[]` item whose `@type` is
+`type.googleapis.com/google.rpc.ErrorInfo` (`SERVICE_DISABLED`), or the legacy `error.errors[].reason` (the others).
 
 **Drive errors** (all three drives). A `429` waits `Retry-After` (at most 60 s; 2 s without one), at most 3 times a
 fetch while the total allows, then `RATE_LIMITED`. A `5xx` is retried once after 2 s, then `CONNECT_FAILED`. Any other
 answer a section doesn't name is `CONNECT_FAILED` naming the host and the status. A download whose `Content-Length`
 differs from the listed size, or whose body ends at another length, is `CONNECT_FAILED`: "the file changed since it
 was listed". Upstream text goes through `quoteSafely`, cut to 500 characters.
+
+**Resuming a download** (all three drives, WordPress only: EmDash downloads in one fetch). WordPress downloads in
+resumable steps, as S3 does (section 2.9): a step that ends mid-file keeps what it wrote.
+
+- At the first step it records the file's version, from the listing or metadata that chose it: Drive's `version` (its
+  `modifiedTime` when there is no `version`), Dropbox's `rev`, OneDrive's `eTag`.
+- Each later step first reads that file again, without listing: Drive's metadata request by ID, Dropbox's
+  `get_metadata` with `{ "path": <path_lower> }`, OneDrive's item by ID (which also gives a fresh download URL). A file
+  that is gone is `NOT_FOUND`.
+- With the same version it asks for the rest with `Range: bytes=<written>-`, on the request that returns the bytes:
+  Drive's `files.get` and its redirect target, Dropbox's download, OneDrive's download URL. A `200` restarts the file
+  from 0 with that answer. A `206` whose `Content-Range` is `bytes <written>-<size - 1>/<size>` is appended, its
+  `Content-Length`, when present, being `size - written`; any other `206` is `CONNECT_FAILED`.
+- With another version it drops what it wrote and downloads from 0, without `Range`, with the size just read (refused
+  with `TOO_LARGE` when over the limit), and records that file's state. A second change is `CONNECT_FAILED`: "the file
+  changed again during the download". Bytes written under one version are never joined to another's.
 
 **Tests.** `docs/shared/fixtures/connectors/google-drive/`.
 
@@ -3309,7 +3334,8 @@ Downloads one file from Dropbox, or the newest file matching a glob in a folder,
 
 PKCE is always sent. "App folder" access is the least privilege (paths are then relative to the app's folder); "Full
 Dropbox" reaches an existing shared folder. Team spaces (`Dropbox-API-Path-Root`) are out of scope. After a `401` the
-connector calls `invalidate()` once and repeats the request; a second `401` is `AUTH_FAILED`.
+connector calls `invalidate()` once and repeats the request; a second `401` is `AUTH_FAILED`. A `401` for a missing
+scope is the exception ("Errors" below).
 
 **Naming folders.** Dropbox's rule for paths
 (<https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/request-response-formats>; the `list_folder`
@@ -3343,16 +3369,21 @@ escaped. Both platforms send the same bytes.
 
 **Hosts.** `api.dropboxapi.com` and `content.dropboxapi.com`, pinned. Token requests are the core's (section 10.5).
 
-**Folder picker.** `pro/dropbox/folders`, after `credential`: the folders directly in the top folder (`list_folder` of
-`""`, following `continue`), at most 1,000. Each item's label is the folder's name and its value
-`<path_display>/*`, a path the user can narrow (`/Exports/*.csv`).
+**Folder picker.** `path` is a choice field from `pro/dropbox/folders` with `allowOther: true`, so the value can be
+typed and edited. The route, after `credential`, lists the folders directly in the top folder (`list_folder` of `""`,
+following `continue`), at most 1,000. Each item's label is the folder's name and its value `<path_display>/*`, a path
+the user can narrow (`/Exports/*.csv`). A folder whose name holds `[`, `*` or `?` needs the user to edit the pattern,
+which is why the value is editable: section 3.1 reads those characters as a glob and allows one in the last segment
+only, so the value as picked is `BAD_CONFIG`. No escape makes them literal in a folder name, so reaching a file in that
+folder means renaming it.
 
 **Errors.** As "Drive errors" (section 2.27), and Dropbox's error format
 (<https://docs.dropboxapi.com/dropbox-api/docs/error-handling>):
 
 | Answer | Code and message |
 | --- | --- |
-| `403` | `AUTH_FAILED`: the app needs the scopes `files.metadata.read` and `files.content.read`, and access to that folder. |
+| `401` whose `error_summary` starts `missing_scope` | `AUTH_FAILED`, with no `invalidate()` and no retry: "Tick files.metadata.read and files.content.read in the Dropbox app console, then sign in again". A new token would lack the scope too. |
+| `403` | `AUTH_FAILED`: "This Dropbox account or team can't use this", quoting `error_summary`. |
 | `409` whose `error_summary` starts `path/not_found` | `NOT_FOUND`, naming the path or folder. |
 | Any other `409` | `BAD_CONFIG`, quoting `error_summary`. |
 
@@ -3437,14 +3468,17 @@ an `Authorization` header when you access the download URL."
 `/content` isn't used: it answers `302` to the same URL, and connectors follow no redirect. An item without the URL,
 and any answer from the URL but the file (a `3xx` included, once the common rules for `429` and `5xx` are done), is
 `CONNECT_FAILED`. It never invalidates the token. The URL is a secret for as long as it works: messages and logs name
-its host only. On WordPress each step reads the item again for a fresh URL; a changed `eTag` restarts the download from
-0 once (as S3's `412`), and a second change is `CONNECT_FAILED`.
+its host only. On WordPress a download resumes as section 2.27 says, each step reading the item again.
 
 **Hosts.** `graph.microsoft.com`, pinned; the download URL through the core's guard; token requests are the core's.
 
-**Folder picker.** `pro/onedrive/folders`, after `credential` (and `drive` when set): the items with a `folder` facet
-in `…/<drive>/root/children`, following `nextLink`, at most 1,000. Each item's label is the folder's name and its
-value `/<name>/*`.
+**Folder picker.** `path` is a choice field from `pro/onedrive/folders` with `allowOther: true`, so the value can be
+typed and edited. The route, after `credential` (and `drive` when set), lists the items with a `folder` facet in
+`…/<drive>/root/children`, following `nextLink`, at most 1,000. Each item's label is the folder's name and its value
+`/<name>/*`. A folder whose name holds `[`, `*` or `?` needs the user to edit the pattern,
+which is why the value is editable: section 3.1 reads those characters as a glob and allows one in the last segment
+only, so the value as picked is `BAD_CONFIG`. No escape makes them literal in a folder name, so reaching a file in that
+folder means renaming it.
 
 **Errors.** As "Drive errors" (section 2.27), and:
 
@@ -4529,8 +4563,8 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   | Source | Requests for one fetch |
   | --- | --- |
   | Google Drive | 1 licence + 1 token (when not cached) + 1 metadata request or the listing pages + 1 download; + 1 request and 2 DNS for a redirect hop |
-  | Dropbox | 1 licence + 1 metadata request or the listing pages + 1 download |
-  | OneDrive | 1 licence + 1 metadata request or the listing pages + 1 item read + 2 DNS + 1 download |
+  | Dropbox | 1 licence + 1 metadata request or the listing pages + 1 download; + 3 when the OAuth token refreshes (the token request and 2 DNS) |
+  | OneDrive | 1 licence + 1 metadata request or the listing pages + 1 item read + 2 DNS + 1 download; + 3 when the OAuth token refreshes |
 
   A fetch past 50 on Workers Free fails with `CONNECT_FAILED` naming the subrequest limit, and the docs say large
   migrations on Workers need the Paid plan (owner question 5). CPU time counts as well: the converters are linear in

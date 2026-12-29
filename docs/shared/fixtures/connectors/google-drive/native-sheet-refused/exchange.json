@@ -43,7 +43,7 @@
 			"query": [
 				[
 					"fields",
-					"id,name,mimeType,size,modifiedTime,md5Checksum"
+					"id,name,mimeType,size,modifiedTime,md5Checksum,version"
 				],
 				[
 					"supportsAllDrives",
@@ -63,7 +63,8 @@
 					"name": "Stock",
 					"mimeType": "application/vnd.google-apps.spreadsheet",
 					"size": "20",
-					"modifiedTime": "2026-12-31T16:04:05.000Z"
+					"modifiedTime": "2026-12-31T16:04:05.000Z",
+					"version": "7"
 				}
 			}
 		}

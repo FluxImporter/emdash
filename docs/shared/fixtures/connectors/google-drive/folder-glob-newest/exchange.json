@@ -48,7 +48,7 @@
 				],
 				[
 					"fields",
-					"nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum)"
+					"nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum,version)"
 				],
 				[
 					"pageSize",
@@ -79,7 +79,8 @@
 							"mimeType": "text/csv",
 							"size": "20",
 							"modifiedTime": "2026-12-30T06:00:00.000Z",
-							"md5Checksum": "33698b99515be12ea7bd2904b2e656b2"
+							"md5Checksum": "33698b99515be12ea7bd2904b2e656b2",
+							"version": "7"
 						},
 						{
 							"id": "1FluxFixtureFile_a",
@@ -87,7 +88,8 @@
 							"mimeType": "text/csv",
 							"size": "20",
 							"modifiedTime": "2026-12-31T16:04:05.000Z",
-							"md5Checksum": "33698b99515be12ea7bd2904b2e656b2"
+							"md5Checksum": "33698b99515be12ea7bd2904b2e656b2",
+							"version": "7"
 						},
 						{
 							"id": "1FluxFixtureFile_b",
@@ -95,7 +97,8 @@
 							"mimeType": "text/csv",
 							"size": "20",
 							"modifiedTime": "2026-12-31T16:04:05.000Z",
-							"md5Checksum": "33698b99515be12ea7bd2904b2e656b2"
+							"md5Checksum": "33698b99515be12ea7bd2904b2e656b2",
+							"version": "7"
 						},
 						{
 							"id": "1FluxFixtureFile_notes",
@@ -103,14 +106,16 @@
 							"mimeType": "text/plain",
 							"size": "6",
 							"modifiedTime": "2026-12-31T20:00:00.000Z",
-							"md5Checksum": "9c345463e1fec644c6eee8e6158d953f"
+							"md5Checksum": "9c345463e1fec644c6eee8e6158d953f",
+							"version": "7"
 						},
 						{
 							"id": "1FluxFixtureSheet_live",
 							"name": "stock-live.csv",
 							"mimeType": "application/vnd.google-apps.spreadsheet",
 							"size": "20",
-							"modifiedTime": "2026-12-31T20:00:00.000Z"
+							"modifiedTime": "2026-12-31T20:00:00.000Z",
+							"version": "7"
 						},
 						{
 							"id": "1FluxFixtureFolder_old",

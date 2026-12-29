@@ -43,7 +43,7 @@
 			"query": [
 				[
 					"fields",
-					"id,name,mimeType,size,modifiedTime,md5Checksum"
+					"id,name,mimeType,size,modifiedTime,md5Checksum,version"
 				],
 				[
 					"supportsAllDrives",
@@ -80,7 +80,7 @@
 			"query": [
 				[
 					"fields",
-					"id,name,mimeType,size,modifiedTime,md5Checksum"
+					"id,name,mimeType,size,modifiedTime,md5Checksum,version"
 				],
 				[
 					"supportsAllDrives",
@@ -122,7 +122,7 @@
 			"query": [
 				[
 					"fields",
-					"id,name,mimeType,size,modifiedTime,md5Checksum"
+					"id,name,mimeType,size,modifiedTime,md5Checksum,version"
 				],
 				[
 					"supportsAllDrives",
@@ -164,7 +164,7 @@
 			"query": [
 				[
 					"fields",
-					"id,name,mimeType,size,modifiedTime,md5Checksum"
+					"id,name,mimeType,size,modifiedTime,md5Checksum,version"
 				],
 				[
 					"supportsAllDrives",

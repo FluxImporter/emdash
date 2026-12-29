@@ -1,0 +1,42 @@
+{
+	"config": {
+		"path": "/Exports/Stock.csv"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": [
+			{
+				"token": "test-dropbox-token"
+			}
+		]
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "api.dropboxapi.com",
+			"path": "/2/files/get_metadata",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"content-type": "application/json"
+			},
+			"body": {
+				"path": "/Exports/Stock.csv"
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error_summary": "missing_scope/..",
+					"error": {
+						".tag": "missing_scope",
+						"required_scope": "files.metadata.read"
+					}
+				}
+			}
+		}
+	]
+}
