@@ -2917,6 +2917,7 @@ const ODOO_CASES = [
 	"no-image",
 	"html-relative-urls",
 	"html-data-flux-stripped",
+	"plain-text-data-flux-stripped",
 	"website-url-absolute",
 	"blog-posts",
 	"events-venue",
@@ -3032,8 +3033,8 @@ describe("connectors/html-attributes.json and the Wave 7 HTML cases", () => {
 		}
 	});
 
-	it("no Odoo, Webflow or HubSpot output holds a data-flux attribute", () => {
-		for (const kind of ["odoo", "webflow", "hubspot"]) {
+	it("no API connector output holds a data-flux attribute", () => {
+		for (const kind of ["odoo", "akeneo", "webflow", "drupal", "hubspot"]) {
 			for (const name of readdirSync(join(connectors, kind))) {
 				walk(readRecords(kind, name), (v) => {
 					if (typeof v === "string") expect(fluxAttributes(v), `${kind}/${name}`).toEqual([]);

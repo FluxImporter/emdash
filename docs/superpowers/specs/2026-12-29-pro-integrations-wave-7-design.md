@@ -403,7 +403,9 @@ Two more rules for every connector of this section:
   value it writes into a record, recursively through arrays and objects. Not only in rich text and HTML fields: a preset
   or the user may map any field as HTML. Every ASCII case-insensitive occurrence of `data-flux-` that comes right after
   tab, LF, FF, CR, space, `/`, `"` or `'` has its final `-` replaced by `&#45;`. This is the whole rule: nothing is
-  removed and the HTML isn't tokenised (`connectors.md` §3.3).
+  removed and the HTML isn't tokenised. Object keys aren't values. A URL whose path contains `/data-flux-` is also
+  rewritten (to `/data-flux&#45;`): that's accepted as vanishingly rare, and isn't special-cased, because a template can
+  splice any string into an attribute (`connectors.md` §3.3).
   - JavaScript: `html.replace(/(?<=[\t\n\f\r /"'])(data-flux)-/gi, "$1&#45;")`
   - PHP: `preg_replace('/(?<=[\t\n\f\r \/"\'])(data-flux)-/i', '$1&#45;', $html)`
 

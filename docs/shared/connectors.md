@@ -3374,7 +3374,8 @@ have no `with_attribute_options`), so a model's option takes its label from the 
 fetch lists (simple, or a variant of any model, left out or not) for the same attribute and code, else the code.
 
 **Text areas.** Every `pim_catalog_textarea` value, with `wysiwyg_enabled` or not, has its `data-flux-` neutralised
-per section 3.3: Akeneo stores whatever a client writes, and a preset may map any text area as HTML.
+per section 3.3: Akeneo stores whatever a client writes, and a preset may map any text area as HTML. Every other
+string value is neutralised too (section 3.3).
 
 **Media files.** The attachment object is `{ "id", "url", "filename", "auth": "source" }`:
 
@@ -3689,8 +3690,8 @@ when it starts with `/` (`uri.url` already holds a subdirectory's path); `filena
 out when they are not numbers; `alt` is `meta.alt`, else `null`; `auth` is `"source"` only when `uri.value` starts with
 `private://` and the source's `auth` is `oauth` (below), and is otherwise left out.
 
-**No forged Flux attributes.** Every formatted text output, summaries included, has forged `data-flux-` attributes
-neutralised as section 3.3 says.
+**No forged Flux attributes.** Every formatted text output, summaries included, and every other string value has forged
+`data-flux-` attributes neutralised as section 3.3 says.
 
 **Private files** (recorded on Drupal 11.5.1 with core `basic_auth` and `simple_oauth` 6.1.5, F15). `GET` of a private
 file's `uri.url` (`/system/files/…`):
@@ -5006,10 +5007,10 @@ each platform:
   and debugging plugins such as Query Monitor see the arguments of `wp_remote_request`, headers included, as they
   already see a URL source's credential header. Flux Importer can't hide a request's headers from code running in the
   same WordPress; the docs say so.
-- **Forged attributes.** Every connector that passes upstream HTML through (Odoo, Drupal, HubSpot, Webflow, Akeneo)
-  removes incoming `data-flux-*` attributes from it, so a source editor can't forge an attachment `id` (and reuse
-  another record's media) or an `auth` marker. Even a forged marker could only send the source's own header to the
-  source's own origin.
+- **Forged attributes.** Every connector here that reads upstream values (Odoo, Drupal, HubSpot, Webflow, Akeneo)
+  neutralises incoming `data-flux-*` attribute names in every string (section 3.3), so a source editor can't forge an
+  attachment `id` (and reuse another record's media) or an `auth` marker. Even a forged marker could only send the
+  source's own header to the source's own origin.
 
 **Older cores, older plugins.** A core without this release ignores `auth` (attachments ignore unknown keys) and never
 calls `downloadHeaders`: an import on such a core downloads without a header, and each such file fails with the old

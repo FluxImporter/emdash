@@ -218,7 +218,8 @@ request.
 
 #### Wave 7: HubSpot
 
-HubSpot's cases (`hubspot/`, `connectors.md` §2.25) add no key.
+HubSpot's cases (`hubspot/`, `connectors.md` §2.25) add no key. `plain-text-data-flux-stripped` is a post whose plain
+`name` holds a forged attribute.
 
 - **Doc-derived.** No HubSpot account existed when they were written: every recording is built from HubSpot's public API
   reference and guide pages (`connectors.md` §2.25.1), not captured from the service. They are re-recorded from a
@@ -414,12 +415,12 @@ first is never `primary_tag`; a post with only an internal tag has `null`), `con
 answer that carries `status` and `email_only`: both written `null`), `malformed-post` (a post without an `id`:
 `NOT_FOUND` with the remedy).
 
-Akeneo (`connectors.md` §2.22), 42 cases: `token-then-products`, `simple-products`, `models-with-variants`,
+Akeneo (`connectors.md` §2.22), 43 cases: `token-then-products`, `simple-products`, `models-with-variants`,
 `two-level-models`, `variants-out-of-order` (variants of two root models over three product pages),
 `variant-model-filtered-out` (a warning), `search-after-paging`, `family-filter`, `enabled-only`,
 `disabled-included`, `values-locale-and-scope`, `values-null-fallback`, `select-labels-linked-data` (a model takes its
 labels from any listed product; an option no product has keeps its code), `price-and-metric`, `wysiwyg-textarea`,
-`html-data-flux-stripped`, `media-attachments`, `media-href-other-origin`, `media-filename-from-code` (under a path
+`html-data-flux-stripped`, `plain-text-data-flux-stripped` (a text value that holds a forged attribute), `media-attachments`, `media-href-other-origin`, `media-filename-from-code` (under a path
 prefix), `categories`, `categories-labels`, `check-unchanged`, `check-changed-model`, `check-changed-product`,
 `check-timezone` (the filter's value is the PIM's own wall clock), `full-due`, `token-refused` (`422`),
 `channel-locale-invalid`, `forbidden-resource`, `unprocessable`, `rate-limited`, `next-other-origin-refused`, `next-outside-path-refused`,
@@ -737,6 +738,8 @@ Cases, 21:
 
 ## Wave 7: Odoo
 
+`odoo/plain-text-data-flux-stripped` is a product whose `char` name holds a forged attribute.
+
 ## Wave 7: Webflow
 
 ### `webflow/<case>/`
@@ -762,7 +765,7 @@ replay's clock must count it), `picker-sites` (a site without a `displayName` is
 
 ## Wave 7: Drupal
 
-`drupal/`, 47 cases on `https://cms.example.com` (`connectors.md` §2.24), clock `2026-12-01T12:00:00.000Z`. Recorded
+`drupal/`, 48 cases on `https://cms.example.com` (`connectors.md` §2.24), clock `2026-12-01T12:00:00.000Z`. Recorded
 from the official `drupal:11` image (11.5.1) with `drush` 13.8.1, `simple_oauth` 6.1.5 and `paragraphs` 1.23.0, the
 standard install with the article, tags, page and image-media recipes, and made-up content, then trimmed: resource
 links, most revision attributes, `meta` other than a file's, and included resources no kept record reaches. The sign-ins
@@ -781,7 +784,8 @@ The `id` of an attachment is over the base URL of the case (`connectors.md` §2.
 
 - **Reading**: `nodes-basic`, `paging-next`, `short-pages`, `next-other-origin-refused`, `language-prefix`,
   `subdirectory-install`, `taxonomy-terms`, `media-entities`.
-- **Values**: `formatted-text-processed`, `formatted-text-summary`, `html-data-flux-stripped`, `path-alias-absolute`,
+- **Values**: `formatted-text-processed`, `formatted-text-summary`, `html-data-flux-stripped`, `plain-text-data-flux-stripped` (a
+  title that holds a forged attribute), `path-alias-absolute`,
   `relationship-names`, `relationship-not-included`, `paragraphs-objects`, `paragraphs-partly-included` (one paragraph the visitor cannot see), `media-image`.
 - **`include`**: `images-included-by-default` (page 1 twice), `include-derived-empty-field-missed`,
   `media-needs-typed-include`, `include-given`.
