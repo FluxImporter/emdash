@@ -36,8 +36,8 @@ builder would otherwise have to make are listed in section 15, "Calls made".
 | Oracle | A new `SqlEngine` (`oracle`) on node-oracledb in Thin mode: direct on EmDash on Node, through Relay on Workers and on WordPress. Oracle Database 12.1 and later. | 4.6 |
 | Cloud drives | Three file connectors (`google-drive`, `dropbox`, `onedrive`) shaped like S3: the newest file matching a path or glob, staged byte for byte for the existing parsers, streamed with its listed length. | 4.7 |
 | Presets | `odoo.json` (three variants), `akeneo.json`, `webflow.json`, `drupal.json`, `hubspot.json`. None for Oracle or the drives, whose output is a query's rows or a file. | 7 |
-| Open facts | Three spikes before their trains: the Google Drive `alt=media` redirect (live, owner's yes), HubSpot's page-size maxima (desk check), and Webflow's Starter plan and locale IDs (live, owner's yes). Each train is designed to work whatever the spike finds. | 10 |
-| Releases | Two release groups by default: R1, the five trains that need no core change (Odoo, Webflow, HubSpot, Oracle, drives), and R2, the core piece with Akeneo and Drupal. The owner can merge them or release train by train. | 12, 14 |
+| Open facts | Three spikes. HubSpot's page sizes (S2, a desk check) is done: only documented defaults are used. The Google Drive `alt=media` redirect (S1) and Webflow's Starter plan and locale IDs (S3) are live checks deferred to article capture, when the owner provides the accounts (ruling, 2026-12-29). No train waits for them: each is designed to work whatever they find. | 10 |
+| Releases | Two release groups (decided 2026-12-29): R1, the five trains that need no core change (Odoo, Webflow, HubSpot, Oracle, drives), and R2, the core piece with Akeneo and Drupal. Pro Wave 7 work stacks on `emdash-pro-wave-7` (cut from `emdash-pro-wave-6`), with R2's Pro work on `emdash-pro-wave-7-r2` above it, until Wave 6 is on Pro's `main`. | 3.7, 12, 14 |
 
 ## 2. What Wave 7 takes from earlier waves
 
@@ -45,7 +45,7 @@ builder would otherwise have to make are listed in section 15, "Calls made".
 | --- | --- | --- |
 | API records: JSON Lines, every key on every record, typed values, attachment objects, linked records as IDs | Odoo, Akeneo, Webflow, Drupal and HubSpot output | `connectors.md` §3.3; Wave 1 §3 |
 | Attachment objects in `image` and `file`, keyed by `id`; `expiresAt`/`refresh` and `refreshAttachment` | The new `auth` key sits beside them | `template-format.md` §12.2; Wave 3 §3.4; `connectors.md` D16 |
-| `data-flux-attachment-*` on `<img>` in HTML | Images in Drupal HTML that need the source's credentials | `template-format.md` §12.2 |
+| `data-flux-attachment-*` on `<img>` in HTML | The core reads them; Wave 7 connectors write none in HTML and strip any that arrive from upstream (section 4) | `template-format.md` §12.2 |
 | Wave 6's metadata keys (`_id`, `_type`, `_locale`, `_createdAt`, `_updatedAt`, `_publishedAt`) and the count-plus-newest change check with a 24-hour full fetch | Odoo, Akeneo, Webflow, Drupal, HubSpot | `connectors.md` §3.3, §4, D36; Wave 6 §4.5 |
 | Pinned-host `apiClient`, `ApiDeadline`, `jsonlRecords`, `replay`, `quoteSafely`; WordPress `ApiHttp`, `HostGuard`, `JsonlWriter`, `Backoff`, `StepClock` | Webflow, HubSpot, Google Drive, Dropbox, OneDrive | Wave 1 Tasks 8 and 15 |
 | The core's guarded fetch (`ProviderContext.fetch`, `guardedFetch`), Pro's `openClient` / WordPress `OpenHttp` | Odoo, Akeneo and Drupal base URLs, OneDrive's download URL | Wave 3 §3.1; `connectors.md` D15 |
@@ -141,11 +141,20 @@ interface SuppliesDownloadHeaders
 the API host it pins). It checks the licence first, as `fetch` and `refreshAttachment` do. It may make requests (Akeneo's
 token request) through the same guarded fetch its `fetch` uses.
 
+**Which source.** The hook belongs to the source the job's data comes from: the job's feed source when it has one,
+else its source (`feedSourceId ?? sourceId`), exactly as Wave 3's refresher picks it (`batchRefresher`,
+`engine/refresh.ts`).
+
 **Tokens for later providers.** `downloadHeaders` gets the source's OAuth token sources, which `refreshAttachment`
 doesn't (`plugin/sources.ts`: "refreshing a link gets no token in Wave 5"). That is what Business Central
 (`oauth2-client`) and Salesforce (`oauth2-client` or `oauth2-code`) need in Wave 8: `Bearer` plus the token source's
 `get()`, and `invalidate()` after a `401`. Wave 7 builds the token sources for the job the same way the fetch does, on
-each platform.
+each platform:
+
+- **EmDash:** `tokenSourceOf(deps, name, stored, deadline)` with the batch's media deadline as `deadline`, so a token
+  refresh can never outlast the batch. A provider whose fetch would throw `proRequired()` because the source has tokens
+  but `context.oauth` is missing (Pro inactive) gets no call: the authoriser answers `null` for it.
+- **WordPress:** the token sources `FetchRunner::inputs()` builds for a fetch, built the same way for the step.
 
 ### 3.4 When the core asks, and how long it keeps the answer
 
@@ -153,26 +162,44 @@ For each media download in a real run (never a dry run, which downloads nothing,
 
 1. The request must be a miss (not in the media map, or a hit with `refresh: true`) and carry `auth: "source"`.
    Anything else downloads as today, with no header.
-2. If Wave 3's refresh applies (`expiresAt` close, `refresh` set), the fresh URL comes first.
+2. If Wave 3's refresh applies before the download (`expiresAt` close, `refresh` set), the fresh URL comes first.
 3. The core takes the URL's origin and asks the job's authoriser for it:
    - the authoriser belongs to the batch (EmDash) or the step (WordPress), like the job's refresher;
    - it answers from its cache when it has a header for that origin whose `expiresAt` is absent or more than 300 s
      away (`REFRESH_LEAD_MS`, `AttachmentRefresher::LEAD_SECONDS`);
-   - otherwise it calls the provider once and caches the answer, `null` included. A thrown error, or a malformed answer,
-     counts as `null` and isn't kept (its message could quote a secret).
+   - otherwise it calls the provider once and caches the outcome for the batch, `null` included. A thrown error and a
+     malformed answer are both cached as `null`: only the outcome is kept, never the error or its message (which
+     could quote a secret). So a provider that keeps failing costs one call per origin per batch, not one per file
+     (as Wave 3's `cachedRefresher` caches a thrown error as `null`).
+   - **The one exception: a token that is busy.** When the provider's token source can't answer in time (on WordPress,
+     `OAuthTokenSource::get()` throws `ProviderError::waiting(retryAt)` because another request holds the refresh
+     lock; on EmDash, the token source reaches the batch's media deadline while it waits on the lock), the record is
+     deferred (`MediaDeferred`, as a refresh that runs out of time defers it). Nothing is cached, nothing is
+     downloaded, and the next batch or step asks again. Pro connectors let these errors pass through unchanged.
 4. A header is well formed when `authorization` is a string of 1 to 8,192 characters without CR, LF or NUL, and
    `expiresAt`, when present, is a string (one that isn't ISO 8601 with `Z` or an offset is ignored). Anything else is
    `null`.
 5. With a header, the download sends it (section 3.5). Without one (`null`, no hook, a job without a source, a URL
    source), the download runs without a header.
-6. **After a `401`** to a download that carried a header, the core asks the provider once more for that origin, in this
-   batch, bypassing the cache, and downloads again with the new header. A second `401` fails the field.
+6. **After a `401`** to a download that carried a header:
+   - the first time for that origin in this batch, the core asks the provider once more for that origin, bypassing the
+     cache (`fresh`), and downloads again with the new header. That is the only fresh call an origin gets per batch;
+   - if the fresh header also gets a `401`, the origin is marked refused for the batch: this download and every later
+     one to that origin goes without asking and fails with the message of step 8;
+   - only then, and only when the attachment also has a `refresh` reference, does Wave 3's refresh-after-a-status run
+     (`REFRESH_STATUSES` includes `401`). So the order after a `401` is: the fresh header, then the refresh, never the
+     refresh first.
+   A `403` is never re-asked: it fails the field with the message of step 8.
 7. **Caps.** At most 50 provider calls per batch (EmDash) or step (WordPress), over all origins: `MAX_HEADER_CALLS = 50`.
    Past it, the authoriser answers `null` without calling. The calls count against the batch's time as downloads do;
-   one that would start past the budget defers the record (`MediaDeferred`), as a refresh does.
+   one that would start past the budget defers the record (`MediaDeferred`), as a refresh does. They aren't charged to
+   the batch's lookup budget (`COST_MEDIA`): a Workers batch holds at most about 10 downloads
+   (`WORKERS_LOOKUP_BUDGET` 600 / `COST_MEDIA` 60), and the header adds at most one token request and two DNS
+   lookups to them, well inside the 50 subrequests a Workers Free invocation allows.
 8. **Messages.** A download refused with `401` or `403` whose request has `auth: "source"` adds to its message: "This
    file needs the source's credentials: check the source's sign-in, and that Flux Importer Pro is active." It replaces
-   Wave 1's "The attachment link may have expired" message for such a request, unless a Wave 3 refresh was also tried.
+   Wave 3's `ATTACHMENT_EXPIRED` message ("The attachment link may have expired") for such a request, unless a Wave 3
+   refresh was also tried.
 
 Per-batch caching means one token request per batch for Akeneo. EmDash keeps nothing between batches: a token kept in
 the job would be a secret at rest, and batches are seconds long. A batch on Workers spends the token request and its
@@ -203,6 +230,14 @@ two DNS lookups from its own subrequest budget, as its downloads do.
 - The authoriser lives in memory for one batch or step only.
 - `allowPrivateNetwork` doesn't change what the header can reach: the header follows the guard's decision about the
   URL, and the provider answers only for its own origin.
+- **Known limit on WordPress.** WordPress's own HTTP hooks (`http_api_debug`, `pre_http_request`, `http_request_args`)
+  and debugging plugins such as Query Monitor see the arguments of `wp_remote_request`, headers included, as they
+  already see a URL source's credential header. Flux Importer can't hide a request's headers from code running in the
+  same WordPress; the docs say so.
+- **Forged attributes.** Every connector that passes upstream HTML through (Odoo, Drupal, HubSpot, Webflow, Akeneo)
+  removes incoming `data-flux-*` attributes from it (section 4), so a source editor can't forge an attachment `id`
+  (and reuse another record's media) or an `auth` marker. Even a forged marker could only send the source's own
+  header to the source's own origin.
 
 ### 3.7 Older cores, older plugins, and the release gate
 
@@ -212,6 +247,11 @@ two DNS lookups from its own subrequest budget, as its downloads do.
   EmDash (`@fluximporter/emdash-pro` depends on `~<that core minor>`), and by a feature check on WordPress (WordPress Pro
   registers the Akeneo and Drupal providers only when `interface_exists(SuppliesDownloadHeaders::class)`, and shows the
   existing "update the free plugin" notice otherwise).
+- **Keeping R1 free of that requirement.** All Pro Wave 7 work stacks on branch `emdash-pro-wave-7` (owner ruling,
+  2026-12-29). The Pro work of the core piece, Akeneo and Drupal stacks one level further, on `emdash-pro-wave-7-r2`
+  (cut from `emdash-pro-wave-7`), so the release group R1 can be cut from `emdash-pro-wave-7` without them and without
+  the new core range. After R1 is cut, `emdash-pro-wave-7-r2` merges into `emdash-pro-wave-7` (or, once Wave 6 is on
+  Pro's `main`, both rebase onto `main`). WordPress Pro needs no such split: its feature check works at run time.
 - Free imports don't change: no free source writes `auth`, and no free provider has the hook.
 
 ### 3.8 Who uses it
@@ -219,7 +259,7 @@ two DNS lookups from its own subrequest budget, as its downloads do.
 | Integration | Wave | URL | Header |
 | --- | --- | --- | --- |
 | Akeneo media files | 7 | `<base>/api/rest/v1/media-files/<code>/download` | `Bearer <password-grant token>` |
-| Drupal private files (`private://`), with basic auth or OAuth | 7 | `<base>/system/files/…` (the file's `uri.url`) | `Basic …`, or `Bearer <token>` from the `credential` token source |
+| Drupal private files (`private://`), with OAuth (and with basic auth only if F15 confirms it) | 7 | `<base>/system/files/…` (the file's `uri.url`) | `Bearer <token>` from the `credential` token source, or `Basic …` (F15) |
 | Business Central pictures | 8 | `…/items(<id>)/picture/pictureContent` (R-ERP §1.1) | `Bearer` from the `oauth2-client` token source |
 | Salesforce rich-text images and Files | 8 | `…/richTextImageFields/<field>/<ref>`, `ContentVersion/VersionData` (R-CMS §4.2) | `Bearer` from the token source |
 | Odoo unpublished records | later, maybe | `/web/image/…` serves session cookies, not bearer tokens (R-ERP §2.4), so the hook doesn't fit as is | none |
@@ -237,9 +277,12 @@ two DNS lookups from its own subrequest budget, as its downloads do.
   `null`), the number of hook calls and each field's result (a media key or an error code with `messageIncludes`). The
   cases: `same-origin-sent`, `other-origin-asks-provider-null`, `cached-per-origin`, `two-origins-two-calls`,
   `redirect-same-origin-keeps`, `redirect-cross-origin-drops`, `redirect-back-not-readded`, `401-asks-again-once`,
-  `401-twice-fails`, `403-not-retried`, `hook-null`, `hook-throws`, `bad-value-crlf`, `bad-value-too-long`, `bad-value-not-string`,
-  `expires-soon-asks-again`, `no-hook`, `upload-job`, `dry-run`, `hit-no-call`, `refresh-then-auth`, `cap-50`,
-  `message-fixed-text`, `html-image-auth`, `auth-true-ignored`. No case contains a real secret: the header values are
+  `401-twice-fails`, `401-reask-once-per-origin` (two images on one origin: one fresh call, and the second image fails
+  without asking), `403-not-retried`, `hook-null`, `hook-throws`, `hook-throws-cached` (two images, one call),
+  `token-waiting-defers`, `token-deadline-defers`, `bad-value-crlf`, `bad-value-too-long`, `bad-value-not-string`,
+  `expires-soon-asks-again`, `no-hook`, `upload-job`, `dry-run`, `hit-no-call`, `refresh-then-auth`,
+  `401-header-then-refresh` (the order of section 3.4 step 6), `feed-source-asked`, `cap-50`, `message-fixed-text`,
+  `html-image-auth`, `auth-true-ignored`. No case contains a real secret: the header values are
   `Bearer test-download-token-1` and `-2`.
 
 ## 4. The connectors
@@ -256,6 +299,19 @@ characters. Every error maps to `BAD_CONFIG`, `CONNECT_FAILED`, `AUTH_FAILED`, `
 guard, never follow a redirect, and a `3xx` is `CONNECT_FAILED` naming its target cut to a base URL without query or
 fragment (Strapi's rule, `connectors.md` §2.16).
 
+Two more rules for every connector of this section:
+
+- **No secrets over `http`.** A base URL with the `http` scheme is refused (`BAD_CONFIG`) outside development for Odoo,
+  Akeneo, and Drupal with `basic` or `oauth`, as WooCommerce refuses it for its keys (`connectors.md` §2.20.1). API keys,
+  passwords, tokens and download headers would otherwise travel in clear text. Drupal with `auth: "none"` may use
+  `http`.
+- **No forged Flux attributes.** HTML written from upstream values (Odoo `html` fields, Drupal `processed`, HubSpot
+  `postBody`/`postSummary`/`RICHTEXT`, Webflow `RichText`, Akeneo WYSIWYG text areas) has every attribute whose name
+  starts with `data-flux-` (ASCII case-insensitive) removed, with its value and the whitespace before it, inside any
+  tag. The exact bytes are pinned by `docs/shared/fixtures/connectors/html-attributes.json` (Odoo's contract task) and
+  shared by all five connectors. No Wave 7 connector writes a `data-flux-*` attribute itself: their images arrive as
+  attachment objects in fields, and images inline in HTML stay plain URLs.
+
 ### 4.1 Odoo (`odoo`)
 
 **API** (R-ERP §2.2). Odoo 19 and later: the external JSON-2 API, `POST <url>/json/2/<model>/<method>`, headers
@@ -270,7 +326,7 @@ its extension). JSON-RPC is removed in Odoo 22 and Odoo Online 21.1, so JSON-2 i
 **Version.** `GET <url>/web/version` gives `version_info` (`[19, 0, 0, "final", 0, ""]`, R-ERP §2.2). Major 19 or later
 uses JSON-2; 16 to 18 use JSON-RPC; anything else is `BAD_CONFIG` ("Odoo <version> isn't supported: Flux Importer reads
 Odoo 16 and later"). Tested: 17, 18 and 19 (the official `odoo` Docker images). 16 works over the same JSON-RPC path but
-isn't tested; the docs promise 17 and later.
+isn't tested; the docs promise 17 and later (owner decision, 2026-12-29).
 
 **Configuration.**
 
@@ -286,8 +342,17 @@ isn't tested; the docs promise 17 and later.
 
 **Published records only.** Every read adds `("is_published", "=", true)` to the domain (the `website.published.mixin`
 field; when `fields_get` doesn't have it, `website_published`). Odoo's `website` module serves `/web/image/<model>/<id>/<field>`
-to anonymous visitors for a published record (R-ERP §2.4), so image attachments are plain public URLs and need no core
-change. Unpublished records aren't offered in Wave 7 (D6).
+to anonymous visitors for a published record, checking "if `'website_published' in record._fields` and
+`record.sudo().website_published`" (R-ERP §2.4). That covers `product.template`, `blog.post` and `event.event`, so their
+image attachments are plain public URLs and need no core change. Unpublished records aren't offered in Wave 7 (D6).
+
+**Variant and gallery images** (`product.product` `image_variant_1920`, `product.image` `image_1920`) aren't shown by the
+research to be public: neither model is shown to have its own `website_published` field (section 10 F16). The contract
+task makes an anonymous GET of each of the three image URL kinds for a published product in the Docker recording. A
+kind that answers `200` with the image is written as below; a kind that answers `403`, a redirect to the login page, or
+Odoo's placeholder image is not written: a variant's `image` is `null` and `images` is `[]`, and the docs say that
+variant and gallery images aren't imported. The contract task writes the result into `connectors.md` §2.21, with a case
+for each kind.
 
 **Reading** (requests in order; each JSON-2 call is a POST to `/json/2/<model>/<method>`, each JSON-RPC call an
 `execute_kw`):
@@ -295,8 +360,10 @@ change. Unpublished records aren't offered in Wave 7 (D6).
 1. `GET /web/version`; on 16 to 18, `authenticate`.
 2. `fields_get` on the resource's model with `attributes: ["type", "relation"]`. The connector reads only the fields of
    its list (below) that exist, as Contentful reads its content type, so modules and versions don't matter.
-3. `search_read` with the domain, the fields, `limit: 100`, `offset`, `order: "id asc"`, and `context: { lang,
-   bin_size: true }`, until a page has fewer than 100. `bin_size` makes binary fields answer their size instead of their
+3. `search_read` with the domain plus `("id", ">", <last ID read>)` (nothing on the first page), the fields,
+   `limit: 100`, no `offset`, `order: "id asc"`, and `context: { lang, bin_size: true }`, until a page has fewer than
+   100. Paging by key means a record deleted or unpublished mid-fetch can't shift a page and skip another record; on
+   WordPress the last ID is kept across steps. `bin_size` makes binary fields answer their size instead of their
    bytes, so an image field is read as "set or not" without downloading it (Odoo's ORM; confirmed by the Docker
    recordings, section 10 F5).
 4. One `search_read` per related model named in the resource's table, with `[("id", "in", ids)]` in chunks of 1,000
@@ -330,6 +397,7 @@ writes them as ISO 8601 with `Z`.
 | `product_template_image_ids` | `images`: list of attachment objects for each `product.image` with an image (`/web/image/product.image/<id>/image_1920`) |
 | `product_variant_ids` | `variants`: a child array, one object per variant: `_id` (ID), `default_code`, `barcode`, `price` (`lst_price`), `attributes` (the names of its attribute values), `image` (an attachment object for `image_variant_1920` when set, else `null`) |
 | `address_id` (events) | `address_id`, `address_id_name`, and `venue`: `{ name, street, city, zip, country }` (`country` is `country_id`'s name) |
+| `website_url` | absolute: the base URL's origin and prefix followed by the value when it starts with `/`; otherwise as given. So the preset's `source_url` needs no expression. |
 
 The image identity includes `write_date` because Odoo's image URL doesn't change when the image does (R-ERP §2.4). So
 an edit to a record downloads its images once more; the docs say so (D7).
@@ -405,8 +473,17 @@ as one query parameter.
 - one record per **simple product** (a product with no `parent`).
 
 A variant product whose model isn't in the listing (filtered out by `family`, or deleted mid-fetch) is left out and
-counted in the run warnings ("12 variant products skipped: their product model wasn't read"). The models and the
-products of one fetch are joined in memory, counted against `maxBytes`, as Sanity counts its held records.
+counted in the run warnings ("12 variant products skipped: their product model wasn't read").
+
+Products arrive in UUID order, not grouped by model, so the join holds data until the end of the listing:
+
+- **EmDash:** the connector holds each root model and each variant already shaped into its output values (not the raw
+  API objects, whose `values` arrays are several times larger), keyed by root model code, and counts the held bytes
+  against `maxBytes`, as Sanity counts its held records. So a catalogue that fits the size limit also fits a Workers
+  isolate's 128 MB. Simple products are written as they arrive; the models with their variants are written at the end.
+- **WordPress:** each step appends the shaped variants to the step's temporary store keyed by root model code (a JSON
+  Lines file beside the output, as the step state's `held` path), writes simple products straight to the output, and
+  the last step writes each root model with its variants from the store, in model order.
 
 **Output keys.** `_id` (a root model's `code`; a simple product's `uuid`), `_type` (`product_model` or `product`),
 `_locale` (`locale`), `_createdAt` (`created`), `_updatedAt` (`updated`; for a model, the latest of the model's and its
@@ -458,7 +535,11 @@ attachment object is `{ id, url, filename, auth }`:
 `GET /product-models?limit=1&search={"updated":[{"operator":">","value":"<updated>"}]…}` and the same on
 `/products-uuid`, with the fetch's filters. Neither answering an item means unchanged. Akeneo's filter returns a variant
 whose parent model changed too (R-ERP §4.2). Deletions show at the 24-hour full fetch. `updated` is written in the form
-Akeneo's filter page gives (`YYYY-MM-DD HH:MM:SS`).
+Akeneo's filter page gives (`YYYY-MM-DD HH:MM:SS`). The research doesn't say which time zone Akeneo reads that value
+in, while products carry `updated` with an offset (section 10 F17). The contract task records CE with a PIM time zone
+other than UTC, and pins the conversion (the newest `updated` seen, converted to the zone the filter uses) with the case
+`check-timezone`. Until then, the check subtracts 24 hours from the stored `updated` before filtering, which can only
+make it answer "changed" more often, never miss a change.
 
 **Errors.** A refused token request (`400` or `401`) is `AUTH_FAILED`: "Akeneo refused the connection's credentials".
 `403` on a list is `AUTH_FAILED` naming the resource (the connection's permissions). `404` on the channel is `NOT_FOUND`.
@@ -501,7 +582,11 @@ recordings, and widens it to `^[A-Za-z0-9]{1,64}$` if any ID differs.
 
 **Reading.** The schema first: its `fields` (each with `slug`, `type`, `displayName`, and `validations.options` for
 Option fields). Then the items, `limit=100&offset=<n>&sortBy=createdOn&sortOrder=asc` (plus `cmsLocaleId`), until a page
-has fewer than 100. Requests are paced at least 1,000 ms apart: Webflow allows 60 a minute on Starter and Basic plans and
+has fewer than 100. `sortBy` and `sortOrder` are confirmed for the live list; the contract task confirms them on the
+staged list's reference page too. If the staged list lacks them, `items: "staged"` reads in Webflow's default order and
+its change check compares `pagination.total` only. **Known limit:** Webflow offers only offset paging, so an item
+deleted or unpublished mid-fetch shifts later pages and one item can be missed until the next fetch (the change check
+then sees the new total, and the 24-hour full fetch reads it). Requests are paced at least 1,000 ms apart: Webflow allows 60 a minute on Starter and Basic plans and
 120 on others, per key (R-CMS §1.2), and the plan isn't known. The connector declares `totalMs: 240000` (a 10,000-item
 collection needs about 100 requests).
 
@@ -558,8 +643,12 @@ JSON:API under Extend, a core module.
 
 **Reading.** `GET <base>[/<language>]/jsonapi/<entityType>/<bundle>?page[limit]=50` (plus `include`), then each
 `links.next.href` as given, until there is none. A `links.next.href` on another origin than the base URL is
-`CONNECT_FAILED`. Without `include`, the connector adds the image and file relationships it finds on the first page's
-resources (`relationships.<field>.data.type` `file--file`), so images come in by default.
+`CONNECT_FAILED`. Without `include`, the connector reads page 1 once without `include`, derives the image and file
+relationships from its resources (each `relationships.<field>.data.type` `file--file`), and, when it found any, requests
+page 1 again with them as `include` and follows that answer's `links.next`. That costs one extra request. Two limits,
+both documented: a file field that is empty on every page-1 item isn't included; and a media image needs a nested path
+(`field_media.field_media_image`), which the derived `include` doesn't add, so a media field's file (and the preset's
+`field_media_image`) needs a typed `include`. On WordPress the derived `include` is kept in the step state.
 
 **Output keys.** `_id` (the resource `id`, a UUID, shared by a node's translations), `_type` (`node--article`),
 `_locale` (`attributes.langcode` or `null`), `_createdAt` (`created`), `_updatedAt` (`changed`), `_publishedAt` (`null`:
@@ -570,7 +659,7 @@ repeat).
 | JSON:API value | Output |
 | --- | --- |
 | A formatted text field (`{ value, format, processed, summary? }`) | `<field>`: `processed` (HTML the site's text format already filtered), else `value`; `<field>_summary`: `summary` when the field has one, else no key |
-| `path` (`{ alias, pid, langcode }`) | `path`: the alias string or `null` |
+| `path` (`{ alias, pid, langcode }`) | `path`: the alias made absolute (the base URL's origin and prefix, then `/<language>` when `language` is set, then the alias), or `null` without an alias. So the preset's `source_url` needs no expression. |
 | Other attributes | as given |
 | A relationship to `file--file` resources in `included` | an attachment object, or a list of them: `{ id, url, filename, type, size, width, height, alt, auth }`. `id` `drupal:` + SHA-256 hex of the base URL's origin and prefix and the file's UUID, each followed by LF; `url` the file's `uri.url`, absolute against the base URL's origin when it starts with `/`; `filename`, `type`, `size` from `filename`, `filemime`, `filesize`; `width`, `height`, `alt` from the relationship's `meta`; `auth: "source"` only when `uri.value` starts with `private://` and `auth` isn't `none` |
 | A relationship to `media--*` resources whose own file relationship is in `included` | the media item's file, as above (`alt` from the media's file relationship `meta`) |
@@ -580,7 +669,19 @@ repeat).
 
 **`downloadHeaders`.** For the base URL's origin only, when `auth` isn't `none`: `basic` answers
 `Basic base64(username ":" password)`; `oauth` answers `Bearer` plus `tokens.credential.get()`, and after the core's
-retry (section 3.4 step 6) `invalidate()`. `none` answers `null`.
+fresh re-ask (section 3.4 step 6) `invalidate()` first. `none` answers `null`.
+
+**Basic auth on private files is unconfirmed** (section 10 F15). R-CMS §2.3 lists Basic auth for unpublished content
+through JSON:API, not for `/system/files/…`. Drupal runs a non-global authentication provider only on routes that list
+it, and JSON:API's routes list every provider while the private-file route may not, so a Basic header there may be
+ignored and the file answer `403`. The contract task downloads one private file's `uri.url` from the Docker site with
+Basic, and with a Bearer token if `simple_oauth` can be scripted, and records each status in `connectors.md` §2.24:
+
+- if Basic works, the rules above stand;
+- if Basic is refused, `auth: "source"` is written only with `oauth`, `downloadHeaders` answers `null` for `basic`, and
+  the docs say that private files need OAuth (or a site route change);
+- if the Bearer download is refused too, or can't be recorded, no `auth` is written at all, and the docs say private
+  files aren't imported.
 
 **Change detection.** `state`: the shaping fields, `updated`, `fullAt`. The check is
 `…?page[limit]=1&sort=-changed&fields[<entityType>--<bundle>]=changed`: the newest `changed`. JSON:API's core
@@ -608,31 +709,43 @@ in `docs/shared/sql-fixtures/` (`drupal7.sql`, a database `drupal7` on the MySQL
 
 ### 4.5 HubSpot (`hubspot`)
 
-**API** (R-CMS §3.2). REST/JSON on `https://api.hubapi.com`, pinned. Wave 7 uses the v3 paths, which HubSpot still
-documents, for all three modes; the date-versioned paths (`/cms/blogs/2026-03/…`) come later (D9):
+**API** (R-CMS §3.2; spike S2, `spike-s2-hubspot.md`). REST/JSON on `https://api.hubapi.com`, pinned. Wave 7 uses the
+v3 paths for all three modes. HubSpot's docs now file the `/cms/v3` and `/crm/v3` references under "legacy" (S2); the
+date-versioned paths (`/cms/blogs/2026-09/…`) come later (D9):
 
-- Blog posts: `GET /cms/v3/blogs/posts` with `limit` (default 20; no maximum on the page), `after` (from
-  `paging.next.after`), `state=PUBLISHED`, `archived=false`, `updatedAfter`
-  (<https://developers.hubspot.com/docs/api-reference/cms-posts-v3/guide>, read 2026-12-29).
+- Blog posts: `GET /cms/v3/blogs/posts` with `limit`, `after` (from `paging.next.after`), `state=PUBLISHED`,
+  `archived=false`, `updatedAfter` (<https://developers.hubspot.com/docs/api-reference/cms-posts-v3/guide>, read
+  2026-12-29). "The maximum number of results to return. Default is 20." No maximum is stated (S2).
 - Authors: `GET /cms/v3/blogs/authors` with `limit` and `offset` (fields `id`, `fullName`, `email`, `slug`, `name`,
-  `language`, `translatedFromId`; <https://developers.hubspot.com/docs/api-reference/cms-authors-v3/guide>).
-- Tags: `GET /cms/v3/blogs/tags` with `limit` (default 100) and `after` (fields `id`, `name`, `language`,
-  `translatedFromId`; <https://developers.hubspot.com/docs/api-reference/cms-tags-v3/guide>).
+  `language`, `translatedFromId`; <https://developers.hubspot.com/docs/api-reference/cms-authors-v3/guide>). Default
+  100, no maximum stated (S2).
+- Tags: `GET /cms/v3/blogs/tags` with `limit` and `after` (fields `id`, `name`, `language`, `translatedFromId`;
+  <https://developers.hubspot.com/docs/api-reference/cms-tags-v3/guide>). Default 100, no maximum stated (S2).
 - HubDB: `GET /cms/v3/hubdb/tables/{tableIdOrName}/rows` (published rows), with `portalId` for a public table read
-  without auth (R-CMS §3.2); the table with its columns from `GET /cms/v3/hubdb/tables/{tableIdOrName}` (the contract task
-  quotes the reference page).
+  without auth (R-CMS §3.2); the table with its columns from `GET /cms/v3/hubdb/tables/{tableIdOrName}`. The rows'
+  `limit` has neither a default nor a maximum in the reference (S2), so the connector sends **no `limit`** and follows
+  `paging.next.after` to the end.
 - CRM: `GET /crm/v3/objects/{objectType}` with `limit`, `after`, `properties` and `archived=false` (R-CMS §3.2); custom
-  object types from `GET /crm/v3/schemas` (scope `crm.schemas.custom.read`).
+  object types from `GET /crm/v3/schemas` (scope `crm.schemas.custom.read`). Default 10, no maximum stated (S2). (The
+  CRM search endpoints' maximum of 200 applies to search only and isn't used.)
 
-**Page sizes.** `HUBSPOT_BLOG_LIMIT`, `HUBSPOT_HUBDB_LIMIT` and `HUBSPOT_CRM_LIMIT` are set by spike S2 (section 10). Until
-it confirms a larger value from HubSpot's published reference, each is the documented default (20 for posts; the
-reference's default for HubDB rows and CRM objects, which S2 records). Every reader follows the cursor to its end, so a
-smaller page changes only the request count.
+**Page sizes.** Only documented values are sent, never a guessed maximum (owner ruling, 2026-12-29):
+`HUBSPOT_BLOG_LIMIT = 20`, `HUBSPOT_AUTHOR_LIMIT = 100`, `HUBSPOT_TAG_LIMIT = 100`, `HUBSPOT_CRM_LIMIT = 10`, and no
+`limit` for HubDB rows. Every reader follows the cursor to its end, so the page size changes only the request count.
+
+**Rate limits** (S2, HubSpot's usage guidelines). Private apps and service keys: 100 requests per 10 s per app on Free
+and Starter, 190 on Professional and Enterprise, plus a daily limit shared by the account. Public HubDB reads without
+auth: "limited to 10 requests per second". The connector keeps requests at least 100 ms apart
+(`HUBSPOT_MIN_GAP_MS = 100`), which stays under both the 100-per-10-s burst limit and the 10-per-second HubDB limit. A
+`429` follows the common rule, except that without `Retry-After` it waits 10 s (the burst window); and when the
+answer's `policyName` names the daily limit (the contract task quotes the exact value from the usage-guidelines page),
+it fails at once with `RATE_LIMITED`: "HubSpot's daily API limit for this account is used up".
 
 **Auth.** A `token` secret: a service key (Development, Keys, Service keys) or a legacy private-app token, both sent as
-`Authorization: Bearer` (R-CMS §3.3). Read scopes the docs list: `cms.blogs.blog_posts.read` (and the authors and tags
-scopes the reference pages name), `hubdb`, `crm.objects.<type>.read`, `crm.schemas.custom.read`. Or, for `hubdb` only,
-none, with `portalId`. No OAuth in Wave 7 (D10).
+`Authorization: Bearer` (R-CMS §3.3). Read scopes (S2): `cms.blogs.blog_posts.read` covers posts, authors and tags
+(the authors and tags references accept it or `cms.blogs.authors.read` / `cms.blogs.tags.read`); HubDB rows `hubdb` or
+`hubdb.rows.read`, the tables list `hubdb` or `hubdb.tables.read`; `crm.objects.<type>.read`;
+`crm.schemas.custom.read`. Or, for `hubdb` only, none, with `portalId`. No OAuth in Wave 7 (D10).
 
 **Configuration.**
 
@@ -661,11 +774,22 @@ the docs say only `postBody` is read.
 
 **HubDB reading.** The table (its columns: `name`, `type`), then every rows page. Output keys: `_id` (row `id`), `_type`
 (`hubdb-row`), `_locale` `null`, `_createdAt` (`createdAt`), `_updatedAt` (`updatedAt`), `_publishedAt` `null`, `path`,
-`name`, then each column by name in table order: `TEXT` string, `RICHTEXT` HTML string, `NUMBER` number, `BOOLEAN`
-boolean, `DATE` `YYYY-MM-DD` and `DATETIME` ISO 8601 with `Z` (from epoch milliseconds), `IMAGE` an attachment object
-`{ id, url, alt }` (`id` `hubspot:` + SHA-256 hex of the URL), `FOREIGN_ID` a list of row IDs, `SELECT` the option's
-name, `MULTISELECT` the names, anything else as given. The column types are R-CMS §3.2's; the contract task completes the
-list from the reference page.
+`name`, then each column by name in table order. The column `type` enum (S2, identical in the v3 and 2026-09 table
+references) is `BOOLEAN`, `CODE`, `COMPOSITE`, `CTA`, `CURRENCY`, `DATE`, `DATETIME`, `EMBED`, `FILE`, `FOREIGN_ID`,
+`HUBSPOT_VIDEO`, `IMAGE`, `JSON`, `LOCATION`, `MULTISELECT`, `NULL`, `NUMBER`, `RICHTEXT`, `SELECT`, `TEXT`, `URL`,
+`VIDEO`. Values:
+
+- `TEXT`, `URL` string; `RICHTEXT` HTML string (Flux attributes stripped, section 4); `NUMBER`, `CURRENCY` number;
+- `BOOLEAN` `true` or `false` (HubSpot: "Use `0` for unchecked and `1` for checked");
+- `DATE` `YYYY-MM-DD` ("a millisecond timestamp set to midnight UTC"); `DATETIME` ISO 8601 with `Z` ("a date and a
+  time as a millisecond timestamp");
+- `IMAGE` an attachment object `{ id, url, alt }` (`id` `hubspot:` + SHA-256 hex of the URL); `FILE` an attachment
+  object `{ id, url }` the same way;
+- `FOREIGN_ID` a list of row IDs; `SELECT` the option's name; `MULTISELECT` the names;
+- every other type as given.
+
+The guide documents the value shape of only 14 types (S2); the recorded cases pin the shapes the contract task can
+confirm, and the rest stay "as given".
 
 **CRM reading.** Every page of `GET /crm/v3/objects/{objectType}?limit=…&archived=false(&properties=…)`. Output keys:
 `_id` (`id`), `_type` (`objectType`), `_locale` `null`, `_createdAt` (`createdAt`), `_updatedAt` (`updatedAt`),
@@ -696,17 +820,19 @@ WordPress. PHP's `oci8` left PHP's bundle in 8.4 and needs Oracle Instant Client
 
 **Driver.** `oracledb` on npm, Thin mode (pure JavaScript, the default; "Apache-2.0 OR UPL-1.0"; no Instant Client).
 Thin mode "Connects directly to database version 12.1 and later" and "does not support connections using Oracle
-Database native network encryption or checksumming" (R-DATA §2.4, citing node-oracledb's Thin/Thick appendix). It joins
-`@fluximporter/connectors`' Node entry and Relay only, never the Node-free `./api` entry. The version pinned is the newest
-release at least 14 days old on the day it is pinned (the workspace's `minimumReleaseAge`): 26.2.0, released
-2026-12-24, qualifies from 2027-01-07.
+Database native network encryption or checksumming" (R-DATA §2.4, citing node-oracledb's Thin/Thick appendix). The owner
+accepted these limits on 2026-12-29; the docs state them. It joins `@fluximporter/connectors`' Node entry, EmDash Pro's
+runtime `dependencies` (beside `mysql2`, `pg` and `tedious`) and Relay, never the Node-free `./api` entry. The engine
+imports `oracledb` lazily inside `open()`, so a site that never uses Oracle never loads it. The version pinned is the
+newest release at least 14 days old on the day it is pinned (the workspace's `minimumReleaseAge`; owner decision, no
+exemption): 26.2.0, released 2026-12-24, qualifies from 2027-01-07.
 
 **Configuration.** The SQL kinds' fields (`connectors.md` §2.12), so the four read alike:
 
 | Field | Type | Required | Default |
 | --- | --- | --- | --- |
 | `host` | string | yes | |
-| `port` | integer | no | `1521` |
+| `port` | integer | no | `2484` when `encrypt` is `true`, `1521` when it is `false`. Oracle's TCPS isn't negotiated in-band like the other SQL kinds' TLS: it is a separate listener, by convention on port 2484. |
 | `database` | string | yes | The **service name** (the form labels it "Service name"): `^[A-Za-z0-9_.$#-]{1,128}$`. |
 | `user` | string | yes | |
 | `password` | string, secret | yes | |
@@ -719,18 +845,35 @@ release at least 14 days old on the day it is pinned (the workspace's `minimumRe
 `trustServerCertificate` isn't offered: node-oracledb Thin documents no switch that skips the certificate check (the
 contract task confirms; if one exists it is still left out, D12).
 
+A connection failure (refused, reset or timed out) with `encrypt` on adds the hint: "Oracle serves TLS on its own
+listener (often port 2484): check the port, or turn encryption off if the server has no TLS listener."
+
+**TCPS is tested.** The contract task configures a TCPS listener in the pinned `gvenzl/oracle-free` image, following the
+image's own documentation if it gives a TCPS setup, or else by hand in the compose file's seed (a wallet with a
+self-signed certificate and a `TCPS` listener entry), and adds the cases `tcps-connects` (with `ca`, if offered) and
+`tcps-wrong-port-hint`. It records which route it took.
+
 **Session.** After the login, on one connection:
 
 1. `ALTER SESSION SET TIME_ZONE = 'UTC'`.
-2. `SET TRANSACTION READ ONLY`, so the watermark check and the query read the same data ("a read-only transaction …
+2. `SELECT SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM DUAL`: the session's `before` (MySQL's `SqlSession.before` pattern). It is
+   read **before** the snapshot, so it is "at or before the moment the query's rows are fixed", as `connectors.md` §4
+   requires.
+3. `SET TRANSACTION READ ONLY`, so the watermark check and the query read the same data ("a read-only transaction …
    sees only data committed before it began"; Oracle's SET TRANSACTION reference,
-   <https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SET-TRANSACTION.html>).
-3. The watermark check, when `watermark` is set:
-   `SELECT COUNT(*), MAX("<watermark>"), SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM (\n<query>\n) flux_watermark`, then
-   `SELECT SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM DUAL` (as SQL Server's `clockSql`). Oracle refuses `AS` before a table
-   alias, so there is none (SELECT reference, <https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SELECT.html>).
+   <https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SET-TRANSACTION.html>). `SET TRANSACTION` must
+   be the first statement of a transaction. If Oracle refuses it after step 2's query (the contract task records
+   whether it does, against the Docker image), the engine sends `COMMIT` between steps 2 and 3, which ends the
+   query-only transaction and changes nothing.
+4. The watermark check, when `watermark` is set:
+   `SELECT COUNT(*), MAX("<watermark>"), SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM (\n<query>\n) flux_watermark`. Its third
+   column is the `after` clock. There is no separate `clockSql` for Oracle. Oracle refuses `AS` before a table alias, so
+   there is none (SELECT reference, <https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SELECT.html>).
    A `"` in the name is doubled.
-4. The query, read a page at a time (a result set's `getRows(pageSize)`, R-DATA §2.2).
+5. The query, read a page at a time (a result set's `getRows(pageSize)`, R-DATA §2.2).
+
+`connectors.md` §4's engine table gets the Oracle row with these two statements (the clock before the snapshot, the
+check with its own clock), and `watermark.json` and `clock.json` pin them.
 
 **Timeouts.** Oracle has no per-session statement limit like MySQL's `max_execution_time`; node-oracledb's
 `connection.callTimeout` limits each round trip on the client, set to the time left of the fetch's total (R-DATA §2.2).
@@ -821,7 +964,8 @@ extension). They are HTTPS only, so direct on every runtime, from the Node-free 
 - **Download** (<https://developers.google.com/workspace/drive/api/guides/manage-downloads>):
   `GET …/files/<id>?alt=media&supportsAllDrives=true` with `Authorization: Bearer`. A `2xx` is the file. A `3xx` (section
   10 F1, spike S1): the connector reads `Location`, and fetches it once through the core's guarded fetch **without** the
-  `Authorization` header; a second `3xx` is `CONNECT_FAILED`. The listed-size rule applies to whichever answers.
+  `Authorization` header; a second `3xx` is `CONNECT_FAILED`. The listed-size rule applies to whichever answers. Both
+  the `2xx` and the `3xx` path are main recorded cases until S1 runs at article capture.
 - **Hosts.** `www.googleapis.com`, `oauth2.googleapis.com` (already in `GOOGLE_HOSTS`); a redirect target only through
   the guard.
 
@@ -880,7 +1024,7 @@ extension). They are HTTPS only, so direct on every runtime, from the Node-free 
 
 | Connector | Check | Requests | Catches | Left to the 24-hour full fetch and `force` |
 | --- | --- | --- | --- | --- |
-| Odoo | `search_count` + newest `write_date` | 2 (+1 version, +1 `authenticate` on 16-18) | edits, additions, deletions | variant-only and category-name edits |
+| Odoo | `search_count` + newest `write_date` | 2 (+1 version, +1 `authenticate` on 16-18, +2 DNS) | edits, additions, deletions | variant-only and category-name edits |
 | Akeneo | any model or product `updated` after the last | 1 token + 2 | edits, additions | deletions |
 | Webflow | `total` + newest `lastUpdated` | 1 | edits, additions, deletions (when `total` is given) | referenced items' changes |
 | Drupal | newest `changed` | 1 (+2 DNS) | edits, additions | deletions, related entities' edits |
@@ -892,22 +1036,27 @@ extension). They are HTTPS only, so direct on every runtime, from the Node-free 
 ## 6. Limits and Workers
 
 Requests per fetch, and what fits in Workers Free's 50 subrequests (one is the licence check; a guarded host costs 2 DNS
-lookups, `connectors.md` §5). Media downloads and the import job's `downloadHeaders` calls belong to the import job's
-batches, not the fetch.
+lookups, `connectors.md` §5). The change check runs in the same invocation as the fetch it lets through, so its
+requests count too. Media downloads and the import job's `downloadHeaders` calls belong to the import job's batches,
+not the fetch: they aren't charged to the batch's lookup budget either, which is safe because a Workers batch holds at
+most about 10 downloads (`WORKERS_LOOKUP_BUDGET` 600 / `COST_MEDIA` 60) and the header adds at most one token request,
+two DNS lookups and the licence check to them (section 3.4 step 7).
 
 | Connector | Requests for `n` records | Workers Free | Workers Paid |
 | --- | --- | --- | --- |
-| Odoo `products` (JSON-2) | 1 + 2 DNS + 1 version + 1 `fields_get` + `ceil(n / 100)` + related reads | about 4,000 products without variants (R-ERP §2.4) | the 120 s total and the size limit bind first |
-| Akeneo | 1 + 2 DNS + 1 token + 1 channel + attribute and category pages + `ceil(models / 100)` + `ceil(products / 100)` | about 4,000 products and models (R-ERP §4.4) | as above |
+| Odoo `products` (JSON-2) | 1 + 2 DNS + 1 version + 2 check + 1 `fields_get` + `ceil(n / 100)` + related reads | about 4,000 products without variants (R-ERP §2.4) | the 120 s total and the size limit bind first |
+| Akeneo | 1 + 2 DNS + 1 token + 2 check (sharing the token) + 1 channel + attribute and category pages + `ceil(models / 100)` + `ceil(products / 100)` | about 3,800 products and models (R-ERP §4.4) | as above |
 | Webflow | 1 + 1 check + 1 schema + `ceil(n / 100)`, paced 1 a second | about 4,600 items | 240 s at 1 a second: about 23,000 items |
-| Drupal | 1 + 2 DNS + 1 check + `ceil(n / 50)` | about 2,200 entities, fewer when access thins pages | the time and size limits |
-| HubSpot `blog` | 1 + 1 check + author pages + tag pages + `ceil(n / L)` | about 900 posts at L = 20; about 4,500 at L = 100 (S2) | the time and size limits |
-| HubSpot `hubdb`, `crm` | 1 (+1 table) + `ceil(n / L)` | `47 × L` rows | the time and size limits |
+| Drupal | 1 + 2 DNS + 1 check + 1 (page 1 again with the derived `include`) + `ceil(n / 50)` | about 2,200 entities, fewer when access thins pages | the time and size limits |
+| HubSpot `blog` | 1 + 1 check + `ceil(authors / 100)` + `ceil(tags / 100)` + `ceil(n / 20)` | about 900 posts | the time and size limits |
+| HubSpot `hubdb` | 1 + 1 table + one request per page of HubSpot's own size (no `limit` sent, S2) | 48 pages of HubSpot's default size | the time and size limits |
+| HubSpot `crm` | 1 + `ceil(n / 10)` | about 480 objects | the time and size limits |
 | Oracle | through Relay: 1 URL request (+2 DNS) | the size limit | the size limit |
-| Drives | 1 + listing pages + 1 download (+1 item read and 2 DNS for OneDrive; +1 token for Drive when not cached; +3 when an OAuth token refreshes) | the size limit | the size limit |
+| Drives | 1 + listing pages + 1 download (+1 item read and 2 DNS for OneDrive; +1 token for Drive when not cached; +1 request and 2 DNS for a Drive redirect hop; +3 when an OAuth token refreshes) | the size limit | the size limit |
 
 A fetch past 50 on Workers Free fails with `CONNECT_FAILED` naming the subrequest limit, and the docs say large sources
-on Workers need the Paid plan, as in Wave 6.
+on Workers need the Paid plan, as in Wave 6. Each API connector has a `-workerd` test that replays its largest
+recorded case and checks the request count against this table's formula.
 
 ## 7. Presets
 
@@ -917,10 +1066,10 @@ D5); taxonomy expressions wrap their result in `[…]`.
 
 | Preset | Variants (requires) | Style | Roles |
 | --- | --- | --- | --- |
-| `odoo.json` | `products` (`list_price`, `product_variant_ids`), `blog-posts` (`blog_id`, `content`), `events` (`date_begin`, `date_end`) | exact: Odoo's fields are fixed | title `name`; content `website_description`, else `description_ecommerce` (products), `content` (posts), `description` (events), HTML, images imported; excerpt `description_sale` (products), `teaser` (posts), `subtitle` (events); image `image_1920`; price `list_price`; sku `default_code`; categories taxonomy `[public_categ_ids_names]`, tags `[tag_ids_names]`; author `author_id_name` (text); `source_url` `website_url` made absolute by expression; `publishedAt` `_publishedAt` (posts); event start `date_begin`, end `date_end`, venue `address_id_name` |
+| `odoo.json` | `products` (`list_price`, `product_variant_ids`), `blog-posts` (`blog_id`, `content`), `events` (`date_begin`, `date_end`) | exact: Odoo's fields are fixed | title `name`; content `website_description`, else `description_ecommerce` (products), `content` (posts), `description` (events), HTML, images imported; excerpt `description_sale` (products), `teaser` (posts), `subtitle` (events); image `image_1920`; price `list_price`; sku `default_code`; categories taxonomy `[public_categ_ids_names]`, tags `[tag_ids_names]`; author `author_id_name` (text); `source_url` `website_url` (absolute, section 4.1); `publishedAt` `_publishedAt` (posts); event start `date_begin`, end `date_end`, venue `address_id_name` |
 | `akeneo.json` | `products` (`family`, `categories_labels`) | common names (the attribute codes are the PIM's own) | title `name ? name : label ? label : _id`; content `description ? description : long_description`, HTML; excerpt `short_description`; image `image ? image : picture ? picture : main_image`; sku `sku ? sku : identifier`; categories `[categories_labels]` |
 | `webflow.json` | `items` (`isDraft`, `isArchived`) | common names (Webflow's blog template's slugs) | title `name`; slug `slug`; content `post-body ? post-body : body ? body : content`, HTML; excerpt `post-summary ? post-summary : summary`; image `main-image ? main-image : thumbnail-image ? thumbnail-image : image`; author reference `author`; `publishedAt` `_publishedAt` |
-| `drupal.json` | `nodes` (`status`, `path`) | common names | title `title`; content `body`, HTML; excerpt `body_summary`; image `field_image ? field_image : field_media_image`; tags `[field_tags_names]`; `source_url` `path` (the alias); author reference `uid`; `publishedAt` `_createdAt` |
+| `drupal.json` | `nodes` (`status`, `path`) | common names | title `title`; content `body`, HTML; excerpt `body_summary`; image `field_image ? field_image : field_media_image`; tags `[field_tags_names]`; `source_url` `path` (the absolute alias, section 4.4); author reference `uid`; `publishedAt` `_createdAt` |
 | `hubspot.json` | `blog-posts` (`postBody`, `blogAuthorId`) | exact | title `name`; slug `slug`; content `postBody`, HTML; excerpt `postSummary`, HTML; image `featuredImage` with its `alt`; author `author` (text); tags `[tags]`; seo description `metaDescription`; `source_url` `url`; `publishedAt` `_publishedAt` |
 
 WordPress targets follow the Wave 6 tables (`post_title`, `post_content`, `post_excerpt`, `post_thumbnail`, `post_tag`,
@@ -964,25 +1113,29 @@ The Akeneo token, the Drupal Basic value and every `downloadHeaders` answer join
 
 | # | Fact | Status | Effect if it goes the other way |
 | --- | --- | --- | --- |
-| F1 | Does Drive `files.get?alt=media` answer directly or redirect? Google's page doesn't say (its curl sample uses `-L`), R-DATA §4.2. | **Spike S1** (live, with the owner's existing Google Cloud service account; needs the owner's yes). | None: the connector handles a `2xx` and a one-hop `3xx` without the token (section 4.7). S1 decides which recorded case is the main one, and whether the redirect target accepts a request without the token. If it doesn't (a `401` there), S1 reports it and the Drive section changes before the plan's Task 28 (the drives contract) is merged. |
+| F1 | Does Drive `files.get?alt=media` answer directly or redirect? Google's page doesn't say (its curl sample uses `-L`), R-DATA §4.2. | **Spike S1**, live, deferred to the Drive article's capture (ruling, 2026-12-29), with the owner's existing Google Cloud service account. | None for the build: the connector handles a `2xx` and a one-hop `3xx` without the token (section 4.7), and both are main recorded cases. If S1 finds a redirect target that refuses a request without the token (a `401` there), the Drive section and both platforms are fixed before the Drive article publishes; until S1 runs, the R1 release notes and the Drive docs list the redirect behaviour as unconfirmed. |
 | F2 | Do Dropbox and OneDrive downloads carry `Content-Length`? R-DATA §7. | **Designed away.** | None: the listed size is the known length; a present header must match it (section 4.7). |
 | F3 | Do Dropbox and OneDrive's download URLs honour `Range`? | **Designed away.** | None: WordPress restarts from 0 on a `200`, as S3 (section 4.7). |
-| F4 | Does Webflow's Data API work with a site token on the free Starter plan? R-CMS §1.6. | **Spike S3** (live, owner's Webflow account; needs the owner's yes). | Only the article capture: automated tests replay recorded exchanges. If Starter refuses, the owner chooses a paid site plan for the capture month (owner question 3). |
+| F4 | Does Webflow's Data API work with a site token on the free Starter plan? R-CMS §1.6. | **Spike S3**, live, deferred to the Webflow article's capture (ruling, 2026-12-29), with the owner's Webflow account. | Only the article capture: automated tests replay recorded exchanges. If Starter refuses, the owner chooses a paid site plan for the capture month (section 14). |
 | F5 | Odoo's `bin_size` context makes binary fields answer their size. | Checked in the contract task against the Docker images (17, 18, 19). | If not, the connector doesn't read the binary fields: it writes the image attachment for every published record, and a record without an image fails only that field, which the preset sets to drop. The contract task records which applies. |
-| F6 | HubSpot's maximum `limit` for blog posts, HubDB rows and CRM objects. The posts guide gives the default (20) and no maximum. | **Spike S2** (desk check of HubSpot's published reference and OpenAPI specs; no account). | Only request counts: until confirmed, the defaults are used (section 4.5). |
+| F6 | HubSpot's maximum `limit` for blog posts, HubDB rows and CRM objects. | **Done: spike S2** (`spike-s2-hubspot.md`, 2026-12-29). No maximum is stated anywhere; defaults are posts 20, authors and tags 100, CRM 10, HubDB rows none. | The connector sends only those defaults, and no `limit` for HubDB rows (section 4.5). |
 | F7 | Akeneo variant products include inherited values in the product list answer. | Checked in the contract task against the CE Docker recording. | If not, the connector merges the parent models' values into each variant itself (model values first, the variant's own winning). |
 | F8 | Akeneo's media download answers directly (no redirect to another origin). | Checked in the contract task against CE; SaaS unconfirmed. | None: a cross-origin redirect drops the header (section 3.5). If SaaS's target needs the token, those images fail with the fixed message, and Wave 8 revisits. |
 | F9 | Where Webflow lists a site's locales (for a locale picker). | Contract task reads the Get Site reference. | Without it, `locale` stays typed (`allowOther`, no picker). |
-| F10 | Does a Webflow item keep its `id` across `cmsLocaleId`s? R-CMS §1.7. | **Spike S3.** | Without confirmation, no `translationOf` hint; a user can still map it. |
+| F10 | Does a Webflow item keep its `id` across `cmsLocaleId`s? R-CMS §1.7. | **Spike S3**, deferred to capture. | Without confirmation, no `translationOf` hint; a user can still map it. |
 | F11 | Drupal fresh installs leave JSON:API off. R-CMS §2.2 ("from Drupal practice"). | Contract task's Docker recording. | Docs wording only. |
-| F12 | node-oracledb Thin: a PEM CA option for TCPS, and no "skip the check" switch. | Contract task reads node-oracledb's TLS docs. | `ca` is offered or not (section 4.6). |
+| F12 | node-oracledb Thin: a PEM CA option for TCPS, and no "skip the check" switch. | Contract task reads node-oracledb's TLS docs and tests TCPS against the Docker image (section 4.6). | `ca` is offered or not. |
 | F13 | Oracle error codes for a refused login and a native-network-encryption refusal. | Contract task, against the Docker image. | Message wording only. |
-| F14 | The HubDB table reference's column-type list and its table endpoint. | Contract task reads the reference. | The value table grows; unknown types are written as given. |
+| F14 | The HubDB table reference's column-type list and its table endpoint. | **Done: spike S2.** The 22-type enum is in section 4.5. | Types without a documented value shape are written as given. |
+| F15 | Does Drupal's private-file route (`/system/files/…`) accept Basic auth, and a `simple_oauth` Bearer token? R-CMS §2.3 checks Basic only for JSON:API content. | Contract task downloads one private file from the Docker site with each (section 4.4). | Basic refused: `auth` only with `oauth`, and `downloadHeaders` answers `null` for `basic`. Both refused: no `auth`, and private files aren't imported. The docs say which. |
+| F16 | Does Odoo serve `product.product` and `product.image` images to anonymous visitors for a published product? R-ERP §2.4 shows the check only for models with `website_published`. | Contract task makes an anonymous GET of each image URL kind in the Docker recording (section 4.1). | A refused kind isn't written (`image: null`, `images: []`), and the docs say so. |
+| F17 | Which time zone Akeneo reads the `updated` filter's `YYYY-MM-DD HH:MM:SS` in. | Contract task records CE with a PIM time zone other than UTC (section 4.2). | Until pinned, the check filters from 24 hours before the stored time, so it can only answer "changed" more often. |
+| F18 | Does Oracle accept `SET TRANSACTION READ ONLY` after a query in the same session? | Contract task, against the Docker image (section 4.6). | If not, the engine sends `COMMIT` before it. |
 
 **Why only three spikes.** Each other open fact is either designed away (F2, F3, F8) or settled by a local Docker image
-that a contract task records from (F5, F7, F11-F13), which programme call 4 allows ("emulators, not accounts"). S1 and S3
-need a live account, which call 4 keeps for article capture; so they run only with the owner's yes, and their trains
-don't wait for them.
+that a contract task records from (F5, F7, F11-F13, F15-F18), which programme call 4 allows ("emulators, not
+accounts"). S1 and S3 need a live account, which call 4 keeps for article capture, so they run then (ruling, 2026-12-29)
+and no train waits for them.
 
 ## 11. Deviations
 
@@ -1015,8 +1168,9 @@ don't wait for them.
   text, and in what order they join, varies per site, and getting it wrong silently loses content. *Recommendation:*
   paragraphs as objects for child maps; HTML rendering later.
 - **D9. HubSpot on the v3 paths.** The date-versioned paths are the newer ones (R-CMS §3.2), but the authors and tags
-  guides read here document v3 only. *Recommendation:* v3 for all three modes in Wave 7, one version for the whole
-  connector; move with HubSpot's deprecation notices.
+  guides read here document v3 only. Spike S2 found HubSpot now files the v3 references under "legacy", still
+  documented. *Recommendation:* v3 for all three modes in Wave 7, one version for the whole connector; move with
+  HubSpot's deprecation notices.
 - **D10. HubSpot without OAuth.** A service key is lighter than registering an app, and PKCE support wasn't confirmed
   (R-CMS §3.3). *Recommendation:* tokens only, as the ruling says.
 - **D11. HubSpot CRM without list-and-reuse.** The mirror needs a cheap "changed since" listing, which for CRM means the
@@ -1059,34 +1213,39 @@ asked for at article time (owner ruling):
 | Dropbox | EmDash, WordPress | A free Dropbox Basic account and an App Console app (development status). |
 | OneDrive | EmDash, WordPress | A personal Microsoft account and an Entra app registration. |
 
-HubSpot's articles say "publish", "sync" or "move", never "replace" (owner ruling). Webflow's "migrate from Webflow" angle
-may wait for the owner's optional confirmation from Webflow (owner question 5).
+HubSpot's articles say "publish", "sync" or "move", never "replace" (owner ruling). Webflow's articles use the angle
+"move your Webflow CMS content" with the customer's own site token; no terms query is sent to Webflow (decided
+2026-12-29). The Drive capture also runs spike S1, and the Webflow capture spike S3 (section 10).
 
 ## 14. Owner actions and open questions
 
-Most important first, each with the default the builder takes without an answer. The plan repeats this list.
+**Decided on 2026-12-29** (owner rulings and accepted defaults, `progress.md`):
 
-1. **The two live spikes** (S1 Drive with the existing service account; S3 Webflow with a Webflow account).
-   *Default:* yes for S1 (the account exists); S3 waits for the Webflow account at article time, and Webflow ships
-   without a `translationOf` hint.
-2. **The WordPress transport (D2) and the redirect rule (D3).** *Default:* keep WordPress's guarded transport; follow
-   guarded redirects and drop the header at the first other origin.
-3. **A paid Webflow site plan** for the capture, only if S3 finds Starter refused. *Default:* ask then.
-4. **Release grouping.** *Default:* R1 (Odoo, Webflow, HubSpot, Oracle, drives) as one Pro minor when its trains are
-   done, R2 (the core piece, Akeneo, Drupal) as a core minor plus a Pro minor. Each publish still waits for the owner's go.
-5. **Webflow's terms.** *Default:* no confirmation asked; the article's angle is "move your Webflow CMS content" using the
-   customer's own site token, as R-CMS §1.5 reads the terms.
-6. **The oracledb pin date.** *Default:* Train 7G's Pro task pins the newest `oracledb` at least 14 days old; 26.2.0 from
-   2027-01-07. No new `minimumReleaseAgeExclude` entry.
-7. **Odoo versions.** *Default:* promise 17 and later; 16 works untested.
-8. **Oracle Thin limits** (Oracle Database 12.1 and later; no native network encryption, so TCPS or clear text).
-   *Default:* accept and document.
-9. **Microsoft tenant consent.** *Default:* the OneDrive docs cover delegated `Files.Read` (no admin consent) first and
-   app-only `Files.Read.All` (admin consent) second.
-10. **Capture accounts at article time** (section 13): a Webflow account, a HubSpot developer test account, a free
-    Dropbox account, a Microsoft account with an Entra app, and the existing Google Cloud project. *Default:* asked for
-    when each article starts.
-11. **D1-D13.** *Default:* accepted as recommended.
+1. **Live spikes S1 and S3** are deferred to article capture, when the owner provides the accounts. No train waits for
+   them.
+2. **The WordPress media path** keeps the existing guarded `wp_remote_request` transport and adds the header (D2); the
+   header is dropped at the first hop to another host (D3).
+3. **Release groups R1 and R2** as proposed (section 1). Each publish still waits for the owner's go.
+4. **No Webflow terms query.** The customer's own site token; the article angle is "move your Webflow CMS content", as
+   R-CMS §1.5 reads the terms.
+5. **`oracledb`** gets the newest release at least 14 days old when Task 26 pins it (26.2.0 from 2027-01-07), with no
+   exemption.
+6. **Odoo 17 and later** are promised; 16 works untested.
+7. **Oracle Thin limits** (Oracle Database 12.1 and later; no native network encryption, so TCPS or clear text) are
+   accepted and documented.
+8. **OneDrive docs** explain tenant admin consent: delegated `Files.Read` (no admin consent) first, app-only
+   `Files.Read.All` (admin consent) second.
+9. **Pro branches.** Pro Wave 7 work stacks on `emdash-pro-wave-7`, cut from `origin/emdash-pro-wave-6`, until a release
+   lands Wave 6 on Pro's `main` (R2's Pro work one level up, on `emdash-pro-wave-7-r2`, section 3.7).
+10. **HubSpot page sizes** use only the documented defaults from spike S2, and no `limit` for HubDB rows.
+11. **D1-D13** accepted as recommended.
+
+**Still open:**
+
+1. **A paid Webflow site plan** for the capture, only if S3 finds Starter refused. *Default:* ask then.
+2. **Capture accounts at article time** (section 13): a Webflow account, a HubSpot developer test account, a free
+   Dropbox account, a Microsoft account with an Entra app, and the existing Google Cloud project (S1 runs with it).
+   *Default:* asked for when each article starts.
 
 ## 15. Calls made (builder check, 2026-12-29)
 
@@ -1101,32 +1260,43 @@ nor the research. Each can be overruled by the owner.
 3. **WordPress keeps its transport** (D2): the brief's `wp_safe_remote_get` premise was out of date; the free plugin's
    media download is already a guarded `wp_remote_request` that takes headers.
 4. **Redirects**: guarded, at most 5, header dropped at the first other origin and never restored (D3).
-5. **Caps**: 50 header calls per batch or step; one re-ask after a `401`; no re-ask after a `403`.
+5. **Caps**: 50 header calls per batch or step; a thrown or malformed answer cached as `null` for the batch; one fresh
+   re-ask per origin per batch after a `401`, then the origin is refused for the batch; no re-ask after a `403`; a busy
+   OAuth token defers the record instead of failing it.
 6. **A fixed error message** for refused authenticated downloads, never quoting the provider.
 7. **Release gate**: Akeneo and Drupal need the core release with the hook (EmDash range, WordPress `interface_exists`).
-8. **Odoo**: JSON-2 from 19, JSON-RPC for 16-18, never XML-RPC; published only (D6); `bin_size` to detect images; image
-   identity with `write_date` (D7); relative `src`/`href` in HTML made absolute by an exact byte rule.
+8. **Odoo**: JSON-2 from 19, JSON-RPC for 16-18, never XML-RPC; published only (D6); paging by `id >` last ID, never by
+   offset; `bin_size` to detect images; variant and gallery images only if F16 shows them public; image identity with
+   `write_date` (D7); relative `src`/`href` in HTML and `website_url` made absolute.
 9. **Akeneo**: password-grant token per fetch, picker call and header call (D5); root models with variants as children;
    simple products as their own records; values flattened by locale and channel with exact-over-null precedence;
-   filenames from the media code; `clientSecret` as a new secret name.
+   filenames from the media code; `clientSecret` as a new secret name; variants held already shaped until the listing
+   ends; the change check widened by 24 hours until F17 pins the time zone.
 10. **Webflow**: paced 1 request a second for every plan, `totalMs` 240 s; Option IDs mapped to names; no
     `translationOf` until confirmed.
-11. **Drupal**: image and file relationships included automatically when `include` is empty; formatted text as
-    `processed`; paragraphs as objects (D8); private files through the shared piece; Drupal 7 as a tested SQL recipe.
-12. **HubSpot**: v3 paths (D9); page sizes from S2 or the documented defaults; author names but no e-mails; `hubdb` and
-    `crm` decided by the output hash (D11); every blog in one source (D13); contacts not offered.
-13. **Oracle**: service name in `database`; `SET TRANSACTION READ ONLY` for a consistent check; no `AS` before the
-    alias; no `trustServerCertificate` (D12); upper-case keys documented.
+11. **Drupal**: image and file relationships included automatically when `include` is empty (page 1 requested again);
+    formatted text as `processed`; `path` written absolute; paragraphs as objects (D8); private files through the shared
+    piece with OAuth, and with Basic only if F15 confirms it; Drupal 7 as a tested SQL recipe.
+12. **HubSpot**: v3 paths (D9); only the documented page sizes from S2, and no `limit` for HubDB rows; requests 100 ms
+    apart for the burst and public-HubDB limits; author names but no e-mails; `hubdb` and `crm` decided by the output
+    hash (D11); every blog in one source (D13); contacts not offered.
+13. **Oracle**: service name in `database`; the `before` clock read before `SET TRANSACTION READ ONLY`, the check's own
+    clock as `after`; no `AS` before the alias; port 2484 by default with TLS, 1521 without, and a TCPS case; no
+    `trustServerCertificate` (D12); `oracledb` loaded lazily; upper-case keys documented.
 14. **Drives**: listed size as the known length, so `Content-Length` and `Range` don't matter; Drive redirect followed
     once without the token; OneDrive via `downloadUrl` re-read per step; Dropbox team spaces out.
-15. **Three spikes only**, two of them live and gated on the owner's yes; every train works whatever they find.
-16. **Fixed numbering** so trains don't collide: `connectors.md` §2.21 Odoo, §2.22 Akeneo, §2.23 Webflow, §2.24 Drupal,
+15. **Three spikes only**: S2 done; S1 and S3 live and deferred to article capture; every train works whatever they
+    find.
+16. **No secrets over `http`** (Odoo, Akeneo, Drupal with credentials) outside development, and **no forged
+    `data-flux-*` attributes** in upstream HTML.
+17. **Fixed numbering** so trains don't collide: `connectors.md` §2.21 Odoo, §2.22 Akeneo, §2.23 Webflow, §2.24 Drupal,
     §2.25 HubSpot, §2.26 Oracle, §2.27 Google Drive, §2.28 Dropbox, §2.29 OneDrive, §3.6 authenticated downloads;
     decisions D55-D57 (shared piece), D58-D59 (Odoo), D60-D61 (Akeneo), D62 (Webflow), D63-D64 (Drupal), D65-D66
     (HubSpot), D67-D68 (Oracle), D69-D71 (drives).
-17. **Presets**: five files, Odoo with three variants including events; no presets for Oracle or the drives.
-18. **Two release groups** by default (section 14 question 4).
-19. **Eighteen articles**, two per integration and two per drive.
+18. **Presets**: five files, Odoo with three variants including events; no presets for Oracle or the drives.
+19. **Two release groups** (decided, section 14), with R2's Pro work on its own stacked branch so R1 can be cut
+    without the new core range.
+20. **Eighteen articles**, two per integration and two per drive.
 
 ## 16. References
 
