@@ -4185,6 +4185,17 @@ An attachment without them behaves as above. With them, the core asks the provid
 that would come too late, or after one that is refused (`template-format.md` §12.2). Notion's file URLs last an hour
 (<https://developers.notion.com/reference/file-object>), and a real run can start long after its fetch.
 
+Wave 7 adds one more optional key, after `refresh` (design appendix
+`docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §3.2), so the key order of an attachment object
+is `id`, `url`, `filename`, `type`, `size`, `width`, `height`, connector extras, `expiresAt`, `refresh`, `auth`. Each
+connector section names its exact order.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `auth` | the string `"source"` | The file's URL needs the source's credentials: the core asks the source's provider for an `Authorization` header for the URL's origin (section 3.6, `template-format.md` §12.3). Any other value, or another type, is ignored as if absent. |
+
+No free source writes `auth`, and an attachment without it downloads as before.
+
 Wave 6's Contentful, Sanity, Strapi and Ghost (sections 2.14 to 2.17) write API records too (design appendix §4). Every
 record starts with the same metadata keys, so the presets and the docs can rely on them:
 
@@ -4458,6 +4469,123 @@ Wave 7's Odoo (section 2.21) writes API records too, with the same metadata keys
   literal bytes inside `script`, `style`, comments and CDATA differ, which both converters drop. The inert attribute
   stays in the HTML. No Wave 7 connector writes a `data-flux-*` attribute itself.
   `docs/shared/fixtures/connectors/html-attributes.json` pins the bytes.
+
+### 3.6 Authenticated downloads
+
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §3.3, §3.6 to §3.8; D55
+to D57). An attachment object with `auth: "source"` (section 3.3), or an HTML image with
+`data-flux-attachment-auth="source"`, is a file whose URL needs the source's credentials. The free cores ask the
+source's provider for an `Authorization` header for the URL's origin, at most once per origin per import batch, send
+it only to that origin, and never store, log or show it. When the core asks, what it caches, the re-ask after a `401`,
+the caps, the redirects and the message are `template-format.md` §12.3; `docs/shared/fixtures/download-auth/` pins
+them on both cores. This section is the provider's side.
+
+**The hook.** On EmDash (`packages/emdash/src/sources/provider.ts`):
+
+```ts
+/** What `downloadHeaders` is given: the job's source's config, secrets and token sources, as `fetch` gets them. */
+export interface DownloadHeadersInput {
+	config: Readonly<Record<string, unknown>>;
+	secrets: Record<string, string>;
+	/** One token source per OAuth `credential` field, as `ProviderFetchInput.tokens`. */
+	tokens: Readonly<Record<string, TokenSource>>;
+	context: ProviderContext;
+	/** The download URL's origin, as `new URL(url).origin` writes it: "https://pim.example.com". */
+	origin: string;
+	now: () => number;
+}
+/** The header for one origin; `expiresAt` (ISO 8601) when the credential stops working. */
+export interface DownloadHeaders {
+	authorization: string;
+	expiresAt?: string;
+}
+// SourceProvider gains:
+downloadHeaders?(input: DownloadHeadersInput): Promise<DownloadHeaders | null>;
+```
+
+`registerProvider` refuses a `downloadHeaders` that isn't a function, as it does for `refreshAttachment`.
+
+On WordPress (`src/Sources/Provider/SuppliesDownloadHeaders.php`, free):
+
+```php
+interface SuppliesDownloadHeaders
+{
+    /**
+     * @param array<string, mixed>       $config  The source's config, as parseConfig returned it.
+     * @param array<string, string>      $secrets Each credential config.credentials names, by its secret's name.
+     * @param array<string, TokenSource> $tokens  One token source per OAuth credential field.
+     * @param string                     $origin  The download URL's origin: scheme, lower-cased host, and port when not the default.
+     * @return array{authorization: string, expiresAt?: string}|null
+     */
+    public function downloadHeaders(array $config, array $secrets, array $tokens, string $origin): ?array;
+}
+```
+
+Only `Authorization`: the hook answers one header, named in its type. A provider needing another header later widens
+the type in a contract change.
+
+**The provider's duty.** It answers `null` for any origin that isn't the source's own (the base URL the user typed, or
+the API host it pins). It checks the licence first, as `fetch` and `refreshAttachment` do. It may make requests (Akeneo's
+token request) through the same guarded fetch its `fetch` uses. Its own failures (a refused token request) stay inside
+it: it may throw, and the core keeps only `null` for that origin for the batch, never the error or its message. A busy
+token source is the exception: Pro connectors let its error pass through unchanged (on WordPress
+`ProviderError::waiting(retryAt)`; on EmDash the token source's error when it reaches the batch's media deadline while
+it waits on the lock), and the core defers the record instead of caching anything.
+
+**Which source.** The hook belongs to the source the job's data comes from: the job's feed source when it has one,
+else its source (`feedSourceId ?? sourceId`), exactly as Wave 3's refresher picks it (`batchRefresher`,
+`engine/refresh.ts`). A job without a source (an upload), a dry run, a rollback and a provider without the hook get no
+call.
+
+**Tokens for later providers.** `downloadHeaders` gets the source's OAuth token sources, which `refreshAttachment`
+doesn't (`plugin/sources.ts`: "refreshing a link gets no token in Wave 5"). That is what Business Central
+(`oauth2-client`) and Salesforce (`oauth2-client` or `oauth2-code`) need in Wave 8: `Bearer` plus the token source's
+`get()`, and `invalidate()` after a `401`. Wave 7 builds the token sources for the job the same way the fetch does, on
+each platform:
+
+- **EmDash:** `tokenSourceOf(deps, name, stored, deadline)` with the batch's media deadline as `deadline`, so a token
+  refresh can never outlast the batch. A provider whose fetch would throw `proRequired()` because the source has tokens
+  but `context.oauth` is missing (Pro inactive) gets no call: the authoriser answers `null` for it.
+- **WordPress:** the token sources `FetchRunner::inputs()` builds for a fetch, built the same way for the step.
+
+**Secrets.**
+
+- The header value never reaches a log, an error message, a route answer, the journal, the media map, the run record or
+  the browser. `MediaError` messages already never contain header values (`sources/media-fetch.ts`); the new message is
+  fixed text. Every `downloadHeaders` answer joins the withheld secrets.
+- The provider's own failures (a refused token request) stay inside the provider: the core sees only `null`. The
+  provider's message would go nowhere anyway, since the field's error is the download's.
+- The authoriser lives in memory for one batch or step only.
+- `allowPrivateNetwork` doesn't change what the header can reach: the header follows the guard's decision about the
+  URL, and the provider answers only for its own origin.
+- **Known limit on WordPress.** WordPress's own HTTP hooks (`http_api_debug`, `pre_http_request`, `http_request_args`)
+  and debugging plugins such as Query Monitor see the arguments of `wp_remote_request`, headers included, as they
+  already see a URL source's credential header. Flux Importer can't hide a request's headers from code running in the
+  same WordPress; the docs say so.
+- **Forged attributes.** Every connector that passes upstream HTML through (Odoo, Drupal, HubSpot, Webflow, Akeneo)
+  removes incoming `data-flux-*` attributes from it, so a source editor can't forge an attachment `id` (and reuse
+  another record's media) or an `auth` marker. Even a forged marker could only send the source's own header to the
+  source's own origin.
+
+**Older cores, older plugins.** A core without this release ignores `auth` (attachments ignore unknown keys) and never
+calls `downloadHeaders`: an import on such a core downloads without a header, and each such file fails with the old
+message. So a Pro release whose connectors need the hook requires the core release that has it: on EmDash by its
+dependency range (`@fluximporter/emdash-pro` depends on `~<that core minor>`), on WordPress by a feature check
+(WordPress Pro registers those providers only when `interface_exists(SuppliesDownloadHeaders::class)`, and shows the
+existing "update the free plugin" notice otherwise). Free imports don't change: no free source writes `auth`, and no
+free provider has the hook.
+
+**Who uses it.**
+
+| Integration | Wave | URL | Header |
+| --- | --- | --- | --- |
+| Akeneo media files | 7 | `<base>/api/rest/v1/media-files/<code>/download` | `Bearer <password-grant token>` |
+| Drupal private files (`private://`), with OAuth (and with basic auth only if F15 confirms it) | 7 | `<base>/system/files/…` (the file's `uri.url`) | `Bearer <token>` from the `credential` token source, or `Basic …` (F15) |
+| Business Central pictures | 8 | `…/items(<id>)/picture/pictureContent` | `Bearer` from the `oauth2-client` token source |
+| Salesforce rich-text images and Files | 8 | `…/richTextImageFields/<field>/<ref>`, `ContentVersion/VersionData` | `Bearer` from the token source |
+
+Odoo's unpublished records don't fit: `/web/image/…` serves session cookies, not bearer tokens, so the Odoo connector
+imports published records only (appendix D6).
 
 ## 4. Change detection
 
@@ -5622,6 +5750,26 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   - **Any throw from `hints`** is a body the receiver can't read: the receiver ships in Pro and the catch is in the
     core, so neither side depends on the other's error class.
   - **The answers' bodies, the marks' results and the exact limits** are section 11.7's.
+- **D55 A `downloadHeaders` hook, not headers on `refreshAttachment` (Wave 7 D1, owner, 2026-12-29).** The brief
+  allowed "`refreshAttachment` (or an equivalent hook)". Headers per attachment would hit the 1,000-refresh cap on any
+  catalogue and cost a token request per image: an Akeneo import of 5,000 products with one image each needs 5,000
+  references, and each call would be a token request. What actually varies is a bearer token for one host, valid for
+  about an hour: one answer per origin, not one per file. And an `expiresAt` in the past, to make the core always ask,
+  would be a lie in the staged file. So the per-origin hook of section 3.6, asked once per origin per batch;
+  `refreshAttachment` keeps its meaning and its cap. (Design appendix §3.1, §3.3.)
+- **D56 WordPress keeps its own guarded transport (Wave 7 D2, owner, 2026-12-29).** The brief said "On WordPress the
+  download moves to `wp_safe_remote_get`", and the research described a `download_url()` path. WordPress free no longer
+  has one: since parity slice 3, media go through `Media\MediaFetcher` over `WpHttpTransport` (`wp_remote_request` with
+  `CURLOPT_RESOLVE` pinning, a headers deadline, streaming to a temporary file with the size cap, and the guard on every
+  hop). That transport already takes headers. `wp_safe_remote_get` would lose the pin and the private-network rule of
+  development sites (`WpHttpTransport`'s docblock says why it isn't used). So the header is added to `MediaFetcher`,
+  with no transport change. (Design appendix §3.5.)
+- **D57 Redirects keep the media fetcher's rule, and the header never crosses origins (Wave 7 D3, owner,
+  2026-12-29).** The brief said to keep the "no-redirect rules". Connectors never follow redirects (D15), but the core's
+  media download has always followed up to 5 guarded hops, which CDN-hosted files need. So that stays, and the header
+  is dropped at the first hop to another origin for good, as the URL source does with its credential header; a
+  redirect back to the first origin doesn't add it again. Refusing every redirect on authenticated downloads would
+  break a provider that hands files to signed storage URLs. (Design appendix §3.5.)
 - **D58 Odoo: published records only (Wave 7 D6, 2026-12-29).** Unpublished records' images need Odoo's session cookie,
   not a header the core can send, so the connector reads only published records. Their image URLs are public and need
   no core change (section 2.21.4, with the anonymous answers recorded for each image kind).
