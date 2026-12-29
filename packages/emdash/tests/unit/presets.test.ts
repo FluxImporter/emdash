@@ -134,6 +134,7 @@ describe("presetProblems", () => {
 			"sanity.json",
 			"shopify.json",
 			"strapi.json",
+			"webflow.json",
 			"woocommerce.json",
 			"wordpress.json",
 		]);
@@ -160,6 +161,41 @@ describe("presetProblems", () => {
 		expect(hubspot.variants.map((v) => v.requires)).toEqual([["postBody", "blogAuthorId"]]);
 		expect(hubspot.variants[0]?.template.key).toEqual({ from: "_id" });
 		expect(hubspot.variants[0]?.template.rules).toEqual({ mode: "upsert" });
+	});
+
+	it("offers the Webflow preset for its connector only, keyed by `_id`", () => {
+		const p = preset("webflow");
+		expect(p.sources).toEqual(["webflow"]);
+		expect(p.variants).toHaveLength(1);
+		const [variant] = p.variants as [PresetVariant];
+		expect(variant.id).toBe("items");
+		expect(variant.requires).toEqual(["isDraft", "isArchived"]);
+		expect(variant.template.key).toEqual({ from: "_id" });
+		expect(variant.template.source).toEqual({ format: "jsonl" });
+		expect(variant.template.rules).toEqual({ mode: "upsert" });
+	});
+
+	it("keeps a Webflow item that isn't public unpublished on WordPress", async () => {
+		const p = preset("webflow");
+		expect(p.roles.wp_post_status?.wordpress).toBe("post_status");
+		const fields = (p.variants[0] as PresetVariant).template.fields as Record<
+			string,
+			{ expr: string }
+		>;
+		const compiled = compileExpression((fields.wp_post_status as { expr: string }).expr);
+		if (!compiled.ok) throw new Error(compiled.problem);
+		const at = "2026-11-20T10:15:00.000Z";
+		const got = [];
+		for (const record of [
+			{ isDraft: false, isArchived: false, _publishedAt: at },
+			{ isDraft: true, isArchived: false, _publishedAt: at },
+			{ isDraft: false, isArchived: true, _publishedAt: at },
+			{ isDraft: false, isArchived: false, _publishedAt: null },
+		]) {
+			const result = await compiled.expression.evaluate(record);
+			got.push(result.ok ? result.value : result.message);
+		}
+		expect(got).toEqual(["publish", "draft", "draft", "draft"]);
 	});
 
 	it("names a field key that isn't a role, an unknown key and a left-out template key", () => {

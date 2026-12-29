@@ -1,0 +1,50 @@
+{
+	"config": {
+		"collection": "6650a1f0c9e1dc700a857c01",
+		"locale": "6650a1f0c9e1dc700a857eff"
+	},
+	"secrets": {
+		"token": "test-webflow-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.webflow.com",
+			"path": "/v2/collections/6650a1f0c9e1dc700a857c01/items/live",
+			"query": [
+				[
+					"limit",
+					"1"
+				],
+				[
+					"sortBy",
+					"lastUpdated"
+				],
+				[
+					"sortOrder",
+					"desc"
+				],
+				[
+					"cmsLocaleId",
+					"6650a1f0c9e1dc700a857eff"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-webflow-token"
+			},
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "Validation Error: Invalid cmsLocaleId",
+					"code": "validation_error",
+					"externalReference": null,
+					"details": []
+				}
+			}
+		}
+	]
+}

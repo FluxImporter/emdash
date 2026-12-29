@@ -1109,5 +1109,154 @@
 				"tags"
 			]
 		}
+	},
+	{
+		"preset": "webflow",
+		"variant": "items",
+		"target": {
+			"collection": "posts",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "excerpt",
+					"label": "Excerpt",
+					"type": "text"
+				},
+				{
+					"slug": "body",
+					"label": "Body",
+					"type": "portableText"
+				},
+				{
+					"slug": "featured_image",
+					"label": "Featured image",
+					"type": "image"
+				},
+				{
+					"slug": "source_url",
+					"label": "Source URL",
+					"type": "url"
+				},
+				{
+					"slug": "flux_source_id",
+					"label": "Source ID",
+					"type": "string"
+				}
+			],
+			"taxonomies": [
+				{
+					"name": "tags",
+					"label": "Tags"
+				}
+			]
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"collection": "posts",
+				"locale": "en",
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"from": "slug"
+				},
+				"fields": {
+					"title": {
+						"from": "name",
+						"type": "text"
+					},
+					"body": {
+						"expr": "`post-body` ? `post-body` : body ? body : content",
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop"
+					},
+					"excerpt": {
+						"expr": "`post-summary` ? `post-summary` : summary",
+						"type": "text"
+					},
+					"featured_image": {
+						"expr": "`main-image` ? `main-image` : `thumbnail-image` ? `thumbnail-image` : image",
+						"type": "image",
+						"alt": {
+							"expr": "(`main-image` ? `main-image` : `thumbnail-image` ? `thumbnail-image` : image)[0].alt"
+						}
+					}
+				},
+				"publishedAt": {
+					"from": "_publishedAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"author",
+				"wp_post_status"
+			]
+		}
+	},
+	{
+		"preset": "webflow",
+		"variant": "items",
+		"target": {
+			"collection": "notes",
+			"locale": "en",
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				}
+			],
+			"taxonomies": []
+		},
+		"expected": {
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"collection": "notes",
+				"locale": "en",
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"from": "slug"
+				},
+				"fields": {
+					"title": {
+						"from": "name",
+						"type": "text"
+					}
+				},
+				"publishedAt": {
+					"from": "_publishedAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			},
+			"unmatched": [
+				"content",
+				"summary",
+				"image",
+				"author",
+				"wp_post_status"
+			]
+		}
 	}
 ]

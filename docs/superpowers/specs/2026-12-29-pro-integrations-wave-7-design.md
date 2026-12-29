@@ -30,7 +30,7 @@ builder would otherwise have to make are listed in section 15, "Calls made".
 | Redirects | The media fetcher's redirect rules don't change (each hop guarded, at most 5). An authenticated download sends the header on the first URL's origin only: it is dropped at the first hop to another origin and never added again, as the URL source already does for its credential header. | 3.5, D3 |
 | Odoo | A connector over JSON-2 (Odoo 19+) or JSON-RPC (16 to 18), chosen from `/web/version`. Products with variants, blog posts and events, published records only, so images are public URLs and need no core change. | 4.1 |
 | Akeneo | A connector over the REST API with a password-grant token fetched per run inside the connector, as Ghost signs its JWT. Product models become records with their variant products as a child array; media files use the shared piece. | 4.2 |
-| Webflow | A connector over Data API v2 with the customer's site token, live or staged items, one collection per source, a US/EU region choice. No Marketplace app. | 4.3 |
+| Webflow | A connector over Data API v2 with the customer's site token, live items (staged later, `connectors.md` D62), one collection per source, a US/EU region choice. No Marketplace app. | 4.3 |
 | Drupal | A connector over JSON:API (Drupal 9 to 12). Private files use the shared piece. Drupal 7 gets a docs page and two sample queries on the existing MySQL connector, tested against a Drupal 7 schema fixture. | 4.4 |
 | HubSpot | A connector with three modes (`blog`, `hubdb`, `crm`) on the v3 paths with a service key or legacy private-app token, or none for a public HubDB table. No OAuth, no push. | 4.5 |
 | Oracle | A new `SqlEngine` (`oracle`) on node-oracledb in Thin mode: direct on EmDash on Node, through Relay on Workers and on WordPress. Oracle Database 12.1 and later. | 4.6 |
@@ -550,6 +550,10 @@ the same in every locale, so one source per locale works as Contentful's does (R
 
 ### 4.3 Webflow (`webflow`)
 
+**Changed at the contract (`connectors.md` §2.23, D62), which wins over this section and §6 and §7:** live items only
+(no `items` field; staged mode comes later with a core guard), `isDraft` written `false`, IDs
+`^[A-Za-z0-9]{1,64}$`, a `pro/webflow/locales` picker, and a `wp_post_status` role in the preset.
+
 **API** (R-CMS §1.2). Data API v2. Live items `GET /v2/collections/{collection_id}/items/live`; staged items
 `GET /v2/collections/{collection_id}/items`; the schema `GET /v2/collections/{collection_id}`; pickers `GET /v2/sites` and
 `GET /v2/sites/{site_id}/collections`. The live list takes `offset`, `limit` ("max limit: 100"), `cmsLocaleId`,
@@ -1050,7 +1054,7 @@ two DNS lookups and the licence check to them (section 3.4 step 7).
 | --- | --- | --- | --- |
 | Odoo `products` (JSON-2) | 1 + 2 DNS + 1 version + 2 check + 1 `fields_get` + `ceil(n / 100)` + related reads | about 4,000 products without variants (R-ERP §2.4) | the 120 s total and the size limit bind first |
 | Akeneo | 1 + 2 DNS + 1 token + 2 check (sharing the token) + 1 channel + attribute and category pages + `ceil(models / 100)` + `ceil(products / 100)` | about 3,800 products and models (R-ERP §4.4) | as above |
-| Webflow | 1 + 1 check + 1 schema + `ceil(n / 100)`, paced 1 a second | about 4,600 items | 240 s at 1 a second: about 23,000 items |
+| Webflow | 1 + 1 check + 1 schema + `floor(n / 100) + 1`, paced 1 a second | 4,699 items | 240 s at 1 a second: about 23,000 items |
 | Drupal | 1 + 2 DNS + 1 check + 1 (page 1 again with the derived `include`) + `ceil(n / 50)` | about 2,200 entities, fewer when access thins pages | the time and size limits |
 | HubSpot `blog` | 1 + 1 check + `ceil(authors / 100)` + `ceil(tags / 100)` + `ceil(n / 20)` | about 900 posts | the time and size limits |
 | HubSpot `hubdb` | 1 + 1 table + one request per page of HubSpot's own size (no `limit` sent, S2) | 48 pages of HubSpot's default size | the time and size limits |

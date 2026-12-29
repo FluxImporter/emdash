@@ -2028,6 +2028,7 @@ const WAVE_6_SAMPLES = [
 	"ghost-pages",
 	"ghost-members-hidden",
 	"ghost-single-public-tag",
+	"webflow-items",
 	"hubspot-blog-posts",
 	"not-a-cms",
 ];
@@ -2052,6 +2053,77 @@ const presetFile = (id: string) =>
 	JSON.parse(readFileSync(new URL(`${id}.json`, presets), "utf8")) as {
 		variants: { template: { fields: Record<string, { expr?: string; from?: string }> } }[];
 	};
+
+/** The Wave 7 Webflow cases `connectors/README.md` lists. */
+const WEBFLOW_CASES = [
+	"live-items",
+	"live-draft-changes",
+	"paging-offset",
+	"paging-exact-hundred",
+	"all-field-types",
+	"option-names",
+	"references",
+	"multi-image",
+	"rich-text",
+	"html-data-flux-stripped",
+	"locale-id",
+	"eu-region",
+	"us-token-on-eu",
+	"total-absent-check",
+	"check-unchanged",
+	"check-changed",
+	"full-due",
+	"token-refused",
+	"collection-missing",
+	"bad-request",
+	"rate-limited",
+	"paced-one-per-second",
+	"picker-sites",
+	"picker-collections",
+	"picker-locales",
+];
+
+describe("connectors/ (Wave 7: Webflow)", () => {
+	it("webflow holds the listed cases, each with one outcome and the test token", () => {
+		expect(readdirSync(join(connectors, "webflow")).sort()).toEqual([...WEBFLOW_CASES].sort());
+		for (const name of WEBFLOW_CASES) {
+			const files = readdirSync(join(connectors, "webflow", name)).sort();
+			const outcome = files.includes("expected.jsonl")
+				? ["exchange.json", "expected.jsonl", "expected.state.json"]
+				: ["exchange.json", "expected.json"];
+			expect(files, name).toEqual(outcome);
+			const exchange = readExchange("webflow", name);
+			expect(exchange.secrets, name).toEqual({ token: "test-webflow-token" });
+			for (const r of exchange.requests) {
+				expect(r.headers?.authorization, name).toBe("Bearer test-webflow-token");
+				expect(r.host, name).toBe(
+					exchange.config.region === "eu" ? "api.eu.webflow.com" : "api.webflow.com",
+				);
+			}
+		}
+	});
+
+	it("reads the live list only, and writes every record as not a draft", () => {
+		for (const name of WEBFLOW_CASES) {
+			const exchange = readExchange("webflow", name);
+			expect(exchange.config, name).not.toHaveProperty("items");
+			for (const r of exchange.requests) {
+				expect(r.path, name).not.toMatch(/\/items$/);
+			}
+			for (const record of readRecords("webflow", name) as { isDraft: unknown }[]) {
+				expect(record.isDraft, name).toBe(false);
+			}
+		}
+		const changed = join(connectors, "webflow", "live-draft-changes", "exchange.json");
+		expect(readFileSync(changed, "utf8")).toMatch(/"isDraft": true/);
+	});
+
+	it("html-data-flux-stripped writes no data-flux-* attribute", () => {
+		const dir = join(connectors, "webflow", "html-data-flux-stripped");
+		expect(readFileSync(join(dir, "exchange.json"), "utf8")).toMatch(/data-flux-/i);
+		expect(readFileSync(join(dir, "expected.jsonl"), "utf8")).not.toMatch(/<[^>]*\sdata-flux-/i);
+	});
+});
 
 describe("presets/ (Contentful, Sanity, Strapi, Ghost, HubSpot samples)", () => {
 	it("holds the listed .jsonl samples, each with its expected file", () => {
@@ -2112,9 +2184,9 @@ describe("presets/ (Contentful, Sanity, Strapi, Ghost, HubSpot samples)", () => 
 		}
 	});
 
-	it("not-a-cms gives PRESET_NO_MATCH for each of the five", () => {
+	it("not-a-cms gives PRESET_NO_MATCH for each CMS preset", () => {
 		expect(readSample("not-a-cms")).toEqual(
-			["contentful", "sanity", "strapi", "ghost", "hubspot"].map((preset) => ({
+			["contentful", "sanity", "strapi", "ghost", "webflow", "hubspot"].map((preset) => ({
 				preset,
 				error: "PRESET_NO_MATCH",
 			})),
