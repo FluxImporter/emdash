@@ -622,7 +622,9 @@ additions apply on both platforms:
   never answers 401 or 403, which the admin reads as its own sign-in and permission errors, nor 502 or 504, which
   Cloudflare replaces with its own page. On EmDash the route is a state-changing request (`X-EmDash-Request: 1`),
   `readPickerInput` and `providerRouteError` give these statuses; on WordPress it needs `manage_options` and the REST
-  nonce.
+  nonce. A picker has 25 s in all on both platforms (one admin request; on WordPress one web request), so it doesn't
+  wait out a rate limit that doesn't fit: Airtable's 30 s wait after a `429` doesn't, so a picker's `429` is
+  `RATE_LIMITED` at once.
 - **`format`** on the form: the format the provider's output always has (`"jsonl"` for API records and for the SQL
   kinds). The wizard proposes it before every other rule of section 1. The core's `row.kind === "sqlserver"` rule
   stays for a Pro plugin older than this release.
@@ -729,8 +731,8 @@ Wave 5 train 5B adds (design appendix §10.3, whose text the first three items k
   the rules for text: the dialog sends the text, and the provider splits it (as `wordpress` does).
 - **The picker reader.** Pickers read an upload with `ProviderContext.readFile(value)` on EmDash, given the object
   from the picker request's `config`, and `FileFields::pickerPath($value)` on WordPress (a core class the 5B free
-  release adds for Pro's picker routes; the 5B free task fixes its namespace), which give the same read-only stream
-  or path as the fetch input. They open only a file staged through a file field on this site, whose `uploadId`,
+  release, 1.1.0, adds for Pro's picker routes; the 5B free task fixes its namespace), which give the same read-only
+  stream or path as the fetch input. They open only a file staged through a file field on this site, whose `uploadId`,
   `bytes` and `sha256` match the staged record, including an unsaved upload within its 24 hours. Any other
   `uploadId` (another source's staged output, a previous fetch, an upload staged on another site of a multisite
   network), and a file that is gone, is `BAD_CONFIG` ("Upload the file again"): on EmDash a `ServiceError`, on
@@ -1243,11 +1245,16 @@ How each driver is set:
   looks for `~/.postgresql/root.crt`, and `sslrootcert=system` needs libpq 16, which many hosts lack.
 - **Explicit settings.** pg reads `PG*` environment variables and `~/.pgpass` for any setting it isn't given, so the
   connector always passes `host`, `port`, `database`, `user`, `password` and `ssl`: a host's environment never changes
-  a connection. libpq on WordPress reads more: `PG*` variables, `~/.pgpass`, `pg_service.conf` (through `PGSERVICE`),
-  and `~/.postgresql/root.crt`, which turns `sslmode=require` into `verify-ca` when it exists. So the conninfo (or the
-  PDO DSN) always sets `host`, `port`, `dbname`, `user`, `password`, `sslmode`, `sslrootcert` (a path that doesn't
-  exist for the trusted row, so `require` checks nothing, as the admin chose), `connect_timeout` and
-  `client_encoding=UTF8`. Task 8 tests with `PGSSLMODE`, `PGCLIENTENCODING` and a `root.crt` set in the environment.
+  a connection. pg also falls back to `PGSSLNEGOTIATION` and `PGOPTIONS`, so it always passes `sslnegotiation:
+  "postgres"` (pg's default; `direct` would fail every source without TLS and every server before PostgreSQL 17), and,
+  only when `PGOPTIONS` is set, `options: "-c client_encoding=UTF8"`, which repeats what pg sends anyway, so `-c
+  search_path=…` or `-c role=…` can't change what the query reads. Without `PGOPTIONS` no `options` are sent, because
+  older PgBouncer refuses a startup packet that has them. libpq on WordPress reads more: `PG*` variables, `~/.pgpass`,
+  `pg_service.conf` (through `PGSERVICE`), and `~/.postgresql/root.crt`, which turns `sslmode=require` into
+  `verify-ca` when it exists. So the conninfo (or the PDO DSN) always sets `host`, `port`, `dbname`, `user`,
+  `password`, `sslmode`, `sslrootcert` (a path that doesn't exist for the trusted row, so `require` checks nothing, as
+  the admin chose), `connect_timeout` and `client_encoding=UTF8`. Task 8 tests with `PGSSLMODE`, `PGCLIENTENCODING`
+  and a `root.crt` set in the environment.
 
 ```json
 {
@@ -3545,8 +3552,9 @@ fetches (a SQL kind's watermark check and the Wave 6 check still run, only to st
   3. A full fetch records `since` as the `Date` header of its first records page answered `200` (the first one of
      the fetch, even when the listing restarts) minus 60 s, using Airtable's clock rather than the site's, and
      `fullAt` as the site's `now()`. Both are ISO 8601 UTC instants with milliseconds
-     (`2026-12-31T23:59:01.000Z`). A page without a `Date` header that parses (RFC 9110's date) falls back to the
-     site's `now()` minus 60 s.
+     (`2026-12-31T23:59:01.000Z`). `fullAt` is the site's clock when the fetch started (on WordPress, at its first
+     step), read once, and a page without a `Date` header that parses (RFC 9110's date) falls back to that time minus
+     60 s.
 
   The check asks for no field and makes no schema call, so it costs exactly one request; it returns at most one
   record. (The design appendix also names the primary field with `fields[]`; that needs the field's ID, which only the
@@ -4328,8 +4336,8 @@ Settled:
   wrongly tell the admin their settings are wrong, and the fix (ask the host, or use Relay) is different (section 7).
 - **D21 The free cores own the OAuth routes (Wave 5 D1, owner, 2026-12-23).** Extensions still get no public route of
   their own. The core owns both public routes, the OAuth callback and push, and their checks, in open code;
-  extensions supply pure functions (section 10). Both public routes ship in the 5A core release, push dormant until
-  5D, so each EmDash site is asked for consent once. (Design appendix §16 D1.)
+  extensions supply pure functions (section 10). Both public routes ship in the 5A core release (0.12.0, which
+  also ships 5D), push dormant until 5D, so each EmDash site is asked for consent once. (Design appendix §16 D1.)
 - **D22 On EmDash the OAuth callback is public (Wave 5 D3, owner, 2026-12-23).** A provider's redirect can't land on
   a private route. The binding to the admin's session moves to the private `oauth/complete`, which checks the
   record's `userId` and the tab secret (section 10.3). It meets RFC 9700's browser-binding aim with EmDash's route
@@ -5213,9 +5221,9 @@ Each addition is dormant until Flux Importer Pro uses it.
 - **EmDash.**
   - The route `push`: `public: true`, `methods: ["POST"]`,
     `request: { body: "bytes", maxBytes: 8_388_608, headers: PUSH_HEADERS }`, `response: "raw"`. It is **registered
-    in the 5A core release** with this final declaration and a handler that answers `401 {"error":"unauthorized"}`,
-    so sites are asked for consent once (D21). Train 5D's core release gives it its handler, which answers an unknown
-    target and a bad signature with that same body.
+    in the 5A core release** (0.12.0) with this final declaration and a handler that answers
+    `401 {"error":"unauthorized"}`, so sites are asked for consent once (D21). Train 5D's core release gives it its
+    handler, which answers an unknown target and a bad signature with that same body.
   - `PUSH_HEADERS` is fixed: `content-type`, `content-length`, `x-shopify-hmac-sha256`, `x-shopify-topic`,
     `x-shopify-shop-domain`, `x-shopify-webhook-id`, `x-shopify-event-id`, `x-shopify-triggered-at`,
     `x-shopify-api-version`, `x-wc-webhook-signature`, `x-wc-webhook-topic`, `x-wc-webhook-resource`,

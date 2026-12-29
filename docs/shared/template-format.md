@@ -47,7 +47,7 @@ what WordPress needs and says how each platform treats the keys the other one ha
   text with nothing left after slugify (`---`, `日本語`) still fails the record with `empty_slug`, and an object or
   array with `not_scalar`. A child map's `slug` (section 13) follows the same rule. This amends the EmDash page's "A
   value with nothing left fails with `empty_slug`" for blank values. `slug-cases.json` pins it, for a create and an
-  update. It ships in EmDash 0.12.0 and in the WordPress plugin's next release.
+  update. It ships in EmDash 0.12.0 and WordPress 1.1.0.
 - The record shapes are shared too. The Source formats page
   (<https://www.fluximporter.com/emdash/reference/source-formats/>, source:
   `fluximporter-site/src/content/docs/emdash/reference/source-formats.md`) is normative on both platforms for CSV,
@@ -411,7 +411,7 @@ its description as escaped text.
 | `post_thumbnail` | Invalid, as for any WordPress target: map an `image` mapping to an `image` field instead (section 3). | Section 3. |
 | `source.paging` | Supported on 0.10.0 and later. | Section 10. |
 | `"type": "reference"` | Links entries of the reference field's target collection. | Links posts of the template's own post type only, into `post_parent`, meta, ACF and prefixed targets (section 3). |
-| `children` | Section 13, from the release in "First release". | Section 13, from the release in "First release". |
+| `children` | Section 13, from 0.12.0. | Section 13, from 1.1.0. |
 | `children.<name>.collection` | Required. | Ignored and kept, like `collection`. |
 | `children.<name>.locale` | Optional: the template's `locale` when absent. | Ignored and kept, like `locale`. |
 | `children.<name>.target` | Accepted, shape checked, ignored. | Required: a post target (section 13). |
@@ -498,17 +498,17 @@ before 0.9.0:
 
 | Key | EmDash | WordPress |
 | --- | --- | --- |
-| `post_thumbnail` | Never accepted: it is a WordPress target (section 3). | 1.0.0, or the release that ships the task. The task writes the number here when it is settled. |
-| `source.paging` | 0.10.0 | As above. |
-| `allowedTags` | 0.10.0 | As above. |
-| `publishedAt` | 0.11.0 | As above. |
+| `post_thumbnail` | Never accepted: it is a WordPress target (section 3). | 1.0.0 |
+| `source.paging` | 0.10.0 | 1.0.0 |
+| `allowedTags` | 0.10.0 | 1.0.0 |
+| `publishedAt` | 0.11.0 | 1.0.0 |
 | `"format": "rfc2822"` (section 12.1) | 0.12.0 | 1.1.0 |
 | Attachment objects in `image` and `file` (section 12.2) | 0.12.0 | 1.1.0 |
-| Attachment `expiresAt` and `refresh`, and the `data-flux-attachment-*` image attributes (section 12.2, "Wave 3") | The Wave 3 release: its release prep writes the number here. | As EmDash. |
-| `children` | The release that ships EmDash Task 41. The task writes the number here. | The release that ships WordPress Task 34. The task writes the number here. |
-| A source naming an `oauth2-client` or `oauth2-code` credential (section 14) | The 5A core release (Wave 5): its release prep writes the number here. | The 5A free release (Wave 5): its release prep writes the number here. |
-| A source with a `file` field (`connectors.md` §2.8: WXR for the `wordpress` source) | The 5B core release (Wave 5): its release prep writes the number here. | The 5B free release (Wave 5): its release prep writes the number here. |
-| A provider's fetch warnings, which the `shopify` and `woocommerce` sources give (`connectors.md` D49) | The 5C core release (Wave 5): its release prep writes the number here. | The 5C free release (Wave 5): its release prep writes the number here. |
+| Attachment `expiresAt` and `refresh`, and the `data-flux-attachment-*` image attributes (section 12.2, "Wave 3") | 0.12.0 | 1.1.0 |
+| `children` | 0.12.0 | 1.1.0 |
+| A source naming an `oauth2-client` or `oauth2-code` credential (section 14) | 0.12.0 | 1.1.0 |
+| A source with a `file` field (`connectors.md` §2.8: WXR for the `wordpress` source) | 0.12.0 | 1.1.0 |
+| A provider's fetch warnings, which the `shopify` and `woocommerce` sources give (`connectors.md` D49) | 0.12.0 | 1.1.0 |
 
 Two of these aren't keys. An older plugin doesn't refuse `"format": "rfc2822"` as a key: EmDash reads it as a Luxon
 format, which no date matches, so every value fails `invalid_date`, and WordPress refuses its letters with
