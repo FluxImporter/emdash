@@ -1207,8 +1207,8 @@ exchanges, block trees with their HTML, and property values, written from the AP
 
 ### 2.12 MySQL and MariaDB
 
-One kind reads both: MySQL and MariaDB speak the same protocol. Its fields have SQL Server's names, so the three SQL
-kinds read alike.
+One kind reads both: MySQL and MariaDB speak the same protocol. Its fields have SQL Server's names, as PostgreSQL's and
+Oracle's do, so the SQL kinds read alike.
 
 | Field | Type | Required | Default |
 | --- | --- | --- | --- |
@@ -4012,8 +4012,17 @@ docs state (D67).
 
 **TLS.** The certificate's chain must lead to a CA that Node.js trusts, and must name `host`. There is no `ca` field and
 no `trustServerCertificate` (D68). A private or self-signed CA is added to the process that connects (EmDash on Node,
-or Relay) with Node.js's `NODE_EXTRA_CA_CERTS` environment variable, set before it starts; the docs say so. What the
-contract task found with node-oracledb 26.1.0 against Oracle Database Free:
+or Relay) with Node.js's `NODE_EXTRA_CA_CERTS` environment variable, set before it starts; the docs say so, and that:
+
+- the variable names a PEM file, so for Relay the file is mounted into its container read-only and the variable set on
+  the container, for example `-v /etc/flux/oracle-ca.pem:/certs/oracle-ca.pem:ro -e
+  NODE_EXTRA_CA_CERTS=/certs/oracle-ca.pem` on `docker run`;
+- it adds the CA for **every** outbound TLS connection of that process, not for this source alone;
+- an EmDash host that can't set its process's environment reaches a server with a private CA through Relay. On Workers
+  and WordPress the Oracle TLS session ends in Relay, so the file and the variable go on Relay, and the site only has
+  to trust Relay's HTTPS.
+
+What the contract task found with node-oracledb 26.1.0 against Oracle Database Free:
 
 - Without a wallet, Thin checks the server's certificate against Node.js's trusted CAs, `NODE_EXTRA_CA_CERTS` included.
 - `walletContent` takes PEM text, but Thin passes it to Node.js as the certificate, the **private key** and the CA list
@@ -4029,8 +4038,8 @@ listener (often port 2484): check the port, or turn encryption off if the server
 **Session.** After the login (`connectTimeout: 15`), on one connection, with `callTimeout` set to the time left:
 
 1. `ALTER SESSION SET TIME_ZONE = 'UTC'`.
-2. `SELECT SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM DUAL`: the watermark check's `before` (section 4). It is read **before**
-   the snapshot, so it is at or before the moment the query's rows are fixed.
+2. `SELECT TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"') FROM DUAL`: the watermark check's
+   `before` (section 4), the server's clock as text. It is read **before** the snapshot, so it is at or before the moment the query's rows are fixed.
 3. `SET TRANSACTION READ ONLY`, so the watermark check and the query read the same data. Oracle's SET TRANSACTION
    reference (<https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SET-TRANSACTION.html>): read-only
    transactions' queries "see only changes that were committed before the transaction began", and the statement "must
@@ -4052,9 +4061,13 @@ docs show `SELECT sku AS "sku"`, and `watermark` names the column as the output 
 - `callTimeout` limits each round trip on the client only: Oracle has no per-session statement limit like MySQL's
   `max_execution_time`.
 - A `DATE` or `TIMESTAMP` has no zone, and node-oracledb hands it over as a JavaScript `Date` built in the process's
-  local time, which the connector reads back with the local getters. In a zone with daylight saving time, a wall-clock
-  time that the zone skips reads an hour later. A year from 0001 to 0099 reads as 1901 to 1999, a fault in the driver
-  that the connector can't detect. The docs say to run EmDash or Relay with `TZ=UTC`.
+  local time, which the connector reads back with the local getters. Two driver faults follow, and the connector can
+  detect neither, as the wrong value looks like any other:
+  - in a zone with daylight saving time, a wall-clock time that the zone skips reads an hour later. Running EmDash or
+    Relay with `TZ=UTC` prevents this, and the docs say to;
+  - a year from 0001 to 0099 reads as 1901 to 1999, **whatever `TZ` is**: an ERP's "no date" value `0001-01-01` is
+    imported as `1901-01-01` without any error. A column that can hold years before 100 must be selected as text, for
+    example `TO_CHAR(valid_from, 'YYYY-MM-DD"T"HH24:MI:SS') AS "valid_from"`.
 - A `TIMESTAMP WITH LOCAL TIME ZONE` on a database whose time zone is a region name, not an offset, is refused by the
   driver (`QUERY_FAILED` with its message).
 - The read-only transaction is defence in depth: Oracle commits before and after a DDL statement. The docs recommend a
@@ -5321,7 +5334,7 @@ query, which also reads the server's clock:
 | MySQL, MariaDB | ``SELECT COUNT(*), MAX(`<watermark>`), UTC_TIMESTAMP(6) FROM (\n<query>\n) AS flux_watermark`` |
 | PostgreSQL | `SELECT count(*), max("<watermark>"), now(), clock_timestamp() FROM (\n<query>\n) AS flux_watermark` (extended protocol) |
 | SQL Server | `SELECT COUNT_BIG(*), MAX([<watermark>]), SYSUTCDATETIME() FROM (\n<query>\n) AS flux_watermark`, then `SELECT SYSUTCDATETIME()` |
-| Oracle | `SELECT COUNT(*), MAX("<watermark>"), SYS_EXTRACT_UTC(SYSTIMESTAMP), DUMP(MAX("<watermark>"), 16) FROM (\n<query>\n) flux_watermark` |
+| Oracle | `SELECT COUNT(*), MAX("<watermark>"), TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"'), RAWTOHEX(STANDARD_HASH(MAX("<watermark>"), 'SHA256')) FROM (\n<query>\n) flux_watermark` |
 
 - The name is quoted the engine's way, a quote character in it doubled (`` ` `` to ` `` `` `, `"` to `""`, `]` to
   `]]`).
@@ -5338,9 +5351,13 @@ or `timestamptz` that moves by microseconds, must still change it. It is a strin
 - **SQL Server:** the value section 3.2 writes, except that `datetime2`, `datetimeoffset` and `time` keep seven
   fractional digits: tedious gives a `Date` (milliseconds) plus `nanosecondsDelta`, the seconds below the millisecond
   (`0.0001234`), so `2026-03-01T09:00:00.000` with `0.0001234` is `"2026-03-01T09:00:00.0001234"`.
-- **Oracle:** the fourth column, `DUMP`'s text of the maximum's stored bytes (`"Typ=180 Len=11: 78,7e,…"`), absent when
-  the second column is `NULL`. node-oracledb Thin hands a `TIMESTAMP` over as a JavaScript `Date`, which keeps only
-  milliseconds, so the second column gives the type and nothing else.
+- **Oracle:** the fourth column, the SHA-256 of the maximum's stored value as 64 hexadecimal digits
+  (`STANDARD_HASH`, <https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/STANDARD_HASH.html>), absent
+  when the second column is `NULL`. The second column must decide that: `STANDARD_HASH(NULL, 'SHA256')` isn't `NULL`.
+  node-oracledb Thin hands a `TIMESTAMP` over as a JavaScript `Date`, which keeps only milliseconds, so the second
+  column gives the type and nothing else. A hash, unlike `DUMP`'s text, which Oracle cuts at about 4,000 characters,
+  covers every byte of a long character value. A `JSON` watermark, which `STANDARD_HASH` can't take, fails the check
+  with the server's error.
 
 The form is internal: each platform compares only the `state` it stored, so it needn't match across platforms.
 
@@ -5354,7 +5371,7 @@ miss that update until a write lands in a later second. So each check reads the 
 | MySQL, MariaDB | `UTC_TIMESTAMP(6)` from step 1 of section 3.2, before the snapshot | the check's `UTC_TIMESTAMP(6)`, after it |
 | PostgreSQL | the check's `now()`, the transaction's start | the check's `clock_timestamp()` |
 | SQL Server | the check's `SYSUTCDATETIME()`, read as the check starts, before the query runs | `SELECT SYSUTCDATETIME()` right after the check |
-| Oracle | `SELECT SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM DUAL`, read before `SET TRANSACTION READ ONLY` (section 2.26) | the check's third column, after the snapshot; there is no separate statement |
+| Oracle | `SELECT TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), …) FROM DUAL`, read before `SET TRANSACTION READ ONLY` (section 2.26) | the check's third column, after the snapshot; there is no separate statement |
 
 The `state` keeps, besides `rows` and `watermark`, `seenAt`: the `after` of the fetch that first saw this `rows` and
 `watermark`; and `queriedAt`: the `before` of the last fetch that ran the query while they held. Both are ISO 8601 in
@@ -5364,10 +5381,9 @@ rounded down, which changes only SQL Server's seventh digit, so `"…:14.2045111
 JavaScript's `Date` keeps only milliseconds, so EmDash and Relay keep the microseconds beside it; PHP's
 `DateTimeImmutable` keeps them.
 
-Oracle's two clocks arrive as JavaScript `Date`s holding the UTC wall-clock time (read with the local getters, as any
-zoneless value, section 2.26), cut to milliseconds. So `before` is that millisecond, at or before the server's clock,
-and `after` is that millisecond **plus one**, at or after it. Both are written with six digits
-(`"2026-03-01T09:00:05.004000Z"`).
+Oracle's two clocks are read as the server's text,
+`TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"')`, so no `Date`, and no process time zone,
+is involved. Both have six digits (`"2026-03-01T09:00:05.004567Z"`) and need no rounding.
 
 **The tick** comes from the canonical type (section 3.2; SQL Server's type names in its table there) of the check's
 second column, the maximum, as the check's result metadata gives it. The maximum has the type of the column, after any
@@ -5474,7 +5490,8 @@ a regular forced run reads everything.
   - **Two columns with one name** fail in the check, before section 3.2's own rule, with the server's message: MySQL
     and MariaDB error 1060 ("Duplicate column name"), SQL Server error 8156. PostgreSQL wraps them, and fails the
     check ("column reference … is ambiguous") only when the watermark is the duplicated name; otherwise the query
-    fails as section 3.2 says. The hint names the duplicated column and says to use `AS`.
+    fails as section 3.2 says. The hint names the duplicated column and says to use `AS`. Oracle's check succeeds when
+    the duplicated name isn't the watermark, and section 3.2's rule then refuses the columns.
 - **Not an incremental fetch.** Only rows above the watermark would make the staged file hold some rows, and a source
   whose "Missing entries" setting trashes or deletes missing entries would remove every row not in it. A full file
   with a cheap skip keeps the import, missing-entries and rollback rules exactly as they are.
@@ -5785,7 +5802,7 @@ query") and the server's own message where there is one. Messages never contain 
 | Code | When |
 | --- | --- |
 | `CONNECT_FAILED` | The host can't be resolved or reached, refuses the connection, or the TLS or SSH handshake fails (certificate, a host key that doesn't match `hostKey` (section 2.3), no common cipher). |
-| `AUTH_FAILED` | The server refuses the login: wrong user, password or key, or (SQL kinds) a database the login can't open or that doesn't exist. |
+| `AUTH_FAILED` | The server refuses the login: wrong user, password or key, or (SQL kinds) a database the login can't open or that doesn't exist; Oracle's unknown service name is `CONNECT_FAILED` instead. |
 | `NOT_FOUND` | The file or directory doesn't exist, isn't readable, or nothing matches the glob. |
 | `TOO_LARGE` | The file or result is over the limit (section 5). |
 | `QUERY_FAILED` | The database reports an error for the query or the watermark check, the query returns no result set or more than one, a column is unnamed, duplicated or of an unsupported type, or a value can't be written (section 3.2). For GraphQL: an `errors` entry, a `data` that is null or missing, records that aren't there or aren't objects, a broken `pageInfo`, or a body that isn't a GraphQL response (section 2.10). |

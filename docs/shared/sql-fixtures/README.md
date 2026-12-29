@@ -136,7 +136,8 @@ maximum, which sets the tick, or refuses the watermark (connectors.md §4): `--s
 
 A scenario is run on a freshly seeded server, as the source `{ query, watermark }` with the reader login. For each
 step, in order, the admin login runs the step's statement (`sql: null` changes nothing), the test waits `wait`
-seconds when given (at least that long; real time, since the clock rule reads the server's clock), then the source is
+seconds when given (at least that long, measured on the **server's** clock, which the clock rule reads and which can
+step back during a timer's wait, as Docker on WSL has done), then the source is
 fetched, forced when `force` is set. Each fetch's `previous` is the last fetch's result, as the platform keeps it. The
 outcome:
 
@@ -194,7 +195,7 @@ Array<{
 Each case is one fetch's decision (connectors.md §4), offline: given the last `state`, this fetch's configuration hash
 and check result, and the server's clock read `before` and `after`, does the fetch skip the query, and what `state`
 does it store when it runs it? `before` and `after` are ISO 8601 in UTC with every digit the server gives (six, or
-seven on SQL Server; Oracle's have milliseconds, written with six, as connectors.md §4 rounds them); `seenAt` and
+seven on SQL Server); `seenAt` and
 `queriedAt` have six. The cases pin what the timing of a replay can't: a skip at
 exactly a tick and a run a microsecond short of it, for a second, a minute (`smalldatetime`) and 25 hours (`date`);
 SQL Server's seventh digit rounded up for `after` and down for `before`; a changed configuration and a forced fetch
@@ -220,7 +221,8 @@ after `mysql.sql`, which creates `flux_reader`.
 Oracle's image documents no TCPS setup, so `compose.yaml` does it in a second start-up script: `orapki` makes an
 auto-login wallet holding a new self-signed certificate for `localhost` and `127.0.0.1`, and a `TCPS` endpoint joins
 the listener on port 2484. That needs the image's `full` variant, the one that ships Java. No certificate or key is
-committed: a test copies the server's and trusts it before its process starts.
+committed: a test copies the server's and trusts it before its process starts. The `tcps with an untrusted
+certificate` case needs a process that doesn't trust it, with `NODE_EXTRA_CA_CERTS` unset.
 
 ```sh
 docker compose -f docs/shared/sql-fixtures/compose.yaml cp oracle:/opt/oracle/wallet/ca.pem ca.pem

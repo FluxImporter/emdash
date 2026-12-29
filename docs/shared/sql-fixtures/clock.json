@@ -583,18 +583,18 @@
 		"check": {
 			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"rows": 2,
-			"watermark": "Typ=180 Len=11: 78,7e,3,1,a,1,1,0,0,0,0",
-			"before": "2026-03-01T09:00:05.001000Z",
-			"after": "2026-03-01T09:00:05.004000Z"
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"before": "2026-03-01T09:00:05.001234Z",
+			"after": "2026-03-01T09:00:05.004567Z"
 		},
 		"expected": {
 			"skip": false,
 			"state": {
 				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 				"rows": 2,
-				"watermark": "Typ=180 Len=11: 78,7e,3,1,a,1,1,0,0,0,0",
-				"seenAt": "2026-03-01T09:00:05.004000Z",
-				"queriedAt": "2026-03-01T09:00:05.001000Z"
+				"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+				"seenAt": "2026-03-01T09:00:05.004567Z",
+				"queriedAt": "2026-03-01T09:00:05.001234Z"
 			}
 		}
 	},
@@ -605,25 +605,25 @@
 		"previous": {
 			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"rows": 2,
-			"watermark": "Typ=180 Len=11: 78,7e,3,1,a,1,1,0,0,0,0",
-			"seenAt": "2026-03-01T09:00:05.004000Z",
-			"queriedAt": "2026-03-01T09:00:05.001000Z"
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"seenAt": "2026-03-01T09:00:05.004567Z",
+			"queriedAt": "2026-03-01T09:00:05.001234Z"
 		},
 		"check": {
 			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"rows": 2,
-			"watermark": "Typ=180 Len=11: 78,7e,3,1,a,1,1,0,0,0,0",
-			"before": "2026-03-01T09:00:05.500000Z",
-			"after": "2026-03-01T09:00:05.503000Z"
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"before": "2026-03-01T09:00:05.500318Z",
+			"after": "2026-03-01T09:00:05.503902Z"
 		},
 		"expected": {
 			"skip": false,
 			"state": {
 				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 				"rows": 2,
-				"watermark": "Typ=180 Len=11: 78,7e,3,1,a,1,1,0,0,0,0",
-				"seenAt": "2026-03-01T09:00:05.004000Z",
-				"queriedAt": "2026-03-01T09:00:05.500000Z"
+				"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+				"seenAt": "2026-03-01T09:00:05.004567Z",
+				"queriedAt": "2026-03-01T09:00:05.500318Z"
 			}
 		}
 	},
@@ -634,25 +634,25 @@
 		"previous": {
 			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"rows": 2,
-			"watermark": "Typ=180 Len=11: 78,7e,3,1,a,1,1,0,0,0,0",
-			"seenAt": "2026-03-01T09:00:05.004000Z",
-			"queriedAt": "2026-03-01T09:00:05.500000Z"
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"seenAt": "2026-03-01T09:00:05.004567Z",
+			"queriedAt": "2026-03-01T09:00:05.500318Z"
 		},
 		"check": {
 			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"rows": 2,
-			"watermark": "Typ=180 Len=11: 78,7e,3,1,a,1,1,0,0,0,0",
-			"before": "2026-03-01T09:00:06.100000Z",
-			"after": "2026-03-01T09:00:06.103000Z"
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"before": "2026-03-01T09:00:06.100045Z",
+			"after": "2026-03-01T09:00:06.103771Z"
 		},
 		"expected": {
 			"skip": false,
 			"state": {
 				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 				"rows": 2,
-				"watermark": "Typ=180 Len=11: 78,7e,3,1,a,1,1,0,0,0,0",
-				"seenAt": "2026-03-01T09:00:05.004000Z",
-				"queriedAt": "2026-03-01T09:00:06.100000Z"
+				"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+				"seenAt": "2026-03-01T09:00:05.004567Z",
+				"queriedAt": "2026-03-01T09:00:06.100045Z"
 			}
 		}
 	},
@@ -663,16 +663,16 @@
 		"previous": {
 			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"rows": 2,
-			"watermark": "Typ=180 Len=11: 78,7e,3,1,a,1,1,0,0,0,0",
-			"seenAt": "2026-03-01T09:00:05.004000Z",
-			"queriedAt": "2026-03-01T09:00:06.100000Z"
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"seenAt": "2026-03-01T09:00:05.004567Z",
+			"queriedAt": "2026-03-01T09:00:06.100045Z"
 		},
 		"check": {
 			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"rows": 2,
-			"watermark": "Typ=180 Len=11: 78,7e,3,1,a,1,1,0,0,0,0",
-			"before": "2026-03-01T09:00:09.000000Z",
-			"after": "2026-03-01T09:00:09.003000Z"
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"before": "2026-03-01T09:00:09.000012Z",
+			"after": "2026-03-01T09:00:09.003650Z"
 		},
 		"expected": {
 			"skip": true
@@ -685,25 +685,25 @@
 		"previous": {
 			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"rows": 2,
-			"watermark": "Typ=12 Len=7: 78,7e,3,1,1,1,1",
-			"seenAt": "2026-03-01T09:00:05.004000Z",
-			"queriedAt": "2026-03-01T09:00:06.100000Z"
+			"watermark": "0E87632CD46BD4907C516317EB6D81FE0F921A23C7643018F21292894B470681",
+			"seenAt": "2026-03-01T09:00:05.004567Z",
+			"queriedAt": "2026-03-01T09:00:06.100045Z"
 		},
 		"check": {
 			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"rows": 2,
-			"watermark": "Typ=12 Len=7: 78,7e,3,1,1,1,1",
-			"before": "2026-03-01T09:00:09.000000Z",
-			"after": "2026-03-01T09:00:09.003000Z"
+			"watermark": "0E87632CD46BD4907C516317EB6D81FE0F921A23C7643018F21292894B470681",
+			"before": "2026-03-01T09:00:09.000012Z",
+			"after": "2026-03-01T09:00:09.003650Z"
 		},
 		"expected": {
 			"skip": false,
 			"state": {
 				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 				"rows": 2,
-				"watermark": "Typ=12 Len=7: 78,7e,3,1,1,1,1",
-				"seenAt": "2026-03-01T09:00:05.004000Z",
-				"queriedAt": "2026-03-01T09:00:09.000000Z"
+				"watermark": "0E87632CD46BD4907C516317EB6D81FE0F921A23C7643018F21292894B470681",
+				"seenAt": "2026-03-01T09:00:05.004567Z",
+				"queriedAt": "2026-03-01T09:00:09.000012Z"
 			}
 		}
 	}

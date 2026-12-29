@@ -884,6 +884,9 @@ class Refusal extends Error {
 
 const refuse = (message) => new Refusal("QUERY_FAILED", message);
 
+/** The server's clock in UTC, as text: a `Date` would be built in the process's time zone. */
+const ORACLE_CLOCK = `TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"')`;
+
 /**
  * A DATE, TIMESTAMP or zoned timestamp as ISO 8601 to milliseconds. node-oracledb builds a zoneless
  * value's `Date` from its wall-clock fields as local time, so those are read back with the local
@@ -1019,13 +1022,9 @@ async function oracleFetch(oracle, connect, source, previous = null, force = fal
 	}
 	try {
 		connection.callTimeout = 120_000;
-		/** The first column of one row, a UTC TIMESTAMP: its wall-clock fields, in milliseconds. */
-		const utc = (date) => Date.parse(`${oracleTime("clock", date, false)}Z`);
-		/** A clock as ISO 8601 with six digits: node-oracledb keeps milliseconds, so `up` adds one. */
-		const clockText = (date, up) => iso((utc(date) + (up ? 1 : 0)) * 1000);
 		await connection.execute("ALTER SESSION SET TIME_ZONE = 'UTC'");
-		const clockRow = await connection.execute("SELECT SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM DUAL");
-		const before = clockText(clockRow.rows[0][0], false);
+		const clockRow = await connection.execute(`SELECT ${ORACLE_CLOCK} FROM DUAL`);
+		const before = clockRow.rows[0][0];
 		await hooks.afterClock?.();
 		// Accepted straight after the clock query: no COMMIT is needed between them.
 		await connection.execute("SET TRANSACTION READ ONLY");
@@ -1034,9 +1033,9 @@ async function oracleFetch(oracle, connect, source, previous = null, force = fal
 		if (source.watermark !== undefined) {
 			const name = `"${source.watermark.replaceAll('"', '""')}"`;
 			const check = await connection.execute(
-				`SELECT COUNT(*), MAX(${name}), SYS_EXTRACT_UTC(SYSTIMESTAMP), DUMP(MAX(${name}), 16) FROM (\n${query}\n) flux_watermark`,
+				`SELECT COUNT(*), MAX(${name}), ${ORACLE_CLOCK}, RAWTOHEX(STANDARD_HASH(MAX(${name}), 'SHA256')) FROM (\n${query}\n) flux_watermark`,
 			);
-			const [rows, maximum, after, dump] = check.rows[0];
+			const [rows, maximum, after, hash] = check.rows[0];
 			const type = check.metaData[1].dbTypeName.toLowerCase();
 			if (source.type !== undefined && type !== source.type) {
 				fail("watermark.json", `the server's maximum is ${type}, the scenario says ${source.type}`);
@@ -1047,9 +1046,10 @@ async function oracleFetch(oracle, connect, source, previous = null, force = fal
 				check: {
 					configHash: source.query,
 					rows,
-					...(maximum === null ? {} : { watermark: dump }),
+					// STANDARD_HASH(NULL) is a hash too, so the maximum says whether there is one.
+					...(maximum === null ? {} : { watermark: hash }),
 					before,
-					after: clockText(after, true),
+					after,
 				},
 				force,
 			});
@@ -1166,17 +1166,17 @@ async function oracleOwner(oracle) {
 		connectString: `tcp://127.0.0.1:${oracle.port}/FREEPDB1`,
 	});
 	const clock = async () =>
-		(await connection.execute("SELECT SYS_EXTRACT_UTC(SYSTIMESTAMP) FROM DUAL")).rows[0][0];
+		Date.parse((await connection.execute(`SELECT ${ORACLE_CLOCK} FROM DUAL`)).rows[0][0]);
 	return {
 		/**
 		 * Waits until the server's clock has moved on by `seconds`: the rule reads that clock, and
 		 * Docker on WSL has stepped it back by more than a second during a timer's wait.
 		 */
 		wait: async (seconds) => {
-			const until = (await clock()).getTime() + seconds * 1000;
+			const until = (await clock()) + seconds * 1000;
 			do {
 				await new Promise((done) => setTimeout(done, 100));
-			} while ((await clock()).getTime() < until);
+			} while ((await clock()) < until);
 		},
 		run: (sql) => connection.execute(sql, [], { autoCommit: true }),
 		close: () => connection.close(),
@@ -1230,8 +1230,8 @@ async function oracleSnapshot(oracle, owner) {
 }
 
 /**
- * Everything Oracle: a case that needs the server's certificate trusted runs in a child process,
- * as only a process's start can add a CA (NODE_EXTRA_CA_CERTS).
+ * Everything Oracle, in two child processes, as only a process's start can add a CA
+ * (NODE_EXTRA_CA_CERTS): the untrusted-certificate case runs without one, the rest with it.
  */
 async function runOracle(packagePath) {
 	const oracle = {
@@ -1240,21 +1240,34 @@ async function runOracle(packagePath) {
 		tlsPort: published(2484),
 	};
 	const mine = cases.filter((c) => c.engine === "oracle");
-	const trusting = process.env.FLUX_ORACLE_TRUSTING === "1";
-	if (!trusting) {
-		for (const c of mine.filter((c) => c.connect?.untrusted)) await oracleCase(oracle, c);
+	const role = process.env.FLUX_ORACLE_CHILD;
+	if (role === undefined) {
 		const folder = mkdtempSync(join(tmpdir(), "flux-oracle-ca-"));
 		const ca = join(folder, "ca.pem");
 		compose(["cp", "oracle:/opt/oracle/wallet/ca.pem", ca]);
-		const child = spawnSync(process.execPath, process.argv.slice(1), {
-			env: { ...process.env, NODE_EXTRA_CA_CERTS: ca, FLUX_ORACLE_TRUSTING: "1" },
-			stdio: "inherit",
-		});
+		// The caller's own NODE_EXTRA_CA_CERTS, which may be this CA, reaches neither child.
+		const { NODE_EXTRA_CA_CERTS: _, ...env } = process.env;
+		let failed = false;
+		for (const [child, extra] of [
+			["untrusting", {}],
+			["trusting", { NODE_EXTRA_CA_CERTS: ca }],
+		]) {
+			const ran = spawnSync(process.execPath, process.argv.slice(1), {
+				env: { ...env, ...extra, FLUX_ORACLE_CHILD: child },
+				stdio: "inherit",
+			});
+			failed ||= ran.status !== 0;
+			if (failed) break;
+		}
 		rmSync(folder, { recursive: true, force: true });
-		if (child.status !== 0) process.exit(1);
+		if (failed) process.exit(1);
 		return;
 	}
-	for (const c of mine.filter((c) => !c.connect?.untrusted)) await oracleCase(oracle, c);
+	const untrusted = role === "untrusting";
+	for (const c of mine.filter((c) => (c.connect?.untrusted === true) === untrusted)) {
+		await oracleCase(oracle, c);
+	}
+	if (untrusted) return;
 	const scenarios = watermark.filter((s) => "oracle" in s.query);
 	const owner = await oracleOwner(oracle);
 	for (const scenario of scenarios) await oracleScenario(oracle, owner, scenario);
@@ -1485,6 +1498,25 @@ function maximumType(server, check) {
  * as the connector's is before its rows are fixed; PostgreSQL's now() is the transaction's start
  * here, so the replay reads clock_timestamp() instead.
  */
+/**
+ * Waits until the server's clock has moved on by `seconds`, as the rule reads that clock and it
+ * can step back during a sleep (Docker on WSL). MySQL has no loop outside a stored program, so it
+ * sleeps what is left a few times over.
+ */
+function serverWait(mysql, seconds) {
+	if (!mysql) {
+		return [
+			`DO $$ DECLARE done timestamptz := clock_timestamp() + interval '${seconds} seconds';`,
+			"BEGIN WHILE clock_timestamp() < done LOOP PERFORM pg_sleep(0.1); END LOOP; END $$;",
+		];
+	}
+	const left = "GREATEST(TIMESTAMPDIFF(MICROSECOND, UTC_TIMESTAMP(6), @done), 0) / 1000000";
+	return [
+		`SET @done = UTC_TIMESTAMP(6) + INTERVAL ${Math.round(seconds * 1e6)} MICROSECOND;`,
+		...Array(5).fill(`DO SLEEP(${left});`),
+	];
+}
+
 function replay(server, scenario) {
 	const marker = "flux-step";
 	const mysql = server.engine === "mysql";
@@ -1500,11 +1532,7 @@ function replay(server, scenario) {
 	const lines = [mysql ? "SET SESSION time_zone = '+00:00';" : "SET TimeZone = 'UTC';", "BEGIN;"];
 	for (const step of scenario.steps) {
 		if (step.sql) lines.push(`${step.sql[server.engine]};`);
-		if (step.wait) {
-			lines.push(
-				mysql ? `DO SLEEP(${step.wait});` : `DO $$ BEGIN PERFORM pg_sleep(${step.wait}); END $$;`,
-			);
-		}
+		if (step.wait) lines.push(...serverWait(mysql, step.wait));
 		lines.push(`SELECT '${marker}';`);
 		lines.push(mysql ? "SELECT UTC_TIMESTAMP(6);" : "SELECT clock_timestamp();");
 		lines.push(`${check};`);
@@ -1549,8 +1577,8 @@ function replay(server, scenario) {
 	});
 }
 
-// Oracle's trusting child (runOracle) runs Oracle only: the parent has run the other three.
-if (process.env.FLUX_ORACLE_TRUSTING !== "1") {
+// Oracle's children (runOracle) run Oracle only: the parent has run the other three.
+if (process.env.FLUX_ORACLE_CHILD === undefined) {
 	let replayed = 0;
 	for (const server of SERVERS) {
 		for (const scenario of watermark) {
