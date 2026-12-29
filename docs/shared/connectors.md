@@ -3582,14 +3582,15 @@ doesn't say whether this answers directly or redirects (its `curl` sample follow
 - a `2xx` is the file;
 - a `3xx` with a `Location` (resolved against the request's URL): the connector fetches it once through the core's
   guarded fetch **without** the `Authorization` header. That answer's `2xx` is the file. A second `3xx` is
-  `CONNECT_FAILED`, naming its target cut to a base URL without query or fragment; so is a `3xx` without a `Location`,
-  a guard refusal, and any other answer from the target once the common rules for `429` and `5xx` are done. The
-  target never invalidates the token.
+  `CONNECT_FAILED`, naming only its target's scheme, host and any port; so is a `3xx` without a `Location`, a guard
+  refusal, and any other answer from the target once the common rules for `429` and `5xx` are done. The target never
+  invalidates the token.
 
 A redirect anywhere else is `CONNECT_FAILED`. The listed size is checked against whichever answer is the file (D69).
 
 **Hosts.** `www.googleapis.com` and `oauth2.googleapis.com`, pinned, with the plain `fetch`. A redirect target only
-through the core's guard (D15). Its URL may carry a signature, so no message or log holds its query.
+through the core's guard (D15). Its URL may carry a signature, so a message about the redirect names only the scheme,
+host and any port, and no log holds its path or query.
 
 **Folder picker** (section 2.8). `folder` is a choice field from `pro/google-drive/folders` with `allowOther: true`, so
 a URL or an ID can be typed and edited. The route (WordPress adds `flux-importer-pro/v1/`), after `serviceAccountKey`,
@@ -3616,7 +3617,9 @@ A `403`'s reason is read where section 2.6 reads it: `reason` of the `error.deta
 fetch while the total allows, then `RATE_LIMITED`. A `5xx` is retried once after 2 s, then `CONNECT_FAILED`. Any other
 answer a section doesn't name is `CONNECT_FAILED` naming the host and the status. A download whose `Content-Length`
 differs from the listed size, or whose body ends at another length, is `CONNECT_FAILED`: "the file changed since it
-was listed". Upstream text goes through `quoteSafely`, cut to 500 characters.
+was listed". An answer with a `Content-Encoding` other than `identity` is the exception: its body is decoded as it
+arrives, so its `Content-Length` is ignored and only the decoded bytes are counted. Upstream text goes through
+`quoteSafely`, cut to 500 characters.
 
 **Resuming a download** (all three drives, WordPress only: EmDash downloads in one fetch). WordPress downloads in
 resumable steps, as S3 does (section 2.9): a step that ends mid-file keeps what it wrote.
@@ -3629,7 +3632,8 @@ resumable steps, as S3 does (section 2.9): a step that ends mid-file keeps what 
 - With the same version it asks for the rest with `Range: bytes=<written>-`, on the request that returns the bytes:
   Drive's `files.get` and its redirect target, Dropbox's download, OneDrive's download URL. A `200` restarts the file
   from 0 with that answer. A `206` whose `Content-Range` is `bytes <written>-<size - 1>/<size>` is appended, its
-  `Content-Length`, when present, being `size - written`; any other `206` is `CONNECT_FAILED`.
+  `Content-Length`, when present, being `size - written`; any other `206` is `CONNECT_FAILED`. So is a `206` with a
+  `Content-Encoding` other than `identity`: its range counts the encoded bytes, which can't be appended.
 - With another version it drops what it wrote and downloads from 0, without `Range`, with the size just read (refused
   with `TOO_LARGE` when over the limit), and records that file's state. A second change is `CONNECT_FAILED`: "the file
   changed again during the download". Bytes written under one version are never joined to another's.
@@ -4871,8 +4875,9 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   object's listed `Size` and the bytes downloaded, as for files.
 - **Google Drive, Dropbox, OneDrive** (Wave 7) refuse a listed size over the limit before any download. The output
   streams with the listed size as its length, and the three declare `streamsWithKnownLength`, so EmDash on Workers
-  keeps the site's full limit, as for S3. A download's `Content-Length`, when there is one, must equal the listed size
-  (D69).
+  keeps the site's full limit, as for S3. A download's `Content-Length`, when there is one, must equal the listed size,
+  except on a compressed answer (a `Content-Encoding` other than `identity`), where it is ignored and the decoded bytes
+  are counted (D69).
 - **Contentful, Sanity, Strapi, Ghost** (Wave 6, design appendix §4.6) count the bytes they write, as the other API
   connectors do, and Sanity counts the bytes of the records it holds for its key union (section 2.15) against the same
   limit. 15 s per request and 120 s per fetch apply as for every API connector (section 6). A converted rich-text field
@@ -5580,7 +5585,8 @@ Wave 7 adds (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations
 
 - **D69 A drive's listed size is the known length.** Google Drive, Dropbox and OneDrive stream with the size their
   listing gave. A `Content-Length` must equal it, and without one the bytes are counted and must end at exactly that
-  size, so nothing depends on whether a provider sends the header.
+  size, so nothing depends on whether a provider sends the header. A compressed answer's `Content-Length` counts
+  other bytes than the decoded ones, so it is ignored.
 - **D70 Drive's download redirect is followed once, without the token.** Google's pages don't say whether
   `files.get?alt=media` answers directly or redirects, so both are handled. A `3xx`'s `Location` is fetched once
   through the core's guarded fetch with no `Authorization` header, and a second `3xx` is `CONNECT_FAILED`. This is the
