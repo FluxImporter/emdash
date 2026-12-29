@@ -782,11 +782,17 @@
 				"auth": "source"
 			}
 		],
+		"tokenSource": {
+			"accessToken": "test-download-token-1",
+			"expiresAt": "2026-12-29T11:59:00.000Z",
+			"refreshTo": "test-download-token-2",
+			"lockHeld": true
+		},
 		"hook": [
 			{
 				"origin": "https://pim.example.com",
 				"fresh": false,
-				"answer": "waiting"
+				"answer": "token-source"
 			}
 		],
 		"responses": [],
@@ -794,6 +800,7 @@
 		"expected": {
 			"requests": [],
 			"hookCalls": 1,
+			"tokenRequests": 0,
 			"fields": [
 				{
 					"id": "a1",
@@ -2828,7 +2835,7 @@
 			}
 		],
 		"clock": {
-			"mediaLeftMs": 5000,
+			"mediaLeftMs": 3000,
 			"leaseLeftMs": 60000
 		},
 		"tokenSource": {
@@ -3097,6 +3104,65 @@
 				{
 					"id": "a1",
 					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "401-fresh-throws-refuses",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": "throws"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				},
+				{
+					"id": "a2",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
 				}
 			]
 		}
@@ -3484,6 +3550,64 @@
 				{
 					"id": "a1",
 					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "403-then-refresh-404",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source",
+				"refresh": "ref-1"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"refresh": [
+			{
+				"url": "https://pim.example.com/media/1-fresh.jpg"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 403
+			},
+			{
+				"url": "https://pim.example.com/media/1-fresh.jpg",
+				"status": 404
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/1-fresh.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"refreshCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "may have expired",
+					"messageExcludes": "The source doesn't allow this file"
 				}
 			]
 		}
@@ -4926,6 +5050,89 @@
 				{
 					"id": "a1",
 					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "token-fresh-call-media-deadline",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"clock": {
+			"mediaLeftMs": 20000
+		},
+		"tokenSource": {
+			"accessToken": "test-download-token-1",
+			"expiresAt": "2026-12-29T13:00:00.000Z",
+			"refreshTo": "test-download-token-2"
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "token-source"
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": "token-source"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401,
+				"elapsedMs": 8000
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 2,
+			"tokenRequests": 0,
+			"fields": [
+				{
+					"id": "a1",
+					"deferred": true
+				}
+			]
+		}
+	},
+	{
+		"name": "token-busy-message-not-kept",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "waiting"
+			}
+		],
+		"responses": [],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"deferred": true
 				}
 			]
 		}

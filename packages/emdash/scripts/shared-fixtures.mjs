@@ -448,7 +448,8 @@ if (pushIssues.length > 0) {
 // ---------------------------------------------------------------------------------------------
 // docs/shared/fixtures/download-auth/: hand-written and normative too (template-format.md section
 // 12.3, its README). Checked with --check too: cases.json parses, every case name is unique, every
-// hook entry has a boolean `fresh`, and every string `authorization` (a hook answer's or an expected
+// hook entry has a boolean `fresh` and an `answer` of a known kind (an object, null, "throws",
+// "waiting" or "token-source", so no runner reads a stray string its own way), and every string `authorization` (a hook answer's or an expected
 // request's) and every `tokenSource` token is a test value, so no real credential lands in a case.
 // `--download-auth <dir>` checks another folder (the unit test's broken copy).
 // ---------------------------------------------------------------------------------------------
@@ -460,6 +461,13 @@ if (downloadAuthAt !== -1 && !process.argv[downloadAuthAt + 1]) {
 }
 const downloadAuthDir =
 	downloadAuthAt === -1 ? join(outDir, "download-auth") : process.argv[downloadAuthAt + 1];
+
+/** The string answers a download-auth hook entry may give (README: "The answers"). */
+const HOOK_ANSWERS = new Set(["throws", "waiting", "token-source"]);
+const knownAnswer = (answer) =>
+	answer === null ||
+	HOOK_ANSWERS.has(answer) ||
+	(typeof answer === "object" && !Array.isArray(answer));
 
 /** The header values a download-auth case may hold. */
 const TEST_AUTHORIZATION = /^(?:Bearer test-download-token-|Basic dGVzdA)/;
@@ -483,6 +491,11 @@ function downloadAuthProblems(dir) {
 		seen.add(name);
 		if (Array.isArray(c?.hook) && c.hook.some((h) => typeof h?.fresh !== "boolean")) {
 			problems.push(`${shown}: the case "${name}" has a hook entry without a boolean fresh`);
+		}
+		if (Array.isArray(c?.hook) && c.hook.some((h) => !knownAnswer(h?.answer))) {
+			problems.push(
+				`${shown}: the case "${name}" has a hook answer that isn't an object, null, "throws", "waiting" or "token-source"`,
+			);
 		}
 		const tokens = [c?.tokenSource?.accessToken, c?.tokenSource?.refreshTo];
 		if (tokens.some((t) => typeof t === "string" && !t.startsWith("test-download-token-"))) {

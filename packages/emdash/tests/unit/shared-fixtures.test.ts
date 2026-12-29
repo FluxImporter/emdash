@@ -237,6 +237,20 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 		}
 	}, 60_000);
 
+	it("fail --check naming the case when a download-auth hook answer is of an unknown kind", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "download-auth-"));
+		try {
+			const cases = JSON.parse(readFileSync(join(downloadAuth, "cases.json"), "utf8"));
+			cases.find((c: DownloadAuthCase) => c.name === "hook-null").hook[0].answer = "deadline";
+			writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+			const run = await checkDownloadAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(`the case "hook-null" has a hook answer that isn't an object`);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
 	it("keep the 512 JSONata cases of the spike, plus 81 added since", () => {
 		const cases = JSON.parse(readFileSync(new URL("jsonata-cases.json", fixtures), "utf8"));
 		expect(cases).toHaveLength(593);
@@ -1386,17 +1400,21 @@ const DOWNLOAD_AUTH_CASES = [
 	"token-too-late-defers",
 	"401-after-cross-origin-redirect",
 	"401-refused-refresh-same-origin",
+	"401-fresh-throws-refuses",
 	"401-fresh-null-refuses",
 	"401-header-then-refresh-fails",
 	"bad-value-non-ascii",
 	"redirect-downgrade-drops",
 	"refresh-hit-conditional",
 	"403-then-refresh",
+	"403-then-refresh-404",
 	"404-expired-sentence",
 	"expires-at-malformed",
 	"cap-then-fresh-refuses",
 	"no-hook-401",
 	"url-source-job",
+	"token-fresh-call-media-deadline",
+	"token-busy-message-not-kept",
 ];
 
 describe("download-auth/ (Wave 7: authenticated media downloads)", () => {

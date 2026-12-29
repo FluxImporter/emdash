@@ -1403,18 +1403,24 @@ which downloads nothing, and never a rollback):
        `refreshTooLate`, WordPress's `OAuthTokenSource::checkTimeLeft()`). That error is never cached as `null`.
 
      Pro connectors let these errors pass through unchanged, and each core tells them apart from the provider's other
-     failures by a marker its token source sets (Tasks 6 and 7).
+     failures by a marker its token source sets (Tasks 6 and 7). A deferral keeps nothing of the error: not its message,
+     which may quote a token, in the field, the log or the record.
    - **The token sources' allowance and deadline.** The token sources a header call uses have a shorter token-request
      allowance than a fetch's: a 15 s token request and a 5 s write margin, 20 s in all (`HEADER_TOKEN_ALLOWANCE_MS =
      20_000` on EmDash, `DownloadAuthoriser::TOKEN_ALLOWANCE_SECONDS = 20` on WordPress), so they refuse a refresh only
-     with less than 20 s to their deadline, not 40 s. The first header call of a batch (step) gets the deadline
-     `max(media deadline, now + 20 s)`; later calls get the media deadline. Either is capped at the end of the batch's
-     lease (the step's lease on WordPress), on the wall clock. So with the default schedule budget (4 s: media deadline
-     24 s and lease end 34 s after the batch starts) an expired token is refreshed on the batch's first header call; a
-     batch whose lease leaves less than 20 s even then defers the record, and a later batch tries again. On EmDash the
-     media deadline is on the steady clock, so the first call's wall-clock deadline is `now() + max(mediaDeadline -
-     monotonic(), HEADER_TOKEN_ALLOWANCE_MS)`, capped at `lease.expiresAt`; WordPress takes the same from its step
-     clock.
+     with less than 20 s to their deadline, not 40 s, and the token request itself is cut off after 15 s. They are built
+     for each header call, with that call's deadline. The first header call of a batch (step) gets the deadline
+     `max(media deadline, now + 20 s + 2 s)`: the 2 s (`HEADER_TOKEN_MARGIN_MS = 2_000` on EmDash,
+     `DownloadAuthoriser::TOKEN_MARGIN_SECONDS = 2` on WordPress) cover what the call does before its token source
+     checks the threshold (taking the lock, reading the stored credential), so the check still finds 20 s. Later calls
+     get the media deadline. Either is capped at the batch's lease deadline, on the wall clock: on EmDash
+     `cache.leaseDeadline` (the lease's end less `LEASE_MARGIN_MS`, 10 s), on WordPress the step's stop point (its
+     lease's end less `LEASE_MARGIN_SECONDS`, 10 s). So with the default schedule budget (4 s: media deadline 24 s and
+     lease end 34 s after the batch starts, so the lease deadline at 24 s too) an expired token is refreshed on the
+     batch's first header call; a batch whose lease deadline is less than 20 s away even then defers the record, and a
+     later batch tries again. On EmDash the media deadline is on the steady clock, so the first call's wall-clock
+     deadline is `min(now() + max(mediaDeadline - monotonic(), HEADER_TOKEN_ALLOWANCE_MS + HEADER_TOKEN_MARGIN_MS),
+     cache.leaseDeadline)`; WordPress takes the same from its step clock.
 4. A header is well formed when `authorization` is a string of 1 to 8,192 characters, each a visible ASCII character,
    a space or a tab (`^[\x20-\x7E\t]{1,8192}$`), with no space or tab at either end, and `expiresAt`, when present, is
    a string (one that isn't ISO 8601 with `Z` or an offset is ignored, as if absent). Anything else, a CR, LF or NUL

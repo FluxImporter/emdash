@@ -27,7 +27,7 @@ Array<{
     fresh: boolean;
     answer: Record<string, unknown> | null | "throws" | "waiting" | "token-source";
   }>;
-  tokenSource?: { accessToken: string; expiresAt: string; refreshTo: string };
+  tokenSource?: { accessToken: string; expiresAt: string; refreshTo: string; lockHeld?: boolean };
   refresh?: Array<{ url: string; expiresAt?: string } | null>;
   responses: Array<{ url: string; status: number; location?: string; body?: string; elapsedMs?: number }>;
   now: string;
@@ -62,8 +62,10 @@ Array<{
   with different providers, the feed source's provider answers `hook`, and the other provider has a hook that fails the
   case if it is called (`feedSourceId ?? sourceId`).
 - **`clock`**: the batch's media time left at its start (`mediaLeftMs`, on the steady clock: until the media deadline)
-  and the time until its lease ends (`leaseLeftMs`, on the wall clock). Absent, each is unlimited. The runner's clocks
-  move only by a response's `elapsedMs`; nothing else takes time.
+  and the time until its lease ends (`leaseLeftMs`, on the wall clock). Absent, each is unlimited. The batch's lease
+  deadline, where its token deadlines are capped, is the lease end less the core's lease margin (EmDash
+  `LEASE_MARGIN_MS`, WordPress `LEASE_MARGIN_SECONDS`: 10 s), so `leaseLeftMs: 15000` leaves 5 s to the lease deadline.
+  The runner's clocks move only by a response's `elapsedMs`; nothing else takes time.
 - **`hook`**: the provider's `downloadHeaders` answers, in call order. Absent means the provider has no hook (on
   WordPress, doesn't implement `SuppliesDownloadHeaders`). Each call must ask for the next entry's `origin`, as `new
   URL(url).origin` writes it, with the entry's `fresh` (`true` only on the re-ask after a `401`); a call for another
@@ -74,13 +76,15 @@ Array<{
   - an object: returned as written (`{ authorization: 12345 }` is a malformed answer, returned as is);
   - `null`: returned;
   - `"throws"`: the hook throws an error whose message is `token request refused for test-download-token-9`;
-  - `"waiting"`: the hook's token source finds its refresh lock held by another request and yields at once. On
-    WordPress it throws `ProviderError::waiting(retryAt)`, as `OAuthTokenSource::get()` does; on EmDash the authoriser's
-    token sources are built with `wait: false`, so `get()` throws at once instead of waiting on the lock. The hook lets
-    the error through;
+  - `"waiting"`: the hook throws the core's busy-token error, as a token source whose refresh lock another request holds
+    does, with the message `token lock held for test-download-token-9`: on WordPress `ProviderError::waiting(retryAt)`,
+    on EmDash the `ServiceError` with the busy marker. The runner-wide secrets check shows that nothing of it is kept;
   - `"token-source"`: the hook answers `Bearer ` plus its token source's `get()` (calling `invalidate()` first when
     `fresh`), over a real token source on the stored credential `tokenSource` (`accessToken`, its `expiresAt`) whose
-    token endpoint answers `refreshTo` with `expires_in` 3600. The token source has the allowance and the deadline the
+    token endpoint answers `refreshTo` with `expires_in` 3600. With `lockHeld: true`, another request holds the
+    credential's refresh lock for the whole batch: the token source yields at once, as `OAuthTokenSource::get()` does
+    on WordPress and as the authoriser's token sources built with `wait: false` do on EmDash, and the hook lets the
+    error through. The token source has the allowance and the deadline the
     authoriser gives it, so whether it can refresh is the core's to decide; when it refuses (too little time to its
     deadline: EmDash's `refreshTooLate`, WordPress's `OAuthTokenSource::checkTimeLeft()`), the hook lets the marked
     error through.
@@ -132,17 +136,22 @@ header, a stored token nor the thrown error's message leaves the authoriser.
 - **Messages.** For a request with `auth: "source"`, the final failing status picks one sentence: `401` the credentials
   sentence ("This file needs the source's credentials: …"), `403` the permission sentence ("The source doesn't allow
   this file: …"), `404` and `410` Wave 3's expired-link sentence. When a Wave 3 refresh was tried, the refreshed URL's
-  status decides (`401-header-then-refresh-fails`, `404-expired-sentence`).
+  status decides (`401-header-then-refresh-fails`, `404-expired-sentence`, `403-then-refresh-404`).
 - **Time.** A header call (a first call or a fresh re-ask) that would start with less than the minimum media time left
   (`MEDIA_MIN_LEFT_MS`, `MediaImporter::MIN_LEFT_SECONDS`: 5 s), other than for the batch's first download, defers the
-  record without calling (`token-deadline-defers`). A busy token source (`"waiting"`) and a token source with too little
-  time defer the record too, and neither is cached (`token-waiting-defers`, `token-too-late-defers`). A header call's
-  token sources have a 20 s allowance (a 15 s token request and a 5 s write margin: `HEADER_TOKEN_ALLOWANCE_MS`,
-  `TOKEN_ALLOWANCE_SECONDS`), and the batch's first header call gets the deadline `max(media deadline, now + 20 s)`,
-  later calls the media deadline, each capped at the lease. So an expired token is refreshed on the first header call
-  even with 5 s of media time left (`token-expired-refreshes`) and with the default 4 s schedule budget, whose lease
-  ends 34 s after the batch starts (`token-expired-refreshes-default-budget`); only a lease with less than 20 s left
-  defers (`token-too-late-defers`).
+  record without calling (`token-deadline-defers`). A busy token source and a token source with too little time defer
+  the record too, keep nothing of the error, and neither is cached (`token-waiting-defers`,
+  `token-busy-message-not-kept`, `token-too-late-defers`). A header call's token sources have a 20 s allowance (a 15 s
+  token request and a 5 s write margin: `HEADER_TOKEN_ALLOWANCE_MS`, `TOKEN_ALLOWANCE_SECONDS`). The batch's first
+  header call gets the deadline `max(media deadline, now + 20 s + 2 s)`, the 2 s (`HEADER_TOKEN_MARGIN_MS`,
+  `TOKEN_MARGIN_SECONDS`) covering the time the call spends before its token source checks the threshold (taking the
+  lock, reading the credential); later calls get the media deadline (`token-fresh-call-media-deadline`). Each is capped
+  at the batch's lease deadline. So an expired token is refreshed on the first header call even with 3 s of media time
+  left, under the minimum the first download is exempt from (`token-expired-refreshes`), and with the default 4 s
+  schedule budget, whose lease deadline is 24 s after the batch starts (`token-expired-refreshes-default-budget`); only
+  a lease deadline less than 20 s away defers (`token-too-late-defers`). The runner's clocks don't move between the hook
+  call and the threshold check, so the cases can't show the margin at work: each core's own tests must check the
+  threshold against a clock that has moved past the lock and identity steps (plan Tasks 6 and 7).
 - **A header's own `expiresAt`** is checked only when it is reused from the cache: the answer is used for the download
   it was asked for, and a later download asks again unless more than 60 s are left; exactly 60 s asks again
   (`expires-soon-asks-again`). An `expiresAt` that isn't a string makes the answer malformed (`null`); a string that
@@ -169,14 +178,16 @@ header, a stored token nor the thrown error's message leaves the authoriser.
 `401-header-then-refresh`, `feed-source-asked`, `cap-50`, `message-fixed-text`, `html-image-auth`, `auth-true-ignored`,
 and, from the contract's first review, `token-expired-refreshes`, `token-expired-refreshes-default-budget`,
 `token-too-late-defers`,
-`401-after-cross-origin-redirect`, `401-refused-refresh-same-origin`, `401-fresh-null-refuses`,
-`401-header-then-refresh-fails`, `bad-value-non-ascii`, `redirect-downgrade-drops`, `refresh-hit-conditional`,
-`403-then-refresh`, `404-expired-sentence`, `expires-at-malformed`, `cap-then-fresh-refuses`, `no-hook-401` and
-`url-source-job`.
+`401-after-cross-origin-redirect`, `401-refused-refresh-same-origin`, `401-fresh-throws-refuses`,
+`401-fresh-null-refuses`, `401-header-then-refresh-fails`, `bad-value-non-ascii`, `redirect-downgrade-drops`,
+`refresh-hit-conditional`, `403-then-refresh`, `403-then-refresh-404`, `404-expired-sentence`, `expires-at-malformed`,
+`cap-then-fresh-refuses`, `no-hook-401`, `url-source-job`, and, from its second review,
+`token-fresh-call-media-deadline` and `token-busy-message-not-kept`.
 
 ## The check
 
 `node packages/emdash/scripts/shared-fixtures.mjs --check` parses `cases.json` and fails, naming the case, when two
-cases share a name, when a `hook` entry has no boolean `fresh`, when any string `authorization` (in `hook` answers or in
+cases share a name, when a `hook` entry has no boolean `fresh` or an `answer` that isn't an object, `null`,
+`"throws"`, `"waiting"` or `"token-source"`, when any string `authorization` (in `hook` answers or in
 `expected.requests`) doesn't start `Bearer test-download-token-` or `Basic dGVzdA`, or when a `tokenSource` token
 doesn't start `test-download-token-`. `--download-auth <dir>` checks another folder (the unit test's broken copy).

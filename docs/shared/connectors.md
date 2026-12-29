@@ -4555,16 +4555,23 @@ each platform:
 
 - **EmDash:** `tokenSourceOf(deps, name, stored, deadline)` with `wait: false` (a held lock throws at once, as on
   WordPress) and the header calls' allowance, `HEADER_TOKEN_ALLOWANCE_MS = 20_000` (a 15 s token request and a 5 s
-  write margin, where a fetch has 30 s and 10 s). The first header call of a batch gets the wall-clock deadline `now() +
-  max(mediaDeadline - monotonic(), HEADER_TOKEN_ALLOWANCE_MS)`, later calls the media deadline, each capped at the
-  lease's `expiresAt`. So with the default 4 s budget (lease end 34 s after the batch starts) an expired token is
-  refreshed on the batch's first header call, and a refresh never outlasts the lease. A provider whose fetch would throw
+  write margin, where a fetch has 30 s and 10 s; the 15 s also cuts off the token request). They are built for each
+  header call. The first header call of a batch gets the wall-clock deadline `now() + max(mediaDeadline - monotonic(),
+  HEADER_TOKEN_ALLOWANCE_MS + HEADER_TOKEN_MARGIN_MS)`, with `HEADER_TOKEN_MARGIN_MS = 2_000` for the time the call
+  spends before the threshold check; later calls get the media deadline. Each is capped at the batch's lease deadline,
+  `cache.leaseDeadline` (the lease's end less `LEASE_MARGIN_MS`). So with the default 4 s budget (lease deadline 24 s
+  after the batch starts) an expired token is refreshed on the batch's first header call, and a refresh never outlasts
+  the lease. A provider whose fetch would throw
   `proRequired()` because the source has tokens but `context.oauth` is missing (Pro inactive) gets no call: the
   authoriser answers `null` for it.
 - **WordPress:** the token sources `FetchRunner::inputs()` builds for a fetch, built the same way for the step, with
   `DownloadAuthoriser::TOKEN_ALLOWANCE_SECONDS = 20` (15 s request, 5 s margin) and, from the step clock, the deadline
-  `max(step's media deadline, now + 20 s)` for the step's first header call and the media deadline for later ones, each
-  capped at the step's lease. `OAuthTokenSource` already yields on a held lock (`ProviderError::waiting`).
+  `max(step's media deadline, now + 20 s + 2 s)` (`TOKEN_MARGIN_SECONDS = 2`) for the step's first header call and the
+  media deadline for later ones, each capped at the step's stop point (its lease's end less `LEASE_MARGIN_SECONDS`).
+  `OAuthTokenSource`'s deadline is a constructor argument, so they are built for each header call. `OAuthTokenSource`
+  already yields on a held lock (`ProviderError::waiting`). Its `TOKEN_REQUEST_SECONDS` only feeds the threshold: the
+  token request's own 30 s is Flux Importer Pro's (`TokenRequests::TOKEN_REQUEST_SECONDS`), so the 15 s cut-off needs
+  a time limit passed to the protocol's `refresh()` and `clientCredentials()` (Task 7, with a Pro change).
 
 **Secrets.**
 
