@@ -2983,7 +2983,10 @@ paths, which HubSpot files under "legacy" and still documents (D65).
   as `Authorization: Bearer`. There is no OAuth.
 - **Read scopes.** `cms.blogs.blog_posts.read` covers posts, authors and tags (the authors and tags references accept it
   or `cms.blogs.authors.read` / `cms.blogs.tags.read`); HubDB rows `hubdb` or `hubdb.rows.read`, tables `hubdb` or
-  `hubdb.tables.read`; CRM records `crm.objects.<type>.read`; custom object types `crm.schemas.custom.read`.
+  `hubdb.tables.read`. CRM records, by object type: `products` needs `crm.objects.products.read` (the list reference
+  also accepts `e-commerce`), `companies` `crm.objects.companies.read`, and every custom object type
+  `crm.objects.custom.read` (there is no scope per custom type); contacts, typed by hand,
+  `crm.objects.contacts.read`. The list of custom object types needs `crm.schemas.custom.read`.
 - **Public HubDB table.** In `hubdb` mode a table "allowed for public access" is read without a token, with `portalId`
   (the HubSpot account ID) as a query parameter on the table and every rows page (`D/api-reference/legacy/cms/hubdb/guide`).
   No `Authorization` header is sent then. With a token, the token is sent and `portalId` isn't.
@@ -2997,7 +3000,7 @@ paths, which HubSpot files under "legacy" and still documents (D65).
 | `mode` | `"blog"` \| `"hubdb"` \| `"crm"` | no, default `"blog"` | A static choice. |
 | `table` | string | with `hubdb` | A table ID or name, `^[A-Za-z0-9_-]{1,128}$`. A choice from `pro/hubspot/tables`, `allowOther`. |
 | `portalId` | string | `hubdb` without a token | `^[0-9]{1,20}$`. |
-| `objectType` | string | with `crm` | `products`, `companies`, or a custom object type ID (`^[0-9]+-[0-9]+$`) or name (`^[a-z][a-z0-9_]{0,99}$`). A choice from `pro/hubspot/object-types`, `allowOther`. |
+| `objectType` | string | with `crm` | `products`, `companies`, or a custom object type ID (`^[0-9]+-[0-9]+$`) or name (`^[A-Za-z][A-Za-z0-9_]{0,99}$`: the schemas guide allows letters, numbers and underscores). A choice from `pro/hubspot/object-types`, `allowOther`. |
 | `properties` | string | no | `crm` only: comma-separated property names, each `^[A-Za-z0-9_]{1,100}$`, at most 100. |
 | `token` | string, secret | `blog`, `crm`: yes; `hubdb`: unless `portalId` | |
 
@@ -3054,7 +3057,12 @@ the 10-a-second limit of public HubDB reads.
 Every record has every key below, in this order. A value HubSpot leaves out is `null`. Times are written as HubSpot
 gives them (ISO 8601 with `Z`); an empty string there is `null`.
 
-**Blog** (one record per published post, in the posts list's order):
+**Protected posts are left out.** A post with a non-empty `password`, or with `publicAccessRulesEnabled` `true`
+(members only), has no record: `state=PUBLISHED` doesn't filter them, and importing one would publish it openly. A
+password is never written or logged. A post protected after it was imported leaves the output like a deleted one, so
+the "Missing entries" setting applies, and the default leaves the entry, still public, on the site; the docs say so.
+
+**Blog** (one record per published post that isn't protected, in the posts list's order):
 
 | Key | Value |
 | --- | --- |
@@ -3126,7 +3134,7 @@ pins in `docs/shared/fixtures/connectors/html-attributes.json`. Images in the HT
 | Answer | Code and message |
 | --- | --- |
 | `401` | `AUTH_FAILED`, with HubSpot's `message`. |
-| `403` | `AUTH_FAILED`, with HubSpot's `message` (which names the missing scope when HubSpot does) and "The blog API needs Content Hub Starter or higher; HubDB, Professional or higher". |
+| `403` | `AUTH_FAILED`, with HubSpot's `message` (which names the missing scope when HubSpot does), and in `blog` and `hubdb` mode (the tables picker included) "The blog API needs Content Hub Starter or higher; HubDB, Professional or higher"; in `crm` mode, for an `objectType` other than `products` and `companies`, "Custom objects need Enterprise". |
 | `404` | `NOT_FOUND`, naming the table or object type, with HubSpot's `message`. |
 | `429` with `policyName` `"DAILY"` | `RATE_LIMITED` at once: "HubSpot's daily API limit for this account is used up". |
 | any other `429` | Wait `Retry-After` (at most 60 s), or 10 s without one, at most 3 times a fetch while the total allows, then `RATE_LIMITED` with HubSpot's `message`. |
@@ -3149,9 +3157,11 @@ requests per second" (`D/api-reference/legacy/cms/hubdb/guide`). The 10 s wait i
 - **`blog`.** `state` is `{ "mode": "blog", "updated", "fullAt" }`. A full fetch is due with no previous fetch, with
   `force`, when `previous.state` isn't that shape, or 24 hours or more after `fullAt`. Otherwise the check asks for one
   post updated after `updated`: none means unchanged, with the same state and no other request; one means a full fetch.
-  After a full fetch `updated` is the latest `_updatedAt` among the records (`null` when there is none, and then the
-  next fetch has no check) and `fullAt` is the fetch's start. Deleted or unpublished posts, and renamed authors and
-  tags, wait for the next full fetch.
+  After a full fetch `updated` is the latest update time among every post read, protected ones included, so a
+  skipped post doesn't make every check report a change (`null` when no post has one, and then the next fetch has no
+  check) and `fullAt` is the fetch's start. Deleted or unpublished posts, and renamed authors and
+  tags, wait for the next full fetch. **Unconfirmed:** whether HubSpot moves `updated` when a scheduled post goes
+  live; if it doesn't, the post waits for the next full fetch, at most 24 hours (checked at the article capture).
 - **`hubdb`, `crm`.** No check: every fetch reads everything, and the output's SHA-256 decides. `state` is
   `{ "mode": "hubdb", "table", "properties": "" }` or `{ "mode": "crm", "objectType", "properties" }`, with
   `properties` as normalised (section 2.25.2), `""` when none.
@@ -3167,7 +3177,8 @@ requests per second" (`D/api-reference/legacy/cms/hubdb/guide`). The 10 s wait i
   "translatedFromId" }`. A translated post's `translatedFromId` is its primary post's ID; the EmDash Map step proposes
   it only when the sample has the key.
 - **Preset.** `docs/shared/presets/hubspot.json`, with `sources` `["hubspot"]` and the variant `blog-posts` (`requires`
-  `postBody`, `blogAuthorId`). HubDB and CRM have no preset.
+  `postBody`, `blogAuthorId`). HubDB and CRM have no preset. HubSpot's `slug` is the post's whole path
+  (`blog/post-1`); the connector writes it as given, and the preset takes its last segment.
 
 ## 3. Output
 

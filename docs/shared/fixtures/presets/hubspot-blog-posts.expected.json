@@ -5,7 +5,7 @@
 		{
 			"key": "184993428781",
 			"slug": {
-				"output": "blog-post-1"
+				"output": "post-1"
 			},
 			"publishedAt": {
 				"output": "2026-11-01T09:30:00.000Z"
@@ -59,7 +59,7 @@
 		{
 			"key": "184993428782",
 			"slug": {
-				"output": "blog-post-2"
+				"output": "post-2"
 			},
 			"publishedAt": {
 				"output": "2026-11-02T09:30:00.000Z"
@@ -105,7 +105,7 @@
 		{
 			"key": "184993428783",
 			"slug": {
-				"output": "blog-beitrag-1"
+				"output": "beitrag-1"
 			},
 			"publishedAt": {
 				"output": "2026-11-02T09:30:00.000Z"
@@ -131,6 +131,144 @@
 				},
 				"source_url": {
 					"output": "https://www.example.com/blog/beitrag-1"
+				},
+				"seo_description": {
+					"output": "About post 2."
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "184993428784",
+			"slug": {
+				"output": "post-at-root"
+			},
+			"publishedAt": {
+				"output": "2026-11-02T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Post 4"
+				},
+				"content": {
+					"output": "<p>Body 2.</p>"
+				},
+				"summary": {
+					"output": "<p>Summary 2.</p>"
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": "Ada Martin"
+				},
+				"source_url": {
+					"output": "https://www.example.com/post-at-root"
+				},
+				"seo_description": {
+					"output": "About post 2."
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "184993428785",
+			"slug": {
+				"output": "deep-post"
+			},
+			"publishedAt": {
+				"output": "2026-11-02T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Post 5"
+				},
+				"content": {
+					"output": "<p>Body 2.</p>"
+				},
+				"summary": {
+					"output": "<p>Summary 2.</p>"
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": "Ada Martin"
+				},
+				"source_url": {
+					"output": "https://www.example.com/en/company/blog/deep-post"
+				},
+				"seo_description": {
+					"output": "About post 2."
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "184993428786",
+			"slug": {
+				"output": "trailing-slash"
+			},
+			"publishedAt": {
+				"output": "2026-11-02T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Post 6"
+				},
+				"content": {
+					"output": "<p>Body 2.</p>"
+				},
+				"summary": {
+					"output": "<p>Summary 2.</p>"
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": "Ada Martin"
+				},
+				"source_url": {
+					"output": "https://www.example.com/blog/trailing-slash/"
 				},
 				"seo_description": {
 					"output": "About post 2."

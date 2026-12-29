@@ -158,7 +158,7 @@
 							"postBody": "<p>Body 2.</p>",
 							"postSummary": "<p>Summary 2.</p>",
 							"useFeaturedImage": true,
-							"featuredImage": "https://f.hubspotusercontent00.net/hubfs/123456/floor%20lamp.png",
+							"featuredImage": "https://www.example.com/hubfs/floor%20lamp.png",
 							"featuredImageAltText": "",
 							"url": "https://www.example.com/blog/post-2",
 							"created": "2026-11-02T09:00:00.000Z",

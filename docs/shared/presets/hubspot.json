@@ -14,7 +14,7 @@
 				"version": 1,
 				"source": { "format": "jsonl" },
 				"key": { "from": "_id" },
-				"slug": { "from": "slug" },
+				"slug": { "expr": "slug ? $split(slug, \"/\")[$ != \"\"][-1] : name" },
 				"fields": {
 					"title": { "type": "text", "from": "name" },
 					"content": {

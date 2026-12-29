@@ -199,7 +199,7 @@ HubSpot's cases (`hubspot/`, `connectors.md` §2.25) add no key.
 - **Pacing is pinned in `paced-100-ms`.** Every request after the first has `wait` `{ "min": 100, "max": 100 }`: the
   100 ms the connector keeps between requests (`connectors.md` §2.25.3).
 - **What a case can't say.** Each suite also checks: no `authorization` header in `hubdb-public-portal`, and no e-mail
-  address in any blog output.
+  address in any blog output, and no post's password in any output or message.
 
 ### `expected.*`
 
