@@ -1,0 +1,152 @@
+{
+	"preset": "hubspot",
+	"variant": "blog-posts",
+	"records": [
+		{
+			"key": "184993428781",
+			"slug": {
+				"output": "blog-post-1"
+			},
+			"publishedAt": {
+				"output": "2026-11-01T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Post 1"
+				},
+				"content": {
+					"output": "<p>Body 1.</p>"
+				},
+				"summary": {
+					"output": "<p>Summary 1.</p>"
+				},
+				"image": {
+					"output": {
+						"url": "https://www.example.com/hubfs/desk-lamp.jpg",
+						"key": "a6e02673c4719d1b2ea272a1cfb365a40a1ddf2e7afa525a1c194e347b01a6a0c"
+					},
+					"alt": {
+						"output": "A brass desk lamp"
+					}
+				},
+				"author": {
+					"output": "Ada Martin"
+				},
+				"source_url": {
+					"output": "https://www.example.com/blog/post-1"
+				},
+				"seo_description": {
+					"output": "About post 1."
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps"
+							]
+						},
+						{
+							"path": [
+								"Desks"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "184993428782",
+			"slug": {
+				"output": "blog-post-2"
+			},
+			"publishedAt": {
+				"output": "2026-11-02T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Post 2"
+				},
+				"content": {
+					"output": "<p>Body 2.</p>"
+				},
+				"summary": {
+					"output": "<p>Summary 2.</p>"
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": "Ada Martin"
+				},
+				"source_url": {
+					"output": "https://www.example.com/blog/post-2"
+				},
+				"seo_description": {
+					"output": "About post 2."
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "184993428783",
+			"slug": {
+				"output": "blog-beitrag-1"
+			},
+			"publishedAt": {
+				"output": "2026-11-02T09:30:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Beitrag 1"
+				},
+				"content": {
+					"output": "<p>Body 2.</p>"
+				},
+				"summary": {
+					"output": "<p>Summary 2.</p>"
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": "Ada Martin"
+				},
+				"source_url": {
+					"output": "https://www.example.com/blog/beitrag-1"
+				},
+				"seo_description": {
+					"output": "About post 2."
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps"
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

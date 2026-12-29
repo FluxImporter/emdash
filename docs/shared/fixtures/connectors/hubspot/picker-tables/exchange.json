@@ -1,0 +1,161 @@
+{
+	"config": {},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"picker": "pro/hubspot/tables",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"total": 3,
+					"results": [
+						{
+							"id": "5510001",
+							"name": "offices",
+							"label": "Offices",
+							"columns": [
+								{
+									"id": "1",
+									"name": "city",
+									"label": "city",
+									"type": "TEXT",
+									"description": "",
+									"deleted": false
+								}
+							],
+							"columnCount": 1,
+							"published": true,
+							"allowPublicApiAccess": false,
+							"createdAt": "2026-10-01T08:00:00.000Z",
+							"updatedAt": "2026-11-01T08:00:00.000Z"
+						},
+						{
+							"id": "5510001",
+							"name": "team_members",
+							"label": "",
+							"columns": [
+								{
+									"id": "1",
+									"name": "role",
+									"label": "role",
+									"type": "TEXT",
+									"description": "",
+									"deleted": false
+								},
+								{
+									"id": "2",
+									"name": "floor",
+									"label": "floor",
+									"type": "NUMBER",
+									"description": "",
+									"deleted": false
+								},
+								{
+									"id": "3",
+									"name": "bio",
+									"label": "bio",
+									"type": "RICHTEXT",
+									"description": "",
+									"deleted": false
+								},
+								{
+									"id": "4",
+									"name": "profile",
+									"label": "profile",
+									"type": "URL",
+									"description": "",
+									"deleted": false
+								},
+								{
+									"id": "5",
+									"name": "name",
+									"label": "name",
+									"type": "TEXT",
+									"description": "",
+									"deleted": false
+								},
+								{
+									"id": "6",
+									"name": "old_phone",
+									"label": "old_phone",
+									"type": "TEXT",
+									"description": "",
+									"deleted": true
+								}
+							],
+							"columnCount": 6,
+							"published": true,
+							"allowPublicApiAccess": false,
+							"createdAt": "2026-10-01T08:00:00.000Z",
+							"updatedAt": "2026-11-01T08:00:00.000Z"
+						}
+					],
+					"paging": {
+						"next": {
+							"after": "Mg%3D%3D",
+							"link": "https://api.hubapi.com/cms/v3/hubdb/tables?after=Mg%253D%253D"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables",
+			"query": [
+				[
+					"after",
+					"Mg%3D%3D"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"total": 3,
+					"results": [
+						{
+							"id": "5510001",
+							"name": "events",
+							"label": "Events",
+							"columns": [
+								{
+									"id": "1",
+									"name": "city",
+									"label": "city",
+									"type": "TEXT",
+									"description": "",
+									"deleted": false
+								}
+							],
+							"columnCount": 1,
+							"published": true,
+							"allowPublicApiAccess": false,
+							"createdAt": "2026-10-01T08:00:00.000Z",
+							"updatedAt": "2026-11-01T08:00:00.000Z"
+						}
+					]
+				}
+			}
+		}
+	]
+}

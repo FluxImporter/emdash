@@ -1,0 +1,151 @@
+{
+	"config": {
+		"mode": "crm",
+		"objectType": "products"
+	},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/crm/v3/objects/products",
+			"query": [
+				[
+					"limit",
+					"10"
+				],
+				[
+					"archived",
+					"false"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"results": [
+						{
+							"id": "90000000001",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-11T09:00:00.000Z",
+							"archived": false,
+							"properties": {
+								"name": "Lamp 1"
+							}
+						}
+					],
+					"paging": {
+						"next": {
+							"after": "MQ",
+							"link": "https://api.hubapi.com/crm/v3/objects/products?after=MQ"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/crm/v3/objects/products",
+			"query": [
+				[
+					"limit",
+					"10"
+				],
+				[
+					"archived",
+					"false"
+				],
+				[
+					"after",
+					"MQ"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"wait": {
+				"min": 100,
+				"max": 100
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"results": [
+						{
+							"id": "90000000002",
+							"createdAt": "2026-11-02T09:00:00.000Z",
+							"updatedAt": "2026-11-12T09:00:00.000Z",
+							"archived": false,
+							"properties": {
+								"name": "Lamp 2"
+							}
+						}
+					],
+					"paging": {
+						"next": {
+							"after": "Mg",
+							"link": "https://api.hubapi.com/crm/v3/objects/products?after=Mg"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/crm/v3/objects/products",
+			"query": [
+				[
+					"limit",
+					"10"
+				],
+				[
+					"archived",
+					"false"
+				],
+				[
+					"after",
+					"Mg"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"wait": {
+				"min": 100,
+				"max": 100
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"results": [
+						{
+							"id": "90000000003",
+							"createdAt": "2026-11-03T09:00:00.000Z",
+							"updatedAt": "2026-11-13T09:00:00.000Z",
+							"archived": false,
+							"properties": {
+								"name": "Lamp 3"
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}

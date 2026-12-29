@@ -129,6 +129,7 @@ describe("presetProblems", () => {
 			"contentful.json",
 			"ghost.json",
 			"google-merchant.json",
+			"hubspot.json",
 			"rss.json",
 			"sanity.json",
 			"shopify.json",
@@ -153,6 +154,12 @@ describe("presetProblems", () => {
 			expect(variant.template.source, id).toEqual({ format: "jsonl" });
 			expect(variant.template.rules, id).toEqual({ mode: "upsert" });
 		}
+		// Wave 7 §7: HubSpot's preset requires keys only its blog posts have.
+		const hubspot = preset("hubspot");
+		expect(hubspot.sources).toEqual(["hubspot"]);
+		expect(hubspot.variants.map((v) => v.requires)).toEqual([["postBody", "blogAuthorId"]]);
+		expect(hubspot.variants[0]?.template.key).toEqual({ from: "_id" });
+		expect(hubspot.variants[0]?.template.rules).toEqual({ mode: "upsert" });
 	});
 
 	it("names a field key that isn't a role, an unknown key and a left-out template key", () => {

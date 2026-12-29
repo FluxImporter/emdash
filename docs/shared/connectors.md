@@ -24,6 +24,8 @@ A connector produces one staged file that the existing readers parse. The import
 - **Shopify, WooCommerce** (HTTPS API connectors, Wave 5) read a store's products, with their variants or variations
   as child arrays, or its collections, articles, pages or product categories, and write API records (sections 2.19,
   2.20 and 3.3).
+- **HubSpot** (an HTTPS API connector, Wave 7) reads blog posts, a HubDB table's published rows or one CRM object
+  type's records, and writes API records (sections 2.25 and 3.3).
 
 The file is read in the format the template's `source.format` names, which defaults to `"csv"` as in template v1
 (`docs/shared/template-format.md` §1). Neither platform reads the format from a file name or extension. So a template
@@ -85,6 +87,7 @@ Where each connector runs:
 | WordPress | `wordpress` | direct | direct | direct |
 | Shopify | `shopify` | direct | direct | direct |
 | WooCommerce | `woocommerce` | direct | direct | direct |
+| HubSpot | `hubspot` | direct | direct | direct |
 
 "Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
 with a credential, on WordPress as the staged-file URL source of parity slice 3 with a credential header (section 8.7).
@@ -2948,6 +2951,224 @@ where it adds to the appendix:
 - **Term names are escaped**, as in WordPress, so they go through the entity decoder.
 - **The listing needs `status`** to drop records of other statuses (step 1).
 
+### 2.25 HubSpot
+
+Wave 7, train 7F (design appendix
+`docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.5). Kind `hubspot`. It reads HubSpot blog
+posts, the published rows of one HubDB table, or the records of one CRM object type, and writes API records (section
+3.3). `docs/shared/fixtures/connectors/hubspot/` pins the exact requests and bytes. Where this section differs from the
+appendix, this section is the rule. The pages were read on 2026-12-29; `D` below is
+`https://developers.hubspot.com/docs`.
+
+Docs and articles say "publish", "sync" or "move your blog", never "replace HubSpot" (owner ruling; HubSpot Developer
+Terms §4.B.5).
+
+#### 2.25.1 API and auth
+
+REST and JSON on `https://api.hubapi.com`, pinned, with the plain `fetch`. Only `GET`. All three modes use the v3
+paths, which HubSpot files under "legacy" and still documents (D65).
+
+| What | Request | Reference |
+| --- | --- | --- |
+| Blog posts | `GET /cms/v3/blogs/posts` | `D/api-reference/legacy/cms/blogs/posts/get-posts`, `…/posts/guide` |
+| Blog authors | `GET /cms/v3/blogs/authors` | `D/api-reference/legacy/cms/blogs/authors/get-authors` |
+| Blog tags | `GET /cms/v3/blogs/tags` | `D/api-reference/legacy/cms/blogs/tags/get-tags` |
+| HubDB tables | `GET /cms/v3/hubdb/tables` | `D/api-reference/legacy/cms/hubdb/tables/get-tables` |
+| One table, with its columns | `GET /cms/v3/hubdb/tables/{table}` | `D/api-reference/legacy/cms/hubdb/guide` |
+| Published rows | `GET /cms/v3/hubdb/tables/{table}/rows` | `D/api-reference/legacy/cms/hubdb/rows/get-rows` |
+| CRM records | `GET /crm/v3/objects/{objectType}` | `D/api-reference/legacy/crm/objects/objects/get-objects` |
+| Custom object types | `GET /crm-object-schemas/v3/schemas` | `D/api-reference/legacy/crm/objects/schemas/get-schemas` |
+
+- **Token.** A `token` secret: a service key (Development, Keys, Service keys) or a legacy private-app token, both sent
+  as `Authorization: Bearer`. There is no OAuth.
+- **Read scopes.** `cms.blogs.blog_posts.read` covers posts, authors and tags (the authors and tags references accept it
+  or `cms.blogs.authors.read` / `cms.blogs.tags.read`); HubDB rows `hubdb` or `hubdb.rows.read`, tables `hubdb` or
+  `hubdb.tables.read`; CRM records `crm.objects.<type>.read`; custom object types `crm.schemas.custom.read`.
+- **Public HubDB table.** In `hubdb` mode a table "allowed for public access" is read without a token, with `portalId`
+  (the HubSpot account ID) as a query parameter on the table and every rows page (`D/api-reference/legacy/cms/hubdb/guide`).
+  No `Authorization` header is sent then. With a token, the token is sent and `portalId` isn't.
+- **Tiers** (the references' `x-hubspot-product-tier-requirements`): the blog needs Content Hub Starter or higher,
+  HubDB Professional or higher, custom objects Enterprise.
+
+#### 2.25.2 Configuration
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `mode` | `"blog"` \| `"hubdb"` \| `"crm"` | no, default `"blog"` | A static choice. |
+| `table` | string | with `hubdb` | A table ID or name, `^[A-Za-z0-9_-]{1,128}$`. A choice from `pro/hubspot/tables`, `allowOther`. |
+| `portalId` | string | `hubdb` without a token | `^[0-9]{1,20}$`. |
+| `objectType` | string | with `crm` | `products`, `companies`, or a custom object type ID (`^[0-9]+-[0-9]+$`) or name (`^[a-z][a-z0-9_]{0,99}$`). A choice from `pro/hubspot/object-types`, `allowOther`. |
+| `properties` | string | no | `crm` only: comma-separated property names, each `^[A-Za-z0-9_]{1,100}$`, at most 100. |
+| `token` | string, secret | `blog`, `crm`: yes; `hubdb`: unless `portalId` | |
+
+`properties` is split on `,`, each name trimmed, empty names dropped and a repeated name kept once; absent or empty
+means HubSpot's default properties. A missing token where one is needed is `BAD_CONFIG`, before any request.
+
+Contacts aren't offered as an object type: they are personal data with no place on a public site. They can still be
+typed, and the docs warn.
+
+```json
+{
+  "kind": "hubspot",
+  "config": {
+    "mode": "crm",
+    "objectType": "companies",
+    "properties": "name,domain,city",
+    "credentials": { "token": "hubspot-service-key" }
+  }
+}
+```
+
+#### 2.25.3 Requests and paging
+
+Queries, in full (the order of parameters doesn't matter):
+
+| Request | Query |
+| --- | --- |
+| Authors | `limit=100` |
+| Tags | `limit=100` |
+| Posts | `limit=20`, `state=PUBLISHED`, `archived=false` |
+| Blog check | `limit=1`, `state=PUBLISHED`, `archived=false`, `updatedAfter=<updated>` |
+| Table, rows | none, or `portalId` without a token |
+| CRM records | `limit=10`, `archived=false`, and `properties=<names joined with ",">` when configured |
+| Tables (picker), custom object types (picker) | none |
+
+A further page adds `after=<paging.next.after>` to the same query. The cursor is sent as HubSpot gave it, encoded like
+any value (the posts guide's example is `Mg%3D%3D`, which goes out as `after=Mg%253D%253D`). `paging.next.link` is
+never followed. Paging ends at an answer without `paging.next.after`.
+
+**Page sizes.** Only documented values are sent, never a guessed maximum (owner ruling on spike S2): posts `limit=20`,
+authors and tags `limit=100`, CRM records `limit=10`, each the reference's documented default, and **no `limit`** for
+HubDB rows or the tables list, whose references state neither a default nor a maximum. No reference states a maximum.
+The authors guide also shows an `offset` parameter; the reference lists `after` and `limit`, and the connector follows
+the reference.
+
+**Order.** `blog`: every authors page, every tags page, then every posts page (before them the check, when one runs,
+section 2.25.7). `hubdb`: the table, then every rows page. `crm`: every records page.
+
+**Pacing.** Requests are at least 100 ms apart (`HUBSPOT_MIN_GAP_MS = 100`), which stays under both the burst limit and
+the 10-a-second limit of public HubDB reads.
+
+#### 2.25.4 Output
+
+Every record has every key below, in this order. A value HubSpot leaves out is `null`. Times are written as HubSpot
+gives them (ISO 8601 with `Z`); an empty string there is `null`.
+
+**Blog** (one record per published post, in the posts list's order):
+
+| Key | Value |
+| --- | --- |
+| `_id` | the post's `id` |
+| `_type` | `"blog-post"` |
+| `_locale` | `language`, or `null` when empty |
+| `_createdAt`, `_updatedAt` | `created`, `updated` (the reference's schema); else `createdAt`, `updatedAt` (the names in the guide's example) |
+| `_publishedAt` | `publishDate` |
+| `name`, `slug`, `url` | as given |
+| `postBody`, `postSummary` | HTML, without `data-flux-*` attributes (below) |
+| `featuredImage` | `{ "id", "url", "alt" }`, or `null` when `featuredImage` is empty or `useFeaturedImage` is `false`. `id` is `hubspot:` and the SHA-256 hex of the URL; `alt` is `featuredImageAltText`, or `null` when empty |
+| `metaDescription`, `htmlTitle` | as given |
+| `blogAuthorId` | as given, or `null` when empty |
+| `author`, `authorSlug` | that author's `fullName` and `slug`, or `null` when the authors list has no such ID |
+| `tagIds` | as given (numbers), or `[]` |
+| `tags` | the tags' `name`s in `tagIds` order, matched by ID as text; an ID the tags list doesn't have is left out |
+| `translatedFromId` | the primary post's ID as a string, or `null` when empty or `0` |
+
+No author e-mail is written, and `authorName` isn't: HubSpot says it names whoever last published the post, not its
+author. Posts that use drag-and-drop layouts may hold content outside `postBody` (not confirmed either way); only
+`postBody` is read. Every blog of the account is in the one source (the posts reference documents no blog filter).
+
+**HubDB** (one record per published row):
+
+| Key | Value |
+| --- | --- |
+| `_id` | the row's `id` |
+| `_type`, `_locale`, `_publishedAt` | `"hubdb-row"`, `null`, `null` |
+| `_createdAt`, `_updatedAt` | `createdAt`, `updatedAt` |
+| `path`, `name` | as given |
+| each column's `name` | the row's `values.<name>`, converted by the column's `type`, in the table's column order; a column with `deleted: true` is left out |
+
+A column named like an earlier key of the record (`name`, `path`) gets `_2` added, as repeated headers do.
+
+The column `type` enum (the v3 tables reference) is `BOOLEAN`, `CODE`, `COMPOSITE`, `CTA`, `CURRENCY`, `DATE`,
+`DATETIME`, `EMBED`, `FILE`, `FOREIGN_ID`, `HUBSPOT_VIDEO`, `IMAGE`, `JSON`, `LOCATION`, `MULTISELECT`, `NULL`,
+`NUMBER`, `RICHTEXT`, `SELECT`, `TEXT`, `URL`, `VIDEO`:
+
+| Type | Value written |
+| --- | --- |
+| `RICHTEXT` | the HTML string, without `data-flux-*` attributes |
+| `BOOLEAN` | `1` is `true`, `0` is `false` ("Use `0` for unchecked and `1` for checked") |
+| `DATE` | `YYYY-MM-DD`, the UTC date of the number ("a millisecond timestamp set to midnight UTC") |
+| `DATETIME` | the number of milliseconds as ISO 8601 with milliseconds and `Z` |
+| `IMAGE` | a value with a `url` string: `{ "id", "url", "alt": null }` (`id` as above; no alt text is documented) |
+| `FILE` | a value with a `url` string: `{ "id", "url" }` |
+| `FOREIGN_ID` | the list of the items' `id`s, as strings |
+| `SELECT` | the option's `name` |
+| `MULTISELECT` | the list of the options' `name`s |
+| every other | as given |
+
+A value that hasn't the shape its row above needs is written as given, and a missing one is `null`.
+
+The value shapes are the HubDB guide's, and most come from its examples of writing a row. **Unconfirmed:** the guide
+shows no `FILE` value, so its `url` key is assumed to be `IMAGE`'s; and no reference shows a rows response with these
+values. The article capture re-records them.
+
+**CRM** (one record per object): `_id` (`id`), `_type` (the configured `objectType`), `_locale` `null`, `_createdAt`
+(`createdAt`), `_updatedAt` (`updatedAt`), `_publishedAt` `null`, then the `properties` by name, each value as HubSpot
+gives it. With `properties` configured: exactly those, in that order, whatever else HubSpot adds. Without: the first
+record's property names in its order, then any a later record adds, as they first appear.
+
+**HTML** (`postBody`, `postSummary`, `RICHTEXT`): every attribute whose name starts with `data-flux-` (ASCII
+case-insensitive) is removed, with its value and the whitespace before it, inside any tag, by the rule Odoo's contract
+pins in `docs/shared/fixtures/connectors/html-attributes.json`. Images in the HTML stay plain URLs.
+
+#### 2.25.5 Errors
+
+| Answer | Code and message |
+| --- | --- |
+| `401` | `AUTH_FAILED`, with HubSpot's `message`. |
+| `403` | `AUTH_FAILED`, with HubSpot's `message` (which names the missing scope when HubSpot does) and "The blog API needs Content Hub Starter or higher; HubDB, Professional or higher". |
+| `404` | `NOT_FOUND`, naming the table or object type, with HubSpot's `message`. |
+| `429` with `policyName` `"DAILY"` | `RATE_LIMITED` at once: "HubSpot's daily API limit for this account is used up". |
+| any other `429` | Wait `Retry-After` (at most 60 s), or 10 s without one, at most 3 times a fetch while the total allows, then `RATE_LIMITED` with HubSpot's `message`. |
+| `5xx` | Retried once after 2 s, then `CONNECT_FAILED`. |
+
+Quoted text goes through `quoteSafely`, cut to 500 characters.
+
+#### 2.25.6 Limits
+
+15 s per request, 120 s per fetch, the site's size limit (section 5).
+
+**Rate limits** (`D/developer-tooling/platform/usage-guidelines`). Private apps and service keys: 100 requests per 10 s
+per app on Free and Starter, 190 on Professional and Enterprise, and a daily limit shared by the account (250,000,
+625,000 and 1,000,000). A `429`'s body names the limit in `policyName`; the page's example of the daily limit is
+`"DAILY"`, and its name for the burst limit `TEN_SECONDLY_ROLLING`. Public HubDB reads without a token: "limited to 10
+requests per second" (`D/api-reference/legacy/cms/hubdb/guide`). The 10 s wait is the burst window.
+
+#### 2.25.7 Change detection
+
+- **`blog`.** `state` is `{ "mode": "blog", "updated", "fullAt" }`. A full fetch is due with no previous fetch, with
+  `force`, when `previous.state` isn't that shape, or 24 hours or more after `fullAt`. Otherwise the check asks for one
+  post updated after `updated`: none means unchanged, with the same state and no other request; one means a full fetch.
+  After a full fetch `updated` is the latest `_updatedAt` among the records (`null` when there is none, and then the
+  next fetch has no check) and `fullAt` is the fetch's start. Deleted or unpublished posts, and renamed authors and
+  tags, wait for the next full fetch.
+- **`hubdb`, `crm`.** No check: every fetch reads everything, and the output's SHA-256 decides. `state` is
+  `{ "mode": "hubdb", "table", "properties": "" }` or `{ "mode": "crm", "objectType", "properties" }`, with
+  `properties` as normalised (section 2.25.2), `""` when none.
+
+#### 2.25.8 Pickers, form and preset
+
+- `pro/hubspot/tables`: every page of the tables list. `value` is the table's `name` (which HubSpot never changes),
+  `label` its `label`, or the name when empty.
+- `pro/hubspot/object-types`: `products` ("Products"), `companies` ("Companies"), then each custom schema in HubSpot's
+  order, `value` its `objectTypeId`, `label` `labels.plural`, or the `name`. A `403` (no scope, or no Enterprise) gives
+  the two standard types with the notice "This token can't list custom objects. Type the object type ID or name."
+- **Form.** `suggest`: `{ "key": "_id", "referenceMatch": "key", "html": ["postBody", "postSummary"], "translationOf":
+  "translatedFromId" }`. A translated post's `translatedFromId` is its primary post's ID; the EmDash Map step proposes
+  it only when the sample has the key.
+- **Preset.** `docs/shared/presets/hubspot.json`, with `sources` `["hubspot"]` and the variant `blog-posts` (`requires`
+  `postBody`, `blogAuthorId`). HubDB and CRM have no preset.
+
 ## 3. Output
 
 ### 3.1 Files (FTP, FTPS, SFTP, S3)
@@ -3214,7 +3435,7 @@ from the server). PostgreSQL has no `base64` `values.json` case, because no driv
 bytes: `cases.json`'s "postgres: a SQL_ASCII database: bytes that aren't UTF-8" runs against a `SQL_ASCII` database in
 the fixture server, and expects the server's error.
 
-### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce)
+### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, HubSpot)
 
 Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
 `source.format: "jsonl"`, which the provider form names (section 2.8), so the wizard proposes it.
@@ -3283,6 +3504,10 @@ parent record (`too_many_children`), so the connector stops reading a product's 
 1,000 and writes the record with those it read; the import fails that record, not the fetch, and the docs say so.
 Their attachment objects are `{ id, url, filename, width, height, alt }` (Shopify) and `{ id, url, alt, filename }`
 (WooCommerce), without `type` or `size`, which neither API gives; neither has `expiresAt` or `refresh`.
+
+Wave 7's HubSpot (section 2.25) starts every record with the metadata keys above. Its attachment objects are
+`{ id, url, alt }` for an image and `{ id, url }` for a file, with `id` `hubspot:` and the SHA-256 hex of the URL, and
+without `filename`, `type`, `size`, `expiresAt` or `refresh`.
 
 ### 3.4 Notion page content
 
@@ -3631,6 +3856,10 @@ fetches (a SQL kind's watermark check and the Wave 6 check still run, only to st
   With the default "Missing entries" setting, deletions change nothing anyway. The check runs before the read, so a
   write between the two can only make the next fetch read again, never skip a change. It runs on every fetch, even when
   a full fetch is due, because a full fetch alone can't give Contentful's asset count.
+- **HubSpot** (Wave 7, section 2.25.7). `blog`: `state` is `{ mode, updated, fullAt }`; the check is one request,
+  `posts?limit=1&state=PUBLISHED&archived=false&updatedAfter=<updated>`, and no result means unchanged. `hubdb` and
+  `crm` have no check: every fetch reads everything, and the output's SHA-256 decides, as for the SQL kinds without
+  a watermark. The 24-hour full fetch catches what the blog check can't see.
 
 Then, for Google Sheets, Airtable and GraphQL as for SQL Server, a fetch that read the data compares the SHA-256 of its
 output with the last fetch's: equal is unchanged, with the new `state`. Notion compares `stableHash` instead.
@@ -3993,6 +4222,9 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   | WordPress (`wxr`) | 1 licence: the upload is read from the site's storage | any size within the upload limit | the same |
   | Shopify (products) | full: 1 licence + `ceil(n / 5)` + the follow-ups (one per 100 variants past 10, one each for media past 10 and collections past 10); list: 1 licence + `ceil(n / 250)` + `ceil(changed / 5)` + their follow-ups; no DNS, since Shopify uses the plain fetch (section 2.19.8) | about 240 simple products on a full fetch (1 + 49 = 50 allows 245 with no follow-up); a list fetch with few changes, about 10,000 | the 240 s total and Shopify's bucket bind first (section 2.19.5) |
   | WooCommerce (products) | full: 1 licence + 2 DNS + 1 or 2 discovery + `ceil(n / 100)` + one per page of each variable product's variations; list: the same discovery + `ceil(n / 100)` + `ceil(changed / 100)` + `ceil(left out / 100)` (section 4.3, "Confirming") + the variation pages of the changed and confirmed variable products | about 4,500 simple products (1 + 2 + 2 + 45 = 50), or about 45 variable ones of up to 100 variations each (1 + 2 + 1 + 1 + 45 = 50 with one discovery request, 44 with two) | the 240 s total binds first (section 2.20.4) |
+  | HubSpot (`blog`) | 1 licence + 1 check + `ceil(authors / 100)` + `ceil(tags / 100)` + `ceil(n / 20)` (at least 1 each) | about 900 posts | the 120 s total and the size limit bind first |
+  | HubSpot (`hubdb`) | 1 licence + 1 table + one per page of HubSpot's own size (no `limit` sent) | 48 pages of rows | the same |
+  | HubSpot (`crm`) | 1 licence + `ceil(n / 10)` | about 490 objects (1 + 49 = 50) | the same |
 
   A fetch past 50 on Workers Free fails with `CONNECT_FAILED` naming the subrequest limit, and the docs say large
   migrations on Workers need the Paid plan (owner question 5). CPU time counts as well: the converters are linear in
@@ -4603,6 +4835,14 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   - **Any throw from `hints`** is a body the receiver can't read: the receiver ships in Pro and the catch is in the
     core, so neither side depends on the other's error class.
   - **The answers' bodies, the marks' results and the exact limits** are section 11.7's.
+- **D65 HubSpot on the v3 paths (Wave 7 D9).** The date-versioned paths are the newer ones, and HubSpot files the v3
+  references under "legacy", still documented. The connector uses v3 for all three modes, one version for the whole
+  connector, and moves with HubSpot's deprecation notices. The custom object types are listed from
+  `/crm-object-schemas/v3/schemas`, the path the v3 schemas reference gives (the appendix names `/crm/v3/schemas`), and
+  authors page by `after`, as their reference says (the appendix says `offset`, which only the authors guide shows).
+- **D66 HubSpot CRM without list and reuse (Wave 7 D11).** Section 4.3 needs a cheap "changed since" listing, which for
+  CRM means the stricter Search API. CRM sources read every record on every fetch and the output's SHA-256 decides;
+  list and reuse comes later if large catalogues need it.
 
 ## 10. OAuth 2.0 credentials
 

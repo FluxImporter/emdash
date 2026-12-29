@@ -66,7 +66,7 @@ which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cas
 | `published-at-cases.json` | The top-level `publishedAt` (`template-format.md` §11) read from one value: the UTC instant written (to the whole second), empty, or the record's error code, and whether the value named no timezone. |
 | `slug-cases.json` | The top-level `slug` (`template-format.md` §1) read from one value and planned against a new or an existing entry: the slug written or none, the plan's action and slug change, or the record's error code. |
 | `presets/<feed>.xml` | **Hand-written.** Sample feeds for the shared presets (`docs/shared/presets/`): `rss2-basic`, `rss2-no-guid`, `rss2-dates`, `rss2-podcast`, `rss1-rdf`, `atom-basic`, `atom-xhtml` and `not-a-feed` for `rss`; `merchant-rss`, `merchant-atom` and `merchant-prices` for `google-merchant`. |
-| `presets/<case>.jsonl` | **Hand-written.** Sample connector outputs (API records, one per line) for the Wave 6 presets: `contentful-blog`, `contentful-custom` and `contentful-markdown-body` for `contentful`; `sanity-blog` and `sanity-custom` for `sanity`; `strapi-blog` and `strapi-markdown` for `strapi`; `ghost-posts`, `ghost-pages`, `ghost-members-hidden` and `ghost-single-public-tag` for `ghost`; and `not-a-cms`, tried against all four. |
+| `presets/<case>.jsonl` | **Hand-written.** Sample connector outputs (API records, one per line) for the Wave 6 presets: `contentful-blog`, `contentful-custom` and `contentful-markdown-body` for `contentful`; `sanity-blog` and `sanity-custom` for `sanity`; `strapi-blog` and `strapi-markdown` for `strapi`; `ghost-posts`, `ghost-pages`, `ghost-members-hidden` and `ghost-single-public-tag` for `ghost`; `hubspot-blog-posts` for `hubspot` (Wave 7); and `not-a-cms`, tried against all five. |
 | `presets/<feed>.expected.json` | Generated: for each feed or `.jsonl` sample and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target) or error code, an image role's alt text when its mapping has `alt`, and each taxonomy role's terms. |
 | `preset-cases.json` | Generated: `applyPreset` (`engine/presets.ts`) on a preset, a variant and a collection's fields and taxonomies, and the template and `unmatched` roles it gives. |
 | `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`, and an attachment's `expiresAt` and `refresh`), empty, or the error code; and one HTML case with the images it gives (Wave 3). |
@@ -78,6 +78,7 @@ which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cas
 | `connectors/notion-blocks/<case>.json`, `<case>.html` | **Hand-written.** Notion block trees and the exact HTML the block mapping writes for each (`connectors.md` §3.4). |
 | `connectors/notion-properties.json` | **Hand-written.** One Notion property value of each type and its output value. |
 | `connectors/contentful/`, `connectors/sanity/`, `connectors/strapi/`, `connectors/ghost/` | **Hand-written.** Recorded Contentful, Sanity, Strapi and Ghost exchanges (Wave 6, `connectors.md` §2.14 to §2.17), written from the providers' API reference pages: doc-derived, re-recorded from real responses at the live check before the release. |
+| `connectors/hubspot/` | **Hand-written.** Recorded HubSpot exchanges (Wave 7, `connectors.md` §2.25), written from HubSpot's API reference pages: doc-derived, re-recorded from a developer test account at the article capture. |
 | `connectors/ghost-jwt.json` | **Hand-written.** A test-only Ghost Admin API key, a fixed clock and the exact HS256 token for them. |
 | `rich-text/contentful/<case>.json`, `rich-text/sanity/<case>.json`, `rich-text/strapi/<case>.json`, each with its `<case>.html` | **Hand-written.** Contentful Rich Text, Sanity Portable Text and Strapi Blocks inputs, with the asset map each converter is given, and the exact HTML each mapping writes (`connectors.md` §3.5). |
 | `connectors/wordpress/` | **Hand-written.** Recorded WordPress REST exchanges (Wave 5, train 5B), from a local WordPress 7.1.5 container, trimmed, with a `previous.jsonl` where a case lists and reuses (`connectors.md` §2.18, §4.3). |
@@ -90,9 +91,10 @@ which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cas
 | `push/signatures.json`, `push/receive/<case>.json`, `push/hints/<case>.json`, `push/inbox/<case>.json` | **Hand-written.** Webhook signature vectors, the push route's answer and effects per delivery, the record IDs a delivery hints, and the inbox's recording, reading, draining and sweep (`connectors.md` §11; below). |
 
 In `presets/<feed>.expected.json` a feed named `merchant-*` is read with `google-merchant`, any other with `rss`.
-A `.jsonl` sample named `contentful-*`, `sanity-*`, `strapi-*` or `ghost-*` is read with that preset. Any other
-`.jsonl` sample (`not-a-cms`) is read with all four, and its expected file is a list of the four outcomes in that
-order, each `{ "preset", "error": "PRESET_NO_MATCH" }` when the preset finds no records with `_id` and `_type`.
+A `.jsonl` sample named `contentful-*`, `sanity-*`, `strapi-*`, `ghost-*` or `hubspot-*` is read with that preset. Any other
+`.jsonl` sample (`not-a-cms`) is read with all five, and its expected file is a list of the five outcomes in that
+order, each `{ "preset", "error": "PRESET_NO_MATCH" }` when the preset finds no records with its variants'
+`requires` paths.
 The variant is the first that finds records with a value for each of its `requires` paths in the feed's first 20
 records (`chooseVariant`). A taxonomy role's terms are split as its mapping says; with `hierarchy` each term is a path.
 An image role whose mapping has `alt` adds `alt` beside its outcome: `{ "output": { "url", "key", … }, "alt": {

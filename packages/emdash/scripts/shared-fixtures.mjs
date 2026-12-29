@@ -4702,8 +4702,8 @@ files.set("agent-tools.json", json({ tools: agentTools }));
 // ---------------------------------------------------------------------------------------------
 // presets/<feed>.expected.json: each hand-written sample under its preset. A feed
 // (presets/<feed>.xml): merchant-* under google-merchant, the rest under rss. A connector output
-// (presets/<case>.jsonl, Wave 6 §6.3): contentful-*, sanity-*, strapi-* and ghost-* under that
-// preset; any other (not-a-cms) under all four, its expected file a list of one outcome each. The
+// (presets/<case>.jsonl, Wave 6 §6.3): contentful-*, sanity-*, strapi-*, ghost-* and hubspot-* under
+// that preset; any other (not-a-cms) under all five, its expected file a list of one outcome each. The
 // outcome: the variant chooseVariant picks from each variant's first 20 records, read as a job
 // reads them (engine/presets.ts, §2.3), or PRESET_NO_MATCH; then, for every record of the sample,
 // read with that variant's template:
@@ -4724,10 +4724,10 @@ const feeds = readdirSync(feedsDir)
 	.filter((name) => name.endsWith(".xml") || name.endsWith(".jsonl"))
 	.sort();
 
-/** The Wave 6 presets over the CMS connectors, by the sample name prefix that picks each. */
-const CMS_PRESETS = ["contentful", "sanity", "strapi", "ghost"];
+/** The presets over the CMS connectors, by the sample name prefix that picks each. */
+const CMS_PRESETS = ["contentful", "sanity", "strapi", "ghost", "hubspot"];
 
-/** The presets a sample is read with: one, or all four CMS presets for an unprefixed .jsonl. */
+/** The presets a sample is read with: one, or all five CMS presets for an unprefixed .jsonl. */
 function samplePresets(feed) {
 	if (feed.endsWith(".xml")) return [feed.startsWith("merchant-") ? "google-merchant" : "rss"];
 	const id = CMS_PRESETS.find((p) => feed.startsWith(`${p}-`));

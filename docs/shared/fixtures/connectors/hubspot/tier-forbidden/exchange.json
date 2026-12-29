@@ -1,0 +1,33 @@
+{
+	"config": {
+		"mode": "hubdb",
+		"table": "offices"
+	},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables/offices",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"status": "error",
+					"message": "This account doesn't have access to HubDB.",
+					"correlationId": "c033cdaa-2c40-4a64-ae48-b4cec88dad24",
+					"category": "BANNED"
+				}
+			}
+		}
+	]
+}

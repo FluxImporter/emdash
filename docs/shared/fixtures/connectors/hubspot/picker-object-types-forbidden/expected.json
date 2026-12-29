@@ -1,0 +1,13 @@
+{
+	"items": [
+		{
+			"value": "products",
+			"label": "Products"
+		},
+		{
+			"value": "companies",
+			"label": "Companies"
+		}
+	],
+	"notice": "This token can't list custom objects. Type the object type ID or name."
+}

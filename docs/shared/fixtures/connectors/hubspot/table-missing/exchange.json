@@ -1,0 +1,33 @@
+{
+	"config": {
+		"mode": "hubdb",
+		"table": "no_such_table"
+	},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables/no_such_table",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"status": "error",
+					"message": "No table with id or name no_such_table exists.",
+					"correlationId": "c033cdaa-2c40-4a64-ae48-b4cec88dad24",
+					"category": "OBJECT_NOT_FOUND"
+				}
+			}
+		}
+	]
+}

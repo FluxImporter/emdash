@@ -1,0 +1,243 @@
+{
+	"config": {
+		"mode": "hubdb",
+		"table": "offices"
+	},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables/offices",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"id": "5510001",
+					"name": "offices",
+					"label": "offices",
+					"columns": [
+						{
+							"id": "1",
+							"name": "open",
+							"label": "open",
+							"type": "BOOLEAN",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "2",
+							"name": "parking",
+							"label": "parking",
+							"type": "BOOLEAN",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "3",
+							"name": "opened_on",
+							"label": "opened_on",
+							"type": "DATE",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "4",
+							"name": "next_visit",
+							"label": "next_visit",
+							"type": "DATETIME",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "5",
+							"name": "photo",
+							"label": "photo",
+							"type": "IMAGE",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "6",
+							"name": "brochure",
+							"label": "brochure",
+							"type": "FILE",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "7",
+							"name": "region",
+							"label": "region",
+							"type": "FOREIGN_ID",
+							"description": "",
+							"deleted": false,
+							"foreignTableId": 5510002,
+							"foreignColumnId": 1
+						},
+						{
+							"id": "8",
+							"name": "kind",
+							"label": "kind",
+							"type": "SELECT",
+							"description": "",
+							"deleted": false,
+							"options": [
+								{
+									"id": "1",
+									"name": "Studio",
+									"label": "Studio",
+									"type": "option"
+								},
+								{
+									"id": "2",
+									"name": "Shop",
+									"label": "Shop",
+									"type": "option"
+								}
+							]
+						},
+						{
+							"id": "9",
+							"name": "services",
+							"label": "services",
+							"type": "MULTISELECT",
+							"description": "",
+							"deleted": false,
+							"options": [
+								{
+									"id": "1",
+									"name": "Repairs",
+									"label": "Repairs",
+									"type": "option"
+								},
+								{
+									"id": "2",
+									"name": "Fitting",
+									"label": "Fitting",
+									"type": "option"
+								}
+							]
+						},
+						{
+							"id": "10",
+							"name": "rent",
+							"label": "rent",
+							"type": "CURRENCY",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "11",
+							"name": "geo",
+							"label": "geo",
+							"type": "LOCATION",
+							"description": "",
+							"deleted": false
+						}
+					],
+					"columnCount": 11,
+					"published": true,
+					"allowPublicApiAccess": false,
+					"createdAt": "2026-10-01T08:00:00.000Z",
+					"updatedAt": "2026-11-01T08:00:00.000Z"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables/offices/rows",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"total": 2,
+					"type": "STREAMING",
+					"results": [
+						{
+							"id": "170000000001",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-11T09:00:00.000Z",
+							"publishedAt": "2026-11-20T09:00:00.000Z",
+							"path": "row-1",
+							"name": "Row 1",
+							"childTableId": "0",
+							"values": {
+								"open": 1,
+								"parking": 0,
+								"opened_on": 1591228800000,
+								"next_visit": 1604450520000,
+								"photo": {
+									"url": "https://f.hubspotusercontent00.net/hubfs/123456/office.jpg",
+									"width": 1600,
+									"height": 900,
+									"type": "image"
+								},
+								"brochure": {
+									"url": "https://www.example.com/hubfs/brochure.pdf",
+									"type": "file"
+								},
+								"region": [
+									{
+										"id": "4364402239",
+										"type": "foreignid"
+									},
+									{
+										"id": "4364402240",
+										"type": "foreignid"
+									}
+								],
+								"kind": {
+									"name": "Studio",
+									"type": "option"
+								},
+								"services": [
+									{
+										"name": "Repairs",
+										"type": "option"
+									},
+									{
+										"name": "Fitting",
+										"type": "option"
+									}
+								],
+								"rent": 1250.5,
+								"geo": {
+									"lat": 46.77,
+									"long": 23.6,
+									"type": "location"
+								}
+							}
+						},
+						{
+							"id": "170000000002",
+							"createdAt": "2026-11-02T09:00:00.000Z",
+							"updatedAt": "2026-11-12T09:00:00.000Z",
+							"publishedAt": "2026-11-20T09:00:00.000Z",
+							"path": "row-2",
+							"name": "Row 2",
+							"childTableId": "0",
+							"values": {}
+						}
+					]
+				}
+			}
+		}
+	]
+}

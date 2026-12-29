@@ -1,0 +1,136 @@
+{
+	"config": {
+		"mode": "hubdb",
+		"table": "team_members"
+	},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables/team_members",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"id": "5510001",
+					"name": "team_members",
+					"label": "team_members",
+					"columns": [
+						{
+							"id": "1",
+							"name": "role",
+							"label": "role",
+							"type": "TEXT",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "2",
+							"name": "floor",
+							"label": "floor",
+							"type": "NUMBER",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "3",
+							"name": "bio",
+							"label": "bio",
+							"type": "RICHTEXT",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "4",
+							"name": "profile",
+							"label": "profile",
+							"type": "URL",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "5",
+							"name": "name",
+							"label": "name",
+							"type": "TEXT",
+							"description": "",
+							"deleted": false
+						},
+						{
+							"id": "6",
+							"name": "old_phone",
+							"label": "old_phone",
+							"type": "TEXT",
+							"description": "",
+							"deleted": true
+						}
+					],
+					"columnCount": 6,
+					"published": true,
+					"allowPublicApiAccess": false,
+					"createdAt": "2026-10-01T08:00:00.000Z",
+					"updatedAt": "2026-11-01T08:00:00.000Z"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/hubdb/tables/team_members/rows",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"total": 2,
+					"type": "STREAMING",
+					"results": [
+						{
+							"id": "170000000001",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-11T09:00:00.000Z",
+							"publishedAt": "2026-11-20T09:00:00.000Z",
+							"path": "row-1",
+							"name": "Row 1",
+							"childTableId": "0",
+							"values": {
+								"role": "Designer",
+								"floor": 2,
+								"bio": "<p data-flux-attachment-id=\"x\">Ada draws lamps.</p>",
+								"profile": "https://www.example.com/team/ada",
+								"name": "Ada Martin"
+							}
+						},
+						{
+							"id": "170000000002",
+							"createdAt": "2026-11-02T09:00:00.000Z",
+							"updatedAt": "2026-11-12T09:00:00.000Z",
+							"publishedAt": "2026-11-20T09:00:00.000Z",
+							"path": "",
+							"name": null,
+							"childTableId": "0",
+							"values": {
+								"role": "Engineer"
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}
