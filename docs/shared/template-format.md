@@ -1356,8 +1356,8 @@ they need is an `Authorization` header for one host, valid for about an hour. So
 header, once per origin per import batch, through a new optional hook, `downloadHeaders` (`docs/shared/connectors.md`
 §3.6). Wave 3's `refreshAttachment` keeps its meaning (a new URL for an expiring link) and its cap; an attachment may
 use both: a fresh URL first, then the header for that URL's origin. The rules below are the design appendix's
-(`docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §3.2, §3.4 and §3.5), word for word where they
-give exact rules.
+(`docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §3.2, §3.4 and §3.5, as amended by the contract's
+first review), word for word where they give exact rules.
 
 **The attachment key and the HTML attribute.**
 
@@ -1384,42 +1384,77 @@ which downloads nothing, and never a rollback):
 2. If Wave 3's refresh applies before the download (`expiresAt` close, `refresh` set), the fresh URL comes first.
 3. The core takes the URL's origin and asks the job's authoriser for it:
    - the authoriser belongs to the batch (EmDash) or the step (WordPress), like the job's refresher;
-   - it answers from its cache when it has a header for that origin whose `expiresAt` is absent or more than 300 s
-     away (`REFRESH_LEAD_MS`, `AttachmentRefresher::LEAD_SECONDS`);
-   - otherwise it calls the provider once and caches the outcome for the batch, `null` included. A thrown error and a
-     malformed answer are both cached as `null`: only the outcome is kept, never the error or its message (which
-     could quote a secret). So a provider that keeps failing costs one call per origin per batch, not one per file
-     (as Wave 3's `cachedRefresher` caches a thrown error as `null`).
-   - **The one exception: a token that is busy.** When the provider's token source can't answer in time (on WordPress,
-     `OAuthTokenSource::get()` throws `ProviderError::waiting(retryAt)` because another request holds the refresh
-     lock; on EmDash, the token source reaches the batch's media deadline while it waits on the lock), the record is
-     deferred (`MediaDeferred`, as a refresh that runs out of time defers it). Nothing is cached, nothing is
-     downloaded, and the next batch or step asks again. Pro connectors let these errors pass through unchanged.
-4. A header is well formed when `authorization` is a string of 1 to 8,192 characters without CR, LF or NUL, and
-   `expiresAt`, when present, is a string (one that isn't ISO 8601 with `Z` or an offset is ignored). Anything else is
-   `null`.
+   - it answers from its cache when it has a header for that origin whose `expiresAt` is absent or more than 60 s
+     away (`HEADER_REUSE_LEAD_MS = 60_000`, `DownloadAuthoriser::REUSE_LEAD_SECONDS = 60`; exactly 60 s asks again).
+     A header is used once for the download it was asked for whatever its `expiresAt`; only a reuse checks it. 60 s is
+     the token sources' own refresh lead (`OAUTH_TOKEN_SKEW_MS`, `OAuthTokenSource::SKEW_SECONDS`), and a download
+     takes at most 30 s;
+   - otherwise it calls the provider once, with `fresh: false`, and caches the outcome for the batch, `null` included.
+     A thrown error and a malformed answer are both cached as `null`: only the outcome is kept, never the error or its
+     message (which could quote a secret). So a provider that keeps failing costs one call per origin per batch, not
+     one per file (as Wave 3's `cachedRefresher` caches a thrown error as `null`).
+   - **The exceptions: a token source that can't answer now.** The record is deferred (`MediaDeferred`, as a refresh
+     that runs out of time defers it), nothing is cached, nothing is downloaded, and the next batch or step asks again,
+     when the provider's token source:
+     - finds its refresh lock held by another request. It yields at once on both cores: on WordPress
+       `OAuthTokenSource::get()` throws `ProviderError::waiting(retryAt)`; on EmDash the authoriser builds its token
+       sources with `wait: false`, so `get()` throws at once instead of waiting up to 90 s on the lock;
+     - or refuses to start a refresh because its deadline leaves too little time for a token request (EmDash's
+       `refreshTooLate`, WordPress's `OAuthTokenSource::checkTimeLeft()`). That error is never cached as `null`.
+
+     Pro connectors let these errors pass through unchanged, and each core tells them apart from the provider's other
+     failures by a marker its token source sets (Tasks 6 and 7).
+   - **The token sources' deadline.** The token sources a header call uses get the deadline `max(media deadline, now +
+     40 s)`, capped at the end of the batch's lease (step's lease on WordPress), on the wall clock: 40 s is one token
+     request (30 s) and the write margin (10 s), so an expired token can be refreshed during a batch whenever its lease
+     allows it. On EmDash the media deadline is on the steady clock, so the wall-clock deadline is `now() +
+     max(mediaDeadline - monotonic(), 40_000)`, capped at `lease.expiresAt`.
+4. A header is well formed when `authorization` is a string of 1 to 8,192 characters, each a visible ASCII character,
+   a space or a tab (`^[\x20-\x7E\t]{1,8192}$`), with no space or tab at either end, and `expiresAt`, when present, is
+   a string (one that isn't ISO 8601 with `Z` or an offset is ignored, as if absent). Anything else, a CR, LF or NUL
+   included, is `null`. So both cores send the same bytes: Node's `Headers` refuses characters above U+00FF and trims
+   spaces, and curl sends what it is given.
 5. With a header, the download sends it (below, "Sending the header"). Without one (`null`, no hook, a job without a
    source, a URL source), the download runs without a header.
-6. **After a `401`** to a download that carried a header:
-   - the first time for that origin in this batch, the core asks the provider once more for that origin, bypassing the
-     cache (`fresh`), and downloads again with the new header. That is the only fresh call an origin gets per batch;
-   - if the fresh header also gets a `401`, the origin is marked refused for the batch: this download and every later
-     one to that origin goes without asking and fails with the message of step 8;
+6. **After a `401`** to a download whose final request still carried the header (the final hop's origin equals the
+   header's origin):
+   - the first time for that origin in this batch, the core asks the provider once more for that origin with `fresh:
+     true`, bypassing the cache, and downloads again with the new header. That is the only fresh call an origin gets
+     per batch;
+   - if the fresh header also gets a `401`, or the fresh call answers `null`, throws, is malformed, or is past the cap
+     of step 7, the origin is marked refused for the batch (a `null` fresh answer makes no second download). A refused
+     origin counts as a `401` received without a request: this download and every later one to that origin go without
+     asking, make no request, and fail `media_http_error` with the credentials sentence of step 8;
    - only then, and only when the attachment also has a `refresh` reference, does Wave 3's refresh-after-a-status run
-     (`REFRESH_STATUSES` includes `401`). So the order after a `401` is: the fresh header, then the refresh, never the
+     (`REFRESH_STATUSES` includes `401`), once per attachment as before, for this download and for a later one that
+     fails on the refused origin. The refreshed URL is downloaded once, without a header if it is on a refused origin,
+     and asked for as any URL if it isn't. So the order after a `401` is: the fresh header, then the refresh, never the
      refresh first.
 
-   A `403` is never re-asked: it fails the field with the message of step 8.
-7. **Caps.** At most 50 provider calls per batch (EmDash) or step (WordPress), over all origins: `MAX_HEADER_CALLS = 50`.
-   Past it, the authoriser answers `null` without calling. The calls count against the batch's time as downloads do;
-   one that would start past the budget defers the record (`MediaDeferred`), as a refresh does. They aren't charged to
-   the batch's lookup budget (`COST_MEDIA`): a Workers batch holds at most about 10 downloads
-   (`WORKERS_LOOKUP_BUDGET` 600 / `COST_MEDIA` 60), and the header adds at most one token request and two DNS
-   lookups to them, well inside the 50 subrequests a Workers Free invocation allows.
-8. **Messages.** A download refused with `401` or `403` whose request has `auth: "source"` adds to its message: "This
-   file needs the source's credentials: check the source's sign-in, and that Flux Importer Pro is active." It replaces
-   Wave 3's `ATTACHMENT_EXPIRED` message ("The attachment link may have expired") for such a request, unless a Wave 3
-   refresh was also tried.
+   A `401` from a hop on another origin than the header's (the header was dropped on the way) isn't the header's: the
+   field fails with the credentials sentence, with no call and no refusal, and Wave 3's refresh-after-a-status runs as
+   before. A `401` to a download sent without a header (the hook answered `null` or threw, or there is no hook) is
+   never re-asked. A `403` is never re-asked and never refuses the origin: it fails the field with the permission
+   sentence of step 8, after Wave 3's refresh-after-a-status when the attachment has a `refresh` reference.
+7. **Caps.** At most 50 provider calls per batch (EmDash) or step (WordPress), over all origins, fresh re-asks
+   included: `MAX_HEADER_CALLS = 50`. Past it, the authoriser answers `null` without calling. The calls count against
+   the batch's time as downloads do: a header call, first or fresh, that would start with less than the minimum media
+   time left (`MEDIA_MIN_LEFT_MS`, `MediaImporter::MIN_LEFT_SECONDS`: 5 s), other than for the batch's first download,
+   defers the record (`MediaDeferred`) without calling, as a refresh does. They aren't charged to the batch's lookup
+   budget (`COST_MEDIA`): a Workers batch holds at most about 10 downloads (`WORKERS_LOOKUP_BUDGET` 600 / `COST_MEDIA`
+   60), and the header adds at most one token request and two DNS lookups to them, well inside the 50 subrequests a
+   Workers Free invocation allows.
+8. **Messages.** A download refused for a request with `auth: "source"` adds one sentence to its message, picked by the
+   final failing status (when a Wave 3 refresh was tried, the refreshed URL's status):
+   - `401`, and a refused origin: "This file needs the source's credentials: check the source's sign-in, and that Flux
+     Importer Pro is active." (the credentials sentence);
+   - `403`: "The source doesn't allow this file: check that the source's account can read it, and that Flux Importer
+     Pro is active." (the permission sentence);
+   - `404` and `410`, and `400` after a Wave 3 refresh: Wave 3's `ATTACHMENT_EXPIRED` sentence ("The attachment link
+     may have expired: fetch the source again."), as today.
+
+   Only one sentence is added: the credentials and permission sentences replace `ATTACHMENT_EXPIRED` for that request,
+   whose `403` today adds it.
 
 Per-batch caching means one token request per batch for Akeneo. EmDash keeps nothing between batches: a token kept in
 the job would be a secret at rest, and batches are seconds long. A batch on Workers spends the token request and its
@@ -1438,10 +1473,14 @@ two DNS lookups from its own subrequest budget, as its downloads do.
   checked on `Content-Length` and while streaming, the conditional `If-None-Match`/`If-Modified-Since` of a `refresh: true`
   hit, the type sniffing, and the media map row (which stores the URL, never a header).
 - **Origins compare** as `new URL(url).origin` does: scheme, lower-cased ASCII host, and the port when it isn't the
-  scheme's default. `http://pim.example.com` and `https://pim.example.com` are different origins.
+  scheme's default. `http://pim.example.com` and `https://pim.example.com` are different origins, so a redirect from
+  `https` to `http` on the same host drops the header; `https://PIM.example.com:443` is `https://pim.example.com`.
+- **The final hop.** Each fetcher tells the caller the origin of the request that got the final status (EmDash's
+  `MediaError` and WordPress's `MediaError` gain it beside `status`), so step 6 can tell the header's `401` from
+  another origin's.
 
 The header value never reaches a log, an error message, a route answer, the journal, the media map, the run record or
-the browser; the message of step 8 is fixed text, and the provider's own failures reach the core only as `null`
+the browser; the sentences of step 8 are fixed text, and the provider's own failures reach the core only as `null`
 (`connectors.md` §3.6).
 
 **Fixtures.** `media-cases.json` gains three cases, generated with the engine code that produces them: an attachment
@@ -1449,9 +1488,10 @@ with `auth: "source"`, giving a request that carries `auth: "source"`; an attach
 request without `auth`; and an HTML `<img>` with `data-flux-attachment-id` and `data-flux-attachment-auth="source"`,
 giving the attachment's key and `auth`, and stored HTML with no `data-flux-*` attribute. The hand-written
 `docs/shared/fixtures/download-auth/cases.json` pins the rules above on both cores: each case names the attachments of
-one batch, the hook's answers in order, and the downloads' responses, and expects every request made (URL and the
-`authorization` sent, or `null`), the number of hook calls and each field's result (its `README.md` gives the format and
-the readings the cases settle).
+one batch, the hook's answers in order (each with the `fresh` it must be asked with), the downloads' responses and,
+where time matters, the batch's clock, and expects every request made (URL and the `authorization` sent, or `null`),
+the number of hook calls and each field's result with the sentence its message has and the one it must not have (its
+`README.md` gives the format and the readings the cases settle).
 
 ## 13. Child records (`children`)
 

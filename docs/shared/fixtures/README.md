@@ -18,7 +18,8 @@ that every `mirror/<case>/` has `previous.jsonl`, `listing.json`, `fetched.jsonl
 file is valid JSON and that every `token/<case>/` has both
 `exchange.json` and `expected.json`, and for `push/` that every `.json` file is valid JSON and that `signatures.json`,
 `receive/`, `hints/` and `inbox/` are there, and for `download-auth/` that `cases.json` parses, that no two cases
-share a name, and that every string `authorization` in it starts `Bearer test-download-token-` or `Basic dGVzdA`.
+share a name, that every hook entry has a boolean `fresh`, and that every string `authorization` in it starts
+`Bearer test-download-token-` or `Basic dGVzdA` (and every stored token `test-download-token-`).
 The preset files themselves are in `docs/shared/presets/` (its README), and
 the script checks them before it writes anything.
 
@@ -99,7 +100,7 @@ folder directly.
 | `oauth/callback/<case>.json` | **Hand-written.** A callback's state record and raw query, and the redirect it gives (`connectors.md` §10.3, §10.8). |
 | `oauth/token/<case>/exchange.json`, `expected.json` | **Hand-written.** Recorded token-endpoint exchanges (client credentials, code exchange, refresh, Google revocation) and the token state, error or completion result each gives (`connectors.md` §10.3 to §10.7). |
 | `push/signatures.json`, `push/receive/<case>.json`, `push/hints/<case>.json`, `push/inbox/<case>.json` | **Hand-written.** Webhook signature vectors, the push route's answer and effects per delivery, the record IDs a delivery hints, and the inbox's recording, reading, draining and sweep (`connectors.md` §11; below). |
-| `download-auth/cases.json`, `download-auth/README.md` | **Hand-written.** Authenticated media downloads (Wave 7, `template-format.md` §12.3, `connectors.md` §3.6): one batch's attachments, the provider's `downloadHeaders` answers and the download server's responses, and the requests made with the `Authorization` each carried, the number of provider calls and each field's result. The README gives the format, the readings the cases settle and the 31 cases. |
+| `download-auth/cases.json`, `download-auth/README.md` | **Hand-written.** Authenticated media downloads (Wave 7, `template-format.md` §12.3, `connectors.md` §3.6): one batch's attachments, the provider's `downloadHeaders` answers and the download server's responses, and the requests made with the `Authorization` each carried, the number of provider calls and each field's result. The README gives the format, the readings the cases settle and the 46 cases. |
 
 In `presets/<feed>.expected.json` a feed named `merchant-*` is read with `google-merchant`, any other with `rss`.
 A `.jsonl` sample named `contentful-*`, `sanity-*`, `strapi-*`, `ghost-*`, `webflow-*`, `hubspot-*` or `odoo-*` is read with that preset. Any other

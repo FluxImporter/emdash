@@ -447,10 +447,10 @@ if (pushIssues.length > 0) {
 
 // ---------------------------------------------------------------------------------------------
 // docs/shared/fixtures/download-auth/: hand-written and normative too (template-format.md section
-// 12.3, its README). Checked with --check too: cases.json parses, every case name is unique, and
-// every string `authorization` (a hook answer's or an expected request's) is a test value, so no
-// real credential lands in a case. `--download-auth <dir>` checks another folder (the unit test's
-// broken copy).
+// 12.3, its README). Checked with --check too: cases.json parses, every case name is unique, every
+// hook entry has a boolean `fresh`, and every string `authorization` (a hook answer's or an expected
+// request's) and every `tokenSource` token is a test value, so no real credential lands in a case.
+// `--download-auth <dir>` checks another folder (the unit test's broken copy).
 // ---------------------------------------------------------------------------------------------
 
 const downloadAuthAt = process.argv.indexOf("--download-auth");
@@ -481,6 +481,15 @@ function downloadAuthProblems(dir) {
 		if (typeof c?.name !== "string") problems.push(`${shown}: case ${name} has no name`);
 		else if (seen.has(name)) problems.push(`${shown}: the case "${name}" is named twice`);
 		seen.add(name);
+		if (Array.isArray(c?.hook) && c.hook.some((h) => typeof h?.fresh !== "boolean")) {
+			problems.push(`${shown}: the case "${name}" has a hook entry without a boolean fresh`);
+		}
+		const tokens = [c?.tokenSource?.accessToken, c?.tokenSource?.refreshTo];
+		if (tokens.some((t) => typeof t === "string" && !t.startsWith("test-download-token-"))) {
+			problems.push(
+				`${shown}: the case "${name}" has a tokenSource token that isn't a test value (test-download-token-…)`,
+			);
+		}
 		const values = [
 			...(Array.isArray(c?.hook) ? c.hook.map((h) => h?.answer?.authorization) : []),
 			...(Array.isArray(c?.expected?.requests)

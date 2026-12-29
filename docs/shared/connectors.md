@@ -4492,6 +4492,8 @@ export interface DownloadHeadersInput {
 	context: ProviderContext;
 	/** The download URL's origin, as `new URL(url).origin` writes it: "https://pim.example.com". */
 	origin: string;
+	/** True only on the core's one re-ask after a `401`: drop any cached token (`invalidate()`) before answering. */
+	fresh: boolean;
 	now: () => number;
 }
 /** The header for one origin; `expiresAt` (ISO 8601) when the credential stops working. */
@@ -4515,22 +4517,30 @@ interface SuppliesDownloadHeaders
      * @param array<string, string>      $secrets Each credential config.credentials names, by its secret's name.
      * @param array<string, TokenSource> $tokens  One token source per OAuth credential field.
      * @param string                     $origin  The download URL's origin: scheme, lower-cased host, and port when not the default.
+     * @param bool                       $fresh   True only on the core's one re-ask after a 401: drop any cached token first.
      * @return array{authorization: string, expiresAt?: string}|null
      */
-    public function downloadHeaders(array $config, array $secrets, array $tokens, string $origin): ?array;
+    public function downloadHeaders(array $config, array $secrets, array $tokens, string $origin, bool $fresh = false): ?array;
 }
 ```
 
 Only `Authorization`: the hook answers one header, named in its type. A provider needing another header later widens
 the type in a contract change.
 
+**`fresh`.** The core calls with `fresh: true` (`$fresh = true`) only on its one re-ask per origin per batch, after a
+download that carried the provider's header got a `401` from that origin (`template-format.md` §12.3 step 6). The
+provider then drops whatever it would otherwise reuse before answering: a token source's `invalidate()`, which forces a
+new token, or a token it cached itself. Without it the re-ask would answer the same rejected token, and the origin would
+be refused for the batch. A provider that requests a new token on every call (Akeneo) may ignore it.
+
 **The provider's duty.** It answers `null` for any origin that isn't the source's own (the base URL the user typed, or
 the API host it pins). It checks the licence first, as `fetch` and `refreshAttachment` do. It may make requests (Akeneo's
 token request) through the same guarded fetch its `fetch` uses. Its own failures (a refused token request) stay inside
 it: it may throw, and the core keeps only `null` for that origin for the batch, never the error or its message. A busy
-token source is the exception: Pro connectors let its error pass through unchanged (on WordPress
-`ProviderError::waiting(retryAt)`; on EmDash the token source's error when it reaches the batch's media deadline while
-it waits on the lock), and the core defers the record instead of caching anything.
+token source and a token source with too little time are the exceptions: Pro connectors let their errors pass through
+unchanged (the token source's busy error, `ProviderError::waiting(retryAt)` on WordPress and the `wait: false` error on
+EmDash, and its too-little-time error, from `checkTimeLeft()` and `refreshTooLate`), and the core defers the record
+instead of caching anything.
 
 **Which source.** The hook belongs to the source the job's data comes from: the job's feed source when it has one,
 else its source (`feedSourceId ?? sourceId`), exactly as Wave 3's refresher picks it (`batchRefresher`,
@@ -4543,16 +4553,23 @@ doesn't (`plugin/sources.ts`: "refreshing a link gets no token in Wave 5"). That
 `get()`, and `invalidate()` after a `401`. Wave 7 builds the token sources for the job the same way the fetch does, on
 each platform:
 
-- **EmDash:** `tokenSourceOf(deps, name, stored, deadline)` with the batch's media deadline as `deadline`, so a token
-  refresh can never outlast the batch. A provider whose fetch would throw `proRequired()` because the source has tokens
-  but `context.oauth` is missing (Pro inactive) gets no call: the authoriser answers `null` for it.
-- **WordPress:** the token sources `FetchRunner::inputs()` builds for a fetch, built the same way for the step.
+- **EmDash:** `tokenSourceOf(deps, name, stored, deadline)` with `wait: false` (a held lock throws at once, as on
+  WordPress) and the wall-clock deadline `now() + max(mediaDeadline - monotonic(), 40_000)`, capped at the lease's
+  `expiresAt`: one token request (30 s) and the write margin (10 s), so an expired token can be refreshed in a batch
+  whenever the lease allows it, and a refresh never outlasts the lease. A provider whose fetch would throw
+  `proRequired()` because the source has tokens but `context.oauth` is missing (Pro inactive) gets no call: the
+  authoriser answers `null` for it.
+- **WordPress:** the token sources `FetchRunner::inputs()` builds for a fetch, built the same way for the step, with the
+  deadline `max(step's media deadline, now + 40 s)` capped at the step's lease. `OAuthTokenSource` already yields on a
+  held lock (`ProviderError::waiting`).
 
 **Secrets.**
 
 - The header value never reaches a log, an error message, a route answer, the journal, the media map, the run record or
-  the browser. `MediaError` messages already never contain header values (`sources/media-fetch.ts`); the new message is
-  fixed text. Every `downloadHeaders` answer joins the withheld secrets.
+  the browser. `MediaError` messages already never contain header values (`sources/media-fetch.ts`); the new sentences
+  are fixed text. Every `downloadHeaders` answer joins the withheld secrets. Only visible ASCII, space and tab are sent
+  (`template-format.md` §12.3 step 4), so no core's header API fails or rewrites a value, and no runtime error can
+  quote it.
 - The provider's own failures (a refused token request) stay inside the provider: the core sees only `null`. The
   provider's message would go nowhere anyway, since the field's error is the download's.
 - The authoriser lives in memory for one batch or step only.

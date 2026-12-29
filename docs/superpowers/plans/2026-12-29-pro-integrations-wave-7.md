@@ -68,9 +68,9 @@ The five failures a user is likeliest to hit, each with the tests that guard it:
 
 **Invariants** (security and correctness, all must hold):
 
-1. **The download header never leaves its origin and is never kept.** Tests: Task 5's `redirect-cross-origin-drops`, `redirect-back-not-readded`, `message-fixed-text`; Task 6 "no header value in the media map, the journal or any logged line" and "the header goes to guardedFetch as credentialHeader"; Task 7 "drops Authorization at the first hop to another origin" and "MediaFetcher never logs a header".
-2. **Bounded provider calls.** One call per origin per batch (a throw or a malformed answer cached as `null`), one fresh re-ask per origin per batch after a `401`, none after a `403`, at most 50 per batch; a busy token defers. Tests: `cached-per-origin`, `two-origins-two-calls`, `401-asks-again-once`, `401-reask-once-per-origin`, `401-twice-fails`, `403-not-retried`, `cap-50`, `hook-throws-cached`, `token-waiting-defers`, `token-deadline-defers`, `bad-value-*` on both cores.
-3. **Free imports unchanged.** Tests: `no-hook`, `upload-job`, `dry-run`, `hit-no-call`, `auth-true-ignored`; every existing `media-cases` and refresh test unchanged.
+1. **The download header never leaves its origin and is never kept.** Tests: Task 5's `redirect-cross-origin-drops`, `redirect-back-not-readded`, `redirect-downgrade-drops`, `401-after-cross-origin-redirect`, `message-fixed-text`; Task 6 "no header value in the media map, the journal or any logged line" and "the header goes to guardedFetch as credentialHeader"; Task 7 "drops Authorization at the first hop to another origin" and "MediaFetcher never logs a header".
+2. **Bounded provider calls.** One call per origin per batch (a throw or a malformed answer cached as `null`), one fresh re-ask (`fresh: true`) per origin per batch after the header's own `401`, none after a `403`, at most 50 per batch, fresh ones included; a busy token, a token with too little time and a call past the minimum time left defer. Tests: `cached-per-origin`, `two-origins-two-calls`, `401-asks-again-once`, `401-reask-once-per-origin`, `401-twice-fails`, `401-fresh-null-refuses`, `403-not-retried`, `cap-50`, `cap-then-fresh-refuses`, `hook-throws-cached`, `token-waiting-defers`, `token-deadline-defers`, `token-too-late-defers`, `bad-value-*` on both cores.
+3. **Free imports unchanged.** Tests: `no-hook`, `upload-job`, `url-source-job`, `dry-run`, `hit-no-call`, `auth-true-ignored`; every existing `media-cases` and refresh test unchanged.
 4. **Providers answer only for their own origin, behind the licence.** Tests: Tasks 14, 15, 20, 21 "downloadHeaders answers null for another origin" and "asks the licence gate first".
 5. **Paging never loops or skips where the API allows.** Odoo by key (`deleted-mid-fetch-not-skipped`), Akeneo `search_after`, Drupal `links.next` on the same origin only (`next-other-origin-refused`), HubSpot `after`, drives' cursors on the pinned host only (`next-link-other-host-refused`). Webflow's offset paging can miss an item deleted mid-fetch; §4.3 states it as a known limit.
 6. **Oracle values and the watermark are exact.** Tests: Task 25's `oracle:*` cases in `cases.json`, `values.json`, `watermark.json` and `clock.json`; Task 26 "the clock is read before SET TRANSACTION" and "the watermark SQL has no AS before flux_watermark".
@@ -238,6 +238,8 @@ Array<{
 
   The cases (appendix §3.9): `same-origin-sent`, `other-origin-asks-provider-null`, `cached-per-origin`, `two-origins-two-calls`, `redirect-same-origin-keeps`, `redirect-cross-origin-drops`, `redirect-back-not-readded`, `401-asks-again-once`, `401-twice-fails`, `401-reask-once-per-origin`, `403-not-retried`, `hook-null`, `hook-throws`, `hook-throws-cached`, `token-waiting-defers`, `token-deadline-defers`, `bad-value-crlf`, `bad-value-too-long`, `bad-value-not-string`, `expires-soon-asks-again`, `no-hook`, `upload-job`, `dry-run`, `hit-no-call`, `refresh-then-auth`, `401-header-then-refresh`, `feed-source-asked`, `cap-50`, `message-fixed-text`, `html-image-auth`, `auth-true-ignored`.
 
+  **Amended by the contract's first review (PR #221, fix round 1):** `hook` entries carry `fresh`; `"deadline"` is clock-driven (`clock`, `elapsedMs`); new answers `"too-late"` and `"token-source"`; `messageExcludes`; runner keys `refreshHit`, `html`; job kind `"url"`; 15 more cases (46 in all). `docs/shared/fixtures/download-auth/README.md` is the format Tasks 6 and 7 follow.
+
 - [ ] **Step 1:** Write §12.3 and §3.6 from the appendix, word for word where it gives exact rules.
 - [ ] **Step 2:** Write the cases by hand. Field errors use the existing media error codes (the code `obtainMedia` gives today for an HTTP status); `messageIncludes` for `message-fixed-text` is "This file needs the source's credentials".
 - [ ] **Step 3:** Add the `--check` rules. Run `node packages/emdash/scripts/shared-fixtures.mjs --check`. Expected: exit 0. Change one case's `authorization` to `Bearer real`, run again, expect exit 1 naming the case. Revert.
@@ -255,13 +257,14 @@ git commit -m "Add authenticated media downloads to the shared contract"
 **Files:**
 - Modify:
   - `packages/emdash/src/sources/provider.ts` (`DownloadHeadersInput`, `DownloadHeaders`, `SourceProvider.downloadHeaders?`, the registration check);
-  - `src/sources/media-fetch.ts` (`MediaFetchOptions.authorization?`, passed as `credentialHeader: "authorization"`);
+  - `src/sources/media-fetch.ts` (`MediaFetchOptions.authorization?`, passed as `credentialHeader: "authorization"`; `MediaError.finalOrigin`, the origin of the request that got the final status, from `guardedFetch`'s hops);
   - `src/engine/types.ts` (`EngineDeps.downloadAuth?`);
   - `src/engine/resolve.ts` (`LookupCache.authoriser`, beside `cache.refresher`);
   - `src/engine/template.ts` (where `MediaRequest` is built from `MediaSource`, beside `refreshRef`: carry `auth`) and `src/engine/portable-text-images.ts` (the same for HTML images; read `data-flux-attachment-auth`);
   - `src/engine/portable-text.ts` (strip `data-flux-attachment-auth` from what is stored);
-  - `src/engine/media.ts` (`mediaUrlConverter` keeps `auth: "source"`; `obtainMedia` asks the authoriser; the `401` order; the deferral; the message);
-  - `src/plugin/sources.ts` (`downloadAuthOf(deps, sourceId)`, built like `attachmentRefreshOf`, with token sources from `tokenSourceOf(deps, name, stored, deadline)` given the batch's media deadline);
+  - `src/engine/media.ts` (`mediaUrlConverter` keeps `auth: "source"`; `obtainMedia` asks the authoriser; the `401` order, only for a `401` whose final hop is the header's origin; refused origins; the deferrals; the sentences: credentials for `401`, permission for `403`, `ATTACHMENT_EXPIRED` for `404`/`410`, never two);
+  - `src/plugin/sources.ts` (`downloadAuthOf(deps, sourceId)`, built like `attachmentRefreshOf`, with token sources from `tokenSourceOf(deps, name, stored, deadline, { wait: false })`, the deadline given per call);
+  - `src/plugin/oauth/tokens.ts` (a marker on the `wait: false` busy error and on the `refreshTooLate` error, e.g. `ServiceError.tokenBusy` / `tokenTooLate`, so the authoriser can tell them from the provider's other failures);
   - `src/plugin/services.ts` (wires `downloadAuth` beside `attachmentRefresh`);
   - the batch runner that calls `batchRefresher` (builds the authoriser the same way and puts it on the `LookupCache`);
   - `packages/emdash/scripts/shared-fixtures.mjs` (the three `media-cases` inputs)
@@ -281,6 +284,8 @@ export interface DownloadHeadersInput {
 	tokens: Readonly<Record<string, TokenSource>>;
 	context: ProviderContext;
 	origin: string;
+	/** True only on the one re-ask after a 401: the provider drops any cached token (`invalidate()`) first. */
+	fresh: boolean;
 	now: () => number;
 }
 export interface DownloadHeaders { authorization: string; expiresAt?: string; }
@@ -288,16 +293,19 @@ export interface DownloadHeaders { authorization: string; expiresAt?: string; }
 
 // engine/types.ts — EngineDeps gains, mirroring attachmentRefresh:
 //   downloadAuth?: (sourceId: string) => Promise<HeaderCall | null>;
-export type HeaderCall = (origin: string, deadline: number) => Promise<DownloadHeaders | null>;
+/** `tokenDeadline`: wall-clock epoch ms for the token sources, `now() + max(mediaDeadline - monotonic(), 40_000)` capped at the lease's `expiresAt`. */
+export type HeaderCall = (origin: string, fresh: boolean, tokenDeadline: number) => Promise<DownloadHeaders | null>;
 
 // engine/download-auth.ts
-export const MAX_HEADER_CALLS = 50;
+export const MAX_HEADER_CALLS = 50;              // fresh re-asks included
 export const MAX_AUTHORIZATION_LENGTH = 8192;
-export class MediaAuthDeferred extends Error {}   // a busy token or the deadline: obtainMedia turns it into MediaDeferred
+export const HEADER_REUSE_LEAD_MS = 60_000;      // a cached header is reused while expiresAt is more than this away
+export const TOKEN_REQUEST_ROOM_MS = 40_000;     // OAUTH_TOKEN_REQUEST_MS + OAUTH_WRITE_MARGIN_MS
+export class MediaAuthDeferred extends Error {}  // a busy token source, a token source with too little time, or a header call that would start with less than MEDIA_MIN_LEFT_MS left: obtainMedia turns it into MediaDeferred
 export interface DownloadAuthoriser {
-	/** The header for this URL's origin, or null. `fresh` bypasses the cache once per origin per batch (after a 401). */
+	/** The header for this URL's origin, or null. `fresh` bypasses the cache once per origin per batch (after a 401); a fresh null, throw, malformed answer or a fresh call past the cap refuses the origin. Throws MediaAuthDeferred, never cached. */
 	headerFor(url: string, fresh?: boolean): Promise<string | null>;
-	/** After a fresh header also got a 401: later downloads to this origin go without asking. */
+	/** After a fresh header also got a 401: later downloads to this origin make no request and count as a 401. */
 	refuse(url: string): void;
 	isRefused(url: string): boolean;
 }
@@ -306,33 +314,38 @@ export async function batchAuthoriser(
 	job: Pick<Job, "dryRun" | "kind" | "sourceId" | "feedSourceId">,
 	now: () => number,
 	deadline: number,
-): Promise<DownloadAuthoriser>;   // reads feedSourceId ?? sourceId; a no-op (always null, never calls) for dry runs, rollbacks and jobs without a source
-export function wellFormedHeader(value: unknown): DownloadHeaders | null;
+): Promise<DownloadAuthoriser>;   // reads feedSourceId ?? sourceId; a no-op (always null, never calls) for dry runs, rollbacks, jobs without a source and URL sources
+export function wellFormedHeader(value: unknown): DownloadHeaders | null;   // ^[\x20-\x7E\t]{1,8192}$, no space or tab at either end; a non-string expiresAt is null, a non-ISO string is dropped
 
 // sources/media-fetch.ts — MediaFetchOptions gains: authorization?: string;
 ```
 
-  `downloadAuthOf` answers `null` (no call) when the source has token fields but `context.oauth` is missing, where the provider's fetch would throw `proRequired()`.
+  `downloadAuthOf` answers `null` (no call) when the source has token fields but `context.oauth` is missing, where the provider's fetch would throw `proRequired()`. Its token sources are built with `wait: false` and the call's `tokenDeadline`.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
 for (const c of downloadAuthCases) it(`download-auth: ${c.name}`, async () => {
-  const outcome = await runDownloadAuthCase(c);   // the file's own helper: a fake net from c.responses, a fake provider from c.hook
-  expect(outcome).toEqual(c.expected);
+  // the file's own helper: a fake net from c.responses (elapsedMs moves the fake clocks), a fake provider from c.hook
+  // (asserting each call's origin and fresh), c.clock for the media deadline and the lease, and a real token source
+  // over c.tokenSource for "token-source"; the format is docs/shared/fixtures/download-auth/README.md's, not the brief's
+  const outcome = await runDownloadAuthCase(c);
+  expectDownloadAuthOutcome(outcome, c.expected);   // the helper's: requests, calls, fields, and messageIncludes / messageExcludes on each failed field
 });
 it("the header goes to guardedFetch as credentialHeader, so a cross-origin hop deletes it", async () => { /* spy on guardedFetch's request */ });
 it("no header value in the media map, the journal or any logged line", async () => { /* run same-origin-sent with a capturing logger; search every stored row and log line for 'test-download-token' */ });
 it("registerProvider refuses a downloadHeaders that isn't a function", () => { /* … */ });
 it("mediaUrlConverter keeps auth only when it is exactly 'source'", () => { /* media-cases */ });
 it("stored Portable Text has no data-flux-attachment-auth", () => { /* html-image-auth */ });
-it("the hook gets the job's token sources, with the batch's media deadline", async () => { /* a provider with an oauth2-client credential field sees tokens.credential; its deadline equals the batch's */ });
+it("the hook gets the job's token sources, built with wait: false and the deadline max(media deadline, now + 40 s) capped at the lease", async () => { /* a provider with an oauth2-client credential field sees tokens.credential; a held lock throws at once */ });
+it("a 401 from a hop on another origin isn't re-asked and refuses nothing", async () => { /* 401-after-cross-origin-redirect; MediaError.finalOrigin */ });
+it("the busy and too-late token errors defer and are never cached", async () => { /* token-waiting-defers, token-too-late-defers, then a second batch asks again */ });
 it("a source with tokens but no OAuth extension gets no call", async () => { /* context.oauth missing */ });
 it("asks the feed source's provider when the job has one", async () => { /* feed-source-asked */ });
 ```
 
 - [ ] **Step 2:** Run `pnpm --filter emdash test`. Expected: FAIL.
-- [ ] **Step 3:** Implement as §3.3-§3.6. The authoriser keys its cache by origin (`new URL(url).origin`); caches every outcome for the batch, `null` from a throw or a malformed answer included, but never an error or its message; never caches a `MediaAuthDeferred`; counts calls against `MAX_HEADER_CALLS`; treats a cached header whose `expiresAt` is within `REFRESH_LEAD_MS` as absent. `obtainMedia` asks it only for a miss (or a `refresh: true` hit) whose request has `auth: "source"`, after any Wave 3 refresh before the download. After a `401` with a header: one `fresh` call per origin per batch and one more download; a second `401` calls `refuse`; only then a Wave 3 refresh-after-a-status if the attachment has `refresh`.
+- [ ] **Step 3:** Implement as §3.3-§3.6 (and `template-format.md` §12.3). The authoriser keys its cache by origin (`new URL(url).origin`); caches every outcome for the batch, `null` from a throw or a malformed answer included, but never an error or its message; never caches a `MediaAuthDeferred` (the busy and too-late token errors, by their marker); counts every call, fresh ones included, against `MAX_HEADER_CALLS`; reuses a cached header only while its `expiresAt` is more than `HEADER_REUSE_LEAD_MS` away; defers a call, first or fresh, that would start with less than `MEDIA_MIN_LEFT_MS` left (not the batch's first download). `obtainMedia` asks it only for a miss (or a `refresh: true` hit) whose request has `auth: "source"`, after any Wave 3 refresh before the download. After a `401` whose `finalOrigin` is the header's: one `fresh` call per origin per batch and one more download; a second `401`, or a fresh `null`/throw/malformed/capped answer, calls `refuse`. A refused origin counts as a `401` without a request; only then a Wave 3 refresh-after-a-status if the attachment has `refresh`, whose URL is downloaded once (without a header on a refused origin). A `401` from another origin's hop: the credentials sentence, no call, no refusal. A `403`: the permission sentence, no re-ask, no refusal, Wave 3's refresh as before. Exactly one sentence per failed field, picked by the final status.
 - [ ] **Step 4:** Add the `media-cases` inputs to the generator and regenerate. Run the plugin DoD and `pnpm test:integration`. Expected: PASS; every existing `media-cases` output unchanged.
 - [ ] **Step 5:** Commit on `download-auth-emdash`; PR "Let a source supply credentials for its media downloads".
 
@@ -345,10 +358,11 @@ Starts after Task 5. It consumes Task 6's regenerated `media-cases.json`, so it 
 **Files (WordPress free repo):**
 - Create: `src/Sources/Provider/SuppliesDownloadHeaders.php`, `src/Media/DownloadAuthoriser.php`
 - Modify:
-  - `src/Media/MediaFetcher.php` (`fetch(..., ?string $authorization = null)`; sends `Authorization` while the hop's origin equals the first URL's, compared with `ResolvedUrl::origin()`, then drops it for good);
-  - `src/Media/MediaImporter.php` (asks the authoriser for `auth: "source"` misses; the `401` order; the deferral; the message);
+  - `src/Media/MediaFetcher.php` (`fetch(..., ?string $authorization = null)`; sends `Authorization` while the hop's origin equals the first URL's, compared with `ResolvedUrl::origin()`, then drops it for good; `MediaError` gains the final hop's origin beside `httpStatus`);
+  - `src/Media/MediaImporter.php` (asks the authoriser for `auth: "source"` misses; the `401` order, only for a `401` whose final hop is the header's origin; refused origins; the deferrals; the sentences: credentials for `401`, permission for `403`, `EXPIRED_HINT` for `404`/`410`, never two);
+  - `src/Security/OAuthTokenSource.php` (`checkTimeLeft()` throws a marked error, e.g. `ProviderError::tooLate()`, so the authoriser can tell it from the provider's other failures);
   - `src/Media/Attachment.php` (keeps `auth: "source"`), `src/Media/HtmlImages.php` (reads and strips `data-flux-attachment-auth`);
-  - `src/Sources/Provider/FetchRunner.php` (beside `refresher()`: an `authoriser()` built with the tokens `inputs($row, $provider, $deadline)` builds);
+  - `src/Sources/Provider/FetchRunner.php` (beside `refresher()`: an `authoriser()` built with the tokens `inputs($row, $provider, $deadline)` builds, `$deadline` being `max(step's media deadline, now + 40 s)` capped at the step's lease);
   - `src/Jobs/JobRunner.php` (the factory closure builds the authoriser per step, as it builds the refresher);
   - `src/Plugin.php` (wiring, if the factory lives there);
   - `tests/Fixtures/shared/` (copy and `SOURCE` at Task 6's commit)
@@ -360,24 +374,26 @@ Starts after Task 5. It consumes Task 6's regenerated `media-cases.json`, so it 
 
 ```php
 interface SuppliesDownloadHeaders {
-    /** @param array<string, TokenSource> $tokens @return array{authorization: string, expiresAt?: string}|null */
-    public function downloadHeaders(array $config, array $secrets, array $tokens, string $origin): ?array;
+    /** @param array<string, TokenSource> $tokens; $fresh: true only on the re-ask after a 401 (invalidate() first) @return array{authorization: string, expiresAt?: string}|null */
+    public function downloadHeaders(array $config, array $secrets, array $tokens, string $origin, bool $fresh = false): ?array;
 }
 final class DownloadAuthoriser {
-    public const MAX_CALLS = 50;
+    public const MAX_CALLS = 50;              // fresh re-asks included
     public const MAX_LENGTH = 8192;
+    public const REUSE_LEAD_SECONDS = 60;     // a cached header is reused while expiresAt is more than this away
     /** @param \Closure(): float $clock the closure clock AttachmentRefresher and MediaFetcher use */
     public static function forJob(?SourceProviderInterface $provider, array $config, array $secrets, array $tokens, \Closure $clock): self;  // a no-op unless $provider implements SuppliesDownloadHeaders
-    public function headerFor(string $url, bool $fresh = false): ?string;   // throws the provider's ProviderError::waiting through, uncached
+    public function headerFor(string $url, bool $fresh = false): ?string;   // throws ProviderError::waiting and the token source's too-late error through, uncached; a fresh null/throw/malformed/capped answer refuses the origin
     public function refuse(string $url): void;
+    public function isRefused(string $url): bool;
     public static function wellFormed(mixed $answer): ?array;
     public static function origin(string $url): string;   // the string given to the provider
 }
 ```
 
-  `DownloadAuthoriser::origin()` writes scheme, lower-cased host, and the port when not the scheme's default, matching `new URL(url).origin`; the hop comparison uses `ResolvedUrl::origin()`. A test checks that the two agree on the same URL. `MediaImporter` turns a `ProviderError::waiting` from `headerFor` into a deferred record (`MediaDeferred`), as a refresh that runs out of time.
+  `DownloadAuthoriser::origin()` writes scheme, lower-cased host, and the port when not the scheme's default, matching `new URL(url).origin`; the hop comparison uses `ResolvedUrl::origin()`. A test checks that the two agree on the same URL. `MediaImporter` turns a `ProviderError::waiting` or the too-late error from `headerFor` into a deferred record (`MediaDeferred`), as a refresh that runs out of time, and defers a header call, first or fresh, that would start with less than `MIN_LEFT_SECONDS` left (not the step's first download). `wellFormed()` takes `^[\x20-\x7E\t]{1,8192}$` with no space or tab at either end. The case format is `docs/shared/fixtures/download-auth/README.md`'s, not the brief's.
 
-- [ ] **Step 1: Write the failing tests:** every `download-auth` case through `MediaImporter` with a fake transport and a fake provider (wp-env); "drops Authorization at the first hop to another origin and never adds it back"; "MediaFetcher never logs a header" (a capturing logger); "no header in the media map row or the post meta"; "DownloadAuthoriser::origin and ResolvedUrl::origin agree for default and explicit ports"; "a waiting token defers the record and isn't cached"; the `media-cases` additions.
+- [ ] **Step 1: Write the failing tests:** every `download-auth` case through `MediaImporter` with a fake transport (its `elapsedMs` moving the closure clocks), a fake provider asserting each call's origin and `$fresh`, and a real `OAuthTokenSource` for `"token-source"` (wp-env); "drops Authorization at the first hop to another origin and never adds it back"; "MediaFetcher never logs a header" (a capturing logger); "no header in the media map row, the post meta, the job row or its warnings"; "DownloadAuthoriser::origin and ResolvedUrl::origin agree for default and explicit ports"; "a waiting or too-late token defers the record and isn't cached"; "a 401 from another origin's hop isn't re-asked"; the `media-cases` additions.
 - [ ] **Step 2:** Run `composer test` and `npm run test:wp`. Expected: FAIL.
 - [ ] **Step 3:** Implement. The transport (`WpHttpTransport`) doesn't change; no `wp_safe_remote_get` (D2, decided).
 - [ ] **Step 4:** Run the WordPress DoD. Expected: PASS.
@@ -401,6 +417,8 @@ export interface ConnectorDownloadHeadersInput {
 	secrets: Record<string, string>;
 	tokens: Readonly<Record<string, TokenSource>>;
 	origin: string;
+	/** The core's re-ask after a 401: the connector drops any cached token (`invalidate()`) first. */
+	fresh: boolean;
 	now: () => number;
 	guardedFetch: GuardedFetch;
 	allowPrivateNetwork: boolean;
@@ -408,7 +426,7 @@ export interface ConnectorDownloadHeadersInput {
 // Connector gains: downloadHeaders?(input: ConnectorDownloadHeadersInput): Promise<{ authorization: string; expiresAt?: string } | null>;
 ```
 
-- [ ] **Step 1: Write the failing tests:** "providerFor has no downloadHeaders when the connector has none"; "downloadHeaders asks the licence gate first and returns null without a licence, calling nothing"; "downloadHeaders passes the core's guarded fetch, never globalThis.fetch"; "a connector's thrown error reaches the core as a throw, never with the secret in its message"; "a token source's deadline error passes through unchanged, so the core can defer"; "EmDash Pro's core range refuses an older core".
+- [ ] **Step 1: Write the failing tests:** "providerFor has no downloadHeaders when the connector has none"; "downloadHeaders asks the licence gate first and returns null without a licence, calling nothing"; "downloadHeaders passes the core's guarded fetch, never globalThis.fetch"; "a connector's thrown error reaches the core as a throw, never with the secret in its message"; "a token source's busy (wait: false) and too-late errors pass through unchanged, marker included, so the core can defer"; "fresh reaches the connector as the core sent it"; "EmDash Pro's core range refuses an older core".
 - [ ] **Step 2:** Run `pnpm --filter @fluximporter/emdash-pro test`. Expected: FAIL.
 - [ ] **Step 3:** Implement against the local core build.
 - [ ] **Step 4:** Run the Pro DoD. Expected: PASS.
@@ -420,14 +438,14 @@ export interface ConnectorDownloadHeadersInput {
 
 **Files (WordPress Pro repo):**
 - Modify: `src/Plugin.php` (`freePluginHasDownloadHeaders(): bool` = `interface_exists(\FluxImporter\Sources\Provider\SuppliesDownloadHeaders::class)`, plus a `bool|null` boot parameter beside `$wave3` and `$wave6` so tests can inject it; the existing "update the free plugin" notice names it when it is false), `phpstan` stubs or the free plugin's dev copy so PHPStan knows the interface
-- Create: `src/Connectors/Api/DownloadHeadersGate.php` (a trait: `gatedDownloadHeaders(callable $answer): ?array` checks the licence, then calls `$answer`; any other throw becomes `null`, but `ProviderError::waiting` is rethrown so the free plugin can defer)
+- Create: `src/Connectors/Api/DownloadHeadersGate.php` (a trait: `gatedDownloadHeaders(callable $answer): ?array` checks the licence, then calls `$answer`; any other throw becomes `null`, but `ProviderError::waiting` and the token source's too-late error (Task 7's marker) are rethrown so the free plugin can defer. Providers implement `downloadHeaders(..., string $origin, bool $fresh = false)` and call `invalidate()` before `get()` when `$fresh`)
 - Test: `tests/Unit/PluginTest.php`, `tests/Unit/Connectors/Api/DownloadHeadersGateTest.php` (new)
 
 **Interfaces:**
 - Consumes: Task 7 (`SuppliesDownloadHeaders`).
 - Produces: `Plugin::freePluginHasDownloadHeaders()`, trait `DownloadHeadersGate`, used by Tasks 15 and 21.
 
-- [ ] **Step 1: Write the failing tests:** "freePluginHasDownloadHeaders is false with an older free plugin, and the notice names the update"; "the gate returns null without a licence and never calls the answer"; "a throwing answer becomes null"; "a waiting token is rethrown".
+- [ ] **Step 1: Write the failing tests:** "freePluginHasDownloadHeaders is false with an older free plugin, and the notice names the update"; "the gate returns null without a licence and never calls the answer"; "a throwing answer becomes null"; "a waiting token is rethrown"; "a too-late token is rethrown".
 - [ ] **Step 2:** Run `composer test`. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run the WordPress DoD. Expected: PASS.

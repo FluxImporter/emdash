@@ -223,6 +223,20 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 		}
 	}, 60_000);
 
+	it("fail --check naming the case when a download-auth hook entry has no fresh", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "download-auth-"));
+		try {
+			const cases = JSON.parse(readFileSync(join(downloadAuth, "cases.json"), "utf8"));
+			delete cases.find((c: DownloadAuthCase) => c.name === "hook-null").hook[0].fresh;
+			writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+			const run = await checkDownloadAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(`the case "hook-null" has a hook entry without a boolean fresh`);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
 	it("keep the 512 JSONata cases of the spike, plus 81 added since", () => {
 		const cases = JSON.parse(readFileSync(new URL("jsonata-cases.json", fixtures), "utf8"));
 		expect(cases).toHaveLength(593);
@@ -1322,8 +1336,8 @@ describe("connectors/ (Wave 5: Shopify, WooCommerce)", () => {
 type DownloadAuthCase = {
 	name: string;
 	attachments: { id: string; url: string; auth?: unknown; html?: true }[];
-	job?: { kind: "source" | "upload"; dryRun?: true; feedSource?: true };
-	hook?: { origin: string; answer: unknown }[];
+	job?: { kind: "source" | "upload" | "url"; dryRun?: true; feedSource?: true };
+	hook?: { origin: string; fresh: boolean; answer: unknown }[];
 	refresh?: unknown[];
 	responses: { url: string; status: number; location?: string }[];
 	now: string;
@@ -1331,7 +1345,7 @@ type DownloadAuthCase = {
 		requests: { url: string; authorization: string | null }[];
 		hookCalls: number;
 		refreshCalls?: number;
-		fields: { id: string }[];
+		fields: { id: string; messageIncludes?: string; messageExcludes?: string }[];
 	};
 };
 
@@ -1367,6 +1381,21 @@ const DOWNLOAD_AUTH_CASES = [
 	"message-fixed-text",
 	"html-image-auth",
 	"auth-true-ignored",
+	"token-expired-refreshes",
+	"token-too-late-defers",
+	"401-after-cross-origin-redirect",
+	"401-refused-refresh-same-origin",
+	"401-fresh-null-refuses",
+	"401-header-then-refresh-fails",
+	"bad-value-non-ascii",
+	"redirect-downgrade-drops",
+	"refresh-hit-conditional",
+	"403-then-refresh",
+	"404-expired-sentence",
+	"expires-at-malformed",
+	"cap-then-fresh-refuses",
+	"no-hook-401",
+	"url-source-job",
 ];
 
 describe("download-auth/ (Wave 7: authenticated media downloads)", () => {
@@ -1401,6 +1430,28 @@ describe("download-auth/ (Wave 7: authenticated media downloads)", () => {
 		);
 		expect(lengths).toEqual([8193, 8192]);
 		expect(c?.expected.requests.map((r) => r.authorization?.length ?? null)).toEqual([null, 8192]);
+	});
+
+	it("every re-ask is fresh: a fresh entry follows an answer for the same origin", () => {
+		for (const c of cases) {
+			for (const [i, h] of (c.hook ?? []).entries()) {
+				if (h.fresh)
+					expect(
+						c.hook?.slice(0, i).some((p) => p.origin === h.origin),
+						c.name,
+					).toBe(true);
+			}
+		}
+	});
+
+	it("a failed field never shows the expired-link sentence beside the credentials one", () => {
+		for (const c of cases) {
+			for (const f of c.expected.fields) {
+				if (f.messageIncludes?.startsWith("This file needs the source's credentials")) {
+					expect(f.messageExcludes, `${c.name} ${f.id}`).toBe("may have expired");
+				}
+			}
+		}
 	});
 
 	it("cap-50 asks 50 origins and downloads the 51st without a header", () => {
