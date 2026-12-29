@@ -1,0 +1,65 @@
+{
+	"config": {
+		"path": "/Exports/stock.csv"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": {
+			"kind": "oauth2-code",
+			"profile": "generic",
+			"answers": [
+				{
+					"token": "test-onedrive-token"
+				},
+				{
+					"token": "test-onedrive-2-token"
+				}
+			]
+		}
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "graph.microsoft.com",
+			"path": "/v1.0/me/drive/root:/Exports/stock.csv",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-onedrive-token"
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": "InvalidAuthenticationToken",
+						"message": "Access token has expired."
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "graph.microsoft.com",
+			"path": "/v1.0/me/drive/root:/Exports/stock.csv",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-onedrive-2-token"
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": "InvalidAuthenticationToken",
+						"message": "Access token has expired."
+					}
+				}
+			}
+		}
+	]
+}

@@ -1,0 +1,62 @@
+{
+	"config": {},
+	"secrets": {
+		"token": "test-webflow-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"picker": "pro/webflow/sites",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.webflow.com",
+			"path": "/v2/sites",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-webflow-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"sites": [
+						{
+							"id": "6650a1f0c9e1dc700a857a01",
+							"workspaceId": "6650a1f0c9e1dc700a857b01",
+							"createdOn": "2026-09-01T08:00:00.000Z",
+							"displayName": "Lamp Company",
+							"shortName": "lamp-company",
+							"locales": {
+								"primary": {
+									"id": "653fd9af6a07fc9cfd7a5e00",
+									"cmsLocaleId": "6650a1f0c9e1dc700a857e01",
+									"enabled": false,
+									"displayName": "English (United States)",
+									"redirect": false,
+									"subdirectory": "",
+									"tag": "en-US"
+								},
+								"secondary": [
+									{
+										"id": "653fd9af6a07fc9cfd7a5e01",
+										"cmsLocaleId": "6650a1f0c9e1dc700a857e02",
+										"enabled": true,
+										"displayName": "French (France)",
+										"redirect": false,
+										"subdirectory": "fr-fr",
+										"tag": "fr-FR"
+									}
+								]
+							}
+						},
+						{
+							"id": "6650a1f0c9e1dc700a857a02",
+							"shortName": "untitled-site"
+						}
+					]
+				}
+			}
+		}
+	]
+}

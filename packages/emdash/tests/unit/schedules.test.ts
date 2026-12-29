@@ -141,6 +141,21 @@ describe("createSchedule", () => {
 		expect((await createSchedule(deps, "admin", { ...base, name: "Three" })).publish).toBe(true);
 	});
 
+	it("defaults publish to false for a source that reads drafts, and drafts once moved to one (§2.18.5, D72)", async () => {
+		const { deps } = await scheduleDeps();
+		await deps.sources.put("S1", sourceRow("S1", { kind: "ghost", config: { status: "all" } }));
+		expect((await createSchedule(deps, "admin", base)).publish).toBe(false);
+		await deps.sources.put(
+			"S1",
+			sourceRow("S1", { kind: "ghost", config: { status: "published" } }),
+		);
+		const made = await createSchedule(deps, "admin", { ...base, name: "Two" });
+		expect(made.publish).toBe(true);
+		await deps.sources.put("S2", sourceRow("S2", { kind: "notion", config: { archived: true } }));
+		const moved = await updateSchedule(deps, "admin", { id: made.id, revision: 1, sourceId: "S2" });
+		expect(moved.publish).toBe(false);
+	});
+
 	it("drafts once moved to a wordpress source, unless publish is given (§2.18.5, D43)", async () => {
 		const { deps } = await scheduleDeps();
 		await deps.sources.put("S2", sourceRow("S2", { kind: "wordpress", config: {} }));

@@ -32,6 +32,10 @@
  *   form field of `type: "file"` takes an upload staged through the core's upload route, which the
  *   config stores as a `ProviderFileValue`. `readFile(field)` opens it during a fetch, and
  *   `context.readFile(value)` (`createFileReader()` for an extension's routes) in a picker.
+ * - Wave 7 `downloadHeaders` (connectors.md §3.6, template-format.md §12.3, dormant until an
+ *   extension uses it): the `Authorization` header for an attachment marked `auth: "source"`,
+ *   asked once per origin per import batch (`engine/download-auth.ts`) with the source's token
+ *   sources, sent only to that origin and never kept.
  * - `routes`: added to the core's routes, with the core's permission (`import:execute`) unless a
  *   route sets `plugins:manage` (licence routes that spend seats); no other permission and no
  *   public route. They reach the providers' KV through `extensionKv(ctx)`.
@@ -128,6 +132,35 @@ export interface SourceProvider {
 	 * or once after a download is refused.
 	 */
 	refreshAttachment?(input: RefreshInput): Promise<RefreshedLink | null>;
+	/**
+	 * Wave 7 (connectors.md §3.6, template-format.md §12.3): the `Authorization` header for a
+	 * download from `input.origin`, for an attachment with `auth: "source"`; `null` for any origin
+	 * that isn't the source's own. The core asks at most once per origin per import batch, sends
+	 * the header only to that origin, and never stores, logs or shows it. A thrown error counts as
+	 * `null`, its message not kept; a token source's busy or too-late error, let through unchanged,
+	 * defers the record instead.
+	 */
+	downloadHeaders?(input: DownloadHeadersInput): Promise<DownloadHeaders | null>;
+}
+
+/** What `downloadHeaders` is given: the job's source's config, secrets and token sources, as `fetch` gets them. */
+export interface DownloadHeadersInput {
+	config: Readonly<Record<string, unknown>>;
+	secrets: Record<string, string>;
+	/** One token source per OAuth `credential` field, as `ProviderFetchInput.tokens`. */
+	tokens: Readonly<Record<string, TokenSource>>;
+	context: ProviderContext;
+	/** The download URL's origin, as `new URL(url).origin` writes it: "https://pim.example.com". */
+	origin: string;
+	/** True only on the core's one re-ask after a `401`: drop any cached token (`invalidate()`) before answering. */
+	fresh: boolean;
+	now: () => number;
+}
+
+/** The header for one origin; `expiresAt` (ISO 8601) when the credential stops working. */
+export interface DownloadHeaders {
+	authorization: string;
+	expiresAt?: string;
 }
 
 /** What `refreshAttachment` is given: the job's source's config and secrets, as `fetch` gets them. */
@@ -663,8 +696,8 @@ export function isUrlKind(kind: string | undefined): boolean {
 
 /**
  * The providers by kind. Throws on the kind `"url"`, an invalid kind, a kind given twice, a
- * `totalMs` outside 120,000-270,000, a `refreshAttachment` that isn't a function, and a form the
- * admin couldn't use.
+ * `totalMs` outside 120,000-270,000, a `refreshAttachment` or `downloadHeaders` that isn't a
+ * function, and a form the admin couldn't use.
  */
 export function providerRegistry(providers: readonly SourceProvider[] = []): SourceProviders {
 	const registry = new Map<string, SourceProvider>();
@@ -707,6 +740,11 @@ export function providerRegistry(providers: readonly SourceProvider[] = []): Sou
 		) {
 			throw new Error(
 				`fluximporter: source provider "${kind}" has a refreshAttachment that isn't a function`,
+			);
+		}
+		if (provider.downloadHeaders !== undefined && typeof provider.downloadHeaders !== "function") {
+			throw new Error(
+				`fluximporter: source provider "${kind}" has a downloadHeaders that isn't a function`,
 			);
 		}
 		if (provider.form !== undefined) assertForm(kind, provider.form);

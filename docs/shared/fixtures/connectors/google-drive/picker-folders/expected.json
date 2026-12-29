@@ -1,0 +1,12 @@
+{
+	"items": [
+		{
+			"value": "1FluxFixtureFolder_exports",
+			"label": "Exports"
+		},
+		{
+			"value": "1FluxFixtureFolder_prices",
+			"label": "Price lists"
+		}
+	]
+}

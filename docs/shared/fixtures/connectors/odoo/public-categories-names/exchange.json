@@ -1,0 +1,234 @@
+{
+	"config": {
+		"url": "https://odoo.example.com"
+	},
+	"secrets": {
+		"apiKey": "test-odoo-key"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "odoo.example.com",
+			"path": "/web/version",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"version_info": [
+						19,
+						0,
+						0,
+						"final",
+						0,
+						""
+					],
+					"version": "19.0-20261203"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/fields_get",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"attributes": [
+					"type",
+					"relation"
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"name": {
+						"type": "char"
+					},
+					"public_categ_ids": {
+						"relation": "product.public.category",
+						"type": "many2many"
+					},
+					"create_date": {
+						"type": "datetime"
+					},
+					"write_date": {
+						"type": "datetime"
+					},
+					"id": {
+						"type": "integer"
+					},
+					"is_published": {
+						"type": "boolean"
+					},
+					"website_published": {
+						"type": "boolean"
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_count",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": 1
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				],
+				"fields": [
+					"write_date"
+				],
+				"limit": 1,
+				"order": "write_date desc"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 9,
+						"write_date": "2026-11-20 09:53:37"
+					}
+				]
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				],
+				"fields": [
+					"name",
+					"public_categ_ids",
+					"create_date",
+					"write_date"
+				],
+				"limit": 100,
+				"order": "id asc",
+				"context": {
+					"bin_size": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 9,
+						"name": "Customizable Desk",
+						"public_categ_ids": [
+							1,
+							49
+						],
+						"create_date": "2026-11-20 09:52:57",
+						"write_date": "2026-11-20 09:53:37"
+					}
+				]
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.public.category/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"id",
+						"in",
+						[
+							1,
+							49
+						]
+					]
+				],
+				"fields": [
+					"name"
+				],
+				"context": {
+					"bin_size": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 1,
+						"name": "Desks"
+					},
+					{
+						"id": 49,
+						"name": "Recording shelf"
+					}
+				]
+			}
+		}
+	]
+}

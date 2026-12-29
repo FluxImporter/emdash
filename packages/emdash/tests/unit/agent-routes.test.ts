@@ -3,6 +3,7 @@ import type { Job } from "../../src/engine/types.js";
 import type { StatusReply } from "../../src/plugin/agent.js";
 import { createPlugin, STORAGE } from "../../src/plugin/definition.js";
 import {
+	DRAFT_MODE,
 	PUBLISH_GUARDS,
 	WORDPRESS_PUBLIC_FILTER,
 	WORDPRESS_PUBLISH_WARNING,
@@ -445,6 +446,53 @@ describe("the M6c agent routes", () => {
 		await sources.put("S1", { id: "S1", name: "Feed", url: "https://feeds.example/a.csv" });
 		const feed = await call<{ job: JobSummary }>("jobs/plan", { templateId, sourceId: "S1" });
 		expect((await storedJob(feed.job.id))?.publish).toBe(true);
+	});
+
+	it("drafts an agent job on a source that reads drafts, and warns when it publishes (§2.18.5, D72)", async () => {
+		state.feedUpload = (await stagePaste(storage, CSV)).uploadId;
+		const WARNING = PUBLISH_GUARDS.sanity?.[DRAFT_MODE]?.warning;
+		expect(WARNING).toBeDefined();
+		await sources.put("S1", {
+			id: "S1",
+			name: "Studio",
+			kind: "sanity",
+			config: { perspective: "drafts", token: "studio-token" },
+		});
+		const templateId = await saveTemplate();
+		const plan = await call<{ job: JobSummary }>("jobs/plan", { templateId, sourceId: "S1" });
+		const drafted = await storedJob(plan.job.id);
+		expect(drafted?.publish).toBe(false);
+		expect(drafted?.warnings ?? []).not.toContain(WARNING);
+		const asked = await call<{ job: JobSummary }>("jobs/plan", {
+			templateId,
+			sourceId: "S1",
+			publish: true,
+		});
+		const published = await storedJob(asked.job.id);
+		expect(published?.publish).toBe(true);
+		expect(published?.warnings).toContain(WARNING);
+		// An inline template with the unpublish rule and no filter still warns: there is none to carry.
+		const inline = (await plugin.routes["jobs/create"]!.handler(
+			context(
+				plugin.routes["jobs/create"]!.input!.parse({
+					sourceId: "S1",
+					template: { ...template, rules: { owner: "studio", missing: { action: "unpublish" } } },
+					dryRun: true,
+					publish: true,
+				}),
+			),
+		)) as Job;
+		expect((await storedJob(inline.id))?.warnings).toContain(WARNING);
+		// The published perspective keeps the engine's default, and never warns.
+		await sources.put("S1", {
+			id: "S1",
+			name: "Studio",
+			kind: "sanity",
+			config: { perspective: "published" },
+		});
+		const live = await call<{ job: JobSummary }>("jobs/plan", { templateId, sourceId: "S1" });
+		expect((await storedJob(live.job.id))?.publish).toBe(true);
+		expect((await storedJob(live.job.id))?.warnings ?? []).not.toContain(WARNING);
 	});
 
 	describe("the WordPress publish warning, on every job (connectors.md §2.18.5, D43)", () => {

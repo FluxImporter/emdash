@@ -7,7 +7,8 @@ the EmDash engine, so the two platforms are tested against the same outputs rath
 Every file here is generated, except these, which are **hand-written** and normative: this README, everything in
 `connectors/` (recorded API exchanges, `connectors/README.md`), everything in `rich-text/` (Wave 6's rich-text cases,
 `connectors/README.md`), everything in `oauth/` (OAuth vectors and recorded token exchanges, below), everything in `push/` (webhook push
-vectors and cases, below), the sample
+vectors and cases, below), everything in `download-auth/` (Wave 7's authenticated media downloads, its own
+`README.md`), the sample
 feeds `presets/*.xml` and the sample connector outputs `presets/*.jsonl`. Don't edit the generated files by hand. The
 script neither compares nor removes the hand-written ones; for `connectors/` it only checks that every
 `exchange.json` is valid JSON, that every `notion-blocks/<case>.json` has its `<case>.html`, that every
@@ -16,7 +17,10 @@ that every `mirror/<case>/` has `previous.jsonl`, `listing.json`, `fetched.jsonl
 `rich-text/` that every `<case>.json` is valid JSON and has its `<case>.html`, and for `oauth/` that every `.json`
 file is valid JSON and that every `token/<case>/` has both
 `exchange.json` and `expected.json`, and for `push/` that every `.json` file is valid JSON and that `signatures.json`,
-`receive/`, `hints/` and `inbox/` are there. The preset files themselves are in `docs/shared/presets/` (its README), and
+`receive/`, `hints/` and `inbox/` are there, and for `download-auth/` that `cases.json` parses, that no two cases
+share a name, that every hook entry has a boolean `fresh`, and that every string `authorization` in it starts
+`Bearer test-download-token-` or `Basic dGVzdA` (and every stored token `test-download-token-`).
+The preset files themselves are in `docs/shared/presets/` (its README), and
 the script checks them before it writes anything.
 
 ## Regenerating
@@ -42,7 +46,9 @@ core runs the callback cases and the core layer of the token cases), and the Pro
 protocols run the protocol layer of every token case). `push/` is pinned by the Pro repo (its receivers run
 `signatures.json` and `hints/`) and by WordPress Pro, which owns the WordPress route and inbox (it runs every file
 there); the EmDash core runs `receive/` and `inbox/` from this folder directly, and the WordPress repo's free core,
-which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cases.json`.
+which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cases.json`. `download-auth/` is pinned by
+the WordPress repo, whose free core runs every case through `Media\MediaImporter`; the EmDash core runs it from this
+folder directly.
 
 ## Files
 
@@ -64,20 +70,27 @@ which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cas
 | `ai-suggest-cases.json` | What a mapping suggestion sends an AI provider and how its answer is read (`plugin/ai/*`): the prompt, the reply schema, the payload with its cuts and size cap, the reply validation, and each provider's request and envelope. |
 | `agent-tools.json` | The MCP tools an AI agent calls (`plugin/mcp.ts`): each tool's name, route, whether it is destructive, and its input schema. |
 | `published-at-cases.json` | The top-level `publishedAt` (`template-format.md` §11) read from one value: the UTC instant written (to the whole second), empty, or the record's error code, and whether the value named no timezone. |
+| `publish-guard-cases.json` | A source's publish guard (`connectors.md` §2.18.5, D43, D50, D72) from its kind and config: the guard key, the filter the wizard can insert (none for a draft mode), EmDash's default `publish`, and the warning of a job that publishes without and with the alternative. |
 | `slug-cases.json` | The top-level `slug` (`template-format.md` §1) read from one value and planned against a new or an existing entry: the slug written or none, the plan's action and slug change, or the record's error code. |
 | `presets/<feed>.xml` | **Hand-written.** Sample feeds for the shared presets (`docs/shared/presets/`): `rss2-basic`, `rss2-no-guid`, `rss2-dates`, `rss2-podcast`, `rss1-rdf`, `atom-basic`, `atom-xhtml` and `not-a-feed` for `rss`; `merchant-rss`, `merchant-atom` and `merchant-prices` for `google-merchant`. |
-| `presets/<case>.jsonl` | **Hand-written.** Sample connector outputs (API records, one per line) for the Wave 6 presets: `contentful-blog`, `contentful-custom` and `contentful-markdown-body` for `contentful`; `sanity-blog` and `sanity-custom` for `sanity`; `strapi-blog` and `strapi-markdown` for `strapi`; `ghost-posts`, `ghost-pages`, `ghost-members-hidden` and `ghost-single-public-tag` for `ghost`; and `not-a-cms`, tried against all four. |
-| `presets/<feed>.expected.json` | Generated: for each feed or `.jsonl` sample and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target) or error code, an image role's alt text when its mapping has `alt`, and each taxonomy role's terms. |
+| `presets/<case>.jsonl` | **Hand-written.** Sample connector outputs (API records, one per line) for the Wave 6 presets: `contentful-blog`, `contentful-custom` and `contentful-markdown-body` for `contentful`; `sanity-blog` and `sanity-custom` for `sanity`; `strapi-blog` and `strapi-markdown` for `strapi`; `ghost-posts`, `ghost-pages`, `ghost-members-hidden` and `ghost-single-public-tag` for `ghost`; `webflow-items` for `webflow` (Wave 7); `drupal-nodes` for `drupal` (Wave 7); `hubspot-blog-posts` for `hubspot` (Wave 7); `odoo-products`, `odoo-blog-posts` and `odoo-events` for `odoo`; `akeneo-products` for `akeneo` (Wave 7); and `not-a-cms`, tried against all nine. |
+| `presets/<feed>.expected.json` | Generated: for each feed or `.jsonl` sample and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target; for a media role the whole request: `url`, `key` and, when present, `filename`, `expiresAt`, `refresh` and `auth`) or error code, an image role's alt text when its mapping has `alt`, and each taxonomy role's terms. |
 | `preset-cases.json` | Generated: `applyPreset` (`engine/presets.ts`) on a preset, a variant and a collection's fields and taxonomies, and the template and `unmatched` roles it gives. |
-| `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`, and an attachment's `expiresAt` and `refresh`), empty, or the error code; and one HTML case with the images it gives (Wave 3). |
+| `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`, and an attachment's `expiresAt`, `refresh` and `auth`), empty, or the error code; and one HTML case with the images it gives (Wave 3). Wave 7 adds an attachment with `auth: "source"` (its request keeps `auth: "source"`), one with `auth: true` (no `auth`), and to the HTML case an `<img>` with `data-flux-attachment-auth="source"` (`template-format.md` §12.3). |
 | `children-cases.json` | Generated: child records (`template-format.md` §13.7): how a parent's array reads, `invalid_children`, the 1,000-children limit, a `$parent` key, the template problems, and whole runs on a fake site with their rows, counters, warnings and entry statuses (removal, the threshold, the cascade, retry, resume, dry run, rollback, an editor's change with and without `protectEdited`). |
 | `connectors/` | **Hand-written.** Recorded API exchanges for the Google Sheets and Airtable connectors, what each fetch gives, and the Google auth test key and JWT (`connectors/README.md`). |
 | `connectors/s3/`, `connectors/s3-sigv4/cases.json` | **Hand-written.** Recorded S3 exchanges, with the `object.bin` bodies of the cases that download, and SigV4 signing vectors, AWS's published examples first (`connectors/README.md`). |
+| `connectors/webflow/` | **Hand-written.** Recorded Webflow Data API exchanges, doc-derived (`connectors/README.md`, Wave 7). |
 | `connectors/graphql/`, `connectors/graphql-documents.json` | **Hand-written.** Recorded GraphQL exchanges, and query documents with whether the connector accepts each and its operations. |
+| `connectors/google-drive/`, `connectors/dropbox/`, `connectors/onedrive/` | **Hand-written.** Recorded drive exchanges, with the `object.bin` bodies of the cases that download (`connectors/README.md`, "Wave 7: the drives"). |
 | `connectors/notion/` | **Hand-written.** Recorded Notion exchanges, with a `previous.jsonl` where a case reuses page content. |
 | `connectors/notion-blocks/<case>.json`, `<case>.html` | **Hand-written.** Notion block trees and the exact HTML the block mapping writes for each (`connectors.md` §3.4). |
 | `connectors/notion-properties.json` | **Hand-written.** One Notion property value of each type and its output value. |
 | `connectors/contentful/`, `connectors/sanity/`, `connectors/strapi/`, `connectors/ghost/` | **Hand-written.** Recorded Contentful, Sanity, Strapi and Ghost exchanges (Wave 6, `connectors.md` §2.14 to §2.17), written from the providers' API reference pages: doc-derived, re-recorded from real responses at the live check before the release. |
+| `connectors/odoo/` | **Hand-written.** Odoo exchanges (Wave 7, `connectors.md` §2.21), recorded from the official Odoo 17, 18 and 19 Docker images and trimmed (`connectors/README.md`). |
+| `connectors/html-attributes.json` | **Hand-written.** Upstream HTML and the same with its `data-flux-*` attribute names neutralised (`connectors.md` §3.3), for the Wave 7 connectors. `--check` checks its shape. |
+| `connectors/drupal/` | **Hand-written.** Recorded Drupal JSON:API exchanges (Wave 7, `connectors.md` §2.24), from a local `drupal:11` container, trimmed. |
+| `connectors/hubspot/` | **Hand-written.** Recorded HubSpot exchanges (Wave 7, `connectors.md` §2.25), written from HubSpot's API reference pages: doc-derived, re-recorded from a developer test account at the article capture. |
 | `connectors/ghost-jwt.json` | **Hand-written.** A test-only Ghost Admin API key, a fixed clock and the exact HS256 token for them. |
 | `rich-text/contentful/<case>.json`, `rich-text/sanity/<case>.json`, `rich-text/strapi/<case>.json`, each with its `<case>.html` | **Hand-written.** Contentful Rich Text, Sanity Portable Text and Strapi Blocks inputs, with the asset map each converter is given, and the exact HTML each mapping writes (`connectors.md` §3.5). |
 | `connectors/wordpress/` | **Hand-written.** Recorded WordPress REST exchanges (Wave 5, train 5B), from a local WordPress 7.1.5 container, trimmed, with a `previous.jsonl` where a case lists and reuses (`connectors.md` §2.18, §4.3). |
@@ -88,11 +101,13 @@ which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cas
 | `oauth/callback/<case>.json` | **Hand-written.** A callback's state record and raw query, and the redirect it gives (`connectors.md` §10.3, §10.8). |
 | `oauth/token/<case>/exchange.json`, `expected.json` | **Hand-written.** Recorded token-endpoint exchanges (client credentials, code exchange, refresh, Google revocation) and the token state, error or completion result each gives (`connectors.md` §10.3 to §10.7). |
 | `push/signatures.json`, `push/receive/<case>.json`, `push/hints/<case>.json`, `push/inbox/<case>.json` | **Hand-written.** Webhook signature vectors, the push route's answer and effects per delivery, the record IDs a delivery hints, and the inbox's recording, reading, draining and sweep (`connectors.md` §11; below). |
+| `download-auth/cases.json`, `download-auth/README.md` | **Hand-written.** Authenticated media downloads (Wave 7, `template-format.md` §12.3, `connectors.md` §3.6): one batch's attachments, the provider's `downloadHeaders` answers and the download server's responses, and the requests made with the `Authorization` each carried, the number of provider calls and each field's result. The README gives the format, the readings the cases settle and the 52 cases. |
 
 In `presets/<feed>.expected.json` a feed named `merchant-*` is read with `google-merchant`, any other with `rss`.
-A `.jsonl` sample named `contentful-*`, `sanity-*`, `strapi-*` or `ghost-*` is read with that preset. Any other
-`.jsonl` sample (`not-a-cms`) is read with all four, and its expected file is a list of the four outcomes in that
-order, each `{ "preset", "error": "PRESET_NO_MATCH" }` when the preset finds no records with `_id` and `_type`.
+A `.jsonl` sample named `contentful-*`, `sanity-*`, `strapi-*`, `ghost-*`, `akeneo-*`, `webflow-*`, `drupal-*`, `hubspot-*` or `odoo-*` is read with that preset. Any other
+`.jsonl` sample (`not-a-cms`) is read with all nine, and its expected file is a list of the nine outcomes in that
+order, each `{ "preset", "error": "PRESET_NO_MATCH" }` when the preset finds no records with its variants'
+`requires` paths.
 The variant is the first that finds records with a value for each of its `requires` paths in the feed's first 20
 records (`chooseVariant`). A taxonomy role's terms are split as its mapping says; with `hierarchy` each term is a path.
 An image role whose mapping has `alt` adds `alt` beside its outcome: `{ "output": { "url", "key", … }, "alt": {
@@ -442,6 +457,40 @@ zero time `0001-01-01T00:00:00Z` is below the floor; milliseconds are dropped (`
 refused, also when `now` has milliseconds; the floor is judged on the instant, so `1000-01-01T10:00` in a zone 14
 hours ahead of UTC is refused; and a local time ahead of UTC (`Pacific/Kiritimati`) is judged by the instant it names.
 
+### `publish-guard-cases.json`
+
+An array of `{ kind, config, guardKey, filter, publishDefault, warning, warningWithAlternative,
+warningWithRecordedFilter }`, one source each
+(`connectors.md` §2.18.5, D43, D50, D72):
+
+- `kind`: the source's kind, or `null` for a URL source;
+- `config`: the source's config as stored, or `null` for none;
+- `guardKey`: what `guardKeyOf(kind, config)` gives, the key the guard is looked up by: `"mode:drafts"` when the
+  config reads unpublished content (a draft mode: Sanity `perspective: "drafts"`, Strapi `status: "draft"`, Ghost
+  `status: "all"`, Contentful `api: "preview"`, Notion `archived: true`, the value itself and of the kind's own key
+  only), else the config's `resource` when it is text, else `"products"`. The guard is looked up by kind and then by
+  this key, falling back to the kind's `"*"` guard (`wordpress`); the source has no guard when `warning` is `null`;
+- `filter`: the filter the wizard inserts with `rules.missing` unpublish as the alternative, or `null`: no guard, or
+  a draft mode's guard, which has none, so the wizard offers no alternative;
+- `publishDefault`: **EmDash only**, a job's `publish` when it is left out: `false` for a draft-by-default kind or a
+  draft mode. WordPress keeps its job option `publish` at `true` for every source, and ignores this field;
+- `warning`: the warning a job carries when it publishes with a template that has neither a `source.filter` nor
+  `rules.missing`, not dismissed; `null` when the source has no guard;
+- `warningWithAlternative`: the warning a job carries when it publishes and runs `rules.missing: { "action":
+  "unpublish" }`, its template's `source.filter` being `filter` as the wizard inserted it (recorded beside the saved
+  template). When `filter` is `null` the template has no `source.filter` and no record of one (an inline template):
+  a guard without a filter is never guarded by a template without one, so a draft mode still warns. `null` when the
+  alternative guards the job, or when there is no guard;
+- `warningWithRecordedFilter`: the same job, its template's `source.filter` being `status = 'published'` recorded as
+  the wizard's: a filter that is no guard's own never guards the job, so this is always `warning`. For a draft mode
+  it pins that a guard without a filter carries nothing (on WordPress, `carries()` refuses an empty guard).
+
+Every guard's warning goes away when the job doesn't publish or the warning was dismissed for its template; the file
+doesn't repeat those cases. The script calls the engine's `guardKeyOf`, `publishGuardOf`, `publishDefaultOf` and
+`publishingOf` (`plugin/publish-guards.ts`, EmDash 0.12.0) on a source row of each case. On WordPress the template is
+the job's (`PublishWarnings::forJob()` with a post target and the job option `publish` on), and the inserted filter
+may follow a filter the wizard kept (`carries()`).
+
 ### `slug-cases.json`
 
 An array of `{ slug, input?, entry, output | error, action?, change? }`, one value each (`template-format.md` §1,
@@ -473,13 +522,13 @@ An array of `{ input, output }`, one `image` or `file` mapping value each (`temp
 - `output`: one of
   - `{ url, key }`: the media request, with the normalised URL and the media map key (`u` plus the SHA-256 of the URL
     in hex for text, `a` plus the SHA-256 of the attachment's `id` in hex for an attachment), and an attachment's
-    `expiresAt` and `refresh` when it has them (Wave 3);
+    `expiresAt` and `refresh` when it has them (Wave 3), and `auth` when it is exactly `"source"` (Wave 7);
   - `{ empty: true }`: the field is empty;
   - `{ error: { code } }`: the record's error for the field (`not_scalar`, `invalid_media_url`).
 
 One case (Wave 3) is `{ html, output: { images } }` instead: the HTML of a `portableText` mapping with
 `format: "html"`, and its distinct images in document order, each `{ url, key, alt }` with `expiresAt` and `refresh`
-when set. An `<img>` with a valid `data-flux-attachment-id` is one image per id, whatever its signed URL, keyed `a`
+when set, and `auth: "source"` for an image with `data-flux-attachment-auth="source"` (Wave 7). An `<img>` with a valid `data-flux-attachment-id` is one image per id, whatever its signed URL, keyed `a`
 plus the SHA-256 of the id; any other is keyed by its URL (`u` plus the SHA-256), and a `data-flux-attachment-ref`
 without an id counts for nothing. What is stored keeps no `data-flux-*` attribute: EmDash's Portable Text has none
 (the script checks it), and WordPress strips them from the post content.
@@ -492,6 +541,12 @@ The readings worth knowing: the rest of a list after its first attachment is ign
 without `id` fail `not_scalar`; an attachment's blank `url` fails `invalid_media_url` instead of being empty; an `id`'s
 length counts code points, so 200 emoji are accepted and 201 ASCII characters are not; an optional key of the
 wrong type is ignored, not refused; and a `refresh` of 501 characters fails `not_scalar`, as a bad `id` does.
+
+Wave 7 (`template-format.md` §12.3) adds three inputs, generated once the engine keeps `auth`: `{ id: "a1", url:
+"https://pim.example.com/f.jpg", auth: "source" }`, giving `{ url, key, auth: "source" }`; the same with `auth: true`,
+giving `{ url, key }` without `auth`; and, in the HTML case, `<img data-flux-attachment-id="a2"
+data-flux-attachment-auth="source" src="https://pim.example.com/g.jpg">`, whose image has `auth: "source"`. When the
+core asks for a header and where it sends it are `download-auth/`'s (its `README.md`).
 
 ### `children-cases.json`
 

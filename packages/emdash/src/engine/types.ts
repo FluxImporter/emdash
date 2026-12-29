@@ -1,6 +1,7 @@
 import type { MediaFetcher } from "../sources/media-fetch.js";
 import type { TemplateSource } from "../sources/reader.js";
 import type { Change, PlanAction } from "./diff.js";
+import type { HeaderCall } from "./download-auth.js";
 import type { ContentPort, KvCollection, LookupPort, MediaPort, SourcePort } from "./ports.js";
 import type { RefreshCall } from "./refresh.js";
 import type { TaxonomySnapshot, Template } from "./template.js";
@@ -677,6 +678,12 @@ export interface EngineDeps {
 	 * refreshes an expiring attachment link (`engine/refresh.ts`).
 	 */
 	attachmentRefresh?: (sourceId: string) => Promise<RefreshCall | null>;
+	/**
+	 * Wave 7: the download header call of a source's provider (`SourceProvider.downloadHeaders`,
+	 * with the source's config, secrets, token sources and context), or null when it has none.
+	 * Absent: no download carries a header (`engine/download-auth.ts`).
+	 */
+	downloadAuth?: (sourceId: string) => Promise<HeaderCall | null>;
 }
 
 /** A record row's own fields: what a decision fills in, the key fields and `updatedAt` left out. */

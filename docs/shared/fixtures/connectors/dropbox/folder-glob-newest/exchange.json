@@ -1,0 +1,133 @@
+{
+	"config": {
+		"path": "/Exports/stock-*.csv"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": [
+			{
+				"token": "test-dropbox-token"
+			}
+		]
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "api.dropboxapi.com",
+			"path": "/2/files/list_folder",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"content-type": "application/json"
+			},
+			"body": {
+				"path": "/Exports",
+				"recursive": false,
+				"include_deleted": false
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"entries": [
+						{
+							".tag": "file",
+							"name": "stock-z.csv",
+							"id": "id:test-stock-z-csv",
+							"path_lower": "/exports/stock-z.csv",
+							"path_display": "/Exports/stock-z.csv",
+							"client_modified": "2026-12-30T06:00:00.000Z",
+							"server_modified": "2026-12-30T06:00:00.000Z",
+							"rev": "0160a1b2c3d4e5f60",
+							"size": 20,
+							"is_downloadable": true,
+							"content_hash": "b58410b5c275168ffa5d0729e4ae4503202a14566aff8ef5cd7c1d143f0b1e69"
+						},
+						{
+							".tag": "file",
+							"name": "stock-a.csv",
+							"id": "id:test-stock-a-csv",
+							"path_lower": "/exports/stock-a.csv",
+							"path_display": "/Exports/stock-a.csv",
+							"client_modified": "2026-12-31T16:04:05.000Z",
+							"server_modified": "2026-12-31T16:04:05.000Z",
+							"rev": "0160a1b2c3d4e5f60",
+							"size": 20,
+							"is_downloadable": true,
+							"content_hash": "b58410b5c275168ffa5d0729e4ae4503202a14566aff8ef5cd7c1d143f0b1e69"
+						},
+						{
+							".tag": "file",
+							"name": "stock-b.csv",
+							"id": "id:test-stock-b-csv",
+							"path_lower": "/exports/stock-b.csv",
+							"path_display": "/Exports/stock-b.csv",
+							"client_modified": "2026-12-31T16:04:05.000Z",
+							"server_modified": "2026-12-31T16:04:05.000Z",
+							"rev": "0160a1b2c3d4e5f60",
+							"size": 20,
+							"is_downloadable": true,
+							"content_hash": "b58410b5c275168ffa5d0729e4ae4503202a14566aff8ef5cd7c1d143f0b1e69"
+						},
+						{
+							".tag": "file",
+							"name": "notes.txt",
+							"id": "id:test-notes-txt",
+							"path_lower": "/exports/notes.txt",
+							"path_display": "/Exports/notes.txt",
+							"client_modified": "2026-12-31T20:00:00.000Z",
+							"server_modified": "2026-12-31T20:00:00.000Z",
+							"rev": "0160a1b2c3d4e5f60",
+							"size": 6,
+							"is_downloadable": true,
+							"content_hash": "444e0fffbd825e9610ff5b199485707a0c895339ae80c15cc8a8aee41b106fda"
+						},
+						{
+							".tag": "folder",
+							"name": "stock-old.csv",
+							"id": "id:test-folder-stock-old-csv",
+							"path_lower": "/exports/stock-old.csv",
+							"path_display": "/Exports/stock-old.csv"
+						},
+						{
+							".tag": "file",
+							"name": "stock-live.csv",
+							"id": "id:test-stock-live-csv",
+							"path_lower": "/exports/stock-live.csv",
+							"path_display": "/Exports/stock-live.csv",
+							"client_modified": "2026-12-31T20:00:00.000Z",
+							"server_modified": "2026-12-31T20:00:00.000Z",
+							"rev": "0160a1b2c3d4e5f60",
+							"size": 20,
+							"is_downloadable": false,
+							"content_hash": "b58410b5c275168ffa5d0729e4ae4503202a14566aff8ef5cd7c1d143f0b1e69"
+						}
+					],
+					"cursor": "test-cursor-end",
+					"has_more": false
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "content.dropboxapi.com",
+			"path": "/2/files/download",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"dropbox-api-arg": "{\"path\":\"/exports/stock-b.csv\"}"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/csv",
+					"content-length": "20"
+				},
+				"bodyFile": "object.bin"
+			}
+		}
+	]
+}

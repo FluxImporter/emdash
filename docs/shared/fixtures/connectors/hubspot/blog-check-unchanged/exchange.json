@@ -1,0 +1,54 @@
+{
+	"config": {},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"previous": {
+		"at": "2026-12-01T06:00:00.000Z",
+		"sha256": "9d5ed678fe57bcca610140957afab571d2e4f5a1c2b3d4e5f60718293a4b5c6d",
+		"state": {
+			"mode": "blog",
+			"updated": "2026-11-22T10:15:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z"
+		}
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/cms/v3/blogs/posts",
+			"query": [
+				[
+					"limit",
+					"1"
+				],
+				[
+					"state",
+					"PUBLISHED"
+				],
+				[
+					"archived",
+					"false"
+				],
+				[
+					"updatedAfter",
+					"2026-11-22T10:15:00.000Z"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"total": 0,
+					"results": []
+				}
+			}
+		}
+	]
+}

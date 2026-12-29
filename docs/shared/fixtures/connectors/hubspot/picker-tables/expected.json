@@ -1,0 +1,16 @@
+{
+	"items": [
+		{
+			"value": "offices",
+			"label": "Offices"
+		},
+		{
+			"value": "team_members",
+			"label": "team_members"
+		},
+		{
+			"value": "events",
+			"label": "Events"
+		}
+	]
+}

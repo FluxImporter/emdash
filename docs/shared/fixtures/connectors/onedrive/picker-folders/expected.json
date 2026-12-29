@@ -1,0 +1,12 @@
+{
+	"items": [
+		{
+			"value": "/Exports/*",
+			"label": "Exports"
+		},
+		{
+			"value": "/Price lists/*",
+			"label": "Price lists"
+		}
+	]
+}

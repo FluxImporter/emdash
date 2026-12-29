@@ -4,6 +4,8 @@
  * record is tried and every error collected first; terms are created only after that, in a real
  * run, so a record that fails a lookup creates nothing.
  */
+
+import type { DownloadAuthoriser } from "./download-auth.js";
 import type {
 	LinkRequests,
 	ResolvedItem,
@@ -175,6 +177,11 @@ export class LookupCache {
 	 * can't refresh (an upload, a dry run, a source whose provider doesn't). `runBatch` sets it.
 	 */
 	refresher: AttachmentRefresher | null = null;
+	/**
+	 * Download headers for attachments with `auth: "source"` (Wave 7, `batchAuthoriser`); null
+	 * outside a batch (no download asks). `runBatch` sets it.
+	 */
+	authoriser: DownloadAuthoriser | null = null;
 
 	/** `budget`: the batch should end after the record that brings `spent` to this. */
 	constructor(

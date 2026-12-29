@@ -177,6 +177,48 @@ const never = (signal: AbortSignal) =>
 	);
 
 describe("createMediaFetcher", () => {
+	it("sends the source's header to the first origin only, and never adds it back (Wave 7)", async () => {
+		const { media, seen } = fetcher(async (url) => {
+			if (url === "https://pim.test/a") {
+				return new Response(null, { status: 302, headers: { location: "/b" } });
+			}
+			if (url === "https://pim.test/b") {
+				return new Response(null, { status: 302, headers: { location: "https://cdn.test/c" } });
+			}
+			if (url === "https://cdn.test/c") {
+				return new Response(null, { status: 302, headers: { location: "https://pim.test/d.png" } });
+			}
+			return new Response(PNG, { headers: { "content-type": "image/png" } });
+		});
+		const header = "Bearer test-download-token-1";
+		await media.fetch("https://pim.test/a", options({ authorization: header }));
+		expect(seen.map((s) => [s.url, s.headers.get("authorization")])).toEqual([
+			["https://pim.test/a", header],
+			["https://pim.test/b", header],
+			["https://cdn.test/c", null],
+			["https://pim.test/d.png", null],
+		]);
+	});
+
+	it("tells the origin of the request that got the final status (Wave 7)", async () => {
+		const { media } = fetcher(async (url) =>
+			url.startsWith("https://pim.test/")
+				? new Response(null, { status: 302, headers: { location: "https://CDN.test:443/x" } })
+				: new Response("no", { status: 401 }),
+		);
+		const error = (await media
+			.fetch("https://pim.test/a", options({ authorization: "Bearer test-download-token-1" }))
+			.catch((e: unknown) => e)) as MediaError;
+		expect(error).toMatchObject({ code: "media_http_error", status: 401 });
+		expect(error.finalOrigin).toBe("https://cdn.test");
+		expect(error.message).not.toContain("test-download-token");
+		const direct = fetcher(async () => new Response("no", { status: 401 }));
+		const same = (await direct.media
+			.fetch("https://pim.test:8443/a", options())
+			.catch((e: unknown) => e)) as MediaError;
+		expect(same.finalOrigin).toBe("https://pim.test:8443");
+	});
+
 	it("downloads the body with Accept for the kind, and reports the URL after redirects", async () => {
 		const { media, seen } = fetcher(async (url) =>
 			url.endsWith("/old.png")

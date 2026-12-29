@@ -1,0 +1,66 @@
+{
+	"config": {
+		"path": "/Exports/Stock.csv"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": [
+			{
+				"token": "test-dropbox-token"
+			}
+		]
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "api.dropboxapi.com",
+			"path": "/2/files/get_metadata",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"content-type": "application/json"
+			},
+			"body": {
+				"path": "/Exports/Stock.csv"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					".tag": "file",
+					"name": "Stock.csv",
+					"id": "id:test-Stock-csv",
+					"path_lower": "/exports/stock.csv",
+					"path_display": "/Exports/Stock.csv",
+					"client_modified": "2026-12-31T16:04:05.000Z",
+					"server_modified": "2026-12-31T16:04:05.000Z",
+					"rev": "0160a1b2c3d4e5f60",
+					"size": 20,
+					"is_downloadable": true,
+					"content_hash": "b58410b5c275168ffa5d0729e4ae4503202a14566aff8ef5cd7c1d143f0b1e69"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "content.dropboxapi.com",
+			"path": "/2/files/download",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"dropbox-api-arg": "{\"path\":\"/exports/stock.csv\"}"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/csv",
+					"content-length": "26"
+				},
+				"bodyFile": "object.bin"
+			}
+		}
+	]
+}

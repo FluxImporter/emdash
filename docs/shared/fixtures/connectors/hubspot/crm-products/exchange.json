@@ -1,0 +1,69 @@
+{
+	"config": {
+		"mode": "crm",
+		"objectType": "products"
+	},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/crm/v3/objects/products",
+			"query": [
+				[
+					"limit",
+					"10"
+				],
+				[
+					"archived",
+					"false"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"results": [
+						{
+							"id": "90000000001",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-11T09:00:00.000Z",
+							"archived": false,
+							"properties": {
+								"createdate": "2026-11-01T09:00:00.000Z",
+								"description": "Lamp 1",
+								"hs_lastmodifieddate": "2026-11-11T09:00:00.000Z",
+								"hs_object_id": "90000000001",
+								"name": "Lamp 1",
+								"price": "19.00"
+							}
+						},
+						{
+							"id": "90000000002",
+							"createdAt": "2026-11-02T09:00:00.000Z",
+							"updatedAt": "2026-11-12T09:00:00.000Z",
+							"archived": false,
+							"properties": {
+								"createdate": "2026-11-02T09:00:00.000Z",
+								"description": null,
+								"hs_lastmodifieddate": "2026-11-12T09:00:00.000Z",
+								"hs_object_id": "90000000002",
+								"name": "Lamp 2",
+								"price": "29.00",
+								"hs_sku": "L-2"
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}

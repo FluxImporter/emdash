@@ -1,0 +1,52 @@
+{
+	"config": {
+		"mode": "crm",
+		"objectType": "2-3465404"
+	},
+	"secrets": {
+		"token": "test-hubspot-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.hubapi.com",
+			"path": "/crm/v3/objects/2-3465404",
+			"query": [
+				[
+					"limit",
+					"10"
+				],
+				[
+					"archived",
+					"false"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-hubspot-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json;charset=utf-8"
+				},
+				"body": {
+					"results": [
+						{
+							"id": "90000000001",
+							"createdAt": "2026-11-01T09:00:00.000Z",
+							"updatedAt": "2026-11-11T09:00:00.000Z",
+							"archived": false,
+							"properties": {
+								"hs_createdate": "2026-11-01T09:00:00.000Z",
+								"hs_lastmodifieddate": "2026-11-11T09:00:00.000Z",
+								"hs_object_id": "90000000001",
+								"model": "Model 1"
+							}
+						}
+					]
+				}
+			}
+		}
+	]
+}

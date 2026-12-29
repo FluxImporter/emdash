@@ -1,0 +1,79 @@
+{
+	"preset": "odoo",
+	"variant": "blog-posts",
+	"records": [
+		{
+			"key": "1",
+			"publishedAt": {
+				"output": "2026-11-20T09:53:28.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Sierra Tarahumara"
+				},
+				"content": {
+					"output": "<p class=\"lead\">Sierra Tarahumara, popularly known as Copper Canyon is situated in Mexico. The area is a favorite destination among those seeking an adventurous vacation.</p><p>Copper Canyon is one of the six gorges in the area. Although the name suggests that the gorge might have some relevance to copper mining, this is not the case. The name is derived from the copper and green lichen covering the canyon. Copper Canyon has two climatic zones. The region features an alpine climate at the top and a subtropical climate at the lower levels. Winters are cold with frequent snowstorms at the higher altitudes. Summers are dry and hot. The capital city, Chihuahua, is a high altitude desert where weather ranges from cold winters to hot summers. The region is unique because of the various ecosystems that exist within it.</p>"
+				},
+				"excerpt": {
+					"output": "Sierra Tarahumara, popularly known as Copper Canyon is situated in Mexico. The area is a favorite destination among those seeking an adventurous vacation. Copper Canyon is one of the six gorges in the..."
+				},
+				"author": {
+					"output": "YourCompany, Mitchell Admin"
+				},
+				"source_url": {
+					"output": "https://odoo.example.com/blog/travel-1/sierra-tarahumara-1"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"adventure"
+							]
+						},
+						{
+							"path": [
+								"hotels"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "2",
+			"publishedAt": {
+				"output": "2026-12-27T09:53:28.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Maui helicopter tours"
+				},
+				"content": {
+					"output": "<p class=\"lead\">Maui helicopter tours are a great way to see the island from a different perspective and have a fun adventure. If you have never been on a helicopter before, this is a great place to do it.</p><p>You will see all the beauty that Maui has to offer and can have a great time for the entire family. Tours are not too expensive and last from forty five minutes to over an hour. You can see places that are typically inaccessible with Maui helicopter tours. Places that are not available by foot or vehicle can be seen by air. Breathtaking sights await those who are up for some fun Maui helicopter tours. If you will be staying on the island for a considerable amount of time, you may want to think about doing multiple Maui helicopter tours.</p>"
+				},
+				"excerpt": {
+					"output": "Maui helicopter tours are a great way to see the island from a different perspective and have a fun adventure. If you have never been on a helicopter before, this is a great place to do it. You will s..."
+				},
+				"author": {
+					"output": "YourCompany, Mitchell Admin"
+				},
+				"source_url": {
+					"output": "https://odoo.example.com/blog/travel-1/maui-helicopter-tours-2"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"adventure"
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

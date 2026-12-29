@@ -1,0 +1,823 @@
+{
+	"config": {
+		"url": "https://odoo.example.com"
+	},
+	"secrets": {
+		"apiKey": "test-odoo-key"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "odoo.example.com",
+			"path": "/web/version",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"version_info": [
+						19,
+						0,
+						0,
+						"final",
+						0,
+						""
+					],
+					"version": "19.0-20261203"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/fields_get",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"attributes": [
+					"type",
+					"relation"
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"name": {
+						"type": "char"
+					},
+					"create_date": {
+						"type": "datetime"
+					},
+					"write_date": {
+						"type": "datetime"
+					},
+					"id": {
+						"type": "integer"
+					},
+					"is_published": {
+						"type": "boolean"
+					},
+					"website_published": {
+						"type": "boolean"
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_count",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": 101
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				],
+				"fields": [
+					"write_date"
+				],
+				"limit": 1,
+				"order": "write_date desc"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 1,
+						"write_date": "2026-11-20 09:00:00"
+					}
+				]
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				],
+				"fields": [
+					"name",
+					"create_date",
+					"write_date"
+				],
+				"limit": 100,
+				"order": "id asc",
+				"context": {
+					"bin_size": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 1,
+						"name": "Item 1",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 2,
+						"name": "Item 2",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 3,
+						"name": "Item 3",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 4,
+						"name": "Item 4",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 5,
+						"name": "Item 5",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 6,
+						"name": "Item 6",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 7,
+						"name": "Item 7",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 8,
+						"name": "Item 8",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 9,
+						"name": "Item 9",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 10,
+						"name": "Item 10",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 11,
+						"name": "Item 11",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 12,
+						"name": "Item 12",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 13,
+						"name": "Item 13",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 14,
+						"name": "Item 14",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 15,
+						"name": "Item 15",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 16,
+						"name": "Item 16",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 17,
+						"name": "Item 17",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 18,
+						"name": "Item 18",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 19,
+						"name": "Item 19",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 20,
+						"name": "Item 20",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 21,
+						"name": "Item 21",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 22,
+						"name": "Item 22",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 23,
+						"name": "Item 23",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 24,
+						"name": "Item 24",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 25,
+						"name": "Item 25",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 26,
+						"name": "Item 26",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 27,
+						"name": "Item 27",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 28,
+						"name": "Item 28",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 29,
+						"name": "Item 29",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 30,
+						"name": "Item 30",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 31,
+						"name": "Item 31",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 32,
+						"name": "Item 32",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 33,
+						"name": "Item 33",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 34,
+						"name": "Item 34",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 35,
+						"name": "Item 35",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 36,
+						"name": "Item 36",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 37,
+						"name": "Item 37",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 38,
+						"name": "Item 38",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 39,
+						"name": "Item 39",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 40,
+						"name": "Item 40",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 41,
+						"name": "Item 41",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 42,
+						"name": "Item 42",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 43,
+						"name": "Item 43",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 44,
+						"name": "Item 44",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 45,
+						"name": "Item 45",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 46,
+						"name": "Item 46",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 47,
+						"name": "Item 47",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 48,
+						"name": "Item 48",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 49,
+						"name": "Item 49",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 50,
+						"name": "Item 50",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 51,
+						"name": "Item 51",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 52,
+						"name": "Item 52",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 53,
+						"name": "Item 53",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 54,
+						"name": "Item 54",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 55,
+						"name": "Item 55",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 56,
+						"name": "Item 56",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 57,
+						"name": "Item 57",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 58,
+						"name": "Item 58",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 59,
+						"name": "Item 59",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 60,
+						"name": "Item 60",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 61,
+						"name": "Item 61",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 62,
+						"name": "Item 62",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 63,
+						"name": "Item 63",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 64,
+						"name": "Item 64",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 65,
+						"name": "Item 65",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 66,
+						"name": "Item 66",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 67,
+						"name": "Item 67",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 68,
+						"name": "Item 68",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 69,
+						"name": "Item 69",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 70,
+						"name": "Item 70",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 71,
+						"name": "Item 71",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 72,
+						"name": "Item 72",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 73,
+						"name": "Item 73",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 74,
+						"name": "Item 74",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 75,
+						"name": "Item 75",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 76,
+						"name": "Item 76",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 77,
+						"name": "Item 77",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 78,
+						"name": "Item 78",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 79,
+						"name": "Item 79",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 80,
+						"name": "Item 80",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 81,
+						"name": "Item 81",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 82,
+						"name": "Item 82",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 83,
+						"name": "Item 83",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 84,
+						"name": "Item 84",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 85,
+						"name": "Item 85",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 86,
+						"name": "Item 86",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 87,
+						"name": "Item 87",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 88,
+						"name": "Item 88",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 89,
+						"name": "Item 89",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 90,
+						"name": "Item 90",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 91,
+						"name": "Item 91",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 92,
+						"name": "Item 92",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 93,
+						"name": "Item 93",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 94,
+						"name": "Item 94",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 95,
+						"name": "Item 95",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 96,
+						"name": "Item 96",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 97,
+						"name": "Item 97",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 98,
+						"name": "Item 98",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 99,
+						"name": "Item 99",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 100,
+						"name": "Item 100",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					}
+				]
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					],
+					[
+						"id",
+						">",
+						100
+					]
+				],
+				"fields": [
+					"name",
+					"create_date",
+					"write_date"
+				],
+				"limit": 100,
+				"order": "id asc",
+				"context": {
+					"bin_size": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 101,
+						"name": "Item 101",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					}
+				]
+			}
+		}
+	]
+}

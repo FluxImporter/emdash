@@ -1,0 +1,20 @@
+{
+	"items": [
+		{
+			"value": "accessories",
+			"label": "Accessories"
+		},
+		{
+			"value": "camcorders",
+			"label": "Camcorders"
+		},
+		{
+			"value": "clothing",
+			"label": "Clothing"
+		},
+		{
+			"value": "digital_cameras",
+			"label": "Digital cameras"
+		}
+	]
+}

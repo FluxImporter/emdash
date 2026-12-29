@@ -1,0 +1,43 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"auth": "basic",
+		"username": "editor"
+	},
+	"secrets": {
+		"password": "test-drupal-wrong-password"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"picker": "pro/drupal/bundles",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi",
+			"query": [],
+			"headers": {
+				"authorization": "Basic ZWRpdG9yOnRlc3QtZHJ1cGFsLXdyb25nLXBhc3N3b3Jk"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [],
+					"links": {
+						"node--article": {
+							"href": "https://cms.example.com/jsonapi/node/article"
+						},
+						"node--landing": {
+							"href": "https://cms.example.com/jsonapi/node/landing"
+						},
+						"node--page": {
+							"href": "https://cms.example.com/jsonapi/node/page"
+						}
+					}
+				}
+			}
+		}
+	]
+}

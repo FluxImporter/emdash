@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
 import { describe, expect, it } from "vitest";
 import { csvCell } from "../../src/engine/log.js";
 import {
@@ -36,6 +37,7 @@ const fixtures = new URL("../../../../docs/shared/fixtures/", import.meta.url);
 const presets = new URL("../../../../docs/shared/presets/", import.meta.url);
 const connectors = fileURLToPath(new URL("connectors/", fixtures));
 const oauth = fileURLToPath(new URL("oauth/", fixtures));
+const downloadAuth = fileURLToPath(new URL("download-auth/", fixtures));
 
 /** `--check` with another connectors folder: its exit code and what it wrote to stderr. */
 function checkConnectors(dir: string): Promise<{ code: number; stderr: string }> {
@@ -48,6 +50,14 @@ function checkConnectors(dir: string): Promise<{ code: number; stderr: string }>
 /** `--check` with another oauth folder: its exit code and what it wrote to stderr. */
 function checkOAuth(dir: string): Promise<{ code: number; stderr: string }> {
 	return promisify(execFile)(process.execPath, [script, "--check", "--oauth", dir]).then(
+		() => ({ code: 0, stderr: "" }),
+		(e: { code: number; stderr: string }) => e,
+	);
+}
+
+/** `--check` with another download-auth folder: its exit code and what it wrote to stderr. */
+function checkDownloadAuth(dir: string): Promise<{ code: number; stderr: string }> {
+	return promisify(execFile)(process.execPath, [script, "--check", "--download-auth", dir]).then(
 		() => ({ code: 0, stderr: "" }),
 		(e: { code: number; stderr: string }) => e,
 	);
@@ -85,6 +95,19 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 			expect(run.stderr).toContain(
 				'variants[0].template.fields.teaser: "teaser" is not a role in roles',
 			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check when html-attributes.json isn't a list of cases", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "connectors-"));
+		try {
+			cpSync(connectors, dir, { recursive: true });
+			writeFileSync(join(dir, "html-attributes.json"), '[{ "name": "a", "html": "<p>" }]');
+			const run = await checkConnectors(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain("html-attributes.json: not a list of { name, html, expected }");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -163,6 +186,66 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 			const run = await checkOAuth(dir);
 			expect(run.code).toBe(1);
 			expect(run.stderr).toContain("callback/ok.json: not valid JSON");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when a download-auth authorization isn't a test value", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "download-auth-"));
+		try {
+			const cases = JSON.parse(readFileSync(join(downloadAuth, "cases.json"), "utf8"));
+			cases.find(
+				(c: DownloadAuthCase) => c.name === "hook-null",
+			).expected.requests[0].authorization = "Bearer real";
+			writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+			const run = await checkDownloadAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(
+				`the case "hook-null" has an authorization that isn't a test value`,
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when two download-auth cases share a name", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "download-auth-"));
+		try {
+			const cases = JSON.parse(readFileSync(join(downloadAuth, "cases.json"), "utf8"));
+			cases[1].name = cases[0].name;
+			writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+			const run = await checkDownloadAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(`the case "same-origin-sent" is named twice`);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when a download-auth hook entry has no fresh", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "download-auth-"));
+		try {
+			const cases = JSON.parse(readFileSync(join(downloadAuth, "cases.json"), "utf8"));
+			delete cases.find((c: DownloadAuthCase) => c.name === "hook-null").hook[0].fresh;
+			writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+			const run = await checkDownloadAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(`the case "hook-null" has a hook entry without a boolean fresh`);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when a download-auth hook answer is of an unknown kind", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "download-auth-"));
+		try {
+			const cases = JSON.parse(readFileSync(join(downloadAuth, "cases.json"), "utf8"));
+			cases.find((c: DownloadAuthCase) => c.name === "hook-null").hook[0].answer = "deadline";
+			writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+			const run = await checkDownloadAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(`the case "hook-null" has a hook answer that isn't an object`);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -1264,6 +1347,141 @@ describe("connectors/ (Wave 5: Shopify, WooCommerce)", () => {
 	});
 });
 
+type DownloadAuthCase = {
+	name: string;
+	attachments: { id: string; url: string; auth?: unknown; html?: true }[];
+	job?: { kind: "source" | "upload" | "url"; dryRun?: true; feedSource?: true };
+	hook?: { origin: string; fresh: boolean; answer: unknown }[];
+	refresh?: unknown[];
+	responses: { url: string; status: number; location?: string }[];
+	now: string;
+	expected: {
+		requests: { url: string; authorization: string | null }[];
+		hookCalls: number;
+		refreshCalls?: number;
+		fields: { id: string; messageIncludes?: string; messageExcludes?: string }[];
+	};
+};
+
+const DOWNLOAD_AUTH_CASES = [
+	"same-origin-sent",
+	"other-origin-asks-provider-null",
+	"cached-per-origin",
+	"two-origins-two-calls",
+	"redirect-same-origin-keeps",
+	"redirect-cross-origin-drops",
+	"redirect-back-not-readded",
+	"401-asks-again-once",
+	"401-twice-fails",
+	"401-reask-once-per-origin",
+	"403-not-retried",
+	"hook-null",
+	"hook-throws",
+	"hook-throws-cached",
+	"token-waiting-defers",
+	"token-deadline-defers",
+	"bad-value-crlf",
+	"bad-value-too-long",
+	"bad-value-not-string",
+	"expires-soon-asks-again",
+	"no-hook",
+	"upload-job",
+	"dry-run",
+	"hit-no-call",
+	"refresh-then-auth",
+	"401-header-then-refresh",
+	"feed-source-asked",
+	"cap-50",
+	"message-fixed-text",
+	"html-image-auth",
+	"auth-true-ignored",
+	"token-expired-refreshes",
+	"token-expired-refreshes-default-budget",
+	"token-too-late-defers",
+	"401-after-cross-origin-redirect",
+	"401-refused-refresh-same-origin",
+	"401-fresh-throws-refuses",
+	"401-fresh-null-refuses",
+	"401-header-then-refresh-fails",
+	"bad-value-non-ascii",
+	"redirect-downgrade-drops",
+	"refresh-hit-conditional",
+	"403-then-refresh",
+	"403-then-refresh-404",
+	"404-expired-sentence",
+	"expires-at-malformed",
+	"cap-then-fresh-refuses",
+	"no-hook-401",
+	"url-source-job",
+	"token-fresh-call-media-deadline",
+	"token-busy-message-not-kept",
+	"refused-origin-early-refresh",
+];
+
+describe("download-auth/ (Wave 7: authenticated media downloads)", () => {
+	const cases: DownloadAuthCase[] = JSON.parse(
+		readFileSync(join(downloadAuth, "cases.json"), "utf8"),
+	);
+
+	it("holds the listed cases, in order", () => {
+		expect(cases.map((c) => c.name)).toEqual(DOWNLOAD_AUTH_CASES);
+	});
+
+	it("each case is consistent: requests follow the responses, calls within the answers, a field per attachment", () => {
+		for (const c of cases) {
+			expect(
+				c.expected.requests.map((r) => r.url),
+				c.name,
+			).toEqual(c.responses.map((r) => r.url));
+			expect(c.expected.hookCalls, c.name).toBeLessThanOrEqual(c.hook?.length ?? 0);
+			expect(c.expected.refreshCalls ?? 0, c.name).toBeLessThanOrEqual(c.refresh?.length ?? 0);
+			expect(
+				c.expected.fields.map((f) => f.id),
+				c.name,
+			).toEqual(c.job?.dryRun ? [] : c.attachments.map((a) => a.id));
+			for (const h of c.hook ?? []) expect(new URL(h.origin).origin, c.name).toBe(h.origin);
+		}
+	});
+
+	it("bad-value-too-long sends 8,192 characters and refuses 8,193", () => {
+		const c = cases.find((x) => x.name === "bad-value-too-long");
+		const lengths = c?.hook?.map(
+			(h) => (h.answer as { authorization: string }).authorization.length,
+		);
+		expect(lengths).toEqual([8193, 8192]);
+		expect(c?.expected.requests.map((r) => r.authorization?.length ?? null)).toEqual([null, 8192]);
+	});
+
+	it("every re-ask is fresh: a fresh entry follows an answer for the same origin", () => {
+		for (const c of cases) {
+			for (const [i, h] of (c.hook ?? []).entries()) {
+				if (h.fresh)
+					expect(
+						c.hook?.slice(0, i).some((p) => p.origin === h.origin),
+						c.name,
+					).toBe(true);
+			}
+		}
+	});
+
+	it("a failed field never shows the expired-link sentence beside the credentials one", () => {
+		for (const c of cases) {
+			for (const f of c.expected.fields) {
+				if (f.messageIncludes?.startsWith("This file needs the source's credentials")) {
+					expect(f.messageExcludes, `${c.name} ${f.id}`).toBe("may have expired");
+				}
+			}
+		}
+	});
+
+	it("cap-50 asks 50 origins and downloads the 51st without a header", () => {
+		const c = cases.find((x) => x.name === "cap-50");
+		expect(new Set(c?.attachments.map((a) => new URL(a.url).origin)).size).toBe(51);
+		expect(c?.expected.hookCalls).toBe(50);
+		expect(c?.expected.requests.at(-1)?.authorization).toBeNull();
+	});
+});
+
 describe("oauth/ (Wave 5: OAuth credentials)", () => {
 	it("holds the listed token and callback cases, each token case with both files", () => {
 		expect(readdirSync(join(oauth, "token")).sort()).toEqual([...OAUTH_TOKEN_CASES].sort());
@@ -2015,7 +2233,7 @@ describe("connectors/ (Wave 6: Contentful, Sanity, Strapi, Ghost)", () => {
 	});
 });
 
-/** The Wave 6 preset samples (design appendix §6.3): connector outputs, one JSON object a line. */
+/** The connector preset samples (Wave 6 §6.3, Wave 7 §7): outputs, one JSON object a line. */
 const WAVE_6_SAMPLES = [
 	"contentful-blog",
 	"contentful-custom",
@@ -2028,6 +2246,13 @@ const WAVE_6_SAMPLES = [
 	"ghost-pages",
 	"ghost-members-hidden",
 	"ghost-single-public-tag",
+	"akeneo-products",
+	"webflow-items",
+	"drupal-nodes",
+	"hubspot-blog-posts",
+	"odoo-products",
+	"odoo-blog-posts",
+	"odoo-events",
 	"not-a-cms",
 ];
 
@@ -2052,7 +2277,79 @@ const presetFile = (id: string) =>
 		variants: { template: { fields: Record<string, { expr?: string; from?: string }> } }[];
 	};
 
-describe("presets/ (Wave 6: Contentful, Sanity, Strapi, Ghost samples)", () => {
+/** The Wave 7 Webflow cases `connectors/README.md` lists. */
+const WEBFLOW_CASES = [
+	"live-items",
+	"live-draft-changes",
+	"paging-offset",
+	"paging-exact-hundred",
+	"all-field-types",
+	"option-names",
+	"references",
+	"multi-image",
+	"rich-text",
+	"html-data-flux-stripped",
+	"plain-text-data-flux-stripped",
+	"locale-id",
+	"eu-region",
+	"us-token-on-eu",
+	"total-absent-check",
+	"check-unchanged",
+	"check-changed",
+	"full-due",
+	"token-refused",
+	"collection-missing",
+	"bad-request",
+	"rate-limited",
+	"paced-one-per-second",
+	"picker-sites",
+	"picker-collections",
+	"picker-locales",
+];
+
+describe("connectors/ (Wave 7: Webflow)", () => {
+	it("webflow holds the listed cases, each with one outcome and the test token", () => {
+		expect(readdirSync(join(connectors, "webflow")).sort()).toEqual([...WEBFLOW_CASES].sort());
+		for (const name of WEBFLOW_CASES) {
+			const files = readdirSync(join(connectors, "webflow", name)).sort();
+			const outcome = files.includes("expected.jsonl")
+				? ["exchange.json", "expected.jsonl", "expected.state.json"]
+				: ["exchange.json", "expected.json"];
+			expect(files, name).toEqual(outcome);
+			const exchange = readExchange("webflow", name);
+			expect(exchange.secrets, name).toEqual({ token: "test-webflow-token" });
+			for (const r of exchange.requests) {
+				expect(r.headers?.authorization, name).toBe("Bearer test-webflow-token");
+				expect(r.host, name).toBe(
+					exchange.config.region === "eu" ? "api.eu.webflow.com" : "api.webflow.com",
+				);
+			}
+		}
+	});
+
+	it("reads the live list only, and writes every record as not a draft", () => {
+		for (const name of WEBFLOW_CASES) {
+			const exchange = readExchange("webflow", name);
+			expect(exchange.config, name).not.toHaveProperty("items");
+			for (const r of exchange.requests) {
+				expect(r.path, name).not.toMatch(/\/items$/);
+			}
+			for (const record of readRecords("webflow", name) as { isDraft: unknown }[]) {
+				expect(record.isDraft, name).toBe(false);
+			}
+		}
+		const changed = join(connectors, "webflow", "live-draft-changes", "exchange.json");
+		expect(readFileSync(changed, "utf8")).toMatch(/"isDraft": true/);
+	});
+
+	it("html-data-flux-stripped neutralises every data-flux-* attribute name", () => {
+		const dir = join(connectors, "webflow", "html-data-flux-stripped");
+		expect(readFileSync(join(dir, "exchange.json"), "utf8")).toMatch(/data-flux-/i);
+		expect(readFileSync(join(dir, "expected.jsonl"), "utf8")).toMatch(/data-flux&#45;/i);
+	});
+});
+
+describe("presets/ (Contentful, Sanity, Strapi, Ghost, HubSpot samples)", () => {
 	it("holds the listed .jsonl samples, each with its expected file", () => {
 		const names = readdirSync(new URL("presets/", fixtures));
 		const samples = names.filter((n) => n.endsWith(".jsonl")).map((n) => n.replace(/\.jsonl$/, ""));
@@ -2061,6 +2358,7 @@ describe("presets/ (Wave 6: Contentful, Sanity, Strapi, Ghost samples)", () => {
 		for (const name of WAVE_6_SAMPLES.filter((n) => n !== "not-a-cms")) {
 			const expected = readSample(name) as SampleExpected;
 			expect(expected.preset, name).toBe(name.split("-")[0]);
+			if (expected.preset === "odoo") expect(expected.variant).toBe(name.slice("odoo-".length));
 			expect(expected.records?.length, name).toBeGreaterThan(0);
 		}
 	});
@@ -2111,9 +2409,19 @@ describe("presets/ (Wave 6: Contentful, Sanity, Strapi, Ghost samples)", () => {
 		}
 	});
 
-	it("not-a-cms gives PRESET_NO_MATCH for each of the four", () => {
+	it("not-a-cms gives PRESET_NO_MATCH for each preset", () => {
 		expect(readSample("not-a-cms")).toEqual(
-			["contentful", "sanity", "strapi", "ghost"].map((preset) => ({
+			[
+				"contentful",
+				"sanity",
+				"strapi",
+				"ghost",
+				"akeneo",
+				"webflow",
+				"drupal",
+				"hubspot",
+				"odoo",
+			].map((preset) => ({
 				preset,
 				error: "PRESET_NO_MATCH",
 			})),
@@ -2589,4 +2897,150 @@ describe("push/ (Wave 5: webhook push)", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	}, 60_000);
+});
+
+const ODOO_CASES = [
+	"json2-products",
+	"json2-database-header",
+	"jsonrpc-18-products",
+	"jsonrpc-17-products",
+	"version-15-refused",
+	"version-saas-string",
+	"database-missing-jsonrpc",
+	"paging-keyset",
+	"deleted-mid-fetch-not-skipped",
+	"fields-missing-skipped",
+	"variants-child-array",
+	"public-categories-names",
+	"product-image-public",
+	"variant-image-access",
+	"gallery-image-access",
+	"no-image",
+	"html-relative-urls",
+	"html-data-flux-stripped",
+	"plain-text-data-flux-stripped",
+	"website-url-absolute",
+	"blog-posts",
+	"events-venue",
+	"lang-fr",
+	"website-filter",
+	"is-published-fallback-field",
+	"check-unchanged",
+	"check-changed",
+	"full-due",
+	"key-refused-json2",
+	"access-denied-jsonrpc",
+	"module-missing",
+	"rate-limited",
+	"server-error-once",
+	"http-refused",
+	"http-allowed-in-development",
+	"guard-refused",
+	"redirect-refused",
+	"picker-languages",
+	"picker-websites",
+];
+
+describe("connectors/odoo (Wave 7)", () => {
+	it("holds the listed cases, each with one outcome and the test key only", () => {
+		const dir = join(connectors, "odoo");
+		expect(readdirSync(dir).sort()).toEqual([...ODOO_CASES].sort());
+		for (const name of ODOO_CASES) {
+			const files = readdirSync(join(dir, name)).sort();
+			const outcome = files.includes("expected.jsonl")
+				? ["exchange.json", "expected.jsonl", "expected.state.json"]
+				: ["exchange.json", "expected.json"];
+			expect(files, name).toEqual(outcome);
+			const exchange = JSON.parse(readFileSync(join(dir, name, "exchange.json"), "utf8"));
+			expect(exchange.secrets, name).toEqual({ apiKey: "test-odoo-key" });
+		}
+	});
+
+	it("attachment IDs hash the base URL, the model, the record, the field and its write_date", () => {
+		for (const name of ODOO_CASES) {
+			const exchange = JSON.parse(
+				readFileSync(join(connectors, "odoo", name, "exchange.json"), "utf8"),
+			) as {
+				config: { url: string };
+				requests: {
+					path: string;
+					body?: { params?: { args: unknown[] } };
+					response: { body: unknown };
+				}[];
+			};
+			const base = exchange.config.url.replace(/\/$/, "");
+			// Every record answered, by model and ID, to read each image's `write_date` from.
+			const written = new Map<string, string>();
+			for (const r of exchange.requests) {
+				const model = /\/json\/2\/([a-z.]+)\/search_read$/.exec(r.path)?.[1];
+				const rpc = r.body?.params?.args;
+				const rows = model
+					? r.response.body
+					: rpc?.[4] === "search_read"
+						? (r.response.body as { result?: unknown }).result
+						: undefined;
+				for (const row of (rows ?? []) as { id: number; write_date?: string }[]) {
+					if (row.write_date) written.set(`${model ?? rpc?.[3]}/${row.id}`, row.write_date);
+				}
+			}
+			walk(readRecords("odoo", name), (v) => {
+				if (v === null || typeof v !== "object" || !("url" in v) || !("id" in v)) return;
+				const { id, url } = v as { id: string; url: string };
+				const [, model, record, field] =
+					/\/web\/image\/([a-z.]+)\/(\d+)\/(\w+)\?download=1$/.exec(url) ?? [];
+				const writeDate = written.get(`${model}/${record}`);
+				expect(url, name).toBe(`${base}/web/image/${model}/${record}/${field}?download=1`);
+				expect(id, `${name}: ${url}`).toBe(
+					`odoo:${sha256(`${base}\n${model}\n${record}\n${field}\n${writeDate}\n`)}`,
+				);
+			});
+		}
+	});
+
+	it("no output holds a root-relative src or href", () => {
+		for (const name of ODOO_CASES) {
+			const text = JSON.stringify(readRecords("odoo", name));
+			expect(text, name).not.toMatch(/ (?:src|href)=\\"\/(?!\/)/);
+		}
+	});
+});
+
+/** connectors.md §3.3, "No forged Flux attributes": the whole rule. */
+const neutralise = (html: string) => html.replace(/(?<=[\t\n\f\r /"'])(data-flux)-/gi, "$1&#45;");
+
+/** The `data-flux-*` attributes a parser finds, template content included. */
+function fluxAttributes(html: string): string[] {
+	const found: string[] = [];
+	const visit = (node: DefaultTreeAdapterTypes.Node) => {
+		if ("attrs" in node) {
+			for (const a of node.attrs) if (a.name.startsWith("data-flux-")) found.push(a.name);
+		}
+		if ("childNodes" in node) for (const child of node.childNodes) visit(child);
+		if ("content" in node) visit(node.content);
+	};
+	visit(parseFragment(html));
+	return found;
+}
+
+describe("connectors/html-attributes.json and the Wave 7 HTML cases", () => {
+	const cases: { name: string; html: string; expected: string }[] = JSON.parse(
+		readFileSync(join(connectors, "html-attributes.json"), "utf8"),
+	);
+
+	it("each expected is the rule's output, in which a parser finds no data-flux attribute", () => {
+		for (const c of cases) {
+			expect(c.expected, c.name).toBe(neutralise(c.html));
+			expect(fluxAttributes(c.expected), c.name).toEqual([]);
+		}
+	});
+
+	it("no API connector output holds a data-flux attribute", () => {
+		for (const kind of ["odoo", "akeneo", "webflow", "drupal", "hubspot"]) {
+			for (const name of readdirSync(join(connectors, kind))) {
+				walk(readRecords(kind, name), (v) => {
+					if (typeof v === "string") expect(fluxAttributes(v), `${kind}/${name}`).toEqual([]);
+				});
+			}
+		}
+	});
 });

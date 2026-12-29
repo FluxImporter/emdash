@@ -1,0 +1,94 @@
+{
+	"config": {
+		"path": "/Exports/stock.csv"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": {
+			"kind": "oauth2-code",
+			"profile": "generic",
+			"answers": [
+				{
+					"token": "test-onedrive-token"
+				}
+			]
+		}
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "graph.microsoft.com",
+			"path": "/v1.0/me/drive/root:/Exports/stock.csv",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-onedrive-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"id": "01FLUXSTOCK0000000001",
+					"name": "stock.csv",
+					"size": 20,
+					"lastModifiedDateTime": "2026-12-31T16:04:05.000Z",
+					"eTag": "\"{86EB4C8E-D20D-46B9-AD41-CK0000000001},1\"",
+					"file": {
+						"mimeType": "text/csv"
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "graph.microsoft.com",
+			"path": "/v1.0/me/drive/items/01FLUXSTOCK0000000001",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-onedrive-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"id": "01FLUXSTOCK0000000001",
+					"name": "stock.csv",
+					"size": 20,
+					"lastModifiedDateTime": "2026-12-31T16:04:05.000Z",
+					"eTag": "\"{86EB4C8E-D20D-46B9-AD41-CK0000000001},1\"",
+					"file": {
+						"mimeType": "text/csv"
+					},
+					"@microsoft.graph.downloadUrl": "https://contoso-my.sharepoint.com/_layouts/15/download.aspx?tempauth=test-download-signature"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "contoso-my.sharepoint.com",
+			"path": "/_layouts/15/download.aspx",
+			"query": [
+				[
+					"tempauth",
+					"test-download-signature"
+				]
+			],
+			"headers": {
+				"authorization": null
+			},
+			"guarded": true,
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/csv",
+					"content-length": "26"
+				},
+				"bodyFile": "object.bin"
+			}
+		}
+	]
+}

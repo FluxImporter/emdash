@@ -1,0 +1,221 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"entityType": "media",
+		"bundle": "image"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/media/image",
+			"query": [
+				[
+					"page[limit]",
+					"1"
+				],
+				[
+					"sort",
+					"-changed"
+				],
+				[
+					"fields[media--image]",
+					"changed"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "media--image",
+							"id": "ae312240-572c-4023-b468-9e3a250cb720",
+							"attributes": {
+								"changed": "2026-11-04T08:00:00+00:00"
+							}
+						}
+					],
+					"links": {}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/media/image",
+			"query": [
+				[
+					"page[limit]",
+					"50"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "media--image",
+							"id": "ae312240-572c-4023-b468-9e3a250cb720",
+							"attributes": {
+								"drupal_internal__mid": 1,
+								"langcode": "en",
+								"status": true,
+								"name": "Warm bulb",
+								"created": "2026-11-03T08:00:00+00:00",
+								"changed": "2026-11-04T08:00:00+00:00",
+								"path": {
+									"alias": null,
+									"pid": null,
+									"langcode": "en"
+								}
+							},
+							"relationships": {
+								"bundle": {
+									"data": {
+										"type": "media_type--media_type",
+										"id": "c0426162-862d-4629-944b-57d3f269b200"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "1f25959c-6de4-4135-95d2-0de87318d498"
+									}
+								},
+								"thumbnail": {
+									"data": {
+										"type": "file--file",
+										"id": "0bf9cd32-9a6b-4988-9ee2-379e6c0699b5",
+										"meta": {
+											"alt": "A warm bulb",
+											"title": null,
+											"width": 64,
+											"height": 48
+										}
+									}
+								},
+								"field_media_image": {
+									"data": {
+										"type": "file--file",
+										"id": "0bf9cd32-9a6b-4988-9ee2-379e6c0699b5",
+										"meta": {
+											"alt": "A warm bulb",
+											"title": null,
+											"width": 64,
+											"height": 48
+										}
+									}
+								}
+							}
+						}
+					],
+					"links": {}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/media/image",
+			"query": [
+				[
+					"page[limit]",
+					"50"
+				],
+				[
+					"include",
+					"thumbnail,field_media_image"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "media--image",
+							"id": "ae312240-572c-4023-b468-9e3a250cb720",
+							"attributes": {
+								"drupal_internal__mid": 1,
+								"langcode": "en",
+								"status": true,
+								"name": "Warm bulb",
+								"created": "2026-11-03T08:00:00+00:00",
+								"changed": "2026-11-04T08:00:00+00:00",
+								"path": {
+									"alias": null,
+									"pid": null,
+									"langcode": "en"
+								}
+							},
+							"relationships": {
+								"bundle": {
+									"data": {
+										"type": "media_type--media_type",
+										"id": "c0426162-862d-4629-944b-57d3f269b200"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "1f25959c-6de4-4135-95d2-0de87318d498"
+									}
+								},
+								"thumbnail": {
+									"data": {
+										"type": "file--file",
+										"id": "0bf9cd32-9a6b-4988-9ee2-379e6c0699b5",
+										"meta": {
+											"alt": "A warm bulb",
+											"title": null,
+											"width": 64,
+											"height": 48
+										}
+									}
+								},
+								"field_media_image": {
+									"data": {
+										"type": "file--file",
+										"id": "0bf9cd32-9a6b-4988-9ee2-379e6c0699b5",
+										"meta": {
+											"alt": "A warm bulb",
+											"title": null,
+											"width": 64,
+											"height": 48
+										}
+									}
+								}
+							}
+						}
+					],
+					"included": [
+						{
+							"type": "file--file",
+							"id": "0bf9cd32-9a6b-4988-9ee2-379e6c0699b5",
+							"attributes": {
+								"filename": "bulb.png",
+								"uri": {
+									"value": "public://images/bulb.png",
+									"url": "/sites/default/files/images/bulb.png"
+								},
+								"filemime": "image/png",
+								"filesize": 161
+							}
+						}
+					],
+					"links": {}
+				}
+			}
+		}
+	]
+}

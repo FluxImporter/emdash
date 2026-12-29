@@ -1,0 +1,120 @@
+{
+	"config": {
+		"path": "/Exports/stock.csv"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": {
+			"kind": "oauth2-code",
+			"profile": "generic",
+			"answers": [
+				{
+					"token": "test-onedrive-token"
+				}
+			]
+		}
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "graph.microsoft.com",
+			"path": "/v1.0/me/drive/root:/Exports/stock.csv",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-onedrive-token"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"retry-after": "1"
+				},
+				"body": {
+					"error": {
+						"code": "activityLimitReached",
+						"message": "The request has been throttled."
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "graph.microsoft.com",
+			"path": "/v1.0/me/drive/root:/Exports/stock.csv",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-onedrive-token"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"retry-after": "2"
+				},
+				"body": {
+					"error": {
+						"code": "activityLimitReached",
+						"message": "The request has been throttled."
+					}
+				}
+			},
+			"wait": {
+				"min": 1000,
+				"max": 1000
+			}
+		},
+		{
+			"method": "GET",
+			"host": "graph.microsoft.com",
+			"path": "/v1.0/me/drive/root:/Exports/stock.csv",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-onedrive-token"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"retry-after": "3"
+				},
+				"body": {
+					"error": {
+						"code": "activityLimitReached",
+						"message": "The request has been throttled."
+					}
+				}
+			},
+			"wait": {
+				"min": 2000,
+				"max": 2000
+			}
+		},
+		{
+			"method": "GET",
+			"host": "graph.microsoft.com",
+			"path": "/v1.0/me/drive/root:/Exports/stock.csv",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-onedrive-token"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"retry-after": "1"
+				},
+				"body": {
+					"error": {
+						"code": "activityLimitReached",
+						"message": "The request has been throttled."
+					}
+				}
+			},
+			"wait": {
+				"min": 3000,
+				"max": 3000
+			}
+		}
+	]
+}

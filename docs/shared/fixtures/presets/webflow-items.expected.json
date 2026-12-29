@@ -1,0 +1,110 @@
+{
+	"preset": "webflow",
+	"variant": "items",
+	"records": [
+		{
+			"key": "66a100000000000000000001",
+			"slug": {
+				"output": "choosing-a-desk-lamp"
+			},
+			"publishedAt": {
+				"output": "2026-11-20T10:15:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Choosing a desk lamp"
+				},
+				"content": {
+					"output": "<p>Light where you work.</p><p><img src=\"https://cdn.prod.website-files.com/6650a1f0c9e1dc700a857a01/66b100000000000000000021_desk.jpg\" alt=\"Desk\"></p>"
+				},
+				"summary": {
+					"output": "What to look for in a desk lamp."
+				},
+				"image": {
+					"output": {
+						"url": "https://cdn.prod.website-files.com/6650a1f0c9e1dc700a857a01/66b100000000000000000001_lamp.jpg",
+						"key": "a705046db6a6f4ca20cb61b30147f9f3f7dcfb2186cd48250e74b22659db5a553"
+					},
+					"alt": {
+						"output": "A brass desk lamp"
+					}
+				},
+				"author": {
+					"output": [
+						"66c100000000000000000001"
+					]
+				},
+				"wp_post_status": {
+					"output": "publish"
+				}
+			}
+		},
+		{
+			"key": "66a100000000000000000002",
+			"slug": {
+				"output": "floor-lamps-and-reading"
+			},
+			"publishedAt": {
+				"output": null
+			},
+			"fields": {
+				"title": {
+					"output": "Floor lamps & reading"
+				},
+				"content": {
+					"output": "<p>Tall light for long books.</p>"
+				},
+				"summary": {
+					"output": "Tall light."
+				},
+				"image": {
+					"output": {
+						"url": "https://cdn.prod.website-files.com/6650a1f0c9e1dc700a857a01/66b100000000000000000002_side.jpg",
+						"key": "a13cfbaa032b4611316883f371b1e4da17133dba89a60bf290ccad135e3c7df0f"
+					},
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": null
+				},
+				"wp_post_status": {
+					"output": "draft"
+				}
+			}
+		},
+		{
+			"key": "66a100000000000000000003",
+			"slug": {
+				"output": "old-bulbs"
+			},
+			"publishedAt": {
+				"output": "2026-11-19T08:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Old bulbs"
+				},
+				"content": {
+					"output": "<p>No longer sold.</p>"
+				},
+				"summary": {
+					"output": null
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": null
+				},
+				"wp_post_status": {
+					"output": "draft"
+				}
+			}
+		}
+	]
+}

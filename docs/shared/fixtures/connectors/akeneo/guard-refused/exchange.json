@@ -1,0 +1,15 @@
+{
+	"config": {
+		"url": "https://169.254.169.254",
+		"clientId": "1_test-akeneo-client-id",
+		"username": "flux_test",
+		"channel": "ecommerce",
+		"locale": "en_US"
+	},
+	"secrets": {
+		"clientSecret": "test-akeneo-client-secret",
+		"password": "test-akeneo-password"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": []
+}

@@ -1,0 +1,49 @@
+{
+	"config": {
+		"url": "https://akeneo.example.com/pim",
+		"clientId": "1_test-akeneo-client-id",
+		"username": "flux_test",
+		"channel": "ecommerce",
+		"locale": "en_US"
+	},
+	"secrets": {
+		"clientSecret": "test-akeneo-client-secret",
+		"password": "test-akeneo-password"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"origin": "https://akeneo.example.com",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "akeneo.example.com",
+			"path": "/pim/api/oauth/v1/token",
+			"query": [],
+			"headers": {
+				"authorization": "Basic MV90ZXN0LWFrZW5lby1jbGllbnQtaWQ6dGVzdC1ha2VuZW8tY2xpZW50LXNlY3JldA==",
+				"content-type": "application/json"
+			},
+			"body": {
+				"grant_type": "password",
+				"username": "flux_test",
+				"password": "test-akeneo-password"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "test-akeneo-access-token",
+					"expires_in": 3600,
+					"token_type": "bearer",
+					"scope": null,
+					"refresh_token": "test-akeneo-refresh-token"
+				}
+			}
+		}
+	],
+	"expected": {
+		"authorization": "Bearer test-akeneo-access-token",
+		"expiresAt": "2027-01-01T01:00:00.000Z"
+	}
+}

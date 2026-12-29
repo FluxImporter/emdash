@@ -1,0 +1,10 @@
+{
+	"url": "https://cms.example.com",
+	"entityType": "node",
+	"bundle": "article",
+	"language": "",
+	"include": "field_image",
+	"auth": "oauth",
+	"updated": "2026-11-25T09:00:00+00:00",
+	"fullAt": "2026-12-01T12:00:00.000Z"
+}

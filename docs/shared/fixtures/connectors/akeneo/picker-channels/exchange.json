@@ -1,0 +1,150 @@
+{
+	"config": {
+		"url": "https://akeneo.example.com",
+		"clientId": "1_test-akeneo-client-id",
+		"username": "flux_test"
+	},
+	"secrets": {
+		"clientSecret": "test-akeneo-client-secret",
+		"password": "test-akeneo-password"
+	},
+	"picker": "pro/akeneo/channels",
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "akeneo.example.com",
+			"path": "/api/oauth/v1/token",
+			"query": [],
+			"headers": {
+				"authorization": "Basic MV90ZXN0LWFrZW5lby1jbGllbnQtaWQ6dGVzdC1ha2VuZW8tY2xpZW50LXNlY3JldA==",
+				"content-type": "application/json"
+			},
+			"body": {
+				"grant_type": "password",
+				"username": "flux_test",
+				"password": "test-akeneo-password"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "test-akeneo-access-token",
+					"expires_in": 3600,
+					"token_type": "bearer",
+					"scope": null,
+					"refresh_token": "test-akeneo-refresh-token"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/channels",
+			"query": [
+				[
+					"limit",
+					"100"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/channels?limit=100"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/channels?limit=100"
+						}
+					},
+					"_embedded": {
+						"items": [
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/channels/ecommerce"
+									}
+								},
+								"code": "ecommerce",
+								"currencies": [
+									"USD",
+									"EUR"
+								],
+								"locales": [
+									"de_DE",
+									"en_US",
+									"fr_FR"
+								],
+								"category_tree": "master",
+								"conversion_units": {},
+								"labels": {
+									"en_US": "Ecommerce",
+									"de_DE": "Ecommerce",
+									"fr_FR": "Ecommerce"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/channels/mobile"
+									}
+								},
+								"code": "mobile",
+								"currencies": [
+									"USD",
+									"EUR"
+								],
+								"locales": [
+									"de_DE",
+									"en_US",
+									"fr_FR"
+								],
+								"category_tree": "master",
+								"conversion_units": {},
+								"labels": {
+									"en_US": "Mobile",
+									"de_DE": "Mobil",
+									"fr_FR": "Mobile"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/channels/print"
+									}
+								},
+								"code": "print",
+								"currencies": [
+									"USD",
+									"EUR"
+								],
+								"locales": [
+									"de_DE",
+									"en_US",
+									"fr_FR"
+								],
+								"category_tree": "master",
+								"conversion_units": {},
+								"labels": {
+									"en_US": "Print",
+									"de_DE": "Drucken",
+									"fr_FR": "Impression"
+								}
+							}
+						]
+					},
+					"current_page": 1
+				}
+			}
+		}
+	]
+}

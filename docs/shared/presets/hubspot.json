@@ -1,0 +1,85 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "hubspot",
+	"label": "HubSpot blog posts",
+	"description": "Blog posts read from HubSpot by the HubSpot connector, with their tags, featured image, author name, meta description and old address.",
+	"sources": ["hubspot"],
+	"variants": [
+		{
+			"id": "blog-posts",
+			"label": "HubSpot blog posts",
+			"requires": ["postBody", "blogAuthorId"],
+			"template": {
+				"version": 1,
+				"source": { "format": "jsonl" },
+				"key": { "from": "_id" },
+				"slug": { "expr": "slug ? $split(slug, \"/\")[$ != \"\"][-1] : name" },
+				"fields": {
+					"title": { "type": "text", "from": "name" },
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"from": "postBody"
+					},
+					"summary": { "type": "portableText", "format": "html", "from": "postSummary" },
+					"image": {
+						"type": "image",
+						"from": "featuredImage",
+						"alt": { "from": "featuredImage.alt" }
+					},
+					"author": { "type": "text", "from": "author" },
+					"source_url": { "type": "text", "from": "url" },
+					"seo_description": { "type": "text", "from": "metaDescription" }
+				},
+				"taxonomies": {
+					"tags": { "expr": "[tags]", "create": true }
+				},
+				"publishedAt": { "from": "_publishedAt" },
+				"rules": { "mode": "upsert" }
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": ["title", "name", "headline"],
+			"wordpress": "post_title"
+		},
+		"content": {
+			"label": "Content",
+			"match": ["content", "body", "text", "article", "post body"],
+			"wordpress": "post_content"
+		},
+		"summary": {
+			"label": "Summary",
+			"match": ["summary", "excerpt", "post summary", "description", "teaser", "dek"],
+			"wordpress": "post_excerpt"
+		},
+		"image": {
+			"label": "Featured image",
+			"match": ["image", "featured image", "feature image", "cover", "thumbnail", "hero"],
+			"wordpress": "post_thumbnail"
+		},
+		"author": { "label": "Author", "match": ["author", "byline", "writer", "creator"] },
+		"source_url": {
+			"label": "Old address",
+			"match": ["source url", "old url", "link", "url", "permalink"],
+			"wordpress": "meta:source_url"
+		},
+		"seo_description": {
+			"label": "SEO description",
+			"match": ["seo description", "meta description"],
+			"wordpress": "meta:seo_description"
+		}
+	},
+	"taxonomies": {
+		"tags": {
+			"label": "Tags",
+			"match": ["tags", "tag", "topics", "keywords"],
+			"wordpress": "post_tag"
+		}
+	}
+}

@@ -1,0 +1,192 @@
+{
+	"config": {
+		"collection": "6650a1f0c9e1dc700a857c01"
+	},
+	"secrets": {
+		"token": "test-webflow-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.webflow.com",
+			"path": "/v2/collections/6650a1f0c9e1dc700a857c01/items/live",
+			"query": [
+				[
+					"limit",
+					"1"
+				],
+				[
+					"sortBy",
+					"lastUpdated"
+				],
+				[
+					"sortOrder",
+					"desc"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-webflow-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"items": [
+						{
+							"id": "66a100000000000000000002",
+							"lastPublished": "2026-11-02T10:00:00.000Z",
+							"lastUpdated": "2026-11-02T10:00:00.000Z",
+							"createdOn": "2026-11-02T09:00:00.000Z",
+							"fieldData": {
+								"name": "Floor lamps & reading",
+								"slug": "floor-lamps-and-reading",
+								"post-summary": "Tall light for long books.",
+								"featured": false
+							},
+							"isArchived": false,
+							"isDraft": false
+						}
+					],
+					"pagination": {
+						"limit": 1,
+						"offset": 0,
+						"total": 2
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.webflow.com",
+			"path": "/v2/collections/6650a1f0c9e1dc700a857c01",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-webflow-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "6650a1f0c9e1dc700a857c01",
+					"displayName": "Blog Posts",
+					"singularName": "Blog Post",
+					"slug": "post",
+					"createdOn": "2026-09-01T08:00:00.000Z",
+					"lastUpdated": "2026-10-01T08:00:00.000Z",
+					"fields": [
+						{
+							"id": "f-name",
+							"isRequired": true,
+							"type": "PlainText",
+							"displayName": "Name",
+							"isEditable": true,
+							"slug": "name",
+							"validations": null
+						},
+						{
+							"id": "f-slug",
+							"isRequired": true,
+							"type": "PlainText",
+							"displayName": "Slug",
+							"isEditable": true,
+							"slug": "slug",
+							"validations": null
+						},
+						{
+							"id": "f-post-summary",
+							"isRequired": false,
+							"type": "PlainText",
+							"displayName": "Post Summary",
+							"isEditable": true,
+							"slug": "post-summary",
+							"validations": null
+						},
+						{
+							"id": "f-featured",
+							"isRequired": false,
+							"type": "Switch",
+							"displayName": "Featured",
+							"isEditable": true,
+							"slug": "featured",
+							"validations": null
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.webflow.com",
+			"path": "/v2/collections/6650a1f0c9e1dc700a857c01/items/live",
+			"query": [
+				[
+					"limit",
+					"100"
+				],
+				[
+					"offset",
+					"0"
+				],
+				[
+					"sortBy",
+					"createdOn"
+				],
+				[
+					"sortOrder",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-webflow-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"items": [
+						{
+							"id": "66a100000000000000000001",
+							"lastPublished": "2026-11-01T10:00:00.000Z",
+							"lastUpdated": "2026-11-01T10:00:00.000Z",
+							"createdOn": "2026-11-01T09:00:00.000Z",
+							"fieldData": {
+								"name": "Choosing a desk lamp",
+								"slug": "choosing-a-desk-lamp",
+								"post-summary": "Light where you work.",
+								"featured": true
+							},
+							"isArchived": false,
+							"isDraft": false
+						},
+						{
+							"id": "66a100000000000000000002",
+							"lastPublished": "2026-11-02T10:00:00.000Z",
+							"lastUpdated": "2026-11-02T10:00:00.000Z",
+							"createdOn": "2026-11-02T09:00:00.000Z",
+							"fieldData": {
+								"name": "Floor lamps & reading",
+								"slug": "floor-lamps-and-reading",
+								"post-summary": "Tall light for long books.",
+								"featured": false
+							},
+							"isArchived": false,
+							"isDraft": false
+						}
+					],
+					"pagination": {
+						"limit": 100,
+						"offset": 0,
+						"total": 2
+					}
+				}
+			}
+		}
+	]
+}

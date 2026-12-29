@@ -1,0 +1,127 @@
+{
+	"preset": "odoo",
+	"variant": "events",
+	"records": [
+		{
+			"key": "1",
+			"fields": {
+				"title": {
+					"output": "Design Fair Los Angeles"
+				},
+				"content": {
+					"output": "<p class=\"lead mb-3\">Every year we invite our community, partners and end-users to come and meet us! It's the ideal event to get together and present new features, roadmap of future versions, achievements of the software, workshops, training sessions, etc....</p><p class=\"mb-3\">This event is also an opportunity to showcase our partners' case studies, methodology or developments. Be there and see directly from the source the features of the version 12!\n                </p>"
+				},
+				"excerpt": {
+					"output": "Get Inspired • Stay Connected • Have Fun"
+				},
+				"event_start": {
+					"output": "2027-01-08T08:00:00.000Z"
+				},
+				"event_end": {
+					"output": "2027-01-12T18:00:00.000Z"
+				},
+				"venue": {
+					"output": "Los Angeles Convention Center"
+				},
+				"source_url": {
+					"output": "https://odoo.example.com/event/design-fair-los-angeles-1"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Culture"
+							]
+						},
+						{
+							"path": [
+								"5-10"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "2",
+			"fields": {
+				"title": {
+					"output": "Great Reno Ballon Race"
+				},
+				"content": {
+					"output": "<p class=\"lead mb-3\">The best aeronauts of the world will gather on this event to offer you the most spectacular show.</p><p class=\"lead mb-3\">Around one hundred ballons will simultaneously take flight and turn the sky into a beautiful canvas of colours.</p>"
+				},
+				"excerpt": {
+					"output": "The Great Reno Balloon Race is the world's largest free hot-air ballooning event."
+				},
+				"event_start": {
+					"output": "2027-04-08T20:15:00.000Z"
+				},
+				"event_end": {
+					"output": "2027-04-09T00:30:00.000Z"
+				},
+				"venue": {
+					"output": "Reno Airfield"
+				},
+				"source_url": {
+					"output": "https://odoo.example.com/event/great-reno-ballon-race-2"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Sport"
+							]
+						},
+						{
+							"path": [
+								"18+"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "8",
+			"fields": {
+				"title": {
+					"output": "OpenWood Collection Online Reveal"
+				},
+				"content": {
+					"output": "<p>\n        And this time, we go fully ONLINE! Meet us in our live streams from the comfort of your house.<br>\n        Special discount codes will be handed out during the various streams, make sure to be there on time.\n    </p><p class=\"mb-3\">For any additional information, please contact us at <a href=\"mailto:events@openwood.example.com\">events@penwood.example.com</a>.</p>"
+				},
+				"excerpt": {
+					"output": "Our newest collection will be revealed online! Interact with us on our live streams!"
+				},
+				"event_start": {
+					"output": "2026-12-28T05:00:00.000Z"
+				},
+				"event_end": {
+					"output": "2026-12-30T15:00:00.000Z"
+				},
+				"venue": {
+					"output": null
+				},
+				"source_url": {
+					"output": "https://odoo.example.com/event/openwood-collection-online-reveal-8"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Online"
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

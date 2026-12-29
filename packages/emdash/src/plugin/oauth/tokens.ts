@@ -58,12 +58,36 @@ export interface TokenDeps {
 	sleep?: (ms: number) => Promise<void>;
 	/**
 	 * The fetch's own deadline (epoch ms), when the token is for one: no refresh starts within 40 s
-	 * of it. It never cuts short the write of a refresh that was answered.
+	 * of it (the token request and write margin below: 20 s for a download header call's). It
+	 * never cuts short the write of a refresh that was answered.
 	 */
 	deadline?: number;
 	/** False on a picker route: a refresh already running answers 503 instead of waiting. */
 	wait?: boolean;
+	/**
+	 * One token request's cap (`OAUTH_TOKEN_REQUEST_MS` by default), which also feeds the deadline
+	 * check (`refreshTooLate`). A download header call's token sources pass 15 s (Wave 7).
+	 */
+	tokenRequestMs?: number;
+	/**
+	 * The time kept after a token request for its write, in the deadline check only
+	 * (`OAUTH_WRITE_MARGIN_MS` by default; 5 s for a download header call's, Wave 7).
+	 */
+	writeMarginMs?: number;
 	warn?: (message: string) => void;
+}
+
+/**
+ * Marks on a token source's errors that mean "not now" rather than a failure (template-format.md
+ * §12.3): `tokenBusy` on the `wait: false` refusal while another request holds the credential's
+ * lock, `tokenTooLate` when its deadline leaves too little time to start a refresh. The download
+ * authoriser defers the record on either (`engine/download-auth.ts`), matching the property, so
+ * an error from another bundled copy of the core counts.
+ */
+export type TokenWaitMark = "tokenBusy" | "tokenTooLate";
+
+function marked(error: ServiceError, mark: TokenWaitMark): ServiceError {
+	return Object.assign(error, { [mark]: true as const });
 }
 
 export const proRequired = () =>
@@ -224,10 +248,16 @@ export function writeDeadline(lock: HeldLock): number {
 
 /**
  * Whether the fetch's deadline leaves too little time to start a refresh: a token request (30 s)
- * plus the write's margin (10 s). Refused before sending, nothing is rotated (connectors.md §10.4).
+ * plus the write's margin (10 s), or the `allowance` a token source was given (20 s for a
+ * download header call's, Wave 7). Refused before sending, nothing is rotated (connectors.md
+ * §10.4).
  */
-export function refreshTooLate(deadline: number | undefined, now: number): boolean {
-	return deadline !== undefined && deadline - now < OAUTH_TOKEN_REQUEST_MS + OAUTH_WRITE_MARGIN_MS;
+export function refreshTooLate(
+	deadline: number | undefined,
+	now: number,
+	allowance = OAUTH_TOKEN_REQUEST_MS + OAUTH_WRITE_MARGIN_MS,
+): boolean {
+	return deadline !== undefined && deadline - now < allowance;
 }
 
 /** Whether `tokens` may be used as they are: no expiry, or more than 60 s left. */
@@ -313,19 +343,24 @@ export function grantedTokens(
 
 /**
  * The core's fetch for token requests: the guarded fetch, each request aborted after 30 s
- * (`OAUTH_TOKEN_REQUEST_MS`) on top of any signal the protocol passes. The cap is per request,
- * not per call: a client-credentials grant retried once after 2 s can take about 62 s, which the
- * write's deadline (80 s after the lock was taken) still covers. `done` clears the timers.
+ * (`OAUTH_TOKEN_REQUEST_MS`, or `capMs`) on top of any signal the protocol passes. The cap is per
+ * request, not per call: a client-credentials grant retried once after 2 s can take about 62 s,
+ * which the write's deadline (80 s after the lock was taken) still covers. `done` clears the
+ * timers.
  */
-export function cappedFetch(fetch: ExtensionFetch): { fetch: ExtensionFetch; done(): void } {
+export function cappedFetch(
+	fetch: ExtensionFetch,
+	capMs = OAUTH_TOKEN_REQUEST_MS,
+): { fetch: ExtensionFetch; done(): void } {
 	const timers: ReturnType<typeof setTimeout>[] = [];
 	return {
 		fetch: (url, init) => {
 			const cap = new AbortController();
 			timers.push(
 				setTimeout(
-					() => cap.abort(new Error("The token request took longer than 30 s")),
-					OAUTH_TOKEN_REQUEST_MS,
+					() =>
+						cap.abort(new Error(`The token request took longer than ${Math.ceil(capMs / 1000)} s`)),
+					capMs,
 				),
 			);
 			const signal = init.signal ? AbortSignal.any([init.signal, cap.signal]) : cap.signal;
@@ -354,6 +389,8 @@ export function createTokenSource(
 ): TokenSource {
 	const now = deps.now ?? Date.now;
 	const sleep = deps.sleep ?? defaultSleep;
+	const tokenRequestMs = deps.tokenRequestMs ?? OAUTH_TOKEN_REQUEST_MS;
+	const allowance = tokenRequestMs + (deps.writeMarginMs ?? OAUTH_WRITE_MARGIN_MS);
 	let last: string | undefined;
 	const give = (token: string) => {
 		last = token;
@@ -364,7 +401,10 @@ export function createTokenSource(
 		const lock = await acquireLock(deps.kv, name, { now, sleep, wait: deps.wait !== false });
 		if (lock === null) {
 			throw deps.wait === false
-				? new ServiceError("CONNECT_FAILED", "Signing in again; try in a moment", 503)
+				? marked(
+						new ServiceError("CONNECT_FAILED", "Signing in again; try in a moment", 503),
+						"tokenBusy",
+					)
 				: new ServiceError(
 						"CONNECT_FAILED",
 						`Another request kept refreshing the sign-in of credential "${name}"; try again`,
@@ -399,14 +439,17 @@ export function createTokenSource(
 					throw reconnect(name);
 				}
 			}
-			if (refreshTooLate(deps.deadline, now())) {
-				throw new ServiceError(
-					"CONNECT_FAILED",
-					`Too little time was left in this fetch to refresh the sign-in of credential "${name}"; try again`,
-					503,
+			if (refreshTooLate(deps.deadline, now(), allowance)) {
+				throw marked(
+					new ServiceError(
+						"CONNECT_FAILED",
+						`Too little time was left in this fetch to refresh the sign-in of credential "${name}"; try again`,
+						503,
+					),
+					"tokenTooLate",
 				);
 			}
-			const capped = cappedFetch(deps.fetch);
+			const capped = cappedFetch(deps.fetch, tokenRequestMs);
 			let answer: TokenAnswer;
 			try {
 				// Step 3: one request, never retried here once sent (the protocol retries only what
@@ -511,7 +554,7 @@ export function createTokenSource(
 				tokens &&
 				tokens.expiresAt !== undefined &&
 				tokens.expiresAt > now() &&
-				refreshTooLate(deps.deadline, now())
+				refreshTooLate(deps.deadline, now(), allowance)
 			) {
 				return give(tokens.accessToken);
 			}

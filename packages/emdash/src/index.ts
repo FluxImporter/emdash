@@ -50,6 +50,8 @@ export {
 } from "./sources/net.js";
 export {
 	type AdminPage,
+	type DownloadHeaders,
+	type DownloadHeadersInput,
 	extensionKv,
 	type FluxImporterExtensions,
 	type HookSource,

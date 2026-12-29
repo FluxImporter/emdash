@@ -1,0 +1,10 @@
+{
+	"config": {
+		"url": "https://127.0.0.1:8069"
+	},
+	"secrets": {
+		"apiKey": "test-odoo-key"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}

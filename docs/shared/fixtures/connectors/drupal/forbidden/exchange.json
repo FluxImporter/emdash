@@ -1,0 +1,57 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"bundle": "article",
+		"auth": "oauth",
+		"credential": "drupal-oauth",
+		"include": "field_image"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": [
+			{
+				"token": "test-drupal-token-not-real"
+			}
+		]
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/article",
+			"query": [
+				[
+					"page[limit]",
+					"1"
+				],
+				[
+					"sort",
+					"-changed"
+				],
+				[
+					"fields[node--article]",
+					"changed"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-drupal-token-not-real"
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"errors": [
+						{
+							"title": "Forbidden",
+							"status": "403",
+							"detail": "You are not authorized to read these resources."
+						}
+					]
+				}
+			}
+		}
+	]
+}

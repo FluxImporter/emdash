@@ -1,0 +1,62 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"bundle": "nothing"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/nothing",
+			"query": [
+				[
+					"page[limit]",
+					"1"
+				],
+				[
+					"sort",
+					"-changed"
+				],
+				[
+					"fields[node--nothing]",
+					"changed"
+				]
+			],
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "text/html; charset=utf-8"
+				},
+				"body": "<!DOCTYPE html><title>Page not found</title>"
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [],
+					"links": {
+						"node--article": {
+							"href": "https://cms.example.com/jsonapi/node/article"
+						},
+						"node--landing": {
+							"href": "https://cms.example.com/jsonapi/node/landing"
+						},
+						"node--page": {
+							"href": "https://cms.example.com/jsonapi/node/page"
+						}
+					}
+				}
+			}
+		}
+	]
+}

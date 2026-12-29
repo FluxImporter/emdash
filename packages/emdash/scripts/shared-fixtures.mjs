@@ -5,8 +5,9 @@
 //   node packages/emdash/scripts/shared-fixtures.mjs           writes the fixtures
 //   node packages/emdash/scripts/shared-fixtures.mjs --check   exits 1 if a fixture is stale,
 //                                                              a preset file is invalid, or a
-//                                                              connector, rich-text, OAuth or
-//                                                              push fixture is malformed
+//                                                              connector, rich-text, OAuth,
+//                                                              push or download-auth fixture
+//                                                              is malformed
 //
 // The engine's TypeScript is bundled with the workspace's esbuild (Astro's dependency); its npm
 // dependencies stay external and resolve from packages/emdash/node_modules.
@@ -63,6 +64,7 @@ export { sourceSchema } from "./src/engine/template.ts";
 export { editedMappings, modeSkip, narrowRecord, protectPlan, sameFields } from "./src/engine/rules.ts";
 export { recordMappings } from "./src/engine/fingerprints.ts";
 export { readPublishedAt } from "./src/engine/published-at.ts";
+export { guardKeyOf, publishDefaultOf, publishGuardOf, publishingOf } from "./src/plugin/publish-guards.ts";
 export { enterMissing, missingPass } from "./src/engine/missing.ts";
 export { missingLimitOf } from "./src/engine/jobs.ts";
 export { LookupCache } from "./src/engine/resolve.ts";
@@ -198,6 +200,19 @@ function connectorProblems(dir) {
 			JSON.parse(readFileSync(file, "utf8"));
 		} catch (e) {
 			problems.push(`${shown(file)}: not valid JSON: ${e.message}`);
+		}
+	}
+	// Wave 7: html-attributes.json is a list of { name, html, expected } strings.
+	const attributes = join(dir, "html-attributes.json");
+	if (all.includes(attributes)) {
+		try {
+			const cases = JSON.parse(readFileSync(attributes, "utf8"));
+			const ok =
+				Array.isArray(cases) &&
+				cases.every((c) => ["name", "html", "expected"].every((k) => typeof c?.[k] === "string"));
+			if (!ok) problems.push(`${shown(attributes)}: not a list of { name, html, expected }`);
+		} catch (e) {
+			problems.push(`${shown(attributes)}: not valid JSON: ${e.message}`);
 		}
 	}
 	const blocks = join(dir, "notion-blocks");
@@ -427,6 +442,89 @@ const pushIssues = pushProblems(pushDir);
 if (pushIssues.length > 0) {
 	for (const p of pushIssues) console.error(`invalid push fixture: ${p}`);
 	console.error("Fix the push fixtures: docs/shared/fixtures/README.md gives the layout");
+	process.exit(1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// docs/shared/fixtures/download-auth/: hand-written and normative too (template-format.md section
+// 12.3, its README). Checked with --check too: cases.json parses, every case name is unique, every
+// hook entry has a boolean `fresh` and an `answer` of a known kind (an object, null, "throws",
+// "waiting" or "token-source", so no runner reads a stray string its own way), and every string `authorization` (a hook answer's or an expected
+// request's) and every `tokenSource` token is a test value, so no real credential lands in a case.
+// `--download-auth <dir>` checks another folder (the unit test's broken copy).
+// ---------------------------------------------------------------------------------------------
+
+const downloadAuthAt = process.argv.indexOf("--download-auth");
+if (downloadAuthAt !== -1 && !process.argv[downloadAuthAt + 1]) {
+	console.error("--download-auth needs a folder: --download-auth <dir>");
+	process.exit(2);
+}
+const downloadAuthDir =
+	downloadAuthAt === -1 ? join(outDir, "download-auth") : process.argv[downloadAuthAt + 1];
+
+/** The string answers a download-auth hook entry may give (README: "The answers"). */
+const HOOK_ANSWERS = new Set(["throws", "waiting", "token-source"]);
+const knownAnswer = (answer) =>
+	answer === null ||
+	HOOK_ANSWERS.has(answer) ||
+	(typeof answer === "object" && !Array.isArray(answer));
+
+/** The header values a download-auth case may hold. */
+const TEST_AUTHORIZATION = /^(?:Bearer test-download-token-|Basic dGVzdA)/;
+
+function downloadAuthProblems(dir) {
+	const file = join(dir, "cases.json");
+	const shown = relative(repo, file).split(sep).join("/");
+	let cases;
+	try {
+		cases = JSON.parse(readFileSync(file, "utf8"));
+	} catch (e) {
+		return [`${shown}: not valid JSON: ${e.message}`];
+	}
+	if (!Array.isArray(cases)) return [`${shown}: not an array of cases`];
+	const problems = [];
+	const seen = new Set();
+	for (const [index, c] of cases.entries()) {
+		const name = typeof c?.name === "string" ? c.name : `#${index}`;
+		if (typeof c?.name !== "string") problems.push(`${shown}: case ${name} has no name`);
+		else if (seen.has(name)) problems.push(`${shown}: the case "${name}" is named twice`);
+		seen.add(name);
+		if (Array.isArray(c?.hook) && c.hook.some((h) => typeof h?.fresh !== "boolean")) {
+			problems.push(`${shown}: the case "${name}" has a hook entry without a boolean fresh`);
+		}
+		if (Array.isArray(c?.hook) && c.hook.some((h) => !knownAnswer(h?.answer))) {
+			problems.push(
+				`${shown}: the case "${name}" has a hook answer that isn't an object, null, "throws", "waiting" or "token-source"`,
+			);
+		}
+		const tokens = [c?.tokenSource?.accessToken, c?.tokenSource?.refreshTo];
+		if (tokens.some((t) => typeof t === "string" && !t.startsWith("test-download-token-"))) {
+			problems.push(
+				`${shown}: the case "${name}" has a tokenSource token that isn't a test value (test-download-token-…)`,
+			);
+		}
+		const values = [
+			...(Array.isArray(c?.hook) ? c.hook.map((h) => h?.answer?.authorization) : []),
+			...(Array.isArray(c?.expected?.requests)
+				? c.expected.requests.map((r) => r?.authorization)
+				: []),
+		];
+		for (const value of values) {
+			if (typeof value === "string" && !TEST_AUTHORIZATION.test(value)) {
+				problems.push(
+					`${shown}: the case "${name}" has an authorization that isn't a test value (Bearer test-download-token-… or Basic dGVzdA…)`,
+				);
+				break;
+			}
+		}
+	}
+	return problems;
+}
+
+const downloadAuthIssues = downloadAuthProblems(downloadAuthDir);
+if (downloadAuthIssues.length > 0) {
+	for (const p of downloadAuthIssues) console.error(`invalid download-auth fixture: ${p}`);
+	console.error("Fix the download-auth cases: docs/shared/fixtures/download-auth/README.md");
 	process.exit(1);
 }
 
@@ -1351,9 +1449,10 @@ files.set("value-cases.json", json(valueCases));
 // ---------------------------------------------------------------------------------------------
 // media-cases.json: an `image` or `file` mapping's value (template-format.md §12.2) as
 // fieldConverter reads it: the media request it gives (the normalized URL and the media map key,
-// `u` or `a` and a SHA-256 in hex, and an attachment's `expiresAt` and `refresh`), empty, or the
-// error code. Wave 3 adds an HTML case: the images a `portableText` mapping's HTML gives, an
-// `<img>` with `data-flux-attachment-id` keyed by its attachment.
+// `u` or `a` and a SHA-256 in hex, and an attachment's `expiresAt`, `refresh` and `auth`), empty,
+// or the error code. Wave 3 adds an HTML case: the images a `portableText` mapping's HTML gives,
+// an `<img>` with `data-flux-attachment-id` keyed by its attachment. Wave 7 (§12.3) adds `auth`:
+// kept only when it is exactly "source", on an attachment and on an image with an attachment id.
 // ---------------------------------------------------------------------------------------------
 
 const ATTACHMENT = {
@@ -1390,6 +1489,9 @@ const MEDIA_INPUTS = [
 	// and a `refresh` of 501 characters fails as a bad `id` does.
 	NOTION_ATTACHMENT,
 	{ ...NOTION_ATTACHMENT, refresh: "r".repeat(501) },
+	// Wave 7 (§12.3): `auth: "source"` rides along with the request; any other value is ignored.
+	{ id: "a1", url: "https://pim.example.com/f.jpg", auth: "source" },
+	{ id: "a1", url: "https://pim.example.com/f.jpg", auth: true },
 ];
 
 const mediaConvert = engine.fieldConverter(
@@ -1407,7 +1509,7 @@ const mediaCases = MEDIA_INPUTS.map((input) => {
 	const r = mediaConvert(input);
 	if (!r.ok) return { input, output: { error: { code: r.code } } };
 	if (r.value === null) return { input, output: { empty: true } };
-	const { url, key, expiresAt, refresh } = r.value;
+	const { url, key, expiresAt, refresh, auth } = r.value;
 	return {
 		input,
 		output: {
@@ -1415,6 +1517,7 @@ const mediaCases = MEDIA_INPUTS.map((input) => {
 			key,
 			...(expiresAt === undefined ? {} : { expiresAt }),
 			...(refresh === undefined ? {} : { refresh }),
+			...(auth === undefined ? {} : { auth }),
 		},
 	};
 });
@@ -1425,7 +1528,9 @@ const MEDIA_HTML =
 	` data-flux-attachment-ref="block:7f1c" data-flux-attachment-expires="2026-12-01T13:00:00.000Z">` +
 	`<img src="https://prod-files-secure.s3.us-west-2.amazonaws.com/a/b/photo.png?X-Amz-Signature=2"` +
 	` data-flux-attachment-id="notion:b:7f1c">` +
-	`<img src="https://cdn.example.com/b.png" data-flux-attachment-ref="block:orphan"></p>`;
+	`<img src="https://cdn.example.com/b.png" data-flux-attachment-ref="block:orphan">` +
+	// Wave 7 (§12.3): an image that needs the source's credentials.
+	`<img data-flux-attachment-id="a2" data-flux-attachment-auth="source" src="https://pim.example.com/g.jpg"></p>`;
 const htmlConverted = engine.convertPortableText(MEDIA_HTML, {
 	format: "html",
 	baseUrl: null,
@@ -1445,6 +1550,7 @@ mediaCases.push({
 			alt: image.alt,
 			...(image.expiresAt === undefined ? {} : { expiresAt: image.expiresAt }),
 			...(image.refresh === undefined ? {} : { refresh: image.refresh }),
+			...(image.auth === undefined ? {} : { auth: image.auth }),
 		})),
 	},
 });
@@ -4091,6 +4197,105 @@ for (const [options, inputs, siteTimezone = "UTC", now = FIXED_NOW] of published
 files.set("published-at-cases.json", json(publishedAtCases));
 
 // ---------------------------------------------------------------------------------------------
+// publish-guard-cases.json: the publish guard of a source (connectors.md §2.18.5, D43, D50, D72)
+// from its kind and config, by the engine's own `guardKeyOf`, `publishGuardOf`,
+// `publishDefaultOf` and `publishingOf` (plugin/publish-guards.ts): the guard key, the filter the
+// wizard can insert (none for a draft mode), EmDash's default `publish`, and the warning of a job
+// that publishes, without and with the alternative. A guard with no filter is never guarded by a
+// template without one: `warningWithAlternative` pins that check, and `warningWithRecordedFilter`
+// that a filter the wizard recorded which isn't the guard's own (`RECORDED_FILTER`) never guards.
+// ---------------------------------------------------------------------------------------------
+
+/** A filter recorded as the wizard's that is no guard's own, on a template with unpublish. */
+const RECORDED_FILTER = "status = 'published'";
+
+/** [kind (null: a URL source), config (null: none)] */
+const publishGuardSources = [
+	["wordpress", { mode: "rest" }],
+	["wordpress", null],
+	["shopify", {}],
+	["shopify", { resource: "products", status: ["ACTIVE", "DRAFT"] }],
+	["shopify", { resource: "articles" }],
+	["shopify", { resource: "pages" }],
+	["shopify", { resource: "collections" }],
+	["woocommerce", { resource: "products", status: ["publish", "draft"] }],
+	["woocommerce", { resource: "categories" }],
+	// D72: each draft mode, its kind's other mode, and the key left out.
+	["sanity", { perspective: "drafts" }],
+	["sanity", { perspective: "published" }],
+	["sanity", {}],
+	["strapi", { status: "draft" }],
+	["strapi", { status: "published" }],
+	["strapi", {}],
+	["ghost", { status: "all" }],
+	["ghost", { status: "published" }],
+	["ghost", {}],
+	["contentful", { api: "preview" }],
+	["contentful", { api: "delivery" }],
+	["contentful", {}],
+	["notion", { archived: true }],
+	["notion", { archived: false }],
+	["notion", {}],
+	// Only the value itself, of the kind's own key, is a draft mode.
+	["notion", { archived: "true" }],
+	["sanity", { perspective: "Drafts" }],
+	["sanity", { perspective: ["drafts"] }],
+	["ghost", { status: "draft" }],
+	["strapi", { status: "all" }],
+	["contentful", { perspective: "drafts", status: "draft", archived: true }],
+	// A draft mode wins over a resource the config also names.
+	["sanity", { perspective: "drafts", resource: "products" }],
+	["ghost", { resource: "pages", status: "all" }],
+	["ghost", { resource: "pages", status: "published" }],
+	// No guard: kinds whose own query decides, and a URL source.
+	["airtable", {}],
+	["graphql", { url: "https://example.com/graphql" }],
+	[null, null],
+];
+
+const publishGuardCases = [];
+for (const [kind, config] of publishGuardSources) {
+	const row = {
+		id: "S",
+		name: "Source",
+		...(kind === null ? {} : { kind }),
+		...(config === null ? {} : { config }),
+	};
+	const sources = { get: async (id) => (id === "S" ? row : null) };
+	const guardKey = engine.guardKeyOf(row.kind, row.config);
+	const guard = engine.publishGuardOf(row.kind, guardKey);
+	const filter = guard?.filter ?? null;
+	const warningOf = async (template, marks) =>
+		(
+			await engine.publishingOf(sources, {
+				publish: true,
+				sourceIds: ["S"],
+				template,
+				marks,
+				missing: undefined,
+			})
+		).warning ?? null;
+	const unpublish = { missing: { action: "unpublish" } };
+	publishGuardCases.push({
+		kind,
+		config,
+		guardKey,
+		filter,
+		publishDefault: engine.publishDefaultOf(row),
+		warning: await warningOf({}, undefined),
+		warningWithAlternative:
+			filter === null
+				? await warningOf({ rules: unpublish }, undefined)
+				: await warningOf({ source: { filter }, rules: unpublish }, { wizardFilter: filter }),
+		warningWithRecordedFilter: await warningOf(
+			{ source: { filter: RECORDED_FILTER }, rules: unpublish },
+			{ wizardFilter: RECORDED_FILTER },
+		),
+	});
+}
+files.set("publish-guard-cases.json", json(publishGuardCases));
+
+// ---------------------------------------------------------------------------------------------
 // slug-cases.json: the top-level `slug` (template-format.md §1, ruling 12-24) read from one value
 // by applyTemplate (engine/template.ts) and planned by planRecord (engine/diff.ts) against no
 // entry (a create) or an entry whose slug is `kept-slug` and whose title already matches (an
@@ -4702,8 +4907,8 @@ files.set("agent-tools.json", json({ tools: agentTools }));
 // ---------------------------------------------------------------------------------------------
 // presets/<feed>.expected.json: each hand-written sample under its preset. A feed
 // (presets/<feed>.xml): merchant-* under google-merchant, the rest under rss. A connector output
-// (presets/<case>.jsonl, Wave 6 §6.3): contentful-*, sanity-*, strapi-* and ghost-* under that
-// preset; any other (not-a-cms) under all four, its expected file a list of one outcome each. The
+// (presets/<case>.jsonl, Wave 6 §6.3): contentful-*, sanity-*, strapi-*, ghost-*, akeneo-*, webflow-*,
+// drupal-*, hubspot-* and odoo-* under that preset; any other (not-a-cms) under all nine, its expected file a list of one outcome each. The
 // outcome: the variant chooseVariant picks from each variant's first 20 records, read as a job
 // reads them (engine/presets.ts, §2.3), or PRESET_NO_MATCH; then, for every record of the sample,
 // read with that variant's template:
@@ -4712,8 +4917,9 @@ files.set("agent-tools.json", json({ tools: agentTools }));
 //   slug; slugify; empty_slug when nothing is left);
 // - `publishedAt`: the UTC instant, empty, or the record's error code, and `noTimezone`;
 // - `fields`: each role's value as fieldConverter converts it with no target (value-cases.json;
-//   Portable Text is the text before its conversion, media the request's URL and key), and for
-//   an image mapping with `alt`, the alt text as altConverter reads it, under `alt`;
+//   Portable Text is the text before its conversion, media the whole request: `url`, `key` and,
+//   when present, `filename`, `expiresAt`, `refresh` and `auth`), and for an image mapping with
+//   `alt`, the alt text as altConverter reads it, under `alt`;
 // - `taxonomies`: each taxonomy role's terms, as term paths: split on `hierarchy` when the
 //   mapping sets one (as in a hierarchical taxonomy), else whole (as in a flat one).
 // Each value is `{ output }` or `{ error: { code } }`, as in value-cases.json.
@@ -4724,10 +4930,20 @@ const feeds = readdirSync(feedsDir)
 	.filter((name) => name.endsWith(".xml") || name.endsWith(".jsonl"))
 	.sort();
 
-/** The Wave 6 presets over the CMS connectors, by the sample name prefix that picks each. */
-const CMS_PRESETS = ["contentful", "sanity", "strapi", "ghost"];
+/** The presets over the CMS, PIM and ERP connectors, by the sample name prefix that picks each. */
+const CMS_PRESETS = [
+	"contentful",
+	"sanity",
+	"strapi",
+	"ghost",
+	"akeneo",
+	"webflow",
+	"drupal",
+	"hubspot",
+	"odoo",
+];
 
-/** The presets a sample is read with: one, or all four CMS presets for an unprefixed .jsonl. */
+/** The presets a sample is read with: one, or all eight for an unprefixed .jsonl. */
 function samplePresets(feed) {
 	if (feed.endsWith(".xml")) return [feed.startsWith("merchant-") ? "google-merchant" : "rss"];
 	const id = CMS_PRESETS.find((p) => feed.startsWith(`${p}-`));
@@ -4833,7 +5049,7 @@ for (const feed of feeds) {
 // preset-cases.json: applyPreset (engine/presets.ts, §2.4) on a preset, a variant and a
 // collection's fields and taxonomies: the template and the unmatched roles it gives. The
 // collections of the appendix §4.4: a blog, a shop, one with only a title, and one where two
-// fields tie (the first in the collection wins); and each Wave 6 preset on the blog and on the
+// fields tie (the first in the collection wins); and each CMS preset on the blog and on the
 // title-only collection (Wave 6 §6.3).
 // ---------------------------------------------------------------------------------------------
 
@@ -4905,6 +5121,8 @@ const presetCases = [
 	["strapi", "entries", TITLE_ONLY_COLLECTION],
 	["ghost", "posts", BLOG_COLLECTION],
 	["ghost", "posts", TITLE_ONLY_COLLECTION],
+	["webflow", "items", BLOG_COLLECTION],
+	["webflow", "items", TITLE_ONLY_COLLECTION],
 ].map(([id, variantId, target]) => {
 	const preset = presets.get(id);
 	const variant = preset.variants.find((v) => v.id === variantId);
@@ -4927,9 +5145,10 @@ files.set("preset-cases.json", json(presetCases));
 files.set("children-cases.json", json(await engine.childrenCases()));
 
 // ---------------------------------------------------------------------------------------------
-// Write the fixtures, or with --check compare them. README.md, connectors/, rich-text/, oauth/, push/
-// and the samples presets/*.xml and presets/*.jsonl are written by hand (the fixtures README), so they are
-// neither compared nor removed (connectors/, rich-text/, oauth/ and push/ have their own checks above).
+// Write the fixtures, or with --check compare them. README.md, connectors/, rich-text/, oauth/, push/,
+// download-auth/ and the samples presets/*.xml and presets/*.jsonl are written by hand (the fixtures
+// README), so they are neither compared nor removed (connectors/, rich-text/, oauth/, push/ and
+// download-auth/ have their own checks above).
 // ---------------------------------------------------------------------------------------------
 
 const handWritten = (p) =>
@@ -4938,6 +5157,7 @@ const handWritten = (p) =>
 	p.startsWith("rich-text/") ||
 	p.startsWith("oauth/") ||
 	p.startsWith("push/") ||
+	p.startsWith("download-auth/") ||
 	/^presets\/[^/]+\.(xml|jsonl)$/.test(p);
 
 function existing(dir) {

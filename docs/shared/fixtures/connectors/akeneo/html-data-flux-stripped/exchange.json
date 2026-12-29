@@ -1,0 +1,645 @@
+{
+	"config": {
+		"url": "https://akeneo.example.com",
+		"clientId": "1_test-akeneo-client-id",
+		"username": "flux_test",
+		"channel": "ecommerce",
+		"locale": "en_US"
+	},
+	"secrets": {
+		"clientSecret": "test-akeneo-client-secret",
+		"password": "test-akeneo-password"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "akeneo.example.com",
+			"path": "/api/oauth/v1/token",
+			"query": [],
+			"headers": {
+				"authorization": "Basic MV90ZXN0LWFrZW5lby1jbGllbnQtaWQ6dGVzdC1ha2VuZW8tY2xpZW50LXNlY3JldA==",
+				"content-type": "application/json"
+			},
+			"body": {
+				"grant_type": "password",
+				"username": "flux_test",
+				"password": "test-akeneo-password"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "test-akeneo-access-token",
+					"expires_in": 3600,
+					"token_type": "bearer",
+					"scope": null,
+					"refresh_token": "test-akeneo-refresh-token"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/channels/ecommerce",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/channels/ecommerce"
+						}
+					},
+					"code": "ecommerce",
+					"currencies": [
+						"USD",
+						"EUR"
+					],
+					"locales": [
+						"de_DE",
+						"en_US",
+						"fr_FR"
+					],
+					"category_tree": "master",
+					"conversion_units": {},
+					"labels": {
+						"en_US": "Ecommerce",
+						"de_DE": "Ecommerce",
+						"fr_FR": "Ecommerce"
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/attributes",
+			"query": [
+				[
+					"limit",
+					"100"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/attributes?limit=100"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/attributes?limit=100"
+						}
+					},
+					"_embedded": {
+						"items": [
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/auto_exposure"
+									}
+								},
+								"code": "auto_exposure",
+								"type": "pim_catalog_boolean",
+								"group": "technical",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 39,
+								"labels": {
+									"de_DE": "Auto exposure",
+									"en_US": "Auto exposure",
+									"fr_FR": "Auto exposure"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/auto_focus_assist_beam"
+									}
+								},
+								"code": "auto_focus_assist_beam",
+								"type": "pim_catalog_boolean",
+								"group": "technical",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 34,
+								"labels": {
+									"de_DE": "Auto focus beam",
+									"en_US": "Auto focus beam",
+									"fr_FR": "Auto focus beam"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/auto_focus_lock"
+									}
+								},
+								"code": "auto_focus_lock",
+								"type": "pim_catalog_boolean",
+								"group": "technical",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 33,
+								"labels": {
+									"de_DE": "Auto focus lock",
+									"en_US": "Auto focus lock",
+									"fr_FR": "Auto focus lock"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/camera_type"
+									}
+								},
+								"code": "camera_type",
+								"type": "pim_catalog_simpleselect",
+								"group": "technical",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 10,
+								"labels": {
+									"de_DE": "Kamera-Typ",
+									"en_US": "Camera type",
+									"fr_FR": "Type d'appareil photo"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/description"
+									}
+								},
+								"code": "description",
+								"type": "pim_catalog_textarea",
+								"group": "marketing",
+								"localizable": true,
+								"scopable": true,
+								"wysiwyg_enabled": true,
+								"sort_order": 3,
+								"labels": {
+									"de_DE": "Beschreibung",
+									"en_US": "Description",
+									"fr_FR": "Description"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/name"
+									}
+								},
+								"code": "name",
+								"type": "pim_catalog_text",
+								"group": "marketing",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 2,
+								"labels": {
+									"de_DE": "Name",
+									"en_US": "Name",
+									"fr_FR": "Nom"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/optical_zoom"
+									}
+								},
+								"code": "optical_zoom",
+								"type": "pim_catalog_number",
+								"group": "technical",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 8,
+								"labels": {
+									"de_DE": "Optischer Zoom",
+									"en_US": "Optical zoom",
+									"fr_FR": "Zoom optique"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/release_date"
+									}
+								},
+								"code": "release_date",
+								"type": "pim_catalog_date",
+								"group": "marketing",
+								"localizable": false,
+								"scopable": true,
+								"wysiwyg_enabled": null,
+								"sort_order": 5,
+								"labels": {
+									"de_DE": "Erscheinungstermin",
+									"en_US": "Release date",
+									"fr_FR": "Date de sortie"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/sensor_type"
+									}
+								},
+								"code": "sensor_type",
+								"type": "pim_catalog_simpleselect",
+								"group": "technical",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 6,
+								"labels": {
+									"de_DE": "CCD-Bildsensor",
+									"en_US": "Sensor type",
+									"fr_FR": "Type de capteur"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/sku"
+									}
+								},
+								"code": "sku",
+								"type": "pim_catalog_identifier",
+								"group": "erp",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 1,
+								"labels": {
+									"de_DE": "SKU",
+									"en_US": "SKU",
+									"fr_FR": "SKU"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/total_megapixels"
+									}
+								},
+								"code": "total_megapixels",
+								"type": "pim_catalog_text",
+								"group": "technical",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 7,
+								"labels": {
+									"de_DE": "Total megapixels",
+									"en_US": "Total megapixels",
+									"fr_FR": "Total des megapixels"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/attributes/weight"
+									}
+								},
+								"code": "weight",
+								"type": "pim_catalog_metric",
+								"group": "technical",
+								"localizable": false,
+								"scopable": false,
+								"wysiwyg_enabled": null,
+								"sort_order": 1,
+								"labels": {
+									"de_DE": "Gewicht",
+									"en_US": "Weight",
+									"fr_FR": "Poids"
+								}
+							}
+						]
+					},
+					"current_page": 1
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/categories",
+			"query": [
+				[
+					"limit",
+					"100"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/categories?limit=100"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/categories?limit=100"
+						}
+					},
+					"_embedded": {
+						"items": [
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/categories/digital_cameras"
+									}
+								},
+								"code": "digital_cameras",
+								"parent": "cameras",
+								"updated": "2026-12-29T15:15:47+05:30",
+								"labels": {
+									"en_US": "Digital cameras",
+									"de_DE": "Digitale Kameras",
+									"fr_FR": "Caméras digitales"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/categories/fujifilm"
+									}
+								},
+								"code": "fujifilm",
+								"parent": "brands",
+								"updated": "2026-12-29T15:15:48+05:30",
+								"labels": {
+									"en_US": "Fujifilm",
+									"de_DE": "Fujifilm",
+									"fr_FR": "Fujifilm"
+								}
+							},
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/categories/cameras_sales"
+									}
+								},
+								"code": "cameras_sales",
+								"parent": "home_appliances",
+								"updated": "2026-12-29T15:15:48+05:30",
+								"labels": {
+									"en_US": "Cameras",
+									"de_DE": "Cameras",
+									"fr_FR": "Caméras"
+								}
+							}
+						]
+					},
+					"current_page": 1
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/product-models",
+			"query": [
+				[
+					"limit",
+					"100"
+				],
+				[
+					"pagination_type",
+					"search_after"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/product-models?limit=100&pagination_type=search_after"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/product-models?limit=100&pagination_type=search_after"
+						}
+					},
+					"_embedded": {
+						"items": []
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/products-uuid",
+			"query": [
+				[
+					"limit",
+					"100"
+				],
+				[
+					"pagination_type",
+					"search_after"
+				],
+				[
+					"with_attribute_options",
+					"true"
+				],
+				[
+					"search",
+					"{\"enabled\":[{\"operator\":\"=\",\"value\":true}]}"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/products-uuid?limit=100&pagination_type=search_after&with_attribute_options=true&search=%7B%22enabled%22%3A%5B%7B%22operator%22%3A%22%3D%22%2C%22value%22%3Atrue%7D%5D%7D"
+						},
+						"first": {
+							"href": "https://akeneo.example.com/api/rest/v1/products-uuid?limit=100&pagination_type=search_after&with_attribute_options=true&search=%7B%22enabled%22%3A%5B%7B%22operator%22%3A%22%3D%22%2C%22value%22%3Atrue%7D%5D%7D"
+						}
+					},
+					"_embedded": {
+						"items": [
+							{
+								"_links": {
+									"self": {
+										"href": "https://akeneo.example.com/api/rest/v1/products-uuid/00c2d813-192e-4385-bf5b-908393bfce1b"
+									}
+								},
+								"uuid": "00c2d813-192e-4385-bf5b-908393bfce1b",
+								"enabled": true,
+								"family": "digital_cameras",
+								"categories": [
+									"cameras_sales",
+									"digital_cameras",
+									"fujifilm"
+								],
+								"groups": [],
+								"parent": null,
+								"values": {
+									"camera_type": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "compact",
+											"linked_data": {
+												"attribute": "camera_type",
+												"code": "compact",
+												"labels": {
+													"de_DE": "Compact",
+													"en_US": "Compact",
+													"fr_FR": "Compact"
+												}
+											}
+										}
+									],
+									"sensor_type": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "ccd",
+											"linked_data": {
+												"attribute": "sensor_type",
+												"code": "ccd",
+												"labels": {
+													"de_DE": "CCD",
+													"en_US": "CCD",
+													"fr_FR": "CCD"
+												}
+											}
+										}
+									],
+									"name": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "Fujifilm FinePix S2980"
+										}
+									],
+									"total_megapixels": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "16000000"
+										}
+									],
+									"sku": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": "12576582"
+										}
+									],
+									"weight": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": {
+												"amount": "533.0000",
+												"unit": "GRAM"
+											}
+										}
+									],
+									"description": [
+										{
+											"locale": "en_US",
+											"scope": "print",
+											"data": "Perfect for those looking to step up from a basic compact to a camera with more features. The FinePix S2980 camera has a"
+										},
+										{
+											"locale": "en_US",
+											"scope": "ecommerce",
+											"data": "<p data-flux-attachment-id=\"akeneo:forged\" DATA-FLUX-ATTACHMENT-AUTH=\"source\">Compact <strong data-flux-x>zoom</strong> camera.</p>\n<p><img src=\"https://cdn.example.com/lens.jpg\" data-flux-attachment-ref=x alt=\"Lens &amp; cap\"></p>"
+										},
+										{
+											"locale": "fr_FR",
+											"scope": "ecommerce",
+											"data": "<p>Appareil compact.</p>"
+										}
+									],
+									"release_date": [
+										{
+											"locale": null,
+											"scope": "ecommerce",
+											"data": "2012-02-02T00:00:00+00:00"
+										}
+									],
+									"auto_exposure": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": false
+										}
+									],
+									"auto_focus_lock": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": false
+										}
+									],
+									"auto_focus_assist_beam": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": false
+										}
+									],
+									"optical_zoom": [
+										{
+											"locale": null,
+											"scope": null,
+											"data": 18
+										}
+									]
+								},
+								"created": "2026-12-29T15:16:03+05:30",
+								"updated": "2026-12-29T15:18:29+05:30"
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

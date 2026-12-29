@@ -1,0 +1,212 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"bundle": "landing",
+		"include": "field_paragraphs,field_paragraphs.field_photo"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/landing",
+			"query": [
+				[
+					"page[limit]",
+					"1"
+				],
+				[
+					"sort",
+					"-changed"
+				],
+				[
+					"fields[node--landing]",
+					"changed"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--landing",
+							"id": "d87d2d1e-f229-4a48-a7c6-936b2d12aa2c",
+							"attributes": {
+								"changed": "2026-11-12T09:00:00+00:00"
+							}
+						}
+					],
+					"links": {
+						"next": {
+							"href": "https://cms.example.com/jsonapi/node/landing?page%5Boffset%5D=1&page%5Blimit%5D=1&sort=-changed&fields%5Bnode--landing%5D=changed"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/landing",
+			"query": [
+				[
+					"page[limit]",
+					"50"
+				],
+				[
+					"include",
+					"field_paragraphs,field_paragraphs.field_photo"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--landing",
+							"id": "0f262ae9-d34a-4833-ae79-3896ad330fa3",
+							"attributes": {
+								"drupal_internal__nid": 4,
+								"langcode": "en",
+								"status": true,
+								"title": "Lighting",
+								"created": "2026-11-10T09:00:00+00:00",
+								"changed": "2026-11-11T09:00:00+00:00",
+								"promote": false,
+								"path": {
+									"alias": null,
+									"pid": null,
+									"langcode": "en"
+								}
+							},
+							"relationships": {
+								"node_type": {
+									"data": {
+										"type": "node_type--node_type",
+										"id": "de3e2368-53ad-427f-a116-58b209dc597c"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "1f25959c-6de4-4135-95d2-0de87318d498"
+									}
+								},
+								"field_paragraphs": {
+									"data": [
+										{
+											"type": "paragraph--text",
+											"id": "69bf3b78-c97b-4f78-ba12-2210e448206c"
+										},
+										{
+											"type": "paragraph--quote",
+											"id": "72eb995b-e628-443c-b560-41a83ade2e55"
+										}
+									]
+								},
+								"field_related": {
+									"data": [
+										{
+											"type": "node--article",
+											"id": "4124e5f7-f7fd-417c-8e23-e77999cdba63"
+										},
+										{
+											"type": "node--article",
+											"id": "45c8ecb5-510c-49e1-933e-0d5c733de5c9"
+										}
+									]
+								}
+							}
+						}
+					],
+					"included": [
+						{
+							"type": "paragraph--text",
+							"id": "69bf3b78-c97b-4f78-ba12-2210e448206c",
+							"attributes": {
+								"drupal_internal__id": 2,
+								"langcode": "en",
+								"status": true,
+								"created": "2026-11-10T09:00:00+00:00",
+								"parent_id": "4",
+								"parent_type": "node",
+								"parent_field_name": "field_paragraphs",
+								"behavior_settings": [],
+								"field_text": {
+									"value": "<p data-flux-attachment-auth=\"source\">Three lamps we like.</p>",
+									"format": "full_html",
+									"processed": "<p data-flux-attachment-auth=\"source\">Three lamps we like.</p>"
+								}
+							},
+							"relationships": {
+								"paragraph_type": {
+									"data": {
+										"type": "paragraphs_type--paragraphs_type",
+										"id": "92684a92-a9dd-4aac-a467-42f3fb18d68c"
+									}
+								},
+								"field_photo": {
+									"data": {
+										"type": "file--file",
+										"id": "2f787182-8af8-4878-8b70-8d2bcd7820f0",
+										"meta": {
+											"alt": "A shade",
+											"title": null,
+											"width": 32,
+											"height": 32
+										}
+									}
+								}
+							}
+						},
+						{
+							"type": "paragraph--quote",
+							"id": "72eb995b-e628-443c-b560-41a83ade2e55",
+							"attributes": {
+								"drupal_internal__id": 1,
+								"langcode": "en",
+								"status": true,
+								"created": "2026-11-10T09:00:00+00:00",
+								"parent_id": "4",
+								"parent_type": "node",
+								"parent_field_name": "field_paragraphs",
+								"behavior_settings": [],
+								"field_quote": "Light where you read.",
+								"field_source": "A made-up reader"
+							},
+							"relationships": {
+								"paragraph_type": {
+									"data": {
+										"type": "paragraphs_type--paragraphs_type",
+										"id": "4805883c-68ef-4785-8e05-46c1cf0c229f"
+									}
+								}
+							}
+						},
+						{
+							"type": "file--file",
+							"id": "2f787182-8af8-4878-8b70-8d2bcd7820f0",
+							"attributes": {
+								"filename": "shade.png",
+								"uri": {
+									"value": "public://images/shade.png",
+									"url": "/sites/default/files/images/shade.png"
+								},
+								"filemime": "image/png",
+								"filesize": 122
+							}
+						}
+					],
+					"links": {}
+				}
+			}
+		}
+	]
+}

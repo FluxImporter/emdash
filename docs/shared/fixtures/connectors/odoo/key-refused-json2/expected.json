@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "has expired (Odoo 18 and later limit keys to 90 days"
+}

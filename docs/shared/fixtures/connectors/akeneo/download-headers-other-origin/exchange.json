@@ -1,0 +1,17 @@
+{
+	"config": {
+		"url": "https://akeneo.example.com/pim",
+		"clientId": "1_test-akeneo-client-id",
+		"username": "flux_test",
+		"channel": "ecommerce",
+		"locale": "en_US"
+	},
+	"secrets": {
+		"clientSecret": "test-akeneo-client-secret",
+		"password": "test-akeneo-password"
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"origin": "https://files.example.net",
+	"requests": [],
+	"expected": null
+}

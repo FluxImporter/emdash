@@ -1,0 +1,15 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"bundle": "article",
+		"auth": "basic",
+		"username": "editor"
+	},
+	"secrets": {
+		"password": "test-drupal-password"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"origin": "https://cms.example.com",
+	"requests": [],
+	"expected": null
+}

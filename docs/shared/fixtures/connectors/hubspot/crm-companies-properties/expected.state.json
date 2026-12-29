@@ -1,0 +1,5 @@
+{
+	"mode": "crm",
+	"objectType": "companies",
+	"properties": "name,domain,city,phone"
+}

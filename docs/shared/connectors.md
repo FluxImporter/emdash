@@ -10,7 +10,7 @@ Relay) and to the WordPress Pro add-on (PHP). Implements "Connectors" and "Flux 
 A connector produces one staged file that the existing readers parse. The import engines don't change.
 
 - **FTP, FTPS, SFTP** download the newest file matching a path or glob, byte for byte.
-- **SQL Server, MySQL and MariaDB, PostgreSQL** (the SQL kinds) run a query and write its rows as JSON Lines.
+- **SQL Server, MySQL and MariaDB, PostgreSQL, Oracle** (the SQL kinds) run a query and write its rows as JSON Lines.
 - **Google Sheets, Airtable** (HTTPS API connectors) read every record of a sheet or table through the service's API
   and write them as JSON Lines: the API records output (section 3.3).
 - **S3 and R2** download the newest object matching a key or glob from a bucket, byte for byte, as FTP and SFTP do
@@ -24,12 +24,25 @@ A connector produces one staged file that the existing readers parse. The import
 - **Shopify, WooCommerce** (HTTPS API connectors, Wave 5) read a store's products, with their variants or variations
   as child arrays, or its collections, articles, pages or product categories, and write API records (sections 2.19,
   2.20 and 3.3).
+- **Akeneo** (an HTTPS API connector, Wave 7) reads a PIM's products, with their product models and variants as a
+  child array, or its categories, and writes API records (sections 2.22 and 3.3).
+- **Webflow** (an HTTPS API connector, Wave 7) reads the items of one CMS collection and writes API records (sections
+  2.23 and 3.3), with rich text as the HTML Webflow gives.
+- **Drupal** (an HTTPS API connector, Wave 7) reads the nodes, taxonomy terms or media of one bundle of a Drupal 9 to 12
+  site over JSON:API and writes API records (sections 2.24 and 3.3).
+- **HubSpot** (an HTTPS API connector, Wave 7) reads blog posts, a HubDB table's published rows or one CRM object
+  type's records, and writes API records (sections 2.25 and 3.3).
+- **Google Drive, Dropbox, OneDrive** (HTTPS connectors, Wave 7) download the newest file matching a path or glob from
+  a drive, byte for byte, as S3 does (sections 2.27 to 2.29 and 3.1).
+
+- **Odoo** (an HTTPS API connector, Wave 7) reads the published products, with their variants as a child array, the
+  blog posts or the events of an Odoo website, and writes API records (sections 2.21 and 3.3).
 
 The file is read in the format the template's `source.format` names, which defaults to `"csv"` as in template v1
 (`docs/shared/template-format.md` §1). Neither platform reads the format from a file name or extension. So a template
 used with a connector always sets `source.format` explicitly: the wizard writes `"jsonl"` for a SQL kind, whose
 output is always JSON Lines (named `query.jsonl`), and for Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity,
-Strapi and Ghost, whose provider forms name it (section 2.8), and for a file connector (S3 included) the format the admin confirms when setting up the source (the wizard proposes
+Strapi, Ghost, Webflow and Odoo, whose provider forms name it (section 2.8), and for a file connector (S3 and the drives included) the format the admin confirms when setting up the source (the wizard proposes
 it from the file's extension).
 
 Both wizards propose a new URL source's format the same way: from its path's extension when it has one (`.csv`,
@@ -78,6 +91,7 @@ Where each connector runs:
 | Notion | `notion` | direct | direct | direct |
 | MySQL and MariaDB | `mysql` | direct (mysql2) | Relay | direct (`mysqli`), else Relay (section 8.7) |
 | PostgreSQL | `postgres` | direct (pg) | Relay | direct (`pgsql`, else `pdo_pgsql`), else Relay (section 8.7) |
+| Oracle | `oracle` | direct (node-oracledb Thin) | Relay | Relay |
 | Contentful | `contentful` | direct | direct | direct |
 | Sanity | `sanity` | direct | direct | direct |
 | Strapi | `strapi` | direct | direct | direct |
@@ -85,6 +99,14 @@ Where each connector runs:
 | WordPress | `wordpress` | direct | direct | direct |
 | Shopify | `shopify` | direct | direct | direct |
 | WooCommerce | `woocommerce` | direct | direct | direct |
+| Akeneo | `akeneo` | direct | direct | direct |
+| Odoo | `odoo` | direct | direct | direct |
+| Webflow | `webflow` | direct | direct | direct |
+| Drupal | `drupal` | direct | direct | direct |
+| HubSpot | `hubspot` | direct | direct | direct |
+| Google Drive | `google-drive` | direct | direct | direct |
+| Dropbox | `dropbox` | direct | direct | direct |
+| OneDrive and SharePoint | `onedrive` | direct | direct | direct |
 
 "Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
 with a credential, on WordPress as the staged-file URL source of parity slice 3 with a credential header (section 8.7).
@@ -92,9 +114,11 @@ The HTTPS API connectors never go through Relay: they need only `fetch()` and We
 Node and on Workers alike, from the Node-free entry `@fluximporter/connectors/api`. Flux Importer Pro is a native
 plugin (`format: "native"`, with a Node and a workerd entry), as the free importer is, so neither runs on a site that
 allows only sandboxed plugins. S3 is HTTPS as
-well and runs the same way, though it produces a file (section 3.1) rather than API records.
+well and runs the same way, though it produces a file (section 3.1) rather than API records, as do the three
+drives.
 
-The tested database versions are MySQL 8.4, MariaDB 11.4 and PostgreSQL 16, in Docker (`docs/shared/sql-fixtures/`).
+The tested database versions are MySQL 8.4, MariaDB 11.4, PostgreSQL 16 and Oracle Database Free 23 (the 23.26 image),
+in Docker (`docs/shared/sql-fixtures/`).
 Nothing is promised for older ones. On WordPress, SQL Server stays on Relay: its PHP extension (`sqlsrv`) is rare on
 hosts.
 
@@ -294,8 +318,8 @@ connector's kind. A source row (`packages/emdash/src/plugin/sources.ts`) stores:
 - `config`, the provider's `parseConfig` result: the non-secret fields of the tables above, with their defaults, plus
   `credentials`;
 - `config.credentials`, an object mapping each secret's name (`password`, `privateKey`, `passphrase`,
-  `serviceAccountKey`, `apiKey`, `token`, `secretAccessKey`, `sessionToken`, `contentKey`, `adminKey`, and Wave 5's
-  `credential`) to the name of a stored credential. The core checks that the map is well
+  `serviceAccountKey`, `apiKey`, `token`, `secretAccessKey`, `sessionToken`, `contentKey`, `adminKey`, Wave 5's
+  `credential`, and Wave 7's `clientSecret`) to the name of a stored credential. The core checks that the map is well
   formed and that each credential exists (`BAD_CONFIG` otherwise). A secret value is never in `config`;
   `parseConfig` refuses one (`BAD_CONFIG`).
 
@@ -346,16 +370,19 @@ set (`serviceAccount`: `serviceAccountKey`; `apiKey`: `apiKey`; `oauth`: `creden
   `private_key` in PEM PKCS#8 and `token_uri` equal to `https://oauth2.googleapis.com/token`. Anything else is
   `BAD_CONFIG`, and in particular a `token_uri` naming another host, so a crafted key can't send a signed assertion
   elsewhere.
+- Each connector that uses a service account asks for its own scope (Wave 7): Google Sheets for
+  `https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly`,
+  Google Drive (section 2.27) for `https://www.googleapis.com/auth/drive.readonly`. The same key file serves both.
 - The connector signs a JWT with RS256 (header `alg: "RS256"`, `typ: "JWT"`, `kid` set to `private_key_id`; claims
-  `iss` the `client_email`, `scope` `https://www.googleapis.com/auth/spreadsheets.readonly
-  https://www.googleapis.com/auth/drive.metadata.readonly`, `aud` the token URI, `iat` now, `exp` now + 3,600 s; header
+  `iss` the `client_email`, `scope` the connector's own (below), `aud` the token URI, `iat` now, `exp` now + 3,600 s; header
   and claims in that key order, JSON without spaces, each part base64url without padding). It posts it to the token
   URI with `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` and `assertion=<the JWT>`. EmDash signs with
   WebCrypto (`RSASSA-PKCS1-v1_5`, `SHA-256`), which Node and workerd both have. WordPress uses `openssl_sign()`, or
   the bundled phpseclib when OpenSSL is missing. RS256 is deterministic, so both give the same bytes
   (`docs/shared/fixtures/connectors/google-auth/`). The access token is never stored in plain text: EmDash caches it
   in memory, WordPress in a non-autoloaded transient encrypted with `SecretBox`, until 60 s before `expires_in` runs
-  out, keyed by the SHA-256 of `client_email` and `private_key_id`.
+  out, keyed by the key and the scope (the SHA-256 of `client_email`, `private_key_id` and the scope), so a token
+  made for Sheets is never sent to Drive, or the reverse. Forgetting a refused token forgets that scope's only.
 - The user shares the sheet with the service account's email, as with a person
   (<https://developers.google.com/workspace/guides/create-credentials>). The form's notice says so and names the email
   once a key is stored (the `tabs` picker answers it as its `notice`).
@@ -684,6 +711,7 @@ Wave 6 adds (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations
   | Strapi | `_id` | Strapi 5 `documentId`s are shared by a document's locales. |
   | Sanity | `_translationOf` | Document-level translations have one `_id` per language; `_translationOf` names the base-language version (section 2.15). |
   | Ghost | absent | Ghost has no locales. |
+  | Drupal (Wave 7) | `_id` | A node's translations share its UUID. |
 
   - **EmDash.** When the Target step names a translation locale, the Map step's `translationOf` row
     (`admin/wizard/map/FieldsPane.tsx`) is proposed as `{ "from": "<hint>" }`, **only when the sample has that key**.
@@ -1008,7 +1036,7 @@ typed properties, its files as attachment objects, and optionally its content as
 | `kind` | `"notion"` | yes | |
 | `dataSource` | string | yes | A UUID, with or without dashes, stored dashed and lower-case. A choice from `pro/notion/data-sources`, with `allowOther` so an ID can be pasted. |
 | `content` | boolean | no, default `true` | Fetch each page's content into `_content`. |
-| `archived` | boolean | no, default `false` | Include archived pages (`archive_status: "all"`). Pages in the trash are never included. |
+| `archived` | boolean | no, default `false` | Include archived pages (`archive_status: "all"`). Pages in the trash are never included. `true` is a draft mode (section 2.18.5, D72): on EmDash its jobs start with publish off, and both cores warn when they publish. |
 | `token` | string, secret | yes | 1 to 1,024 characters. |
 
 ```json
@@ -1181,8 +1209,8 @@ exchanges, block trees with their HTML, and property values, written from the AP
 
 ### 2.12 MySQL and MariaDB
 
-One kind reads both: MySQL and MariaDB speak the same protocol. Its fields have SQL Server's names, so the three SQL
-kinds read alike.
+One kind reads both: MySQL and MariaDB speak the same protocol. Its fields have SQL Server's names, as PostgreSQL's and
+Oracle's do, so the SQL kinds read alike.
 
 | Field | Type | Required | Default |
 | --- | --- | --- | --- |
@@ -1311,7 +1339,7 @@ each entry as an API record (section 3.3), with rich text as HTML (section 3.5)
 | `space` | string | yes | `^[A-Za-z0-9_-]{1,64}$`. |
 | `environment` | string | no, default `master` | `^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$`, and not containing `..`. The CDA can't list environments, so it is typed. |
 | `region` | `"us"` \| `"eu"` | no, default `"us"` | A static choice. |
-| `api` | `"delivery"` \| `"preview"` | no, default `"delivery"` | A static choice. `preview` reads drafts with a preview token. |
+| `api` | `"delivery"` \| `"preview"` | no, default `"delivery"` | A static choice. `preview` reads drafts with a preview token. It is a draft mode (section 2.18.5, D72): on EmDash its jobs start with publish off, and both cores warn when they publish. |
 | `contentType` | string | yes | `^[A-Za-z0-9_-]{1,64}$`. A choice from `pro/contentful/content-types`, labelled with each type's name, `allowOther`. Percent-encoded in paths. |
 | `locale` | string | no, default the space's default locale | `^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,3}$`. A choice from `pro/contentful/locales`, `allowOther`. |
 | `token` | string, secret | yes | A delivery or preview access token, 1 to 1,024 characters. |
@@ -1442,7 +1470,7 @@ as an API record (section 3.3), with Portable Text as HTML (section 3.5).
 | `projectId` | string | yes | `^[a-z0-9]{1,32}$`. |
 | `dataset` | string | yes | `^[a-z0-9][a-z0-9_-]{0,63}$`. |
 | `type` | string | yes | 1 to 256 characters. A choice from `pro/sanity/types`, `allowOther`. Sent as a GROQ parameter, never interpolated. |
-| `perspective` | `"published"` \| `"drafts"` | no, default `"published"` | A static choice. `drafts` needs a token: without one it is `BAD_CONFIG`, "Reading drafts needs a token", before any request (D38). |
+| `perspective` | `"published"` \| `"drafts"` | no, default `"published"` | A static choice. `drafts` needs a token: without one it is `BAD_CONFIG`, "Reading drafts needs a token", before any request (D38). `drafts` is a draft mode (section 2.18.5, D72): on EmDash its jobs start with publish off, and both cores warn when they publish. |
 | `language` | string | no | Read only documents whose `languageField` equals it (without `baseLanguage`, also those that have no `languageField`; below), and pick this language from field-level translations. |
 | `languageField` | string | no, default `language` | `^[A-Za-z_][A-Za-z0-9_]{0,63}$`. |
 | `baseLanguage` | string | no | With `language`: write `_translationOf`, the ID of the document's base-language version (below). |
@@ -1563,7 +1591,7 @@ source".
 | `url` | string | yes | The Strapi base URL (`https://cms.example.com`, `https://example.com/cms`, or a Strapi Cloud `*.strapiapp.com`): as a URL source's URL (`parseSourceUrl`, as for GraphQL, section 2.10), with no user info, query or fragment. A path is kept as a prefix: `/api/…` is appended after it, with one `/` between. |
 | `collection` | string | yes | The plural API ID (`articles`): `^[a-z0-9][a-z0-9-]{0,99}$`. Typed: an API token can't read the schema (below). |
 | `locale` | string | no | `^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,3}$`. A choice from `pro/strapi/locales`, `allowOther`, because a read-only token may not reach it. |
-| `status` | `"published"` \| `"draft"` | no, default `"published"` | A static choice. |
+| `status` | `"published"` \| `"draft"` | no, default `"published"` | A static choice. `draft` is a draft mode (section 2.18.5, D72): on EmDash its jobs start with publish off, and both cores warn when they publish. |
 | `populate` | string | no, default `*` | `*`, or a query-string fragment of `populate…=…` parameters only (`populate[cover]=true&populate[blocks][populate]=*`), at most 4,096 characters: split on `&`, each part a name and a value joined by `=`, the name percent-decoded `populate` or `populate[…`. Names and values are percent-decoded as `decodeURIComponent` decodes (a `+` stays a `+`; a bad escape is refused). Anything else is `BAD_CONFIG`, before any request. |
 | `token` | string, secret | no | An API token, Read-only being enough (<https://docs.strapi.io/cms/features/api-tokens>), 1 to 1,024 characters. Without it, the collection needs public `find` permission. |
 
@@ -1667,7 +1695,7 @@ Wave 6 (design appendix §4.4). Reads every post or page through the Content API
 | `kind` | `"ghost"` | yes | |
 | `url` | string | yes | The admin domain, which can differ from the site's (Ghost(Pro) sites use their `*.ghost.io` domain): as a URL source's URL (`parseSourceUrl`), with no user info, query or fragment. A path is kept as a prefix, for Ghost installed in a subdirectory: `https://example.com/blog` gives `https://example.com/blog/ghost/api/…`. |
 | `resource` | `"posts"` \| `"pages"` | no, default `"posts"` | A static choice. |
-| `status` | `"published"` \| `"all"` | no, default `"published"` | A static choice, Admin API only. `published` reads published posts and email-only newsletters (status `sent`); `all` adds drafts and scheduled posts. |
+| `status` | `"published"` \| `"all"` | no, default `"published"` | A static choice, Admin API only. `published` reads published posts and email-only newsletters (status `sent`); `all` adds drafts and scheduled posts. `all` is a draft mode (section 2.18.5, D72): on EmDash its jobs start with publish off, and both cores warn when they publish. |
 | `contentKey` | string, secret | one of the two | A Content API key: `^[0-9a-f]{26}$`. |
 | `adminKey` | string, secret | one of the two | An Admin API key, `<id>:<secret>`: `^[0-9a-f]{24}:[0-9a-f]{64}$`. |
 
@@ -1691,6 +1719,16 @@ through it (Ghost forum answers from the Ghost team:
 newsletters aren't served at all. A newsletter site moving away needs those posts, so the Admin key is the recommended
 path for a migration, and the Content key is for public sites. Both come from a Custom Integration in Ghost Admin →
 Integrations; the form and docs recommend a dedicated one for the move, deleted afterwards.
+
+**Publishing with the Admin key.** With the Admin key, members-only and paid posts and email-only newsletters are
+imported in full, even with `status` `published`, so a job that publishes them makes paywalled posts and newsletters
+that were never on the website free public pages. Keep Publish off, or filter on `visibility` (and `email_only`):
+`visibility = 'public' and email_only != true` keeps the posts the website shows to everyone. With `status` `all` the
+source also reads drafts and scheduled posts, a draft mode (section 2.18.5, D72): on EmDash its jobs start with
+Publish off ("Reading drafts? Publish starts off; turning it on publishes drafts on your live site.", the EmDash
+source dialog's words), and on WordPress Publish stays on and the publish warning shows. `status` `all` is guarded
+whichever key is set, although with the Content key, which sends no status, it reads only published posts: the
+warning is then needless but safe.
 
 **Content API.** `<url>/ghost/api/content/<resource>/` with the key as `key=<contentKey>`, which the Content API
 requires. It is the one secret allowed in a URL: it is never logged and never quoted (below).
@@ -2002,6 +2040,43 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   categories have no status at the source, so they get no filter and no warning (the EmDash default still starts
   them unpublished). On WordPress the presets' status roles set each product's or article's status, as for posts. The
   5C EmDash core task and the 5C WordPress free task build it.
+- **Sources that read drafts (D72 adds this).** A source of another kind gets the same default and warning when
+  its configuration reads unpublished content. The modes, per kind, are: Sanity `perspective: "drafts"`
+  (section 2.15), Strapi `status: "draft"` (section 2.16), Ghost `status: "all"` (section 2.17), Contentful
+  `api: "preview"` (section 2.14) and Notion `archived: true` (section 2.11). Both cores keep this as a table of the
+  config key and the values that read drafts, per kind, and look a source's guard up by a guard key: `mode:drafts`
+  for a source in one of these modes, else its resource, as above. On EmDash such a source's jobs start with
+  `publish: false`, everywhere the default above applies. On WordPress the job option `publish` keeps its default
+  (`true`), as for `wordpress`, and the warning shows. **There is no alternative:** three of the five modes write no
+  per-record marker, and reading unpublished versions is the mode's point, so neither wizard offers a filter, and the
+  warning goes away only when publish is off or the warning is dismissed for the template. A template is never
+  "guarded" by the absence of a filter: an inline template with no filter and `rules.missing` unpublish still warns.
+  The warning names the mode: "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at
+  the source can be published here. Keep publish off, or read published documents only.", "This job publishes Strapi
+  entries read as drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or
+  read published entries only.", "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and
+  scheduled posts at the source can be published here. Keep publish off, or read published posts only.", "This job
+  publishes Contentful entries read through the Preview API. Drafts and unpublished changes at the source can be
+  published here. Keep publish off, or read entries through the Delivery API." or "This job publishes Notion pages
+  read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived
+  pages out." `docs/shared/fixtures/publish-guard-cases.json` pins, for each kind and configuration, the guard key,
+  the filter, the EmDash default and the warning, so both cores replay one table.
+  **Saving a source into a draft mode drafts its schedules.** A source's config can change after its schedules were
+  made, which a kind never could. So when a source is saved with a change of guard key into a draft mode (the guard
+  key of the row the save replaced, as it was at the write, was not `mode:drafts`, and the saved row's is), every
+  schedule of that source whose `publish` is on is set to `publish: false`, as a new schedule for it would start. It
+  happens in the same request, right after the source's write, not atomically with it. Each is a schedule edit (a new
+  revision, by the user who saved the source). The save's answer names them (on EmDash `draftedSchedules`, each
+  `{ id, name, revision }` with the schedule's new revision, which a client re-pinning those schedules after the save
+  must send), and the source dialog says so: "2 schedules of this source now save drafts. Turn Publish on in a
+  schedule if you want drafts published." (one schedule: "1 schedule of this source now saves drafts. Turn Publish on
+  in the schedule if you want drafts published."). A schedule that couldn't be written is answered as a warning,
+  "Schedule <name> (<id>) still publishes: turn Publish off in it, so it saves drafts", and schedules that couldn't be
+  read as "The schedules of this source couldn't be checked: turn Publish off in each one that publishes, so it saves
+  drafts"; the source is saved. On EmDash these are in `warnings` and again in `draftWarnings`, and the source dialog
+  stays open on each, beside the drafted count. A save that keeps the guard key touches no schedule, so a schedule the
+  user turned Publish on in after the change keeps it; leaving a draft mode turns nothing back on. A job already
+  running keeps the `publish` it was created with.
 - **Scheduled posts** (`future`) import as drafts on both platforms. Their `date_gmt` is in the future, which
   `publishedAt` refuses (`published_in_future`, `template-format.md` §11.1), and a mapped `post_status` of `future`
   with an empty date would publish them at once (§11.3). So the preset's `publishedAt` is
@@ -2955,9 +3030,1372 @@ where it adds to the appendix:
 - **Term names are escaped**, as in WordPress, so they go through the entity decoder.
 - **The listing needs `status`** to drop records of other statuses (step 1).
 
+### 2.21 Odoo
+
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.1). Reads the
+published products, blog posts or events of an Odoo website and writes each as an API record (section 3.3). Odoo 19
+and later is read through the external JSON-2 API
+(<https://www.odoo.com/documentation/19.0/developer/reference/external_api.html>), Odoo 16 to 18 through JSON-RPC
+(<https://www.odoo.com/documentation/18.0/developer/reference/external_api.html>). XML-RPC is never used. Odoo plans
+to remove JSON-RPC in Odoo 22 and Odoo Online 21.1, so JSON-2 is the main path. Tested with the official `odoo` 17, 18
+and 19 Docker images; 16 uses the same JSON-RPC path but isn't tested, and the docs promise 17 and later.
+
+#### 2.21.1 Configuration
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"odoo"` | yes | |
+| `url` | string | yes | The Odoo address (`https://example.odoo.com`, an Odoo.sh or self-hosted URL): `parseSourceUrl`'s rules, with no user info, query or fragment, checked by the core's guard. A path is kept as a prefix. `http` only in development (section 3.3). |
+| `database` | string | 16 to 18: yes; 19+: no | `^[A-Za-z0-9_.-]{1,63}$`. On JSON-2 it is sent as `X-Odoo-Database` only when set. |
+| `login` | string | 16 to 18: yes; 19+: no | The user's login, often an e-mail address: 1 to 255 characters without control characters. Only `authenticate` uses it. |
+| `resource` | `"products"` \| `"blog-posts"` \| `"events"` | no, default `"products"` | A static choice. |
+| `lang` | string | no | `^[a-z]{2,3}(_[A-Za-z0-9]{2,8})?(@[a-z]+)?$`. Sent as `context.lang`. A choice from `pro/odoo/languages`, `allowOther`. |
+| `websiteId` | integer | no | Only records of that website or of none. A choice from `pro/odoo/websites` (`valueType: "number"`). |
+| `apiKey` | string, secret | yes | An Odoo user's API key (Preferences, Account Security, New API Key). |
+
+**Published records only** (D58). Every read of the resource's model has `["is_published", "=", true]` in its domain,
+or `["website_published", "=", true]` when `fields_get` has no `is_published`. When it has neither, the website module
+isn't installed: `NOT_FOUND`, as for a missing model (2.21.6). With `websiteId`, the domain then has
+`["website_id", "in", [websiteId, false]]`.
+
+#### 2.21.2 Protocols
+
+The base is the URL's origin and path prefix without a trailing `/`. Requests go to `<base><path>`.
+
+1. **Version.** `GET /web/version`, without credentials. A `200` gives `version_info[0]` (Odoo 19:
+   `{"version_info": [19, 0, 0, "final", 0, ""], "version": "19.0"}`). **Odoo 17 and 18 don't have this route: they
+   answer `404`**, as 16 does (recorded); 19 defines it in its `rpc` module. On a `404` the connector sends JSON-RPC `common.version` and reads
+   `result.server_version_info[0]`. A major given as a string matching `^saas~([0-9]+)$` (Odoo's `release.py` writes SaaS
+   majors so) counts as that number; any other string is `BAD_CONFIG` as below, naming the string.
+   Below 16 is `BAD_CONFIG`, "Odoo <major> isn't supported: Flux Importer reads Odoo 16 and later". 19 and later use
+   JSON-2, 16 to 18 JSON-RPC.
+2. **JSON-RPC** (16 to 18): `POST /jsonrpc`, header `content-type: application/json`, body
+   `{"jsonrpc":"2.0","method":"call","params":{"service":…,"method":…,"args":[…]},"id":1}`. Without `database` or
+   `login`, `BAD_CONFIG`: "Odoo <major> needs the database name" or "Odoo <major> needs the login". Then `common`,
+   `authenticate`, args `[database, login, apiKey, {}]`; its `result` is the user ID, and **`false` means the login or
+   key was refused** (`AUTH_FAILED`; no error object). Every model call is `object`, `execute_kw`, args
+   `[database, uid, apiKey, model, method, [], params]`.
+3. **JSON-2** (19 and later): every model call is `POST /json/2/<model>/<method>`, headers
+   `authorization: bearer <apiKey>`, `content-type: application/json` and, with `database`, `x-odoo-database`; the body
+   is `params`.
+
+`params` is the same object in both protocols.
+
+#### 2.21.3 Reading
+
+The requests, in order, after the version (and, for JSON-RPC, `authenticate`):
+
+| # | Model and method | `params` |
+| --- | --- | --- |
+| 1 | resource model, `fields_get` | `{"attributes": ["type", "relation"]}` |
+| 2 | resource model, `search_count` | `{"domain": D}` |
+| 3 | resource model, `search_read` | `{"domain": D, "fields": ["write_date"], "limit": 1, "order": "write_date desc"}` |
+| 4 | resource model, `search_read`, one per page | `{"domain": D, "fields": F, "limit": 100, "order": "id asc", "context": C}`; from the second page `domain` ends with `["id", ">", <last ID read>]`. No `offset`. A page of fewer than 100 is the last. |
+| 5 | each related model, `search_read` | `{"domain": [["id", "in", ids]], "fields": …, "context": C}` |
+
+`D` is the domain of 2.21.1. `F` is the resource's field list below, in its order, without the fields `fields_get`
+doesn't have. `C` is `{"lang": lang, "bin_size": true}`, or `{"bin_size": true}` without `lang`. Paging by key means a
+record deleted or unpublished mid-fetch can't shift a page and skip another; on WordPress the last ID is kept across
+steps. **`bin_size`** makes a binary field answer its size as text (`"14.56 Kb"`) or `false`, so an image is read as set
+or not without its bytes (recorded on 17, 18 and 19; appendix F5).
+
+| `resource` | Model | Fields |
+| --- | --- | --- |
+| `products` | `product.template` | `name`, `default_code`, `barcode`, `list_price`, `compare_list_price`, `currency_id`, `website_description`, `description_ecommerce`, `description_sale`, `public_categ_ids`, `product_template_image_ids`, `website_ribbon_id`, `website_url`, `image_1920`, `product_variant_ids`, `create_date`, `write_date` |
+| `blog-posts` | `blog.post` | `name`, `subtitle`, `content`, `teaser`, `author_id`, `blog_id`, `tag_ids`, `post_date`, `published_date`, `website_url`, `create_date`, `write_date` |
+| `events` | `event.event` | `name`, `subtitle`, `description`, `date_begin`, `date_end`, `date_tz`, `address_id`, `tag_ids`, `website_url`, `create_date`, `write_date` |
+
+Related reads happen after all the pages, in this order, each only when its source field is in `F`. `ids` are the
+distinct IDs the records hold, ascending, in chunks of 1,000; with no ID there is no request.
+
+| Related model | IDs from | `fields` |
+| --- | --- | --- |
+| `product.public.category` | `public_categ_ids` | `["name"]` |
+| `product.image` | `product_template_image_ids` | `["name", "image_1920", "write_date"]` |
+| `product.product` | `product_variant_ids` | `["default_code", "barcode", "lst_price", "product_template_attribute_value_ids", "image_variant_1920", "write_date"]` |
+| `product.template.attribute.value` | the variants' `product_template_attribute_value_ids` | `["name"]` |
+| `blog.tag` (`blog-posts`), `event.tag` (`events`) | `tag_ids` | `["name"]` |
+| `res.partner` | `address_id` | `["name", "street", "city", "zip", "country_id"]` |
+
+**Check.** Requests 1 to 3 run on every fetch. Unchanged (section 4) when `previous.state` has the same shaping values,
+`count` and `updated`, and its `fullAt` is less than 24 hours before now: nothing more is read. Otherwise requests 4 and
+5 read everything. `state` is `{ "url", "database", "resource", "lang", "websiteId", "count", "updated", "fullAt" }`:
+`url` as configured; `database`, `lang` and `websiteId` `""` when unset (`websiteId` otherwise its number); `count`
+request 2's answer; `updated` request 3's `write_date` as ISO 8601 with `Z`, `""` when there is no record; `fullAt`
+the full fetch's time. A product's `write_date` doesn't move when only a variant or a category name changes, so the
+24-hour full fetch and `force` bound those (as WooCommerce, D39).
+
+#### 2.21.4 Output
+
+One record per line (section 3.3), in `id` order. Keys: `_id` (the integer ID, a number), `_type` (the model),
+`_locale` (`lang`, or `null`), `_createdAt` (`create_date`), `_updatedAt` (`write_date`), `_publishedAt`
+(`blog-posts`: `post_date`; else `null`), then the fields of `F` in order, without `create_date` and `write_date`. A
+field `fields_get` doesn't have is left out. Odoo's datetimes are UTC `YYYY-MM-DD HH:MM:SS`, written `YYYY-MM-DDTHH:MM:SSZ`.
+
+| Odoo value | Output |
+| --- | --- |
+| `false` for a field whose type isn't `boolean` | `null` |
+| `char`, `text`, `selection`, `date` | string, as given |
+| `integer`, `float`, `monetary` | number |
+| `boolean` | boolean |
+| `datetime` | ISO 8601 with `Z` |
+| `html` | string: first with `data-flux-*` attribute names neutralised (section 3.3), then with relative addresses made absolute (below). No other change. Every other string value is neutralised too (section 3.3). |
+| `many2one` (`[id, "name"]`) | `<field>`: the ID; then `<field>_name`: the name |
+| `many2many`, `one2many` with names read (`public_categ_ids`, `tag_ids`) | `<field>`: the IDs; then `<field>_names`: the names in the same order. An ID the related read didn't answer is left out of both. |
+| `image_1920` | an attachment object when set, else `null` |
+| `product_template_image_ids` | `images`, in its place: an attachment object (of `image_1920`) for each `product.image` with one, in the field's order |
+| `product_variant_ids` | `variants`, in its place: a child array in the field's order, one object per variant the related read answered: `_id`, `default_code`, `barcode`, `price` (`lst_price`), `attributes` (its attribute values' names, in its order), `image` (an attachment object of `image_variant_1920` when set, else `null`) |
+| `address_id` (events) | `address_id`, `address_id_name`, then `venue`: `{ "name", "street", "city", "zip", "country" }` (`country` is `country_id`'s name; `false` is `null`), or `null` without an address |
+| `website_url` | the base followed by the value when it starts with `/`; otherwise as given |
+
+**Relative addresses in HTML.** Every occurrence of the bytes ` src="/` or ` href="/` (one space, the attribute in
+lower case, `="`, then a `/` not followed by another `/`) has the base inserted before that `/`: with the base
+`https://odoo.example.com/erp`, ` href="/shop"` becomes ` href="https://odoo.example.com/erp/shop"`. `//host/…`, single
+quotes and everything else stay as they are.
+
+**Images** are attachment objects `{ "id", "url" }`, without `auth`. `url` is `<base>/web/image/<model>/<record ID>/<field>?download=1`.
+`id` is `odoo:` followed by the lower-case hex SHA-256 of these five values, each followed by LF, in this order (D59):
+
+1. the base,
+2. the model (`product.template`, `product.image` or `product.product`),
+3. the record ID,
+4. the field (`image_1920` or `image_variant_1920`),
+5. that record's `write_date`, as Odoo gave it (`2026-11-20 09:53:37`).
+
+**`?download=1`.** Without it, Odoo's `/web/image` answers an image it won't serve with `200` and a placeholder PNG,
+so a product unpublished or deleted between the fetch and the media download would import the placeholder. With it, the
+refusal is a `404` and the image fails as any missing file does. The query isn't part of the image's identity.
+
+**Which images anonymous visitors get** (appendix F16; an anonymous `GET` of `<path>?download=1` on Odoo 17, 18 and
+19, the same on all three):
+
+| Path | Published product | Unpublished product | Missing record |
+| --- | --- | --- | --- |
+| `/web/image/product.template/<id>/image_1920` | `200`, the image | `404` | `404` |
+| `/web/image/product.product/<id>/image_variant_1920` | `200`, the image | `404` | `404` |
+| `/web/image/product.image/<id>/image_1920` | `200`, the image | `200`, the image | `404` |
+
+All three kinds are therefore written. Gallery images (`product.image`) are public whether or not their product is
+published; the connector reads only those of published products. `/web/content/<model>/<id>/<field>` answered the same
+statuses. A published product of another website answered with its image too. Images inside editor HTML
+(`/web/image/…` of an attachment) stay plain URLs, without the query.
+
+#### 2.21.5 Pickers
+
+`pro/odoo/languages` and `pro/odoo/websites` send the version request (and `authenticate`), then one call, without
+`context`:
+
+| Route | Call | Items |
+| --- | --- | --- |
+| `pro/odoo/languages` | `res.lang` `search_read` `{"domain": [["active", "=", true]], "fields": ["code", "name"], "order": "name asc"}` | `value` `code`, `label` `name` |
+| `pro/odoo/websites` | `website` `search_read` `{"domain": [], "fields": ["name"], "order": "id asc"}` | `value` the ID (a number), `label` `name` |
+
+#### 2.21.6 Errors
+
+The rules of the Wave 7 connectors apply (appendix §4): a `429` waits `Retry-After` (at most 60 s) at most 3 times a
+fetch while the total allows, then `RATE_LIMITED`; a `5xx` is retried once after 2 s, then `CONNECT_FAILED`; a `3xx` is
+`CONNECT_FAILED` naming its target cut to a base URL, and isn't followed ("<base> redirects to <target>: enter that URL
+instead"). Messages quote Odoo's `message` through `quoteSafely`, never its `debug` traceback.
+
+| Answer | Code and message |
+| --- | --- |
+| `authenticate` answers `false`; JSON-RPC `odoo.exceptions.AccessDenied`; JSON-2 `401` | `AUTH_FAILED`: "The Odoo API key was refused or has expired (Odoo 18 and later limit keys to 90 days unless an administrator made them)" |
+| JSON-RPC `odoo.exceptions.AccessError`; JSON-2 `403` | `AUTH_FAILED`, naming the model: "The Odoo user can't read <model>" |
+| JSON-2 `404` on a model call; JSON-RPC `error.data.message` "Object <model> doesn't exist"; no published flag (2.21.1) | `NOT_FOUND`: "<model> isn't in this Odoo: install <Website Sale \| Blog \| Events>" |
+| Any other JSON-RPC `error` (a database that doesn't exist is one) or JSON-2 `4xx` | `BAD_CONFIG` with Odoo's message |
+| A guard refusal, or a `200` that isn't the JSON expected | `CONNECT_FAILED` |
+
+JSON-RPC errors come with HTTP `200`: the error is `error.data.name`. The docs' FAQ adds Odoo Online's plan gate:
+"Access to the external API is only available on Custom Odoo pricing plans".
+
+#### 2.21.7 Form, preset and limits
+
+**Form.** `format: "jsonl"`; `suggest`: `{ "key": "_id", "referenceMatch": "key", "html": ["website_description",
+"description_ecommerce", "content", "description"], "translationOf": "_id" }`. A second source per language reads the
+same records in another `lang`, so they share their keys.
+
+**Preset.** `docs/shared/presets/odoo.json` (`sources: ["odoo"]`), variants `products` (`requires` `list_price` and
+`variants`), `blog-posts` (`blog_id`, `content`) and `events` (`date_begin`, `date_end`). Only products have an image
+field. `source_url` maps `website_url`, which is already absolute. Variants aren't mapped to children.
+
+**Requests** for `n` products on JSON-2: 1 version + 1 `fields_get` + 2 check + `floor(n / 100) + 1` pages + the related
+reads (the variants' read is always there: `ceil(n / 1000)` requests), plus 2 DNS and the licence check on Workers; JSON-RPC adds the second version request and `authenticate`.
+Limits are the API connectors' (15 s per request, 120 s per fetch, the site's size limit).
+
+**Tests.** `docs/shared/fixtures/connectors/odoo/` (the connectors README says how they were recorded).
+
+### 2.22 Akeneo
+
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.2). Reads the
+products, with their product models and variants, or the categories of an Akeneo PIM through its REST API
+(<https://api.akeneo.com/api-reference-index.html>) and writes API records (section 3.3). Akeneo 7.0 or later, or SaaS
+(`products-uuid` starts at 7.0). Image and file values are attachments that need the source's credentials to
+download (`template-format.md` §12.3).
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"akeneo"` | yes | |
+| `url` | string | yes | The PIM's address (`https://example.cloud.akeneo.com`, or a self-hosted URL): as a URL source's URL (`parseSourceUrl`, as for GraphQL, section 2.10), with no user info, query or fragment. A path is kept as a prefix: `/api/…` is appended after it, with one `/` between. `http` is refused outside development (below). |
+| `clientId` | string | yes | The Connection's client ID: 1 to 255 characters without control characters. Not a secret: it is the half of a Basic pair that the secret completes. |
+| `username` | string | yes | The Connection's username: 1 to 255 characters without control characters. |
+| `resource` | `"products"` \| `"categories"` | no, default `"products"` | A static choice. |
+| `channel` | string | products: yes | `^[A-Za-z0-9_]{1,100}$`. A choice from `pro/akeneo/channels`, `allowOther`. Ignored for categories. |
+| `locale` | string | yes | `^[a-z]{2,3}_[A-Za-z0-9]{2,8}$` (`en_US`). A choice from `pro/akeneo/locales`, `allowOther`. Products: one of the channel's locales, else `BAD_CONFIG`. |
+| `family` | string | no | `^[A-Za-z0-9_]{1,100}$`. Only the products and product models of that family. A choice from `pro/akeneo/families`. |
+| `enabledOnly` | boolean | no, default `true` | Only enabled products. |
+| `clientSecret` | string, secret | yes | The Connection's secret, 1 to 1,024 characters. |
+| `password` | string, secret | yes | The Connection user's password, 1 to 1,024 characters. |
+
+```json
+{
+  "kind": "akeneo",
+  "config": {
+    "url": "https://pim.example.com",
+    "clientId": "1_exampleclientid",
+    "username": "website_1234",
+    "channel": "ecommerce",
+    "locale": "en_US",
+    "credentials": { "clientSecret": "akeneo-secret", "password": "akeneo-password" }
+  }
+}
+```
+
+**Auth** (<https://api.akeneo.com/documentation/authentication.html>). A Connection (Connect, Connections) gives the
+client ID, the secret, the username and the password. The connector requests a token with
+`POST <url>/api/oauth/v1/token`, `Authorization: Basic base64(clientId ":" clientSecret)`,
+`Content-Type: application/json` and the body `{"grant_type":"password","username":…,"password":…}`, and sends
+`Authorization: Bearer <access_token>` on every other request. One token per fetch, per picker call and per
+`downloadHeaders` call, kept in memory for that call and never stored (D60). The `refresh_token` is never used. The
+client secret, the password, the Basic value and the token are withheld from every quoted text (`quoteSafely`). App
+connections (OAuth with Akeneo's code challenge) are not supported.
+
+**Hosts.** Every request goes through the core's guarded fetch (section 4.2, D15): public addresses only, private
+ones in development. A `url` with the `http` scheme is `BAD_CONFIG` outside development ("Akeneo needs https: the
+password and token would travel in clear text"), before any request. A guard refusal is `CONNECT_FAILED`. No
+redirect is followed: a `3xx` is `CONNECT_FAILED`, "<url> redirects to <target>: enter that URL instead", the target
+cut as Strapi's is (section 2.16).
+
+**Pickers** (section 2.8). Each requests a token, then:
+
+| Field | Route | `after` | Items |
+| --- | --- | --- | --- |
+| `channel` | `pro/akeneo/channels` | `url`, `clientId`, `username`, the secrets | `GET /channels?limit=100`, every page: `code`, labelled with its `en_US` label, else its first label, else the code, in API order. |
+| `locale` | `pro/akeneo/locales` | as above, and `channel` | `GET /channels/{channel}`: each of its `locales`, as value and label. Without a channel, no request and no items, with the notice "Choose a channel to list its locales, or type the locale code." |
+| `family` | `pro/akeneo/families` | as `channel` | `GET /families?limit=100`, every page: as channels. |
+
+**Paging.** `attributes`, `categories`, `channels` and `families` page with `limit=100`; `product-models` and
+`products-uuid` also with `pagination_type=search_after`. The next page is `_links.next.href`, requested as Akeneo
+writes it (it carries the page or `search_after` value, `with_count=false` and the filter). A page without
+`_links.next`, or with no items, is the last. A `next` link that isn't on the `url`'s origin with a path starting with the `url`'s path and `/api/` is
+`CONNECT_FAILED` naming the link's origin ("set the source's URL to the PIM's public address"), and is not requested.
+
+**Reading products**, in this order:
+
+1. The token.
+2. The change check, when there is one (section 4).
+3. `GET /api/rest/v1/channels/{channel}`: `locale` must be among its `locales`.
+4. `GET …/attributes?limit=100`, every page: each attribute's `code`, `type` and `wysiwyg_enabled`, in API order.
+5. `GET …/categories?limit=100`, every page: each category's `code` and its label in `locale`.
+6. `GET …/product-models?limit=100&pagination_type=search_after`, every page, with `search` when `family` is set.
+7. `GET …/products-uuid?limit=100&pagination_type=search_after&with_attribute_options=true`, every page, with
+   `search` when `enabledOnly` or `family` asks for it. Only the product endpoints take `with_attribute_options`;
+   without it a product has no `linked_data`.
+
+`search` is Akeneo's JSON filter (<https://api.akeneo.com/documentation/filter.html>), one query parameter, written
+compactly with its properties in this order, each only when it applies:
+
+```json
+{"updated":[{"operator":">","value":"2026-12-29 15:17:53"}],"enabled":[{"operator":"=","value":true}],"family":[{"operator":"IN","value":["clothing"]}]}
+```
+
+`enabled` is never sent for product models.
+
+**Records.** Akeneo has one or two levels of product models above variant products. The output is:
+
+- one record per **simple product** (a product whose `parent` is `null`), in the listing's order;
+- then one record per **root product model** (`parent` `null`), in the listing's order, with every variant product
+  below it, directly or through a sub-model, in its `variants` array, in the product listing's order. A root model
+  with no variant read has `variants: []`.
+
+A variant product whose model, or whose model's root, isn't in the listing (filtered out by `family`, or changed
+mid-fetch) is left out, and the fetch warns (D49): "2 variant products skipped: their product model wasn't read"
+(for one: "1 variant product skipped: its product model wasn't read"). A model keeps at most 1,001 variants; past
+1,000 the import fails that record (`too_many_children`).
+
+Because every record has every key (below), and products arrive in UUID order, the connector holds every record until
+the listing ends: the shaped output values, never the API objects, counted in bytes against `maxBytes`
+(`TOO_LARGE`). WordPress keeps them in the step's temporary store.
+
+**Keys**, in this order:
+
+| Key | Simple product | Product model |
+| --- | --- | --- |
+| `_id` | `uuid` | `code` |
+| `_type` | `"product"` | `"product_model"` |
+| `_locale` | `locale` | `locale` |
+| `_createdAt` | `created` | `created` |
+| `_updatedAt` | `updated` | the latest `updated` of the root model, its sub-models and its variants read |
+| `_publishedAt` | `null` | `null` |
+| `family` | `family` (may be `null`) | `family` |
+| `categories` | its category codes | its category codes |
+| `categories_labels` | each category's label in `locale`, else its code | the same |
+| `enabled` | `enabled` | `null` |
+| each attribute | by its `code`, in attribute order | the same |
+| `variants` | `null` | list of variant objects |
+
+`_createdAt` and `_updatedAt` are written in UTC, to the second (`2026-12-29T09:45:59Z`). The attribute keys are
+those of every attribute that has a value (not `null`, for the chosen locale and channel) on any record or variant of
+the fetch; every record and every variant object has all of them, `null` where it has none.
+
+A variant object is `{ "_id": <uuid>, "identifier": …, "enabled": …, <attribute codes> }`. `identifier` is its value
+of the `pim_catalog_identifier` attribute (`products-uuid` has no `identifier` property), `null` without one. Its
+values include those it inherits from its models: Akeneo's product list carries them.
+
+An attribute named like a metadata key, or `family`, `categories`, `categories_labels`, `enabled` or `variants`, gets
+`_2` added in records; in variant objects, one named like a metadata key or `enabled` does. An identifier attribute
+whose code is `identifier` is written once in a variant object, as `identifier`; any other attribute named
+`identifier` is `identifier_2` there. The suffix is section 3.3's, with the real attribute codes reserved first; in
+variant objects `identifier` is reserved too.
+
+**Values.** An attribute's value is the entry of `values[<code>]` whose `locale` is `locale` or `null` and whose
+`scope` is `channel` or `null`; of several, the one with most exact matches. None, or `data: null`, is `null`.
+
+The attribute types are Akeneo's
+(<https://api.akeneo.com/concepts/catalog-structure.html>, "Attribute"); the first twelve are the ones the Community
+Edition demo catalogue has. Their `data` formats are Akeneo's (<https://api.akeneo.com/concepts/products.html>).
+
+| Attribute type | Akeneo's `data` | Output |
+| --- | --- | --- |
+| `pim_catalog_identifier`, `pim_catalog_text` | "a string" | the string |
+| `pim_catalog_textarea` | "a string" | the string, with `data-flux-` neutralised per section 3.3; HTML when the attribute's `wysiwyg_enabled` is `true` |
+| `pim_catalog_number` | an integer, or "a string representing a number" when decimals are allowed | as given |
+| `pim_catalog_boolean` | "either `true` or `false`" | boolean |
+| `pim_catalog_date` | "in ISO-8601 format" (`2012-02-02T00:00:00+00:00`) | its first 10 characters (`YYYY-MM-DD`) |
+| `pim_catalog_simpleselect` | "the code of an attribute option" | the option's label (below) |
+| `pim_catalog_multiselect` | "an array of strings, each string being the code of an attribute option" | list of labels |
+| `pim_catalog_price_collection` | "an array of price objects", each an `amount` and a `currency` | as given |
+| `pim_catalog_metric` | an object with `amount` and `unit` (SaaS adds `symbol`) | as given |
+| `pim_catalog_image`, `pim_catalog_file` | "the code of a product media file" | an attachment object (below) |
+| any other (`pim_reference_data_*`, `akeneo_reference_entity*`, `pim_catalog_asset_collection`, `pim_catalog_table`, `pim_catalog_product_link`) | | `data` as given |
+
+An option's label is `linked_data.labels[locale]` when it is a non-empty string, else the option's code. For a multi
+select, `linked_data` is an object keyed by option code. Product models have no `linked_data` (the model endpoints
+have no `with_attribute_options`), so a model's option takes its label from the `linked_data` of any product the
+fetch lists (simple, or a variant of any model, left out or not) for the same attribute and code, else the code.
+
+**Text areas.** Every `pim_catalog_textarea` value, with `wysiwyg_enabled` or not, has its `data-flux-` neutralised
+per section 3.3: Akeneo stores whatever a client writes, and a preset may map any text area as HTML. Every other
+string value is neutralised too (section 3.3).
+
+**Media files.** The attachment object is `{ "id", "url", "filename", "auth": "source" }`:
+
+- `url`: the value's `_links.download.href` when it is on the `url`'s origin; otherwise
+  `<url>/api/rest/v1/media-files/<code>/download`, the code's segments kept as Akeneo writes them;
+- `id`: `akeneo:` + SHA-256 hex of the `url`'s origin, LF, its path prefix without a trailing `/` (empty when none),
+  LF, the code, LF. A replaced file has a new code, so a new identity;
+- `filename`: the code's last segment after its first `_` (`…_myFile_v2.pdf` gives `myFile_v2.pdf`); the whole last
+  segment when it has no `_`.
+
+The download answers the file directly, with no redirect (checked on Community Edition; unconfirmed on SaaS). A
+redirect to another origin would lose the header (`template-format.md` §12.3).
+
+**`downloadHeaders`** (section 3.6). For the `url`'s origin only: the licence gate, a token request, and
+`{ "authorization": "Bearer <token>", "expiresAt": <now + expires_in seconds> }`, `expiresAt` as
+`Date.toISOString()` writes it. Any other origin is `null`, with no request. Every call requests a new token, so the
+core's `fresh: true` re-ask after a `401` needs nothing else.
+
+**Categories** (`resource: "categories"`): the token, then `GET …/categories?limit=100`, every page, with no channel
+request. Records, in the listing's order: `_id` (`code`), `_type` (`"category"`), `_locale`, `_createdAt` (`null`:
+Akeneo gives none), `_updatedAt` (`updated`, or `null`), `_publishedAt` (`null`), `parent`, `label` (the label in
+`locale`, else `null`), `labels` (the object as given; `{}` when empty). No change check and no `state`: the output's
+SHA-256 decides (section 4).
+
+**Errors** (`{ "code": <status>, "message": … }`):
+
+| Answer | Code and message |
+| --- | --- |
+| `400`, `401` or `422` from the token request (Community Edition answers `422`) | `AUTH_FAILED`: "Akeneo refused the connection's credentials" |
+| `401` from any other request | `AUTH_FAILED`, the same message |
+| `403` | `AUTH_FAILED`: "Akeneo refused access to the <resource>: check the Connection's permissions" (`channel`, `channels`, `attributes`, `categories`, `product models`, `products`, `families`) |
+| `404` from `channels/{channel}` | `NOT_FOUND`: "Akeneo has no channel <channel>" |
+| any other `404` | `NOT_FOUND`: "<url> doesn't answer Akeneo's API: check the address" |
+| `422` from any other request | `BAD_CONFIG`, with Akeneo's `message` |
+| `429` | Wait `Retry-After` (at most 60 s) at most 3 times while the total allows, then `RATE_LIMITED`. |
+| `5xx` | One retry after 2 s, then `CONNECT_FAILED`. |
+
+Akeneo's messages go through `quoteSafely`, cut to 500 characters. Limits and timeouts are the API connectors'
+(sections 5 and 6): 15 s per request, 120 s per fetch.
+
+**Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
+`{ "key": "_id", "referenceMatch": "key", "translationOf": "_id" }`: the UUID and the model code are the same in
+every locale, so one source per locale works as Contentful's does.
+
+**Tests.** `docs/shared/fixtures/connectors/akeneo/`, recorded from Community Edition v2026.5 with its demo
+catalogue, trimmed, with test hosts and secrets. The `429` answer is written from
+<https://api.akeneo.com/documentation/responses.html>: Community Edition has no rate limit. Automated tests replay
+these; no Akeneo runs in CI.
+
+### 2.23 Webflow
+
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.3). Reads every
+published item of one CMS collection through the Data API v2 and writes each as an API record (section 3.3). The
+reference pages (read 2026-12-29, under <https://developers.webflow.com/data/reference/>): `cms/collections/get`,
+`cms/collection-items/live-items/list-items-live`, `cms/collection-items/staged-items/list-items`, `sites/list`,
+`sites/get`, `cms/collections/list`, `field-types-item-values`, `rate-limits` and `eu-hosting`, and the guide
+<https://developers.webflow.com/data/docs/working-with-the-cms/publishing>.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"webflow"` | yes | |
+| `region` | `"us"` \| `"eu"` | no, default `"us"` | A static choice. |
+| `token` | string, secret | yes | A site token. |
+| `site` | string | no | `^[A-Za-z0-9]{1,64}$`. Only feeds the collection and locale pickers. A choice from `pro/webflow/sites`, `allowOther`. |
+| `collection` | string | yes | `^[A-Za-z0-9]{1,64}$`. A choice from `pro/webflow/collections`, `allowOther`. |
+| `locale` | string | no | `^[A-Za-z0-9]{1,64}$`: a `cmsLocaleId`, sent as `cmsLocaleId`. A choice from `pro/webflow/locales`, `allowOther`. |
+
+```json
+{
+	"kind": "webflow",
+	"region": "us",
+	"site": "6650a1f0c9e1dc700a857a01",
+	"collection": "6650a1f0c9e1dc700a857c01",
+	"credentials": { "token": "webflow-blog-token" }
+}
+```
+
+The ID rule is wide on purpose: the reference's own examples aren't all 24 hex characters (a 32-character collection
+ID, a 23-character site ID, a `cmsLocaleId` ending in `g`).
+
+**Live items only.** The connector reads the live list, "List all published items in a collection". The staged list,
+"List of all Items within a Collection", would also include never-published drafts, items queued for the next site
+publish, archived items and the unpublished changes held on live items; neither list documents a filter on `isDraft` or
+`isArchived`. A staged mode comes later, with a core guard that keeps those out of public view. Until then, an archived item that the live list still
+returns is a draft on WordPress (the preset), but nothing holds it back on EmDash.
+
+**Hosts.** `api.webflow.com`, or `api.eu.webflow.com` with `region` `eu`, both pinned. "Credentials from one region
+don't work in the other": "The US API rejects EU tokens, and the EU API rejects US tokens" (`eu-hosting`).
+
+**Auth.** `Authorization: Bearer <token>`, with a site token of the customer's own (no Marketplace app). The scopes
+are `CMS:read` for the schema and the items, and `sites:read` for the site and locale pickers.
+
+**Pickers** (section 2.8). `region` is in every `after`, so a EU token is asked at the EU host.
+
+| Field | Route (EmDash; WordPress adds `flux-importer-pro/v1/`) | `after` | Items |
+| --- | --- | --- | --- |
+| `site` | `pro/webflow/sites` | `region`, `token` | `GET /v2/sites`: each site's `id`, labelled with its `displayName`, else `shortName`, else `id`. |
+| `collection` | `pro/webflow/collections` | `region`, `site`, `token` | `GET /v2/sites/{site}/collections`: each collection's `id`, labelled with its `displayName`. |
+| `locale` | `pro/webflow/locales` | `region`, `site`, `token` | `GET /v2/sites/{site}`: `locales.primary`, then each of `locales.secondary`: the `cmsLocaleId`, labelled with `displayName`, else `tag`, else the ID. Entries without a `cmsLocaleId` are left out; `enabled` isn't looked at. |
+
+**Reading.**
+
+1. The check of section 4 (one request).
+2. Schema: `GET /v2/collections/{collection}`: `slug` and `fields`, each with its `slug`, `type`, `displayName` and, for
+   `Option` fields, `validations.options` (`[{ "id", "name" }]`). A field without a `slug` is left out.
+3. Items: `GET /v2/collections/{collection}/items/live`, with `limit=100&offset=<n>&sortBy=createdOn&sortOrder=asc`
+   (plus `cmsLocaleId`), `offset` from 0 in steps of 100, until a page holds fewer than 100 items (so a collection of
+   exactly 100, 200, … items ends with an empty page; `total` doesn't end it). The reference page gives `sortBy`
+   (`createdOn`, `lastPublished`, `lastUpdated`, `name`, `slug`), `sortOrder` (`asc`, `desc`), `offset` and `limit`
+   ("max limit: 100"), and `pagination` with `limit`, `offset` and an optional `total`.
+
+**Known limit.** Webflow offers only offset paging, so an item deleted or unpublished mid-fetch shifts the later pages
+and one item can be missed until the next fetch: the change check then sees the new `total`, and the 24-hour full fetch
+reads it. With `rules.missing: unpublish`, the skipped item is unpublished until that fetch.
+
+**Records.** `_id` (`id`), `_type` (the collection's `slug`), `_locale` (`cmsLocaleId`), `_createdAt` (`createdOn`),
+`_updatedAt` (`lastUpdated`), `_publishedAt` (`lastPublished`), `isDraft` (always `false`), `isArchived`, then `name`,
+`slug` and every other schema field in schema order, each under its `slug`, from the item's `fieldData`. A missing
+`cmsLocaleId` or time is `null`; `isArchived` is `false` when absent. A field slug that equals one of the keys before it
+gets `_2`. A `fieldData` key the schema doesn't list is left out. A field the item has no value for (absent or `null`)
+is `null`.
+
+`isDraft` is written `false` whatever the item says: a live item with draft changes has `isDraft: true` and "remains
+published on your site" (the publishing guide), and the reference doesn't say what the live list returns for it.
+`lastPublished` is the last publish, not the first, so an item published again in Webflow gets that later date on a
+first import.
+
+The field types are the `type` values of Get Collection Details: `Color`, `DateTime`, `Email`, `ExtFileRef`, `File`,
+`Image`, `Link`, `MultiImage`, `MultiReference`, `Number`, `Option`, `Phone`, `PlainText`, `Reference`, `RichText`,
+`Switch`, `VideoLink`.
+
+| Webflow field type | Output |
+| --- | --- |
+| `PlainText`, `Link`, `Email`, `Phone`, `Color`, `VideoLink` | the string |
+| `RichText` | the HTML string, with `data-flux-*` attribute names neutralised (below) |
+| `Number` | the number |
+| `Switch` | the boolean |
+| `DateTime` | the ISO 8601 string as Webflow gives it |
+| `Image`, `File` | an attachment object `{ "id", "url", "alt" }`, from the value's `fileId`, `url` and `alt`: `id` is `webflow:` + `fileId`; `alt` only when it is a non-empty string. A value without a `fileId` and a `url` is `null`. |
+| `MultiImage` | a list of those attachment objects, in Webflow's order; `[]` stays `[]` |
+| `Option` | the option's **name**: the value is the option's ID (`field-types-item-values`), looked up in the schema's `validations.options`; an ID that isn't there is written as given |
+| `Reference` | the referenced item's ID |
+| `MultiReference` | the list of IDs; `[]` stays `[]` |
+| any other type (`ExtFileRef`) | as given |
+
+**Rich text.** `data-flux-*` attribute names are neutralised, here as in every other string value, by the rule of
+section 3.3 ("No forged Flux attributes", pinned by `docs/shared/fixtures/connectors/html-attributes.json`), since only
+the core's own connectors may write them. Images in the HTML stay plain URLs. Component instances arrive as
+`<wf-component>` markup and are written as given. Of code blocks the field-types page says: "The API doesn't currently
+support code blocks in Rich Text fields. Passing code blocks will result in an empty string."
+
+**Preset** (`docs/shared/presets/webflow.json`). Its `wp_post_status` role (WordPress target `post_status`, unmatched on
+EmDash) is `isDraft or isArchived or _publishedAt = null ? 'draft' : 'publish'`.
+
+**Change detection** is section 4's. **Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
+`{ "key": "_id", "referenceMatch": "key" }`. There is no `translationOf` hint: that an item keeps its `id` across
+locales isn't confirmed.
+
+**Rate limits.** 60 requests a minute on Starter and Basic site plans, 120 on CMS, eCommerce and Business, per API key
+(`rate-limits`). The plan isn't known, so every request of a fetch starts at least 1,000 ms after the one before. A
+`429` waits `Retry-After` (at most 60 s; 60 s without the header), at most 3 times a fetch while the total allows, then
+`RATE_LIMITED`. The header's value is trimmed, and one that isn't a whole number of seconds is invalid and counts as no
+header (RFC 9110's delay-seconds is an integer). The total is 240 s (`totalMs: 240000`); the connect limit is 15 s a
+request.
+
+**Errors.** The body is `{ "message", "code", "externalReference", "details" }`.
+
+| Answer | Code and message |
+| --- | --- |
+| `401`, `403` | `AUTH_FAILED`: "The site token was refused: check it belongs to this site and region". |
+| `404` | `NOT_FOUND`, naming the collection (in a picker, the site). |
+| `400` | `BAD_CONFIG`, with Webflow's `message`. |
+| `429` | The waits above, then `RATE_LIMITED`. |
+| `5xx` | One retry after 2 s, then `CONNECT_FAILED`. |
+
+Webflow's messages go through `quoteSafely`, cut to 500 characters.
+
+**Tests.** `docs/shared/fixtures/connectors/webflow/`. There is no Webflow emulator: the recordings are doc-derived
+until a live capture re-records them, which also settles what the reference doesn't say: that the Data API works with a
+site token on a Starter site, and whether an item keeps its `id` across locales.
+
+### 2.24 Drupal
+
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.4). Reads every node,
+taxonomy term or media item of one bundle from Drupal 9 to 12 through JSON:API, a core module since Drupal 8.7
+(<https://www.drupal.org/docs/core-modules-and-themes/core-modules/jsonapi-module>), and writes each as an API record
+(section 3.3). A new standard install has JSON:API off (recorded on Drupal 11.5.1: `/jsonapi` answers `404`), so the
+docs say to enable it under Extend. JSON:API is read-only by default and respects entity access: a source reads what
+its sign-in may view, and of that only what is **published**: drafts are never written. Drupal 7 has no JSON:API and no connector: the MySQL connector reads its database, with the two
+queries of `docs/shared/sql-fixtures/cases.json` (`drupal7: articles`, `drupal7: terms`). The article query
+reads published nodes only (`n.status = 1`; without that line it returns drafts too, which the MySQL source has no
+preset to mark as drafts). Its tags come from the `field_tags` field's own table, so a term field of another name needs
+its own column. `image` is Drupal's `uri` (`public://…`), which the docs turn into
+`https://<old site>/sites/default/files/…` with an expression.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"drupal"` | yes | |
+| `url` | string | yes | The site's address, as a URL source's URL (`parseSourceUrl`), with no user info, query or fragment, checked by the guard. A path is kept as a prefix (a Drupal in a subdirectory). The **base URL** below is its origin and path, without a trailing `/`. |
+| `entityType` | `"node"` \| `"taxonomy_term"` \| `"media"` | no, default `"node"` | A static choice. |
+| `bundle` | string | yes | `^[a-z0-9_]{1,128}$` (`article`, `tags`, `image`). A choice from `pro/drupal/bundles`, `allowOther`. |
+| `language` | string | no | `^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$`. Reads `<base>/<language>/jsonapi/…`. |
+| `include` | string | no | Comma-separated dotted relationship paths, each `^[a-z0-9_]{1,128}(\.[a-z0-9_]{1,128}){0,4}$`, at most 2,048 characters in all. Sent as `include`. Anything else is `BAD_CONFIG`, before any request. |
+| `auth` | `"none"` \| `"basic"` \| `"oauth"` | no, default `"none"` | `basic`: the core `basic_auth` module. `oauth`: client credentials through the contrib `simple_oauth` module. |
+| `username` | string | with `basic` | 1 to 255 characters without control characters. |
+| `password` | string, secret | with `basic` | |
+| `credential` | credential | with `oauth` | An `oauth2-client` credential of the `generic` profile (section 2.8), token URL `<base>/oauth/token`. |
+
+```json
+{
+  "kind": "drupal",
+  "config": {
+    "url": "https://cms.example.com",
+    "bundle": "article",
+    "include": "field_image,field_tags",
+    "auth": "oauth",
+    "credential": "drupal-migration"
+  }
+}
+```
+
+**No secrets over `http`.** With `auth` `basic` or `oauth`, an `http` base URL is `BAD_CONFIG` ("… needs an https
+address") outside development, before any request. With `auth: "none"`, `http` is allowed.
+
+**Auth.** `basic` sends `Authorization: Basic base64(username ":" password)`; `oauth` sends `Authorization: Bearer`
+and `tokens.credential.get()`, asked before each request (a `simple_oauth` token lasts 300 s by default). Requests
+send `Accept: application/vnd.api+json`.
+
+**The Basic sign-in check.** A wrong Basic password is not refused (recorded): Drupal's `basic_auth` leaves the request
+anonymous and answers `200`, and it counts each failure (by default 5 for a user in 6 hours, after which the right
+password is ignored too). So with `auth: "basic"` the first request of a fetch is `GET <base>[/<language>]/jsonapi`,
+before the check, and an answer without `meta.links.me`, which only a signed-in user gets, is `AUTH_FAILED`: "Drupal
+did not sign in <username>: check the user name and password, that the account is active and not locked after failed
+attempts, and that the Basic Auth module is on". Only the presence of `meta.links.me` is tested, not its `href`. The
+picker applies the same test to the answer it reads. `oauth` needs none: a bad token is `401`.
+
+**Hosts.** The URL goes through the core's guarded fetch (section 4.2), as for Strapi: public addresses only, private
+ones in development; a refusal is `CONNECT_FAILED`, with the guard's message, before any request. No redirect is
+followed: a `3xx` is `CONNECT_FAILED`, "<url> redirects to <target>: enter that URL instead", the target being the
+`Location` resolved against the request and cut to the base URL a user would type (its origin and the path before
+`/jsonapi`, without the language segment when `language` is set, or the origin alone), with no query or fragment,
+through `quoteSafely`.
+
+**Picker** (section 2.8).
+
+| Field | Route | `after` | Items |
+| --- | --- | --- | --- |
+| `bundle` | `pro/drupal/bundles` | `url` | `GET <base>[/<language>]/jsonapi`, signed in as the source is: each key of `links` that starts with `<entityType>--`, the rest of it as `value` and `label`, in the answer's order. With `basic`, the sign-in check applies to this answer. Errors are the fetch's. |
+
+**Reading.**
+
+0. With `auth: "basic"`, the sign-in check above.
+1. The check of section 4: `GET <base>[/<language>]/jsonapi/<entityType>/<bundle>?page[limit]=1&sort=-changed&fields[<entityType>--<bundle>]=changed`.
+2. `GET <base>[/<language>]/jsonapi/<entityType>/<bundle>?page[limit]=50`, plus `include` when set, then each
+   `links.next.href` as given until there is none. Pages hold at most 50 and may hold fewer, or none, when access
+   removes items: only a missing `links.next` ends the fetch. A `links.next.href` whose origin differs from the base
+   URL's is `CONNECT_FAILED`, naming its host, with no request to it.
+3. **The derived `include`** (D64). Without a configured `include`, page 1 is first read without it, and the
+   relationships are taken where any of its resources has, as the first identifier left after dropping the ids
+   `virtual` and `missing`, one of `type` `file--file` or `taxonomy_term--*`, in the order of first appearance. When
+   there are any, page 1 is requested again with them as `include` (joined with `,`), that answer's records are the ones
+   written and its `links.next` is followed; the first answer's records are discarded. One extra request. Two limits,
+   which the docs state: a file or term field that is empty on every page-1 item is not included, so its values are IDs
+   (and it has no `_names`); and a media reference needs a nested path (`field_media.field_media_image`), which the
+   derived `include` does not add. A configured `include` replaces the derived one whole.
+
+**Published only.** A resource of the collection whose `status` attribute is `false` is not written. It adds no key and
+no value anywhere in the output. An included `node`, `media`, `taxonomy_term` or `paragraph` resource with `status`
+`false` is removed from every relationship that names it: no object, no name, no ID. `file--file` is left alone (its
+`status` says permanent or temporary). The test reads each resource's own `status`, so no filter is sent, and the check
+is **not** filtered: unpublishing any item moves the newest `changed` and is noticed at once. To remove from the target
+what is later unpublished in Drupal, set Missing entries to Unpublish. An unpublished target that the sign-in cannot
+read is not in `included`, so its status is unknown: its identifier stays, and the relationship is written as UUIDs.
+Paragraphs are the exception, so that one hidden paragraph does not cost the text of the others: when at least one
+paragraph of a relationship is in `included`, the value holds those that are (and are published), in order, and drops
+the rest, `[]` or `null` when none is left (recorded, read anonymously). When none is in `included`, as without an
+`include`, it is the UUIDs.
+
+**Output keys.** `_id` (the resource `id`, a UUID that a node's translations share), `_type` (`node--article`),
+`_locale` (`attributes.langcode`, or `null`), `_createdAt` (`created`), `_updatedAt` (`changed`), `_publishedAt`
+(`null`: core keeps no publication time), `status`, then every other attribute, then every relationship. Attributes
+whose name starts with `drupal_internal__`, and `langcode`, `created`, `changed` and `status`, are not repeated.
+`_createdAt` and `_updatedAt` are written with `Z`, as JavaScript's `toISOString` does (Drupal gives
+`2026-11-20T10:15:00+00:00`), `null` when absent (a term has no `created`). Attributes come in the order of first
+appearance over the whole fetch, the first resource's first, and so do relationships. Every record has every key,
+`null` where it lacks it. A derived key (`<field>_summary`, `<field>_names`) directly follows its field, and is a key
+of every record when at least one record produces it. A field named like a metadata key or like a derived key gets
+`_2`, or the next free suffix, with the real field names reserved first (section 3.3).
+
+**Values.**
+
+| JSON:API value | Output |
+| --- | --- |
+| A formatted text value: an object with a string `value` and a `format` key | `<field>`: `processed` (HTML the site's text format already filtered), else `value`; `<field>_summary`: `summary`, when the object has that key (`null` when it is not a string). A non-empty list of such objects gives a list of each |
+| `path` (`{ alias, pid, langcode }`) | `path`: the base URL, then `/<language>` when `language` is set, then the alias; `null` when `alias` is `null` or empty. So the preset's `source_url` needs no expression |
+| Any other attribute | as given |
+
+A relationship's `data` is `null` (output `null`), one resource identifier (one output value) or a list (a list, `[]`
+when empty). Identifiers whose `id` is `virtual` (a root term's `parent`, recorded) or `missing` are dropped first.
+Unpublished included targets are dropped too ("Published only"). Then, by the targets' `type`, "included" meaning present in the `included` of any answer whose records are written:
+
+| Targets | Output |
+| --- | --- |
+| `file--file`, all included | an attachment object each (below) |
+| `media--*`, all included, each media item's own file included | the media item's file as an attachment, `alt` from the media's file relationship `meta`. The media item's own file is its first relationship other than `thumbnail` to a `file--file` |
+| `paragraph--*`, at least one included | an object for each included one, in the relationship's order, the others dropped (below). Each is `_id`, `_type`, then every attribute but `drupal_internal__*`, then every relationship, by these same rules; no key union across objects, so a child map reads them (D63). |
+| `taxonomy_term--*` or `node--*`, all included | `<field>`: the UUID or list; `<field>_names`: each term's `name` or node's `title`, in the same shape and order. A record whose list is empty has `[]` in `<field>_names`, and one whose targets are not all included has `null` |
+| anything else, or not all included | the UUID or the list of UUIDs |
+
+**Attachments** are `{ id, url, filename, type, size, width, height, alt, auth }`: `id` is `drupal:` + SHA-256 hex of
+the base URL and the file's UUID, each followed by LF; `url` is `uri.url`, with the base URL's **origin** before it
+when it starts with `/` (`uri.url` already holds a subdirectory's path); `filename`, `type` and `size` are `filename`,
+`filemime` and `filesize`, `null` when absent; `width` and `height` come from the relationship's `meta` and are left
+out when they are not numbers; `alt` is `meta.alt`, else `null`; `auth` is `"source"` only when `uri.value` starts with
+`private://` and the source's `auth` is `oauth` (below), and is otherwise left out.
+
+**No forged Flux attributes.** Every formatted text output, summaries included, and every other string value has forged
+`data-flux-` attributes neutralised as section 3.3 says.
+
+**Private files** (recorded on Drupal 11.5.1 with core `basic_auth` and `simple_oauth` 6.1.5, F15). `GET` of a private
+file's `uri.url` (`/system/files/…`):
+
+| File | Anonymous | Basic (an editor who reads it through JSON:API) | `simple_oauth` Bearer (the same user) |
+| --- | --- | --- | --- |
+| on a published article | `200` | `403` | `200` |
+| on an unpublished article | `403` | `403` | `200` |
+
+The private-file route ignores Basic, and sending it turns even a public `200` into a `403`. So `auth: "source"` is
+written only with `oauth`, and `downloadHeaders` answers `null` for `basic`: with `basic` or `none`, a private file
+downloads only where an anonymous visitor may read it, and fails otherwise. The docs say that private files need OAuth.
+
+**`downloadHeaders`** (section 3.6). It answers `null` for any origin but the base URL's, and for `auth` `none` or
+`basic`. With `oauth` it answers `{ "authorization": "Bearer <tokens.credential.get()>" }`; on `fresh: true`, the core's
+one re-ask after a `401` (section 3.6), it calls `tokens.credential.invalidate()` first. It checks the licence first. The token joins the withheld
+secrets, as the Basic value does.
+
+**Change detection** (section 4). `state` is `{ url, entityType, bundle, language, include, auth, updated, fullAt }`:
+`url` as configured, `language` and `include` as configured (`""` when unset, so a derived `include` is not stored),
+`updated` the check's `data[0].attributes.changed` as Drupal writes it (`""` when `data` is empty). The check runs
+on every fetch (after the sign-in check with `basic`); the fetch is unchanged, with no further request, when the whole `state` equals the previous one,
+`fullAt` is less than 24 hours old and the run isn't forced. JSON:API gives no total, so deletions show at the 24-hour
+full fetch. Drupal applies its published-status access to the sorted query (recorded), so an anonymous check gives the
+newest published item.
+
+**Errors.** Upstream text goes through `quoteSafely`, cut to 500 characters.
+
+| Answer | Code and message |
+| --- | --- |
+| `401`, `403` | `AUTH_FAILED` |
+| `basic`: an entry point without `meta.links.me` | `AUTH_FAILED`, as "The Basic sign-in check" says |
+| `404` on the entry point | `NOT_FOUND`, "No JSON:API at <url>: enable the JSON:API module under Extend" |
+| `404` on the collection | With `basic`, `NOT_FOUND` naming the entity type and bundle (the entry point already answered). Otherwise one more request, `GET <base>[/<language>]/jsonapi`. A `404` there too: `NOT_FOUND`, "No JSON:API at <url>: enable the JSON:API module under Extend". Otherwise `NOT_FOUND`, naming the entity type and bundle (Drupal's `404` page is the same for both). The same message answers the picker's `404` |
+| `400` | `BAD_CONFIG`, with JSON:API's `errors[0].detail` (a bad `include` path) |
+| `3xx` | `CONNECT_FAILED`, as "Hosts" says |
+| `429`, `5xx` | As every Wave 7 API connector: wait `Retry-After` at most 3 times within the total, then `RATE_LIMITED`; one retry after 2 s, then `CONNECT_FAILED` |
+
+**Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
+`{ "key": "_id", "referenceMatch": "key", "translationOf": "_id" }`.
+
+**Preset.** `docs/shared/presets/drupal.json`, variant `nodes`, `requires` `status` and `path`, `sources: ["drupal"]`.
+Its tags read `field_tags_names`, which the derived `include` gives; a configured `include` must name `field_tags` to
+keep them. `wp_post_status` is `status ? 'publish' : 'draft'`.
+
+**Tests.** `docs/shared/fixtures/connectors/drupal/`, recorded from the official `drupal:11` Docker image and trimmed.
+
+### 2.25 HubSpot
+
+Wave 7, train 7F (design appendix
+`docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.5). Kind `hubspot`. It reads HubSpot blog
+posts, the published rows of one HubDB table, or the records of one CRM object type, and writes API records (section
+3.3). `docs/shared/fixtures/connectors/hubspot/` pins the exact requests and bytes. Where this section differs from the
+appendix, this section is the rule. The pages were read on 2026-12-29; `D` below is
+`https://developers.hubspot.com/docs`.
+
+Docs and articles say "publish", "sync" or "move your blog", never "replace HubSpot" (owner ruling; HubSpot Developer
+Terms §4.B.5).
+
+#### 2.25.1 API and auth
+
+REST and JSON on `https://api.hubapi.com`, pinned, with the plain `fetch`. Only `GET`. All three modes use the v3
+paths, which HubSpot files under "legacy" and still documents (D65).
+
+| What | Request | Reference |
+| --- | --- | --- |
+| Blog posts | `GET /cms/v3/blogs/posts` | `D/api-reference/legacy/cms/blogs/posts/get-posts`, `…/posts/guide` |
+| Blog authors | `GET /cms/v3/blogs/authors` | `D/api-reference/legacy/cms/blogs/authors/get-authors` |
+| Blog tags | `GET /cms/v3/blogs/tags` | `D/api-reference/legacy/cms/blogs/tags/get-tags` |
+| HubDB tables | `GET /cms/v3/hubdb/tables` | `D/api-reference/legacy/cms/hubdb/tables/get-tables` |
+| One table, with its columns | `GET /cms/v3/hubdb/tables/{table}` | `D/api-reference/legacy/cms/hubdb/guide` |
+| Published rows | `GET /cms/v3/hubdb/tables/{table}/rows` | `D/api-reference/legacy/cms/hubdb/rows/get-rows` |
+| CRM records | `GET /crm/v3/objects/{objectType}` | `D/api-reference/legacy/crm/objects/objects/get-objects` |
+| Custom object types | `GET /crm-object-schemas/v3/schemas` | `D/api-reference/legacy/crm/objects/schemas/get-schemas` |
+
+- **Token.** A `token` secret: a service key (Development, Keys, Service keys) or a legacy private-app token, both sent
+  as `Authorization: Bearer`. There is no OAuth.
+- **Read scopes.** `cms.blogs.blog_posts.read` covers posts, authors and tags (the authors and tags references accept it
+  or `cms.blogs.authors.read` / `cms.blogs.tags.read`); HubDB rows `hubdb.rows.read`, tables `hubdb.tables.read`. The
+  older `hubdb` scope also reads both but allows writing too, so don't grant it. CRM records, by object type: `products`
+  needs `crm.objects.products.read` (the list reference also accepts `e-commerce`), `companies`
+  `crm.objects.companies.read`, and every custom object type `crm.objects.custom.read` (there is no scope per custom
+  type); contacts, typed by hand, `crm.objects.contacts.read`. The list of custom object types needs
+  `crm.schemas.custom.read`.
+- **Public HubDB table.** In `hubdb` mode a table "allowed for public access" is read without a token, with `portalId`
+  (the HubSpot account ID) as a query parameter on the table and every rows page (`D/api-reference/legacy/cms/hubdb/guide`).
+  No `Authorization` header is sent then. With a token, the token is sent and `portalId` isn't.
+- **Tiers** (the references' `x-hubspot-product-tier-requirements`): the blog needs Content Hub Starter or higher,
+  HubDB Professional or higher, custom objects Enterprise.
+
+#### 2.25.2 Configuration
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `mode` | `"blog"` \| `"hubdb"` \| `"crm"` | no, default `"blog"` | A static choice. |
+| `table` | string | with `hubdb` | A table ID or name, `^[A-Za-z0-9_-]{1,128}$`. A choice from `pro/hubspot/tables`, `allowOther`. |
+| `portalId` | string | `hubdb` without a token | `^[0-9]{1,20}$`. |
+| `objectType` | string | with `crm` | `products`, `companies`, or a custom object type ID (`^[0-9]+-[0-9]+$`) or name (`^[A-Za-z][A-Za-z0-9_]{0,99}$`: the schemas guide allows letters, numbers and underscores). A choice from `pro/hubspot/object-types`, `allowOther`. |
+| `properties` | string | no | `crm` only: comma-separated property names, each `^[A-Za-z0-9_]{1,100}$`, at most 100. |
+| `token` | string, secret | `blog`, `crm`: yes; `hubdb`: unless `portalId` | |
+
+`properties` is split on `,`, each name trimmed, empty names dropped and a repeated name kept once; absent or empty
+means HubSpot's default properties. A missing token where one is needed is `BAD_CONFIG`, before any request.
+
+Contacts aren't offered as an object type: they are personal data with no place on a public site. They can still be
+typed, and the docs warn.
+
+```json
+{
+  "kind": "hubspot",
+  "config": {
+    "mode": "crm",
+    "objectType": "companies",
+    "properties": "name,domain,city",
+    "credentials": { "token": "hubspot-service-key" }
+  }
+}
+```
+
+#### 2.25.3 Requests and paging
+
+Queries, in full (the order of parameters doesn't matter):
+
+| Request | Query |
+| --- | --- |
+| Authors | `limit=100` |
+| Tags | `limit=100` |
+| Posts | `limit=20`, `state=PUBLISHED`, `archived=false` |
+| Blog check | `limit=1`, `state=PUBLISHED`, `archived=false`, `updatedAfter=<updated>` |
+| Table, rows | none, or `portalId` without a token |
+| CRM records | `limit=10`, `archived=false`, and `properties=<names joined with ",">` when configured |
+| Tables (picker), custom object types (picker) | none |
+
+A further page adds `after=<paging.next.after>` to the same query. The cursor is sent as HubSpot gave it, encoded like
+any value (the posts guide's example is `Mg%3D%3D`, which goes out as `after=Mg%253D%253D`). `paging.next.link` is
+never followed. Paging ends at an answer without `paging.next.after`.
+
+**Page sizes.** Only documented values are sent, never a guessed maximum (owner ruling on spike S2): posts `limit=20`,
+authors and tags `limit=100`, CRM records `limit=10`, each the reference's documented default, and **no `limit`** for
+HubDB rows or the tables list, whose references state neither a default nor a maximum. No reference states a maximum.
+The authors guide also shows an `offset` parameter; the reference lists `after` and `limit`, and the connector follows
+the reference.
+
+**Order.** `blog`: every authors page, every tags page, then every posts page (before them the check, when one runs,
+section 2.25.7). `hubdb`: the table, then every rows page. `crm`: every records page.
+
+**Pacing.** Requests are at least 100 ms apart (`HUBSPOT_MIN_GAP_MS = 100`), which stays under both the burst limit and
+the 10-a-second limit of public HubDB reads.
+
+#### 2.25.4 Output
+
+Every record has every key below, in this order. A value HubSpot leaves out is `null`. Times are written as HubSpot
+gives them (ISO 8601 with `Z`); an empty string there is `null`.
+
+**Protected posts are left out.** A post with a non-empty `password`, or with `publicAccessRulesEnabled` `true`
+(members only), has no record: `state=PUBLISHED` doesn't filter them, and importing one would publish it openly. A
+password is never written or logged. A post protected after it was imported leaves the output like a deleted one, so
+the "Missing entries" setting applies, and the default leaves the entry, still public, on the site; the docs say so.
+
+**Blog** (one record per published post that isn't protected, in the posts list's order):
+
+| Key | Value |
+| --- | --- |
+| `_id` | the post's `id` |
+| `_type` | `"blog-post"` |
+| `_locale` | `language`, or `null` when empty |
+| `_createdAt`, `_updatedAt` | `created`, `updated` (the reference's schema); else `createdAt`, `updatedAt` (the names in the guide's example) |
+| `_publishedAt` | `publishDate` |
+| `name`, `slug`, `url` | as given |
+| `postBody`, `postSummary` | HTML, with `data-flux-*` attribute names neutralised (below) |
+| `featuredImage` | `{ "id", "url", "alt" }`, or `null` when `featuredImage` is empty or `useFeaturedImage` is `false`. `id` is `hubspot:` and the SHA-256 hex of the URL; `alt` is `featuredImageAltText`, or `null` when empty |
+| `metaDescription`, `htmlTitle` | as given |
+| `blogAuthorId` | as given, or `null` when empty |
+| `author`, `authorSlug` | that author's `fullName` and `slug`, or `null` when the authors list has no such ID |
+| `tagIds` | as given (numbers), or `[]` |
+| `tags` | the tags' `name`s in `tagIds` order, matched by ID as text; an ID the tags list doesn't have is left out |
+| `translatedFromId` | the primary post's ID as a string, or `null` when empty or `0` |
+
+No author e-mail is written, and `authorName` isn't: HubSpot says it names whoever last published the post, not its
+author. Posts that use drag-and-drop layouts may hold content outside `postBody` (not confirmed either way); only
+`postBody` is read. Every blog of the account is in the one source (the posts reference documents no blog filter).
+
+**HubDB** (one record per published row):
+
+| Key | Value |
+| --- | --- |
+| `_id` | the row's `id` |
+| `_type`, `_locale`, `_publishedAt` | `"hubdb-row"`, `null`, `null` |
+| `_createdAt`, `_updatedAt` | `createdAt`, `updatedAt` |
+| `path`, `name` | as given |
+| each column's `name` | the row's `values.<name>`, converted by the column's `type`, in the table's column order; a column with `deleted: true` is left out |
+
+A column named like an earlier key of the record (`name`, `path`) gets `_2` added, as repeated headers do, or the next
+free suffix. Columns and CRM properties are named in order, so a later name never changes an earlier one's key
+(section 3.3).
+
+The column `type` enum (the v3 tables reference) is `BOOLEAN`, `CODE`, `COMPOSITE`, `CTA`, `CURRENCY`, `DATE`,
+`DATETIME`, `EMBED`, `FILE`, `FOREIGN_ID`, `HUBSPOT_VIDEO`, `IMAGE`, `JSON`, `LOCATION`, `MULTISELECT`, `NULL`,
+`NUMBER`, `RICHTEXT`, `SELECT`, `TEXT`, `URL`, `VIDEO`:
+
+| Type | Value written |
+| --- | --- |
+| `RICHTEXT` | the HTML string, with `data-flux-*` attribute names neutralised |
+| `BOOLEAN` | `1` is `true`, `0` is `false` ("Use `0` for unchecked and `1` for checked") |
+| `DATE` | `YYYY-MM-DD`, the UTC date of the number ("a millisecond timestamp set to midnight UTC") |
+| `DATETIME` | the number of milliseconds as ISO 8601 with milliseconds and `Z` |
+| `IMAGE` | a value with a `url` string: `{ "id", "url", "alt": null }` (`id` as above; no alt text is documented) |
+| `FILE` | a value with a `url` string: `{ "id", "url" }` |
+| `FOREIGN_ID` | the list of the items' `id`s, as strings |
+| `SELECT` | the option's `name` |
+| `MULTISELECT` | the list of the options' `name`s |
+| every other | as given |
+
+A value that hasn't the shape its row above needs is written as given, and a missing one is `null`.
+
+The value shapes are the HubDB guide's, and most come from its examples of writing a row. **Unconfirmed:** the guide
+shows no `FILE` value, so its `url` key is assumed to be `IMAGE`'s; and no reference shows a rows response with these
+values. The article capture re-records them.
+
+**CRM** (one record per object): `_id` (`id`), `_type` (the configured `objectType`), `_locale` `null`, `_createdAt`
+(`createdAt`), `_updatedAt` (`updatedAt`), `_publishedAt` `null`, then the `properties` by name, each value as HubSpot
+gives it. With `properties` configured: exactly those, in that order, whatever else HubSpot adds. Without: the first
+record's property names in its order, then any a later record adds, as they first appear.
+
+**HTML** (`postBody`, `postSummary`, `RICHTEXT`): `data-flux-*` attribute names are neutralised, as in every other
+string value, by the rule of section 3.3 ("No forged Flux attributes"), which
+`docs/shared/fixtures/connectors/html-attributes.json` pins. Images in the HTML stay plain URLs.
+
+#### 2.25.5 Errors
+
+| Answer | Code and message |
+| --- | --- |
+| `401` | `AUTH_FAILED`, with HubSpot's `message`. |
+| `403` | `AUTH_FAILED`, with HubSpot's `message` (which names the missing scope when HubSpot does), and in `blog` and `hubdb` mode (the tables picker included) "The blog API needs Content Hub Starter or higher; HubDB, Professional or higher"; in `crm` mode, for a custom object type only (an ID that starts with a digit but not with `0-`, or a name that is no standard object's), "Custom objects need Enterprise". |
+| `404` | `NOT_FOUND`, naming the table or object type, with HubSpot's `message`. |
+| `429` with `policyName` `"DAILY"` | `RATE_LIMITED` at once: "HubSpot's daily API limit for this account is used up". |
+| any other `429` | Wait `Retry-After` (at most 60 s), or 10 s without one, at most 3 times a fetch while the total allows, then `RATE_LIMITED` with HubSpot's `message`. |
+| `5xx` | Retried once after 2 s, then `CONNECT_FAILED`. |
+
+Quoted text goes through `quoteSafely`, cut to 500 characters.
+
+#### 2.25.6 Limits
+
+15 s per request, 120 s per fetch, the site's size limit (section 5).
+
+**Rate limits** (`D/developer-tooling/platform/usage-guidelines`). Private apps and service keys: 100 requests per 10 s
+per app on Free and Starter, 190 on Professional and Enterprise, and a daily limit shared by the account (250,000,
+625,000 and 1,000,000). A `429`'s body names the limit in `policyName`; the page's example of the daily limit is
+`"DAILY"`, and its name for the burst limit `TEN_SECONDLY_ROLLING`. Public HubDB reads without a token: "limited to 10
+requests per second" (`D/api-reference/legacy/cms/hubdb/guide`). The 10 s wait is the burst window.
+
+#### 2.25.7 Change detection
+
+- **`blog`.** `state` is `{ "mode": "blog", "updated", "fullAt" }`. A full fetch is due with no previous fetch, with
+  `force`, when `previous.state` isn't that shape, or 24 hours or more after `fullAt`. Otherwise the check asks for one
+  post updated after `updated`: none means unchanged, with the same state and no other request; one means a full fetch.
+  After a full fetch `updated` is the latest update time among every post read, protected ones included, so a
+  skipped post doesn't make every check report a change (`null` when no post has one, and then the next fetch has no
+  check) and `fullAt` is the fetch's start. Deleted or unpublished posts, and renamed authors and
+  tags, wait for the next full fetch. **Unconfirmed:** whether HubSpot moves `updated` when a scheduled post goes
+  live; if it doesn't, the post waits for the next full fetch, at most 24 hours (checked at the article capture).
+- **`hubdb`, `crm`.** No check: every fetch reads everything, and the output's SHA-256 decides. `state` is
+  `{ "mode": "hubdb", "table", "properties": "" }` or `{ "mode": "crm", "objectType", "properties" }`, with
+  `properties` as normalised (section 2.25.2), `""` when none.
+
+#### 2.25.8 Pickers, form and preset
+
+- `pro/hubspot/tables`: every page of the tables list. `value` is the table's `name` (which HubSpot never changes),
+  `label` its `label`, or the name when empty. The `table` field waits for the token or the portal ID. Without a token
+  the picker makes no request: it answers no items, with the notice "Type the table's name or ID".
+- `pro/hubspot/object-types`: `products` ("Products"), `companies` ("Companies"), then each custom schema in HubSpot's
+  order, `value` its `objectTypeId`, `label` `labels.plural`, or the `name`. A `403` (no scope, or no Enterprise) gives
+  the two standard types with the notice "This token can't list custom objects. Type the object type ID or name."
+- **Another mode.** When the form's `mode` is one that doesn't use a picker, that picker makes no request and answers
+  no items with a notice ("Only used to read a HubDB table." or "Only used to read CRM records.").
+- **Form.** `suggest`: `{ "key": "_id", "referenceMatch": "key", "html": ["postBody", "postSummary"], "translationOf":
+  "translatedFromId" }`. A translated post's `translatedFromId` is its primary post's ID; the EmDash Map step proposes
+  it only when the sample has the key.
+- **Preset.** `docs/shared/presets/hubspot.json`, with `sources` `["hubspot"]` and the variant `blog-posts` (`requires`
+  `postBody`, `blogAuthorId`). HubDB and CRM have no preset. HubSpot's `slug` is the post's whole path
+  (`blog/post-1`); the connector writes it as given, and the preset takes its last segment.
+
+### 2.26 Oracle
+
+Oracle Database through `oracledb` on npm in **Thin mode** (pure JavaScript, its default; "Apache-2.0 OR UPL-1.0"; no
+Oracle Instant Client). It runs direct on EmDash on Node, and through Flux Relay on EmDash on Workers and on WordPress:
+PHP's `oci8` left PHP's bundle in 8.4 and needs Instant Client. The package joins `@fluximporter/connectors`' Node
+entry, EmDash Pro's runtime `dependencies` and Relay, never the Node-free `./api` entry, and the engine imports it
+inside `open()`, so a site that never uses Oracle never loads it. The version pinned is the newest release at least 14
+days old on the day it is pinned.
+
+node-oracledb's Thin/Thick appendix (<https://node-oracledb.readthedocs.io/en/latest/user_guide/appendix_a.html>) says
+Thin mode "Connects directly to database version 12.1 and later", and "Node-oracledb Thin mode does not support
+connections using Oracle Database native network encryption or checksumming." Both are limits of this kind, which the
+docs state (D67).
+
+| Field | Type | Required | Default |
+| --- | --- | --- | --- |
+| `kind` | `"oracle"` | yes | |
+| `host` | string | yes | |
+| `port` | integer | no | `2484` when `encrypt` is `true`, `1521` when it is `false` |
+| `database` | string | yes | |
+| `user` | string | yes | |
+| `password` | string, secret | yes | |
+| `encrypt` | boolean | no | `true` |
+| `query` | string | yes | |
+| `pageSize` | integer | no | `1000` |
+| `watermark` | string | no | none |
+
+- `database` is the **service name** (the form labels it "Service name"), matching `^[A-Za-z0-9_.$#-]{1,128}$`.
+- `host` is a host name or an IP address, matching `^[A-Za-z0-9_.:-]{1,253}$` (an IPv6 address is bracketed in the
+  connect string). The engine builds the connect string `tcps://host:port/database` or `tcp://host:port/database` from
+  these fields, and node-oracledb reads settings from such a string's `?` parameters, certificate checks included, so
+  anything else is `BAD_CONFIG`.
+- `encrypt: true` is TCPS (TLS). Oracle's TCPS isn't negotiated in-band like the other SQL kinds' TLS: it is a separate
+  listener, by convention on port 2484. `false` is plain TCP: the login exchange is Oracle's own, but the rows travel
+  in clear text, and the admin says so as for the other kinds.
+- `query` is 1 to 65,536 characters, run as written, and must return exactly one result set. A query that, with
+  trailing whitespace removed, ends in `;` is refused before any connection with `BAD_CONFIG`, "Remove the semicolon at
+  the end of the query." (Oracle Database 23 accepts one, older versions don't, and the watermark check can't wrap one.)
+- `pageSize` and `watermark` are as for SQL Server (section 2.4).
+- The only secret is `password`.
+
+**TLS.** The certificate's chain must lead to a CA that Node.js trusts, and must name `host`. There is no `ca` field and
+no `trustServerCertificate` (D68). A private or self-signed CA is added to the process that connects (EmDash on Node,
+or Relay) with Node.js's `NODE_EXTRA_CA_CERTS` environment variable, set before it starts; the docs say so, and that:
+
+- the variable names a PEM file, so for Relay the file is mounted into its container read-only and the variable set on
+  the container, for example `-v /etc/flux/oracle-ca.pem:/certs/oracle-ca.pem:ro -e
+  NODE_EXTRA_CA_CERTS=/certs/oracle-ca.pem` on `docker run`;
+- it adds the CA for **every** outbound TLS connection of that process, not for this source alone;
+- an EmDash host that can't set its process's environment reaches a server with a private CA through Relay. On Workers
+  and WordPress the Oracle TLS session ends in Relay, so the file and the variable go on Relay, and the site only has
+  to trust Relay's HTTPS.
+
+What the contract task found with node-oracledb 26.1.0 against Oracle Database Free:
+
+- Without a wallet, Thin checks the server's certificate against Node.js's trusted CAs, `NODE_EXTRA_CA_CERTS` included.
+- `walletContent` takes PEM text, but Thin passes it to Node.js as the certificate, the **private key** and the CA list
+  at once, so CA certificates alone fail with `NJS-505`; and it would replace the trusted CAs, not add to them. So there
+  is no way to offer `ca`.
+- Thin does have switches that weaken the check (`sslServerDNMatch`, `sslAllowWeakDNMatch`, `useEzTLS`), all left at
+  their defaults.
+
+A connection that, with `encrypt` on, was refused (`NJS-503`), timed out (`NJS-510`) or was closed before the TLS
+handshake finished (`NJS-506` whose cause doesn't mention a certificate) adds the hint: "Oracle serves TLS on its own
+listener (often port 2484): check the port, or turn encryption off if the server has no TLS listener."
+
+**Session.** After the login (`connectTimeout: 15`), on one connection, with `callTimeout` set to the time left:
+
+1. `ALTER SESSION SET TIME_ZONE = 'UTC'`.
+2. `SELECT TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"', 'NLS_CALENDAR=GREGORIAN') FROM DUAL`: the watermark check's
+   `before` (section 4), the server's clock as text. It is read **before** the snapshot, so it is at or before the moment the query's rows are fixed.
+3. `SET TRANSACTION READ ONLY`, so the watermark check and the query read the same data. Oracle's SET TRANSACTION
+   reference (<https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SET-TRANSACTION.html>): read-only
+   transactions' queries "see only changes that were committed before the transaction began", and the statement "must
+   be the first statement in your transaction". Oracle Database Free accepts it straight after step 2's query, so no
+   `COMMIT` comes between them.
+4. The watermark check, when `watermark` is set (section 4). It has no table alias `AS`: Oracle refuses one
+   (`ORA-03048`; SELECT reference,
+   <https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SELECT.html>).
+5. The query, as a result set read `pageSize` rows at a time (`getRows`), with a fetch type handler (section 3.2). A
+   statement without a result set is `QUERY_FAILED`, "The query returned no result set."
+6. `ROLLBACK`, then close.
+
+**Column names** are Oracle's: it upper-cases unquoted names, so `SELECT sku FROM products` gives the key `SKU`. The
+docs show `SELECT sku AS "sku"`, and `watermark` names the column as the output does.
+
+**Limits the docs state:**
+
+- Oracle Database 12.1 or later; TCPS or clear TCP; no native network encryption.
+- `callTimeout` limits each round trip on the client only: Oracle has no per-session statement limit like MySQL's
+  `max_execution_time`.
+- A `DATE` or `TIMESTAMP` has no zone, and node-oracledb hands it over as a JavaScript `Date` built in the process's
+  local time, which the connector reads back with the local getters. Two driver faults follow, and the connector can
+  detect neither, as the wrong value looks like any other:
+  - in a zone with daylight saving time, a wall-clock time that the zone skips reads an hour later. Running EmDash or
+    Relay with `TZ=UTC` prevents this, and the docs say to;
+  - a year from 0001 to 0099 reads as 1901 to 1999, **whatever `TZ` is**: an ERP's "no date" value `0001-01-01` is
+    imported as `1901-01-01` without any error. A column that can hold years before 100 must be selected as text, for
+    example `TO_CHAR(valid_from, 'YYYY-MM-DD"T"HH24:MI:SS') AS "valid_from"`.
+- A `TIMESTAMP WITH LOCAL TIME ZONE` on a database whose time zone is a region name, not an offset, is refused by the
+  driver (`QUERY_FAILED` with its message).
+- The read-only transaction is defence in depth: Oracle commits before and after a DDL statement. The docs recommend a
+  user with `SELECT` only.
+
+### 2.27 Google Drive
+
+Downloads one file from Google Drive, or the newest file matching a glob in a Drive folder, byte for byte, with the
+rules of the file connectors (section 3.1). It reads files with their own bytes (CSV, XLSX, JSON, XML), not Google's
+own documents.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"google-drive"` | yes | |
+| `file` | string | one of the two | A file ID (`^[A-Za-z0-9_-]{1,256}$`), or a URL containing `/file/d/<id>`, from which the ID is kept. |
+| `folder` | string | one of the two | A folder ID (the same pattern), or a URL containing `/folders/<id>`. |
+| `pattern` | string | no, default `*` | A glob (section 3.1) matched against the names of the folder's files. Only with `folder`. |
+| `serviceAccountKey` | string, secret | yes | A Google service account key, as for Sheets (section 2.6). |
+
+Exactly one of `file` and `folder` is set. Anything else, and an ID that doesn't match, is `BAD_CONFIG` before any
+request.
+
+```json
+{
+  "kind": "google-drive",
+  "config": {
+    "folder": "1FluxFixtureFolder_exports",
+    "pattern": "stock-*.csv",
+    "credentials": { "serviceAccountKey": "drive-reader-key" }
+  }
+}
+```
+
+**Auth.** A service account only: there is no API key, no Google sign-in and no Picker, so no token reaches the
+browser. The user shares the file or folder with the service account's e-mail address, or adds it as a member of the
+shared drive. Key rules, the JWT and the token cache are section 2.6's, with the scope
+`https://www.googleapis.com/auth/drive.readonly`. Every Drive request sends `Authorization: Bearer <token>`. After a
+`401` the connector forgets that token, gets a new one and repeats the request once; a second `401` is `AUTH_FAILED`.
+
+**Finding the file** (<https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list>,
+<https://developers.google.com/workspace/drive/api/reference/rest/v3/files>):
+
+- A `file`: `GET https://www.googleapis.com/drive/v3/files/<id>` with
+  `fields=id,name,mimeType,size,modifiedTime,md5Checksum,version` and `supportsAllDrives=true`.
+- A `folder`: `GET https://www.googleapis.com/drive/v3/files` with `q='<folder>' in parents and trashed = false`,
+  `fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum,version)`, `pageSize=1000`,
+  `supportsAllDrives=true` and `includeItemsFromAllDrives=true`, then again with `pageToken=<nextPageToken>` while
+  there is one. At most 100 pages, past which it is `TOO_LARGE`. The ID matched its pattern, so it holds no quote.
+- `size` and `version` are strings holding integers (`int64`), and `modifiedTime` an RFC 3339 time. `version` ("A
+  monotonically increasing version number for the file") only guards a resumed download (below); the state's `etag`
+  is `md5Checksum`. It moves with every change on the server, unseen ones included, so a share or a rename during a
+  download restarts it too.
+- A file whose `mimeType` starts with `application/vnd.google-apps.` never matches a glob, and neither does one whose
+  name isn't a plain file name (it holds `/` or a control character). Named by `file`, a Google type is `BAD_CONFIG`:
+  `application/vnd.google-apps.spreadsheet` "This is a Google Sheets file: use the Google Sheets source",
+  `application/vnd.google-apps.shortcut` "This is a Drive shortcut: give the file it points to", any other
+  "This is a Google Docs file, which can't be imported". Drive's export of them is limited to 10 MB, and Sheets has
+  its own source.
+- The newest match is taken as section 3.1 says. No match is `NOT_FOUND`, naming the folder ID and the pattern.
+
+**Download** (<https://developers.google.com/workspace/drive/api/guides/manage-downloads>):
+`GET https://www.googleapis.com/drive/v3/files/<id>?alt=media&supportsAllDrives=true` with the token. Google's page
+doesn't say whether this answers directly or redirects (its `curl` sample follows redirects), so both are normal:
+
+- a `2xx` is the file;
+- a `3xx` with a `Location` (resolved against the request's URL): the connector fetches it once through the core's
+  guarded fetch **without** the `Authorization` header. That answer's `2xx` is the file. A second `3xx` is
+  `CONNECT_FAILED`, naming only its target's scheme, host and any port; so is a `3xx` without a `Location`, a guard
+  refusal, and any other answer from the target once the common rules for `429` and `5xx` are done. The target never
+  invalidates the token.
+
+A redirect anywhere else is `CONNECT_FAILED`. The listed size is checked against whichever answer is the file (D69).
+
+**Hosts.** `www.googleapis.com` and `oauth2.googleapis.com`, pinned, with the plain `fetch`. A redirect target only
+through the core's guard (D15). Its URL may carry a signature, so a message about the redirect names only the scheme,
+host and any port, and no log holds its path or query.
+
+**Folder picker** (section 2.8). `folder` is a choice field from `pro/google-drive/folders` with `allowOther: true`, so
+a URL or an ID can be typed and edited. The route (WordPress adds `flux-importer-pro/v1/`), after `serviceAccountKey`,
+makes `files.list` with `q=mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+`fields=nextPageToken,files(id,name)`, `pageSize=1000` and the two shared-drive parameters, at most 1,000 folders.
+Each item's value is the folder ID and its label the name.
+
+**Errors.** As "Drive errors" below, and:
+
+| Answer | Code and message |
+| --- | --- |
+| `403` with reason `userRateLimitExceeded` or `rateLimitExceeded` | Treated as a `429` (<https://developers.google.com/workspace/drive/api/guides/handle-errors>). Without a `Retry-After` it waits 2 s: our choice, in place of the exponential backoff Google suggests, with no more than the 3 retries of the common rule. |
+| `403` with reason `dailyLimitExceeded` | `RATE_LIMITED` at once, quoting Google: no wait within a fetch helps. |
+| `403` with reason `accessNotConfigured` or `SERVICE_DISABLED` | `BAD_CONFIG`: "Enable the Google Drive API in the Google Cloud project of this key". |
+| `403` with reason `insufficientFilePermissions` | `AUTH_FAILED`: "Share the file or folder with <client_email>", with Google's message. |
+| Any other `403` | `AUTH_FAILED`: "Google Drive refused the request", with Google's message. |
+| `404` | `NOT_FOUND`: not there, or not shared with <client_email>. |
+| Token endpoint errors | As section 2.6. |
+
+A `403`'s reason is read where section 2.6 reads it: `reason` of the `error.details[]` item whose `@type` is
+`type.googleapis.com/google.rpc.ErrorInfo` (`SERVICE_DISABLED`), or the legacy `error.errors[].reason` (the others).
+
+**Drive errors** (all three drives). A `429` waits `Retry-After` (at most 60 s; 2 s without one), at most 3 times a
+fetch while the total allows, then `RATE_LIMITED`. A `5xx` is retried once after 2 s, then `CONNECT_FAILED`. Any other
+answer a section doesn't name is `CONNECT_FAILED` naming the host and the status. A download whose `Content-Length`
+differs from the listed size, or whose body ends at another length, is `CONNECT_FAILED`: "the file changed since it
+was listed". An answer with a `Content-Encoding` other than `identity` is the exception: its body is decoded as it
+arrives, so its `Content-Length` is ignored and only the decoded bytes are counted. Upstream text goes through
+`quoteSafely`, cut to 500 characters.
+
+**Resuming a download** (all three drives, WordPress only: EmDash downloads in one fetch). WordPress downloads in
+resumable steps, as S3 does (section 2.9): a step that ends mid-file keeps what it wrote.
+
+- At the first step it records the file's version, from the listing or metadata that chose it: Drive's `version` (its
+  `modifiedTime` when there is no `version`), Dropbox's `rev`, OneDrive's `eTag`.
+- Each later step first reads that file again, without listing: Drive's metadata request by ID, Dropbox's
+  `get_metadata` with `{ "path": <path_lower> }`, OneDrive's item by ID (which also gives a fresh download URL). A file
+  that is gone is `NOT_FOUND`.
+- With the same version it asks for the rest with `Range: bytes=<written>-`, on the request that returns the bytes:
+  Drive's `files.get` and its redirect target, Dropbox's download, OneDrive's download URL. A `200` restarts the file
+  from 0 with that answer. A `206` whose `Content-Range` is `bytes <written>-<size - 1>/<size>` is appended, its
+  `Content-Length`, when present, being `size - written`; any other `206` is `CONNECT_FAILED`. So is a `206` with a
+  `Content-Encoding` other than `identity`: its range counts the encoded bytes, which can't be appended.
+- With another version it drops what it wrote and downloads from 0, without `Range`, with the size just read (refused
+  with `TOO_LARGE` when over the limit), and records that file's state. A second change is `CONNECT_FAILED`: "the file
+  changed again during the download". Bytes written under one version are never joined to another's.
+
+**Tests.** `docs/shared/fixtures/connectors/google-drive/`.
+
+### 2.28 Dropbox
+
+Downloads one file from Dropbox, or the newest file matching a glob in a folder, byte for byte (section 3.1).
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"dropbox"` | yes | |
+| `path` | string | yes | 1 to 1,024 characters starting with `/`, not ending with `/` or white space: a file path, or a folder path with a glob in its last segment (section 3.1). |
+| `credential` | `credential` field (section 2.8), kinds `["oauth2-code"]`, profile `generic` | yes | A Dropbox sign-in (section 10). |
+
+```json
+{
+  "kind": "dropbox",
+  "config": {
+    "path": "/Exports/stock-*.csv",
+    "credentials": { "credential": "dropbox-sign-in" }
+  }
+}
+```
+
+**Auth** (<https://docs.dropboxapi.com/dropbox-api/docs/oauth>). The user registers their own Dropbox app and enters:
+
+| Credential field | Value |
+| --- | --- |
+| Authorise URL | `https://www.dropbox.com/oauth2/authorize?token_access_type=offline` (for a refresh token; the core appends its parameters with `&`, section 10.9) |
+| Token URL | `https://api.dropboxapi.com/oauth2/token` |
+| Scope | `files.metadata.read files.content.read` |
+
+PKCE is always sent. "App folder" access is the least privilege (paths are then relative to the app's folder); "Full
+Dropbox" reaches an existing shared folder. Team spaces (`Dropbox-API-Path-Root`) are out of scope. After a `401` the
+connector calls `invalidate()` once and repeats the request; a second `401` is `AUTH_FAILED`. A `401` for a missing
+scope is the exception ("Errors" below).
+
+**Naming folders.** Dropbox's rule for paths
+(<https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/request-response-formats>; the `list_folder`
+reference itself doesn't say how to name the top folder):
+
+> Paths are relative to an application's root (either an app folder or the root of a user's Dropbox, depending on the
+> app's access type). The empty string (`""`) represents the root folder. All other paths must start with a slash
+> (e.g. `"/hello/world.txt"`). Paths may not end with a slash or whitespace.
+
+So `/stock-*.csv` lists `""`, never `"/"`.
+
+**Finding the file.** Both are `POST` to `https://api.dropboxapi.com` with `Content-Type: application/json`
+(<https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/list-folder>):
+
+- A path without glob characters: `/2/files/get_metadata` with `{ "path": <path> }`. A `.tag` other than `file` is
+  `NOT_FOUND`.
+- A glob: `/2/files/list_folder` with `{ "path": <folder>, "recursive": false, "include_deleted": false }`, then
+  `/2/files/list_folder/continue` with `{ "cursor" }` (the latest answer's) while `has_more`, a page with no entries
+  included. At most 100 pages, past which it is `TOO_LARGE`. An entry is a file when its `.tag` is `file` and
+  `is_downloadable` isn't `false`. The glob matches its `name`, case-sensitively.
+- A file entry gives `name`, `path_lower`, `size`, `server_modified` and `rev`. `server_modified` is used, not
+  `client_modified`, which the uploading computer sets.
+- No match is `NOT_FOUND`, naming the folder and the pattern.
+
+**Download** (<https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/download>):
+`POST https://content.dropboxapi.com/2/files/download` with the token, no body, and
+`Dropbox-API-Arg: {"path":"<path_lower>"}`. Dropbox: "Non-ASCII characters and 0x7F must use JSON \uXXXX escape
+sequences to be HTTP-header-safe." So the value is JSON without spaces in which every character above U+007E is
+`\uXXXX` with four lower-case hex digits, a character outside the basic plane as its surrogate pair, and `/` isn't
+escaped. Both platforms send the same bytes.
+
+**Hosts.** `api.dropboxapi.com` and `content.dropboxapi.com`, pinned. Token requests are the core's (section 10.5).
+
+**Folder picker.** `path` is a choice field from `pro/dropbox/folders` with `allowOther: true`, so the value can be
+typed and edited. The route, after `credential`, lists the folders directly in the top folder (`list_folder` of `""`,
+following `continue`), at most 1,000. Each item's label is the folder's name and its value `<path_display>/*`, a path
+the user can narrow (`/Exports/*.csv`). A folder whose name holds `[`, `*` or `?` can't be used: section 3.1 reads those
+characters as a glob and allows one in the last segment only, with no escape in a folder name. The value as picked is
+`BAD_CONFIG`, and editing it can't fix that: rename the folder.
+
+**Errors.** As "Drive errors" (section 2.27), and Dropbox's error format
+(<https://docs.dropboxapi.com/dropbox-api/docs/error-handling>):
+
+| Answer | Code and message |
+| --- | --- |
+| `401` whose `error_summary` starts `missing_scope` | `AUTH_FAILED`, with no `invalidate()` and no retry: "Tick files.metadata.read and files.content.read in the Dropbox app console, then sign in again". A new token would lack the scope too. |
+| `403` | `AUTH_FAILED`: "This Dropbox account or team can't use this", quoting `error_summary`. |
+| `409` whose `error_summary` starts `path/not_found` | `NOT_FOUND`, naming the path or folder. |
+| Any other `409` | `BAD_CONFIG`, quoting `error_summary`. |
+
+**Tests.** `docs/shared/fixtures/connectors/dropbox/`.
+
+### 2.29 OneDrive
+
+Downloads one file from OneDrive or a SharePoint document library, or the newest file matching a glob in a folder,
+byte for byte (section 3.1), through Microsoft Graph.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"onedrive"` | yes | |
+| `drive` | string | with `oauth2-client` | `me` (default) or a drive ID (`^[A-Za-z0-9!_-]{1,128}$`). `me` only with `oauth2-code`, else `BAD_CONFIG` before any request: "Set drive to a drive ID: an app-only credential has no drive of its own". |
+| `path` | string | yes | 1 to 1,024 characters starting with `/`: a file path, or a folder path with a glob in its last segment (section 3.1). An empty segment, `.` or `..` is `BAD_CONFIG`. |
+| `credential` | `credential` field (section 2.8), kinds `["oauth2-code", "oauth2-client"]`, profile `generic` | yes | The connector reads the token source's `kind`. |
+
+```json
+{
+  "kind": "onedrive",
+  "config": {
+    "drive": "me",
+    "path": "/Exports/stock-*.csv",
+    "credentials": { "credential": "microsoft-sign-in" }
+  }
+}
+```
+
+No drive picker is offered: the docs show where to find a drive ID.
+
+**Auth.** The user registers their own app in Microsoft Entra and enters one of:
+
+| Kind | Authorise URL | Token URL | Scope |
+| --- | --- | --- | --- |
+| `oauth2-code` (a person signs in) | `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize` | `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token` | `offline_access Files.Read` |
+| `oauth2-client` (app-only, unattended) | | `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token` | `https://graph.microsoft.com/.default` |
+
+`<tenant>` is a tenant ID, or for `oauth2-code` also `common`, or `consumers` for personal accounts. After a `401` the
+connector calls `invalidate()` once and repeats the request; a second `401` is `AUTH_FAILED`.
+
+**Tenant administrator consent.** In a work or school tenant, some permissions can't be granted by the person signing
+in:
+
+- `Files.Read` reaches the signed-in user's own OneDrive, and is the least privileged delegated permission for reading
+  it. It needs no administrator by default, but a tenant can turn user consent off, and then an administrator approves
+  the app.
+- Files in other people's drives or SharePoint libraries need `Files.Read.All` or `Sites.Read.All`. Microsoft's managed
+  consent policy, the default for a new tenant, excludes both from what end users can consent to
+  (<https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/manage-app-consent-policies>), so an
+  administrator grants them.
+- App-only access uses the application permission `Files.Read.All`, and application permissions "always require
+  administrator consent" (<https://learn.microsoft.com/en-us/graph/auth-v2-service>).
+
+An administrator consents in the Entra admin center (the app's API permissions), or at
+`https://login.microsoftonline.com/<tenant>/adminconsent?client_id=<id>&redirect_uri=<a redirect URI of the app>`.
+
+**Finding the file.** `<drive>` is `me/drive`, or `drives/<drive ID>`, the ID written as it is. Each path segment has
+every byte but `A-Z a-z 0-9 - . _ ~` percent-encoded (upper-case hex), so `!`, `'`, `(` and `)` are encoded too
+(<https://learn.microsoft.com/en-us/graph/onedrive-addressing-driveitems>).
+
+- A file path: `GET https://graph.microsoft.com/v1.0/<drive>/root:/<path>`
+  (<https://learn.microsoft.com/en-us/graph/api/driveitem-get>). An item without a `file` facet is `NOT_FOUND`.
+- A glob: `GET …/<drive>/root:/<folder>:/children`, or `…/<drive>/root/children` for the top folder
+  (<https://learn.microsoft.com/en-us/graph/api/driveitem-list-children>), then each `@odata.nextLink` as it is, at
+  most 100 pages, past which it is `TOO_LARGE`. A `nextLink` whose host isn't `graph.microsoft.com` over `https` is
+  `CONNECT_FAILED` and isn't requested. Only items with a `file` facet match, by `name`.
+- A file gives `id`, `name`, `size`, `lastModifiedDateTime` and `eTag`. No match is `NOT_FOUND`, naming the folder and
+  the pattern.
+
+**Download.** The chosen item is read again by ID, `GET …/<drive>/items/<item ID>` (the ID written as it is when it
+holds only `A-Z a-z 0-9 ! . _ -`, else percent-encoded as a segment), for its `@microsoft.graph.downloadUrl`. The file
+is fetched from that URL through the core's guarded fetch **without** the token: its host varies by tenant.
+Microsoft's Graph page for the property (<https://learn.microsoft.com/en-us/graph/api/resources/driveitem>):
+
+> The `@microsoft.graph.downloadUrl` value is a short-lived URL and can't be cached. The URL is invalidated after for a
+> short period of time (1 hour).
+
+and the download page (<https://learn.microsoft.com/en-us/graph/api/driveitem-get-content>): "Preauthenticated download
+URLs are valid for a limited time. Use them immediately, as they might expire within minutes. You don't need to include
+an `Authorization` header when you access the download URL."
+
+`/content` isn't used: it answers `302` to the same URL, and connectors follow no redirect. An item without the URL,
+and any answer from the URL but the file (a `3xx` included, once the common rules for `429` and `5xx` are done), is
+`CONNECT_FAILED`. It never invalidates the token. The URL is a secret for as long as it works: messages and logs name
+its host only. On WordPress a download resumes as section 2.27 says, each step reading the item again.
+
+**Hosts.** `graph.microsoft.com`, pinned; the download URL through the core's guard; token requests are the core's.
+
+**Folder picker.** `path` is a choice field from `pro/onedrive/folders` with `allowOther: true`, so the value can be
+typed and edited. The route, after `credential` (and `drive` when set), lists the items with a `folder` facet in
+`…/<drive>/root/children`, following `nextLink`, at most 1,000. Each item's label is the folder's name and its value
+`/<name>/*`. A folder whose name holds `[`, `*` or `?` can't be used: section 3.1 reads those
+characters as a glob and allows one in the last segment only, with no escape in a folder name. The value as picked is
+`BAD_CONFIG`, and editing it can't fix that: rename the folder.
+
+**Errors.** As "Drive errors" (section 2.27), and:
+
+| Answer | Code and message |
+| --- | --- |
+| `403` | `AUTH_FAILED`: "This sign-in can't read that drive: files outside your own OneDrive need Files.Read.All with an administrator's consent". |
+| `404` | `NOT_FOUND`, naming the path, folder or drive. |
+
+**Tests.** `docs/shared/fixtures/connectors/onedrive/`.
+
 ## 3. Output
 
-### 3.1 Files (FTP, FTPS, SFTP, S3)
+### 3.1 Files (FTP, FTPS, SFTP, S3 and the drives)
 
 For S3 (section 2.9), the "directory" is a key prefix ending in `/`, a "regular file" is an object whose key doesn't
 end in `/`, and the modification time is the listing's `LastModified`.
@@ -2969,6 +4407,8 @@ end in `/`, and the modification time is the listing's `LastModified`.
 - Among the regular files that match, the connector takes the one with the newest modification time; on a tie, the
   greatest name in code-point order. No match is `NOT_FOUND`, naming the directory and the pattern.
 - The file is staged byte for byte, under its own name.
+- The drives (sections 2.27 to 2.29) follow these rules. Google Drive names its folder by ID and matches the glob
+  against file names. Folders, Google's own document types and Dropbox files that can't be downloaded are never files.
 
 ### 3.2 Query results (SQL kinds)
 
@@ -3221,7 +4661,34 @@ from the server). PostgreSQL has no `base64` `values.json` case, because no driv
 bytes: `cases.json`'s "postgres: a SQL_ASCII database: bytes that aren't UTF-8" runs against a `SQL_ASCII` database in
 the fixture server, and expects the server's error.
 
-### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce)
+**Oracle** (the session is section 2.26's).
+
+| Oracle type | JSON value |
+| --- | --- |
+| `NULL` (any type) | `null` |
+| `NUMBER` with scale 0 and precision 1 to 18 | number when between -(2^53 - 1) and 2^53 - 1, else a string of its digits |
+| any other `NUMBER` (a scale, or no precision: `INTEGER`, `FLOAT`, `COUNT(*)` and most expressions) | string with the exact decimal value, as node-oracledb Thin's string fetch writes it: no trailing zeros (`"9.5"` for a `NUMBER(10,2)`), no leading zero (`".5"`, `"-.5"`), never an exponent |
+| `BINARY_FLOAT`, `BINARY_DOUBLE` | number (a `BINARY_FLOAT` is its value as a double: 1.1 is `1.100000023841858`); `NaN` and infinities are `QUERY_FAILED` |
+| `VARCHAR2`, `NVARCHAR2`, `CHAR`, `NCHAR`, `CLOB`, `NCLOB`, `LONG` | string (LOBs fetched as strings; `CHAR` and `NCHAR` keep their padding; an empty LOB is `null`, as Oracle's empty string is) |
+| `DATE` | ISO 8601 date and time to seconds with `.000`, without offset: `"2026-03-01T09:30:00.000"` |
+| `TIMESTAMP` | ISO 8601 to milliseconds, without offset (finer digits truncated) |
+| `TIMESTAMP WITH TIME ZONE`, `TIMESTAMP WITH LOCAL TIME ZONE` | ISO 8601 in UTC with `Z` |
+| `RAW`, `BLOB`, `LONG RAW` | string, base64 with padding |
+| `ROWID`, `UROWID` | string |
+| `BOOLEAN` (23ai) | `true` or `false` |
+| any other type (`INTERVAL`, `JSON`, `XMLTYPE`, object types, `VECTOR`) | `QUERY_FAILED` naming the column; `CAST` or `TO_CHAR` it in the query |
+
+- A date or timestamp with a year before 1 or after 9999 (`BC` dates included) is `QUERY_FAILED` naming the column,
+  and the message suggests a `CASE`.
+- The canonical type, which `values.json` uses, is node-oracledb's `dbTypeName` in lower case (`number`,
+  `timestamp with time zone`, `long raw`, …).
+- The fetch type handler reads `NUMBER`, `CLOB` and `NCLOB` as strings (`DB_TYPE_VARCHAR`) and `BLOB` as bytes
+  (`DB_TYPE_RAW`); the other types arrive as they are.
+- **Two columns with one name.** node-oracledb renames the second (`A` becomes `A_1`) instead of failing, so the engine
+  takes the names the fetch type handler is given, which are the server's, and refuses a repeated one with
+  `QUERY_FAILED`, "The query has two columns named "A": name them with AS."
+
+### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, Akeneo, Webflow, Drupal, HubSpot, Odoo)
 
 Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
 `source.format: "jsonl"`, which the provider form names (section 2.8), so the wizard proposes it.
@@ -3268,6 +4735,17 @@ An attachment without them behaves as above. With them, the core asks the provid
 that would come too late, or after one that is refused (`template-format.md` §12.2). Notion's file URLs last an hour
 (<https://developers.notion.com/reference/file-object>), and a real run can start long after its fetch.
 
+Wave 7 adds one more optional key, after `refresh` (design appendix
+`docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §3.2), so the key order of an attachment object
+is `id`, `url`, `filename`, `type`, `size`, `width`, `height`, connector extras, `expiresAt`, `refresh`, `auth`. Each
+connector section names its exact order.
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `auth` | the string `"source"` | The file's URL needs the source's credentials: the core asks the source's provider for an `Authorization` header for the URL's origin (section 3.6, `template-format.md` §12.3). Any other value, or another type, is ignored as if absent. |
+
+No free source writes `auth`, and an attachment without it downloads as before.
+
 Wave 6's Contentful, Sanity, Strapi and Ghost (sections 2.14 to 2.17) write API records too (design appendix §4). Every
 record starts with the same metadata keys, so the presets and the docs can rely on them:
 
@@ -3278,10 +4756,13 @@ record starts with the same metadata keys, so the presets and the docs can rely 
 | `_locale` | The locale read, or `null` (Ghost, or a Sanity source without a language). |
 | `_createdAt`, `_updatedAt`, `_publishedAt` | ISO 8601 instants with `Z`, or `null` when the CMS has no such time. |
 
-The CMS's own fields follow, as each section says. A field named like a metadata key gets `_2` added, as repeated
-headers do. Rich text arrives as HTML (section 3.5), and its images carry `data-flux-attachment-id`, the same `id` as
-the attachment object of the same file, so a file used in a field and in rich text is one media item. None of these
-attachment objects has `expiresAt` or `refresh`: their URLs don't expire.
+The CMS's own fields follow, as each section says. A field named like a metadata key gets the first `_N` (N ≥ 2) that
+isn't already a key of that record, as repeated headers do, and keys stay in source order. Akeneo and Drupal reserve the
+record's real field names first, so with a real `_id_2` a field named `_id` is written `_id_3`. The other connectors
+name the fields in source order, so there `_id` is `_id_2` and a later `_id_2` is `_id_2_2`. Rich text arrives as HTML
+(section 3.5), and its images carry `data-flux-attachment-id`, the same `id` as the attachment object of the same file,
+so a file used in a field and in rich text is one media item. None of these attachment objects has `expiresAt` or
+`refresh`: their URLs don't expire.
 
 Wave 5's Shopify and WooCommerce (sections 2.19 and 2.20) write a product's variants (`variants`) or variations
 (`variations`) as a **child array** in the product's record: a list of objects, each with its own `_id`, which a
@@ -3290,6 +4771,22 @@ parent record (`too_many_children`), so the connector stops reading a product's 
 1,000 and writes the record with those it read; the import fails that record, not the fetch, and the docs say so.
 Their attachment objects are `{ id, url, filename, width, height, alt }` (Shopify) and `{ id, url, alt, filename }`
 (WooCommerce), without `type` or `size`, which neither API gives; neither has `expiresAt` or `refresh`.
+
+Wave 7's Akeneo (section 2.22) writes the same metadata keys. A product model's variant products are a child array
+(`variants`), and its media files are attachment objects `{ id, url, filename, auth }`, without `type` or `size`.
+
+Wave 7's Webflow (section 2.23) writes API records with the same metadata keys (`_id` is the item's `id`, `_type` the
+collection's `slug`, `_locale` its `cmsLocaleId`), then `isDraft`, `isArchived` and the collection's fields. Its
+attachment objects are `{ id, url, alt }`, without `filename`, `type` or `size`, and have no `expiresAt` or `refresh`.
+
+Wave 7's Drupal (section 2.24) starts every record with the same metadata keys (`_id` the resource's UUID, `_type`
+`<entity type>--<bundle>`, `_locale` its `langcode`, `_publishedAt` always `null`). Its attachment objects are
+`{ id, url, filename, type, size, width, height, alt }`, plus `auth: "source"` for a private file read with OAuth; they
+have no `expiresAt` or `refresh`.
+
+Wave 7's HubSpot (section 2.25) starts every record with the metadata keys above. Its attachment objects are
+`{ id, url, alt }` for an image and `{ id, url }` for a file, with `id` `hubspot:` and the SHA-256 hex of the URL, and
+without `filename`, `type`, `size`, `expiresAt` or `refresh`.
 
 ### 3.4 Notion page content
 
@@ -3511,17 +5008,200 @@ Where the tables above leave a choice, `docs/shared/fixtures/rich-text/` pins th
   is a link. So `vbscript:`, `JaVaScRiPt:`, and a `javascript:` URL with a space or tab before it keep their text, as
   a relative URL does.
 
+Wave 7's Odoo (section 2.21) writes API records too, with the same metadata keys, and a product's variants as a
+`variants` child array. Two rules hold for every Wave 7 API connector (design appendix §4):
+
+- **No secrets over `http`.** A base URL with the `http` scheme is refused (`BAD_CONFIG`, naming the `https address`
+  it needs) outside development for Odoo, Akeneo, and Drupal with `basic` or `oauth`, before any request, as
+  WooCommerce refuses it for its keys (section 2.20.1). API keys, passwords, tokens and download headers would
+  otherwise travel in clear text. Drupal with `auth: "none"` may use `http`.
+- **No forged Flux attributes.** Each of these connectors (Odoo, Akeneo, Webflow, Drupal, HubSpot) **neutralises**
+  `data-flux-*` attribute names in every string value it writes into a record, recursively through arrays and objects
+  (attachment objects and child arrays included). Not only in rich text and HTML fields: a preset or the user may map
+  any field as HTML. Object keys aren't values. Every ASCII case-insensitive occurrence of `data-flux-` that comes right
+  after tab, LF, FF, CR, space, `/`, `"` or `'` has its final `-` replaced by `&#45;`. This is the whole rule: nothing is
+  removed and the HTML isn't tokenised.
+  - JavaScript: `value.replace(/(?<=[\t\n\f\r /"'])(data-flux)-/gi, "$1&#45;")`
+  - PHP: `preg_replace('/(?<=[\t\n\f\r \/"\'])(data-flux)-/i', '$1&#45;', $value)`
+
+  Why it is complete: in the HTML tokenizer an attribute name starts only after whitespace, `/` or a closing quote, so
+  its first character always follows one of those eight, in every tokenizer state (raw text, script escapes, foreign
+  content and CDATA included), and an attribute name never decodes a character reference. So no `data-flux-*` attribute
+  reaches a converter. In HTML, text and attribute values decode `&#45;` back, so what is shown means what it did; only
+  the literal bytes inside `script`, `style`, comments and CDATA differ, which both converters drop. The inert attribute
+  stays in the HTML. A string that isn't read as HTML keeps the literal `&#45;`. A URL whose path contains `/data-flux-`
+  is also rewritten (to `/data-flux&#45;`), as is any other string where `data-flux-` follows one of the eight
+  characters. That's accepted as vanishingly rare. It isn't special-cased, because a template can splice any string into
+  an attribute, so limiting the rule to strings containing `<` would reopen the hole. No Wave 7 connector writes a
+  `data-flux-*` attribute itself. `docs/shared/fixtures/connectors/html-attributes.json` pins the bytes.
+
+### 3.6 Authenticated downloads
+
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §3.3, §3.6 to §3.8; D55
+to D57). An attachment object with `auth: "source"` (section 3.3), or an HTML image with
+`data-flux-attachment-auth="source"`, is a file whose URL needs the source's credentials. The free cores ask the
+source's provider for an `Authorization` header for the URL's origin, at most once per origin per import batch, send
+it only to that origin, and never store, log or show it. When the core asks, what it caches, the re-ask after a `401`,
+the caps, the redirects and the message are `template-format.md` §12.3; `docs/shared/fixtures/download-auth/` pins
+them on both cores. This section is the provider's side.
+
+**The hook.** On EmDash (`packages/emdash/src/sources/provider.ts`):
+
+```ts
+/** What `downloadHeaders` is given: the job's source's config, secrets and token sources, as `fetch` gets them. */
+export interface DownloadHeadersInput {
+	config: Readonly<Record<string, unknown>>;
+	secrets: Record<string, string>;
+	/** One token source per OAuth `credential` field, as `ProviderFetchInput.tokens`. */
+	tokens: Readonly<Record<string, TokenSource>>;
+	context: ProviderContext;
+	/** The download URL's origin, as `new URL(url).origin` writes it: "https://pim.example.com". */
+	origin: string;
+	/** True only on the core's one re-ask after a `401`: drop any cached token (`invalidate()`) before answering. */
+	fresh: boolean;
+	now: () => number;
+}
+/** The header for one origin; `expiresAt` (ISO 8601) when the credential stops working. */
+export interface DownloadHeaders {
+	authorization: string;
+	expiresAt?: string;
+}
+// SourceProvider gains:
+downloadHeaders?(input: DownloadHeadersInput): Promise<DownloadHeaders | null>;
+```
+
+`registerProvider` refuses a `downloadHeaders` that isn't a function, as it does for `refreshAttachment`.
+
+On WordPress (`src/Sources/Provider/SuppliesDownloadHeaders.php`, free):
+
+```php
+interface SuppliesDownloadHeaders
+{
+    /**
+     * @param array<string, mixed>       $config  The source's config, as parseConfig returned it.
+     * @param array<string, string>      $secrets Each credential config.credentials names, by its secret's name.
+     * @param array<string, TokenSource> $tokens  One token source per OAuth credential field.
+     * @param string                     $origin  The download URL's origin: scheme, lower-cased host, and port when not the default.
+     * @param bool                       $fresh   True only on the core's one re-ask after a 401: drop any cached token first.
+     * @return array{authorization: string, expiresAt?: string}|null
+     */
+    public function downloadHeaders(array $config, array $secrets, array $tokens, string $origin, bool $fresh = false): ?array;
+}
+```
+
+Only `Authorization`: the hook answers one header, named in its type. A provider needing another header later widens
+the type in a contract change.
+
+**`fresh`.** The core calls with `fresh: true` (`$fresh = true`) only on its one re-ask per origin per batch, after a
+download that carried the provider's header got a `401` from that origin (`template-format.md` §12.3 step 6). The
+provider then drops whatever it would otherwise reuse before answering: a token source's `invalidate()`, which forces a
+new token, or a token it cached itself. Without it the re-ask would answer the same rejected token, and the origin would
+be refused for the batch. A provider that requests a new token on every call (Akeneo) may ignore it.
+
+**The provider's duty.** It answers `null` for any origin that isn't the source's own (the base URL the user typed, or
+the API host it pins). It checks the licence first, as `fetch` and `refreshAttachment` do. It may make requests (Akeneo's
+token request) through the same guarded fetch its `fetch` uses. Its own failures (a refused token request) stay inside
+it: it may throw, and the core keeps only `null` for that origin for the batch, never the error or its message. A busy
+token source and a token source with too little time are the exceptions: Pro connectors let their errors pass through
+unchanged (the token source's busy error, `ProviderError::waiting(retryAt)` on WordPress and the `wait: false` error on
+EmDash, and its too-little-time error, from `checkTimeLeft()` and `refreshTooLate`), and the core defers the record
+instead of caching anything.
+
+**Which source.** The hook belongs to the source the job's data comes from: the job's feed source when it has one,
+else its source (`feedSourceId ?? sourceId`), exactly as Wave 3's refresher picks it (`batchRefresher`,
+`engine/refresh.ts`). A job without a source (an upload), a dry run, a rollback and a provider without the hook get no
+call.
+
+**Tokens for later providers.** `downloadHeaders` gets the source's OAuth token sources, which `refreshAttachment`
+doesn't (`plugin/sources.ts`: "refreshing a link gets no token in Wave 5"). That is what Business Central
+(`oauth2-client`) and Salesforce (`oauth2-client` or `oauth2-code`) need in Wave 8: `Bearer` plus the token source's
+`get()`, and `invalidate()` after a `401`. Wave 7 builds the token sources for the job the same way the fetch does, on
+each platform:
+
+- **EmDash:** `tokenSourceOf(deps, name, stored, deadline)` with `wait: false` (a held lock throws at once, as on
+  WordPress) and the header calls' allowance, `HEADER_TOKEN_ALLOWANCE_MS = 20_000` (a 15 s token request and a 5 s
+  write margin, where a fetch has 30 s and 10 s; the 15 s also cuts off the token request). They are built for each
+  header call. The first header call of a batch gets the wall-clock deadline `now() + max(mediaDeadline - monotonic(),
+  HEADER_TOKEN_ALLOWANCE_MS + HEADER_TOKEN_MARGIN_MS)`, with `HEADER_TOKEN_MARGIN_MS = 2_000` for the time the call
+  spends before the threshold check; later calls get the media deadline. Each is capped at the batch's lease deadline,
+  `cache.leaseDeadline` (the lease's end less `LEASE_MARGIN_MS`). So with the default 4 s budget (lease deadline 24 s
+  after the batch starts) an expired token is refreshed on the batch's first header call, and a refresh never outlasts
+  the lease. A provider whose fetch would throw
+  `proRequired()` because the source has tokens but `context.oauth` is missing (Pro inactive) gets no call: the
+  authoriser answers `null` for it.
+- **WordPress:** the token sources `FetchRunner::inputs()` builds for a fetch, built the same way for the step, with
+  `DownloadAuthoriser::TOKEN_ALLOWANCE_SECONDS = 20` (15 s request, 5 s margin) and, from the step clock, the deadline
+  `max(step's media deadline, now + 20 s + 2 s)` (`TOKEN_MARGIN_SECONDS = 2`) for the step's first header call and the
+  media deadline for later ones, each capped at the step's stop point (its lease's end less `LEASE_MARGIN_SECONDS`).
+  `OAuthTokenSource`'s deadline is a constructor argument, so they are built for each header call. `OAuthTokenSource`
+  already yields on a held lock (`ProviderError::waiting`). Its `TOKEN_REQUEST_SECONDS` only feeds the threshold: the
+  token request's own 30 s is Flux Importer Pro's (`TokenRequests::TOKEN_REQUEST_SECONDS`). `OAuthProtocol`'s
+  signatures don't change (an older Pro's `Protocol` implements them and would fail to load against a new parameter).
+  Instead the free plugin adds a separate optional interface, `TimeLimitedOAuthProtocol`, with `refreshWithin(...,
+  int $timeoutSeconds)` and `clientCredentialsWithin(..., int $timeoutSeconds)`. A header call's token source uses
+  them, passing 15, when its protocol is an `instanceof` that interface, which a newer Pro's is; otherwise it calls
+  `refresh()` and `clientCredentials()` as a fetch does. With an older Pro a header call's token request can then run
+  30 s, past the 20 s allowance; at worst that costs a deferral, which is accepted.
+
+**Secrets.**
+
+- The header value never reaches a log, an error message, a route answer, the journal, the media map, the run record or
+  the browser. `MediaError` messages already never contain header values (`sources/media-fetch.ts`); the new sentences
+  are fixed text. Every `downloadHeaders` answer joins the withheld secrets. Only visible ASCII, space and tab are sent
+  (`template-format.md` §12.3 step 4), so no core's header API fails or rewrites a value, and no runtime error can
+  quote it.
+- The provider's own failures (a refused token request) stay inside the provider: the core sees only `null`. The
+  provider's message would go nowhere anyway, since the field's error is the download's.
+- The authoriser lives in memory for one batch or step only.
+- `allowPrivateNetwork` doesn't change what the header can reach: the header follows the guard's decision about the
+  URL, and the provider answers only for its own origin.
+- **Known limit on WordPress.** WordPress's own HTTP hooks (`http_api_debug`, `pre_http_request`, `http_request_args`)
+  and debugging plugins such as Query Monitor see the arguments of `wp_remote_request`, headers included, as they
+  already see a URL source's credential header. Flux Importer can't hide a request's headers from code running in the
+  same WordPress; the docs say so.
+- **Forged attributes.** Every connector here that reads upstream values (Odoo, Drupal, HubSpot, Webflow, Akeneo)
+  neutralises incoming `data-flux-*` attribute names in every string (section 3.3), so a source editor can't forge an
+  attachment `id` (and reuse another record's media) or an `auth` marker. Even a forged marker could only send the
+  source's own header to the source's own origin.
+
+**Older cores, older plugins.** A core without this release ignores `auth` (attachments ignore unknown keys) and never
+calls `downloadHeaders`: an import on such a core downloads without a header, and each such file fails with the old
+message. So a Pro release whose connectors need the hook requires the core release that has it: on EmDash by its
+dependency range (`@fluximporter/emdash-pro` depends on `~<that core minor>`), on WordPress by a feature check
+(WordPress Pro registers those providers only when `interface_exists(SuppliesDownloadHeaders::class)`, and shows the
+existing "update the free plugin" notice otherwise). Free imports don't change: no free source writes `auth`, and no
+free provider has the hook.
+
+**Who uses it.**
+
+| Integration | Wave | URL | Header |
+| --- | --- | --- | --- |
+| Akeneo media files | 7 | `<base>/api/rest/v1/media-files/<code>/download` | `Bearer <password-grant token>` |
+| Drupal private files (`private://`), with OAuth (and with basic auth only if F15 confirms it) | 7 | `<base>/system/files/…` (the file's `uri.url`) | `Bearer <token>` from the `credential` token source, or `Basic …` (F15) |
+| Business Central pictures | 8 | `…/items(<id>)/picture/pictureContent` | `Bearer` from the `oauth2-client` token source |
+| Salesforce rich-text images and Files | 8 | `…/richTextImageFields/<field>/<ref>`, `ContentVersion/VersionData` | `Bearer` from the token source |
+
+Odoo's unpublished records don't fit: `/web/image/…` serves session cookies, not bearer tokens, so the Odoo connector
+imports published records only (appendix D6).
+
 ## 4. Change detection
 
 A schedule skips an unchanged source, as URL sources do with `ETag`. A run with `force` skips the checks and always
 fetches (a SQL kind's watermark check and the Wave 6 check still run, only to store the new `state`; below).
 
+- **Drives** (Wave 7). The state is `{ "path", "size", "mtime", "etag" }` from the listing: the file's ID (Google
+  Drive, OneDrive) or its `path_lower` (Dropbox), its listed size, its modification time in whole Unix seconds
+  (rounded down), and Drive's `md5Checksum` (`""` when there is none), Dropbox's `rev` or OneDrive's `eTag`. All four
+  equal to the last fetch's means unchanged, and nothing is downloaded. After a download, an equal SHA-256 and size is
+  unchanged too.
 - **Files.** The connector records the chosen file's path, size and modification time. Before downloading, it compares
   them with the last successful fetch: all three equal means unchanged, and nothing is downloaded. After a download,
   the SHA-256 of the bytes is compared with the last fetch's; equal means unchanged too. A server that reports no
   modification time always downloads and relies on the hash. FTP and FTPS take the modification time from the `MLSD`
   listing when the server supports it, else from `MDTM` for each matching file, else the server reports none.
-- **SQL kinds** (SQL Server, MySQL and MariaDB, PostgreSQL). The query runs on every fetch, unless the watermark check
+- **Odoo** (section 2.21.3). Every fetch asks the count and the newest `write_date`; unchanged when both, and the
+  shaping settings, equal `previous.state`'s and the last full fetch is less than 24 hours old.
+- **SQL kinds** (SQL Server, MySQL and MariaDB, PostgreSQL, Oracle). The query runs on every fetch, unless the watermark check
   below finds nothing changed. The connector computes the SHA-256 of the JSON Lines bytes (lowercase hex) and compares
   it with the last fetch's: equal means unchanged.
 - **Paged URL sources.** A source with `source.paging` (`docs/shared/template-format.md` §10) is unchanged when the
@@ -3639,6 +5319,34 @@ fetches (a SQL kind's watermark check and the Wave 6 check still run, only to st
   With the default "Missing entries" setting, deletions change nothing anyway. The check runs before the read, so a
   write between the two can only make the next fetch read again, never skip a change. It runs on every fetch, even when
   a full fetch is due, because a full fetch alone can't give Contentful's asset count.
+- **HubSpot** (Wave 7, section 2.25.7). `blog`: `state` is `{ mode, updated, fullAt }`; the check is one request,
+  `posts?limit=1&state=PUBLISHED&archived=false&updatedAfter=<updated>`, and no result means unchanged. `hubdb` and
+  `crm` have no check: every fetch reads everything, and the output's SHA-256 decides, as for the SQL kinds without
+  a watermark. The 24-hour full fetch catches what the blog check can't see.
+
+- **Akeneo** (Wave 7, section 2.22). For products, `state` is `{ url, resource, channel, locale, family, enabledOnly,
+  updated, fullAt }`: the configuration fields that shape the output (`enabledOnly` as `"true"` or `"false"`, `family`
+  `""` when unset), `updated`, the newest `updated` of every product model and product the last full fetch listed, as
+  Akeneo wrote it (`""` when it listed none), and `fullAt`. Unless there is no previous fetch, `force` is set, a
+  configuration field of `state` changed, `updated` is `""`, or 24 hours or more have passed since `fullAt`, the fetch
+  first asks `GET …/product-models?limit=1&search=…` with `updated` and the family filter, and, when that answers no
+  item, `GET …/products-uuid?limit=1&search=…` with `updated`, `enabled` and `family` as configured. Neither answering
+  an item means unchanged, with the state as it was; otherwise a full fetch follows, with the same token. The filter's
+  value is the stored `updated`'s own date and time, `YYYY-MM-DD HH:MM:SS`, its offset dropped: Akeneo reads it in the
+  PIM's time zone, which is the offset it writes `updated` with (checked on Community Edition with the PIM in
+  `Asia/Kolkata`; on SaaS both are UTC). Akeneo's filter also answers a variant whose product model changed. The
+  check doesn't see deletions, or a product that was disabled or moved out of the family while `enabledOnly` or
+  `family` filters it away: the 24-hour full fetch and `force` do. It can also miss an edit made while a full fetch
+  was reading: `updated` is the newest value listed, so a record edited after its page was read (product models are
+  listed before products), then passed by a later page's newer edit, falls below it, as does an edit in the same
+  second as `updated`. Those too wait for the full fetch. Categories have no check and no `state`.
+
+- **Webflow** (Wave 7, section 2.23) follows the four steps above, with `state`
+  `{ region, collection, locale, count, updated, fullAt }` (`locale` `""` when unset). The check is one request on
+  the live list, `…/items/live`:
+  `?limit=1&sortBy=lastUpdated&sortOrder=desc` (plus `cmsLocaleId`). `count` is `pagination.total`, or `null` when the
+  answer has none, and `updated` the first item's `lastUpdated` (`""` when there is no item). When the answer has no
+  `total`, only `updated` is compared. A referenced item's changes are left to the 24-hour full fetch and `force`.
 
 Then, for Google Sheets, Airtable and GraphQL as for SQL Server, a fetch that read the data compares the SHA-256 of its
 output with the last fetch's: equal is unchanged, with the new `state`. Notion compares `stableHash` instead.
@@ -3651,6 +5359,7 @@ query, which also reads the server's clock:
 | MySQL, MariaDB | ``SELECT COUNT(*), MAX(`<watermark>`), UTC_TIMESTAMP(6) FROM (\n<query>\n) AS flux_watermark`` |
 | PostgreSQL | `SELECT count(*), max("<watermark>"), now(), clock_timestamp() FROM (\n<query>\n) AS flux_watermark` (extended protocol) |
 | SQL Server | `SELECT COUNT_BIG(*), MAX([<watermark>]), SYSUTCDATETIME() FROM (\n<query>\n) AS flux_watermark`, then `SELECT SYSUTCDATETIME()` |
+| Oracle | `SELECT COUNT(*), MAX("<watermark>"), TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"', 'NLS_CALENDAR=GREGORIAN'), RAWTOHEX(STANDARD_HASH(MAX("<watermark>"), 'SHA256')) FROM (\n<query>\n) flux_watermark` |
 
 - The name is quoted the engine's way, a quote character in it doubled (`` ` `` to ` `` `` `, `"` to `""`, `]` to
   `]]`).
@@ -3667,6 +5376,13 @@ or `timestamptz` that moves by microseconds, must still change it. It is a strin
 - **SQL Server:** the value section 3.2 writes, except that `datetime2`, `datetimeoffset` and `time` keep seven
   fractional digits: tedious gives a `Date` (milliseconds) plus `nanosecondsDelta`, the seconds below the millisecond
   (`0.0001234`), so `2026-03-01T09:00:00.000` with `0.0001234` is `"2026-03-01T09:00:00.0001234"`.
+- **Oracle:** the fourth column, the SHA-256 of the maximum's stored value as 64 hexadecimal digits
+  (`STANDARD_HASH`, <https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/STANDARD_HASH.html>), absent
+  when the second column is `NULL`. The second column must decide that: `STANDARD_HASH(NULL, 'SHA256')` isn't `NULL`.
+  node-oracledb Thin hands a `TIMESTAMP` over as a JavaScript `Date`, which keeps only milliseconds, so the second
+  column gives the type and nothing else. A hash, unlike `DUMP`'s text, which Oracle cuts at about 4,000 characters,
+  covers every byte of a long character value. A `JSON` watermark, which `STANDARD_HASH` can't take, fails the check
+  with the server's error.
 
 The form is internal: each platform compares only the `state` it stored, so it needn't match across platforms.
 
@@ -3680,6 +5396,7 @@ miss that update until a write lands in a later second. So each check reads the 
 | MySQL, MariaDB | `UTC_TIMESTAMP(6)` from step 1 of section 3.2, before the snapshot | the check's `UTC_TIMESTAMP(6)`, after it |
 | PostgreSQL | the check's `now()`, the transaction's start | the check's `clock_timestamp()` |
 | SQL Server | the check's `SYSUTCDATETIME()`, read as the check starts, before the query runs | `SELECT SYSUTCDATETIME()` right after the check |
+| Oracle | `SELECT TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), …) FROM DUAL`, read before `SET TRANSACTION READ ONLY` (section 2.26) | the check's third column, after the snapshot; there is no separate statement |
 
 The `state` keeps, besides `rows` and `watermark`, `seenAt`: the `after` of the fetch that first saw this `rows` and
 `watermark`; and `queriedAt`: the `before` of the last fetch that ran the query while they held. Both are ISO 8601 in
@@ -3688,6 +5405,12 @@ rounded down, which changes only SQL Server's seventh digit, so `"…:14.2045111
 `"…:14.204512Z"` and a `queriedAt` of `"…:14.204511Z"`. They are compared as whole microseconds since the epoch.
 JavaScript's `Date` keeps only milliseconds, so EmDash and Relay keep the microseconds beside it; PHP's
 `DateTimeImmutable` keeps them.
+
+Oracle's two clocks are read as the server's text,
+`TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"', 'NLS_CALENDAR=GREGORIAN')`, so no `Date`, and no process time zone,
+is involved. Both have six digits (`"2026-03-01T09:00:05.004567Z"`) and need no rounding.
+`TO_CHAR`'s third argument keeps the year Gregorian where the server or a logon trigger sets another `NLS_CALENDAR`
+(with `Thai Buddha` the year would read 543 higher).
 
 **The tick** comes from the canonical type (section 3.2; SQL Server's type names in its table there) of the check's
 second column, the maximum, as the check's result metadata gives it. The maximum has the type of the column, after any
@@ -3699,6 +5422,9 @@ second column, the maximum, as the check's result metadata gives it. The maximum
 | `smalldatetime` (SQL Server) | 1 minute |
 | `time` (every engine), `timetz` (PostgreSQL), `year` (MySQL, MariaDB) | none: refused |
 | any other type, numbers and strings included | 1 second |
+
+Oracle's `DATE` holds a time to the second but has the canonical type `date`, so its tick is 25 hours too: a column
+filled with `TRUNC(SYSDATE)` can't be told from one with times. The docs say to use a `TIMESTAMP` column.
 
 A refused type fails every fetch with `QUERY_FAILED`, after the check and before the query, whatever the check
 returned: "The watermark column <name> is a <type> column: use a date-and-time column." A time of day starts again
@@ -3762,7 +5488,8 @@ whole seconds), a PostgreSQL `timestamptz` set by a trigger to `clock_timestamp(
 `SYSUTCDATETIME()`; or a version number taken from a sequence. They say what it misses, next to that advice, and that
 a regular forced run reads everything.
 
-- **Consistency.** MySQL and PostgreSQL run the check and the query in one repeatable-read snapshot, so they describe
+- **Consistency.** MySQL and PostgreSQL run the check and the query in one repeatable-read snapshot, and Oracle in one
+  read-only transaction, so they describe
   the same rows. SQL Server has no such transaction here, so the check runs first: a write between the check and the
   query can only make the next fetch run the query again, never skip a change.
 - **Cost.** The check runs the query inside an aggregate. The engines can usually skip reading the selected columns,
@@ -3790,13 +5517,19 @@ a regular forced run reads everything.
   - **Two columns with one name** fail in the check, before section 3.2's own rule, with the server's message: MySQL
     and MariaDB error 1060 ("Duplicate column name"), SQL Server error 8156. PostgreSQL wraps them, and fails the
     check ("column reference … is ambiguous") only when the watermark is the duplicated name; otherwise the query
-    fails as section 3.2 says. The hint names the duplicated column and says to use `AS`.
+    fails as section 3.2 says. The hint names the duplicated column and says to use `AS`. Oracle's check succeeds when
+    the duplicated name isn't the watermark, and section 3.2's rule then refuses the columns.
 - **Not an incremental fetch.** Only rows above the watermark would make the staged file hold some rows, and a source
   whose "Missing entries" setting trashes or deletes missing entries would remove every row not in it. A full file
   with a cheap skip keeps the import, missing-entries and rollback rules exactly as they are.
 - **State on each platform.** EmDash: `LastFetch.state` (section 4.1). WordPress: `LastFetch::$state`, a flat array
   of strings and finite numbers, which `LastFetch::validState` already accepts. Relay: `meta.state`, which Relay keeps
   per connection and drops when the connection's settings change.
+
+- **Drupal** (Wave 7, section 2.24). `state` is `{ url, entityType, bundle, language, include, auth, updated, fullAt }`.
+  The check, the newest `changed` (one request, unfiltered), runs on every fetch, after the sign-in check with `basic`; an equal `state` with `fullAt` under 24
+  hours old is unchanged, unless forced. No count: deletions, and edits of related entities, wait for the 24-hour full
+  fetch.
 
 ### 4.1 On EmDash
 
@@ -3808,7 +5541,7 @@ the provider gets back as `previous` (absent with `force`, or once its staged fi
 | `at` | the fetch time (`now()`) |
 | `status` | `200`, always (it is the HTTP status for URL sources) |
 | `sha256`, `bytes`, `uploadId` | from `stage`'s result for a changed fetch; `previous`'s for an unchanged one |
-| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"?, "seenAt", "queriedAt" }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). Contentful, Sanity, Strapi and Ghost: the configuration fields, `count`, `updated` and `fullAt` (Contentful also `assetCount` and `assetUpdated`; section 4).WordPress: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` in `rest` mode (section 4.3), `{ "upload", "configHash" }` in `wxr` mode (section 2.18). Shopify and WooCommerce: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` (section 4.3). |
+| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"?, "seenAt", "queriedAt" }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3, Google Drive, Dropbox and OneDrive: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). Contentful, Sanity, Strapi and Ghost: the configuration fields, `count`, `updated` and `fullAt` (Contentful also `assetCount` and `assetUpdated`; section 4).WordPress: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` in `rest` mode (section 4.3), `{ "upload", "configHash" }` in `wxr` mode (section 2.18). Shopify and WooCommerce: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` (section 4.3). Odoo: `{ "url", "database", "resource", "lang", "websiteId", "count", "updated", "fullAt" }` (section 2.21.3). |
 | `etag`, `lastModified`, `records` | not set by connectors (`records` is the core's, kept from `previous`) |
 
 `state` is an optional object of strings and finite numbers; the core stores it, hands it back as `previous.state`,
@@ -3955,19 +5688,29 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   350 ms apart (section 2.11). Waits for rate limits count against the total of section 6.
 - **GraphQL** applies the limit to the bytes received over all pages, as a paged URL source does, and **S3** to the
   object's listed `Size` and the bytes downloaded, as for files.
+- **Google Drive, Dropbox, OneDrive** (Wave 7) refuse a listed size over the limit before any download. The output
+  streams with the listed size as its length, and the three declare `streamsWithKnownLength`, so EmDash on Workers
+  keeps the site's full limit, as for S3. A download's `Content-Length`, when there is one, must equal the listed size,
+  except on a compressed answer (a `Content-Encoding` other than `identity`), where it is ignored and the decoded bytes
+  are counted (D69).
 - **Contentful, Sanity, Strapi, Ghost** (Wave 6, design appendix §4.6) count the bytes they write, as the other API
   connectors do, and Sanity counts the bytes of the records it holds for its key union (section 2.15) against the same
   limit. 15 s per request and 120 s per fetch apply as for every API connector (section 6). A converted rich-text field
   over EmDash's 512 KiB HTML limit per field (`MAX_PORTABLE_TEXT_SOURCE_BYTES`) fails that record, not the fetch, as any
   oversized HTML does today.
+- **Odoo** (section 2.21) counts the bytes it writes as the Wave 6 connectors do, with their cap on one answer and,
+  on Workers, `min(maxBytes, bufferBytes)`.
 - **One answer** of a Wave 6 connector (Contentful, Sanity, Strapi, Ghost), and of Shopify and WooCommerce (Wave 5),
   is at most `max(8 MiB, maxBytes)` bytes, and one of its picker requests at most 8 MiB. Past the cap the fetch or the picker is `TOO_LARGE`, naming the host, with
   no further request.
+- **Akeneo** (Wave 7) counts the bytes of the records it holds until the product listing ends (section 2.22).
+- **Webflow** (Wave 7) counts the bytes it writes, as the other API connectors do. One answer is at most
+  `max(8 MiB, maxBytes)` bytes and a picker's at most 8 MiB, else `TOO_LARGE` naming the host.
 - **On Workers** every API connector but S3 builds its output in memory, or streams it without a known length, which
   the core then buffers, within 128 MB per isolate. So from Wave 6, Pro's `providerFor` passes each of them
   `min(limits.maxBytes, limits.bufferBytes)` as `maxBytes` on Workers (`limits.bufferBytes` is the core's 32 MiB
   Workers cap), and `limits.maxBytes` on Node as before; each, Wave 1's and Wave 3's included, stops with `TOO_LARGE`
-  past `maxBytes` instead of running out of memory. S3 streams the object with its length known
+  past `maxBytes` instead of running out of memory. S3 and the drives stream the file with its length known
   (`streamsWithKnownLength`), which the core writes to storage without buffering, so it keeps `limits.maxBytes` on
   Workers too. WordPress export files are buffered like the rest.
 - **Requests per fetch** on Workers, which allow 50 external subrequests per invocation on the Free plan and 10,000 on
@@ -3977,7 +5720,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   - **DNS.** The guard resolves each host by DNS over HTTPS, one subrequest for A and one for AAAA, and keeps the
     answer for its TTL within the route call or cron task (`dohResolver` in the core's `sources/net.ts`). Only the
     sources that send their requests through the guard pay for it (S3, GraphQL, Strapi, Ghost, WordPress,
-    WooCommerce): 2 subrequests for the one host, and 2 more each time its TTL runs out during the fetch. The
+    WooCommerce, Akeneo, Drupal): 2 subrequests for the one host, and 2 more each time its TTL runs out during the fetch. The
     sources pinned to their own hosts (Google Sheets, Airtable, Notion, Contentful, Sanity, Shopify) use the plain
     `fetch`, whose DNS costs no subrequest (`providers.ts` in Pro).
   - **The licence check.** Every Pro fetch passes the licence gate first; when the cached answer is older than
@@ -4000,7 +5743,22 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   | WordPress (`rest`) | full: 1 licence + 2 DNS + 1 or 2 discovery + 2 + `ceil(n / 100)`; list: the same + `ceil(changed / 100)` + `ceil(confirm / 100)`, the listing taking `ceil(n / 100)` and `confirm` being the previous posts the listing left out (section 4.3, "Confirming"; usually 0) | about 4,200 posts, every run (1 + 2 + 2 + 2 + 42 + 1 = 50 with one batch of changes), since the listing alone needs `ceil(n / 100)`; near that, a run with a post gone needs one more and fails until the next full refresh | the 240 s total and the size limit bind first |
   | WordPress (`wxr`) | 1 licence: the upload is read from the site's storage | any size within the upload limit | the same |
   | Shopify (products) | full: 1 licence + `ceil(n / 5)` + the follow-ups (one per 100 variants past 10, one each for media past 10 and collections past 10); list: 1 licence + `ceil(n / 250)` + `ceil(changed / 5)` + their follow-ups; no DNS, since Shopify uses the plain fetch (section 2.19.8) | about 240 simple products on a full fetch (1 + 49 = 50 allows 245 with no follow-up); a list fetch with few changes, about 10,000 | the 240 s total and Shopify's bucket bind first (section 2.19.5) |
+  | Odoo (products, JSON-2) | 1 licence + 2 DNS + 1 version + 1 `fields_get` + 2 check + `floor(n / 100) + 1` pages + the related reads (section 2.21.3); JSON-RPC 2 more | about 3,800 products without categories, gallery images or variant attributes (the variants' read is one request per 1,000 IDs, and so is each other related read) | the 120 s total and the size limit bind first |
   | WooCommerce (products) | full: 1 licence + 2 DNS + 1 or 2 discovery + `ceil(n / 100)` + one per page of each variable product's variations; list: the same discovery + `ceil(n / 100)` + `ceil(changed / 100)` + `ceil(left out / 100)` (section 4.3, "Confirming") + the variation pages of the changed and confirmed variable products | about 4,500 simple products (1 + 2 + 2 + 45 = 50), or about 45 variable ones of up to 100 variations each (1 + 2 + 1 + 1 + 45 = 50 with one discovery request, 44 with two) | the 240 s total binds first (section 2.20.4) |
+  | Webflow | 1 licence + 1 check + 1 schema + `floor(n / 100) + 1` item pages, at least 1 s apart | 4,699 items (1 + 1 + 1 + 47 = 50) | about 23,000 items: the 240 s total binds first |
+  | Drupal | 1 licence + 2 DNS + 1 sign-in check (`basic` only) + 1 check + 1 (page 1 again with the derived `include`) + `ceil(n / 50)` | about 2,200 entities (`basic`: 1 + 2 + 1 + 1 + 1 + 44 = 50), fewer when access thins pages | the time and size limits bind first |
+  | HubSpot (`blog`) | 1 licence + 1 check + `ceil(authors / 100)` + `ceil(tags / 100)` + `ceil(n / 20)` (at least 1 each) | about 900 posts | the 120 s total and the size limit bind first |
+  | HubSpot (`hubdb`) | 1 licence + 1 table + one per page of HubSpot's own size (no `limit` sent) | 48 pages of rows | the same |
+  | HubSpot (`crm`) | 1 licence + `ceil(n / 10)` | about 490 objects (1 + 49 = 50) | the same |
+
+  The drives (Wave 7) add these rows. A listing page holds 1,000 entries on Google Drive (Dropbox and OneDrive choose
+  their own page size), so a fetch stays far inside 50.
+
+  | Source | Requests for one fetch |
+  | --- | --- |
+  | Google Drive | 1 licence + 1 token (when not cached) + 1 metadata request or the listing pages + 1 download; + 1 request and 2 DNS for a redirect hop |
+  | Dropbox | 1 licence + 1 metadata request or the listing pages + 1 download; + 3 when the OAuth token refreshes (the token request and 2 DNS) |
+  | OneDrive | 1 licence + 1 metadata request or the listing pages + 1 item read + 2 DNS + 1 download; + 3 when the OAuth token refreshes |
 
   A fetch past 50 on Workers Free fails with `CONNECT_FAILED` naming the subrequest limit, and the docs say large
   migrations on Workers need the Paid plan (owner question 5). CPU time counts as well: the converters are linear in
@@ -4019,7 +5777,7 @@ Either one running out is `TIMEOUT`, and the connection is closed.
 A paged URL source (`source.paging`) applies the 15 s connect timeout to each page request, and the 120 s total to all
 of its requests together. Any failure on any page fails the whole fetch, and nothing is staged.
 
-The API connectors (Google Sheets, Airtable, GraphQL, Notion, WordPress, Shopify, WooCommerce) and S3 apply both per request and per fetch: 15 s to
+The API connectors (Google Sheets, Airtable, GraphQL, Notion, WordPress, Shopify, WooCommerce, Webflow), S3 and the drives apply both per request and per fetch: 15 s to
 connect to each request, until its response headers arrive, and 120 s for the whole fetch, every request and every wait
 for a rate limit included. On WordPress the 120 s are summed over the fetch's steps (D8).
 
@@ -4028,7 +5786,8 @@ A provider may declare a total of up to 270 s (`totalMs` on EmDash's `SourceProv
 Node's default `server.requestTimeout` of 300 s (<https://nodejs.org/api/http.html#serverrequesttimeout>), and EmDash
 fetches inside the admin's request. Notion declares 240 s (D17), and so does WordPress (section 2.18), whose first
 fetch of a large site and WXR reading at the size limit need it, and so do Shopify and WooCommerce (sections 2.19.5
-and 2.20.4), whose first fetch of a large store, waits for Shopify's bucket included, needs it. Per-request limits don't change.
+and 2.20.4), whose first fetch of a large store, waits for Shopify's bucket included, needs it, and Webflow (section
+2.23), paced at one request a second. Per-request limits don't change.
 
 **SQL kinds.** The connect limit covers session setup too (section 3.2). The watermark check counts against the total.
 MySQL, MariaDB and PostgreSQL also set the server's own limit, so a statement the client gave up on doesn't keep
@@ -4041,6 +5800,9 @@ together never run past it:
 - MariaDB `max_statement_time` (seconds, rounded up, at least 1);
 - PostgreSQL `statement_timeout` (milliseconds, at least 1), with `idle_in_transaction_session_timeout` at 120 s to
   close a session whose reader stalls.
+
+Oracle has no such server setting: node-oracledb's `connection.callTimeout` (milliseconds, the time left of the total)
+limits each round trip on the client, and its `NJS-123` is `TIMEOUT`. The connect limit is `connectTimeout: 15`.
 
 A limit of 0 means "no limit" on all three, so when no time is left the fetch fails with `TIMEOUT` without sending the
 statement.
@@ -4067,7 +5829,7 @@ query") and the server's own message where there is one. Messages never contain 
 | Code | When |
 | --- | --- |
 | `CONNECT_FAILED` | The host can't be resolved or reached, refuses the connection, or the TLS or SSH handshake fails (certificate, a host key that doesn't match `hostKey` (section 2.3), no common cipher). |
-| `AUTH_FAILED` | The server refuses the login: wrong user, password or key, or (SQL kinds) a database the login can't open or that doesn't exist. |
+| `AUTH_FAILED` | The server refuses the login: wrong user, password or key, or (SQL kinds) a database the login can't open or that doesn't exist; Oracle's unknown service name is `CONNECT_FAILED` instead. |
 | `NOT_FOUND` | The file or directory doesn't exist, isn't readable, or nothing matches the glob. |
 | `TOO_LARGE` | The file or result is over the limit (section 5). |
 | `QUERY_FAILED` | The database reports an error for the query or the watermark check, the query returns no result set or more than one, a column is unnamed, duplicated or of an unsupported type, or a value can't be written (section 3.2). For GraphQL: an `errors` entry, a `data` that is null or missing, records that aren't there or aren't objects, a broken `pageInfo`, or a body that isn't a GraphQL response (section 2.10). |
@@ -4083,6 +5845,8 @@ the service refuses, or a sheet or base the credential can't read; `NOT_FOUND` a
 Sections 2.6, 2.7, 2.9, 2.10 and 2.11 map each answer, and their messages say what to do. Upstream text in a message goes through
 `quoteSafely`, and no message holds a secret.
 
+The Wave 7 drives add no code either: sections 2.27 to 2.29 map their answers.
+
 Wave 6 adds no code. Contentful, Sanity, Strapi and Ghost (sections 2.14 to 2.17) use `BAD_CONFIG`, `CONNECT_FAILED`,
 `AUTH_FAILED`, `NOT_FOUND`, `TOO_LARGE`, `TIMEOUT` and `RATE_LIMITED` as those sections map them. `BAD_CONFIG` also
 covers a refused Strapi `populate` fragment, a Strapi 4 server, Sanity drafts without a token, a Sanity GROQ error and
@@ -4094,6 +5858,8 @@ Wave 5's Shopify and WooCommerce (sections 2.19 and 2.20) add no code either. `Q
 GraphQL errors, as for the GraphQL connector, and `AUTH_FAILED` a frozen, locked or refused Shopify store. A
 WooCommerce key over `http` and a Shopify custom domain are `BAD_CONFIG`; the WooCommerce consumer secret is withheld
 from every message as stored secrets are.
+
+Wave 7's Odoo adds no code either: section 2.21.6 maps its answers.
 
 How each engine's failures map:
 
@@ -4110,6 +5876,18 @@ many connections) and 3159 (insecure transport refused), and PostgreSQL `53300` 
 connect. PostgreSQL's refusal of a login that `pg_hba.conf` allows only over TLS is `28000`, so it is `AUTH_FAILED`;
 its message adds, when `encrypt` is `false`, that the server may require TLS. MySQL's equivalent (3159, or a server
 that requires TLS) stays `CONNECT_FAILED`, as the table says.
+
+Oracle's failures map as follows (the codes are node-oracledb 26.1.0's against Oracle Database Free):
+
+| Code | Oracle |
+| --- | --- |
+| `AUTH_FAILED` | `ORA-01017` (wrong password or unknown user) |
+| `CONNECT_FAILED` | `NJS-533` (the server requires native network encryption, `ORA-12660`), with "This server requires Oracle native network encryption, which Flux Importer doesn't support: connect over TCPS (encrypt on)"; any other connect or session-setup failure (`NJS-503` refused, `NJS-506` TLS handshake, `NJS-518` unknown service, …), with section 2.26's TLS-listener hint where it says |
+| `QUERY_FAILED` | an `ORA-` error for the check or the query (`ORA-01456` is a write in the read-only transaction), or the result rules of section 3.2 |
+| `TIMEOUT` | `NJS-510` (the connect limit) or `NJS-123` (`callTimeout`), or the total limit ran out |
+
+A server set to require native network encryption refuses a TCPS connection from Thin mode too, so there the hint's
+advice needs the server to allow TCPS without it.
 
 The SQL kinds' messages name `host:port` and "the query", and quote the server's text masked by `quoteSafely` (EmDash,
 Relay) or `RemoteFiles::quote` (WordPress). A password never appears.
@@ -4134,6 +5912,10 @@ Relay is a Node service, published as `ghcr.io/fluximporter/relay`, that runs th
 servers and serves their output over HTTPS. Its configuration file names each connection; a connection is a connector
 configuration from section 2. Credentials stay in that file, on the customer's server. The rest of the file (tokens,
 licence key, TLS) is described in Relay's own documentation.
+
+Relay's configuration accepts `kind: "oracle"` (section 2.26) and serves it as the other SQL kinds, as JSON Lines; its
+image carries `oracledb`, and no Oracle client. WordPress Pro's Relay setup names Oracle: "Database through Flux Relay
+(SQL Server, MySQL, PostgreSQL, Oracle)".
 
 ### 8.1 Authentication and transport
 
@@ -4235,7 +6017,7 @@ Errors are JSON (`Content-Type: application/json`), with the body:
 | `METHOD_NOT_ALLOWED` (with an `Allow` header) | `405` |
 | `INTERNAL` (Relay failed to answer) | `500` |
 
-The SQL kinds (`sqlserver`, `mysql`, `postgres`) all map their failures this way: `CONNECT_FAILED`, `AUTH_FAILED`,
+The SQL kinds (`sqlserver`, `mysql`, `postgres`, `oracle`) all map their failures this way: `CONNECT_FAILED`, `AUTH_FAILED`,
 `QUERY_FAILED` and `TIMEOUT` are `503`, `TOO_LARGE` is `413`.
 
 An upstream failure is `503`, never `502` or `504`: Cloudflare (a tunnel or a proxied host in front of Relay) replaces
@@ -4272,7 +6054,7 @@ resumes serving and the schedule.
 - **WordPress and the SQL kinds:** WordPress reads SQL Server through Relay, and PostgreSQL through Relay when its PHP
   has neither `pgsql` nor `pdo_pgsql`, and MySQL through Relay when it has no `mysqli` (section 7, `DRIVER_MISSING`).
   Relay also serves a database the web host can't reach. Its Relay setup (`RelaySetup`, ID `relay-sqlserver`, behaviour
-  unchanged) is labelled "Database through Flux Relay (SQL Server, MySQL, PostgreSQL)". Relay serves every SQL kind as
+  unchanged) is labelled "Database through Flux Relay (SQL Server, MySQL, PostgreSQL, Oracle)". Relay serves every SQL kind as
   JSON Lines from the same URL shape.
 - Neither plugin imports anything from a failed or incomplete response (a body shorter than `Content-Length` is a
   failure).
@@ -4531,6 +6313,24 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   normally unmatched on EmDash, so with the job option's default `publish: true` hidden articles and draft, archived,
   unlisted, private or pending products would become public entries. The 5C EmDash core task and the 5C WordPress
   free task build it, as the 5B tasks build D43's.
+- **D72 Sources that read drafts start unpublished on EmDash (draft-modes report, owner ruling, 2026-12-29).**
+  Extends section 2.18.5's EmDash `publish: false` default and its publish warning (D43, D50) to sources whose
+  configuration reads unpublished content: Sanity `perspective: "drafts"`, Strapi `status: "draft"`, Ghost
+  `status: "all"`, Contentful `api: "preview"` and Notion `archived: true`. On WordPress the job option `publish`
+  keeps its default (`true`) and the warning shows. Both cores hold a per-kind table of the draft-reading config key
+  and values, and look a source's guard up by `guardKeyOf(kind, config)`: `mode:drafts` for a draft mode, else the
+  source's resource (`resourceOf`, D50). These guards have no filter, so the wizards offer no alternative, and a
+  template without a filter is never guarded by it (each core tests that explicitly). A source saved with a change
+  of guard key into a draft mode sets every schedule of it that publishes to `publish: false` in the same request,
+  right after the source's write, and the source dialog names how many, and any it couldn't change; a save that
+  keeps the guard key touches nothing, and leaving a draft mode flips nothing back (section 2.18.5). A crash between
+  the source's write and the schedules' flip leaves those schedules publishing, and no later save with the same mode
+  repairs it; this is accepted for 0.12.0 (coordinator, 2026-12-29), since every job they make still carries the
+  publish warning. `docs/shared/fixtures/publish-guard-cases.json` is the shared table of cases. Webflow reads live
+  items only (section 2.23); a later staged mode joins the table. Reason: with the job option's default
+  `publish: true`, every draft, scheduled post, unpublished edit and archived page these modes read became a live
+  entry, with no warning; three of the modes write no per-record status a filter could read. Decision numbers D55 to
+  D71 are Wave 7's, so this one is D72.
 - **D51 A Shopify credential is checked against the shop (Wave 5 Task 14 review I2, coordinator, 2026-12-24).**
   `TokenSource` carries `shop?: string` for the `shopify` profile (section 2.8), on both cores, and the Shopify
   connector refuses, before any request, a token source of the wrong kind or profile or for another shop
@@ -4611,6 +6411,87 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   - **Any throw from `hints`** is a body the receiver can't read: the receiver ships in Pro and the catch is in the
     core, so neither side depends on the other's error class.
   - **The answers' bodies, the marks' results and the exact limits** are section 11.7's.
+- **D55 A `downloadHeaders` hook, not headers on `refreshAttachment` (Wave 7 D1, owner, 2026-12-29).** The brief
+  allowed "`refreshAttachment` (or an equivalent hook)". Headers per attachment would hit the 1,000-refresh cap on any
+  catalogue and cost a token request per image: an Akeneo import of 5,000 products with one image each needs 5,000
+  references, and each call would be a token request. What actually varies is a bearer token for one host, valid for
+  about an hour: one answer per origin, not one per file. And an `expiresAt` in the past, to make the core always ask,
+  would be a lie in the staged file. So the per-origin hook of section 3.6, asked once per origin per batch;
+  `refreshAttachment` keeps its meaning and its cap. (Design appendix §3.1, §3.3.)
+- **D56 WordPress keeps its own guarded transport (Wave 7 D2, owner, 2026-12-29).** The brief said "On WordPress the
+  download moves to `wp_safe_remote_get`", and the research described a `download_url()` path. WordPress free no longer
+  has one: since parity slice 3, media go through `Media\MediaFetcher` over `WpHttpTransport` (`wp_remote_request` with
+  `CURLOPT_RESOLVE` pinning, a headers deadline, streaming to a temporary file with the size cap, and the guard on every
+  hop). That transport already takes headers. `wp_safe_remote_get` would lose the pin and the private-network rule of
+  development sites (`WpHttpTransport`'s docblock says why it isn't used). So the header is added to `MediaFetcher`,
+  with no transport change. (Design appendix §3.5.)
+- **D57 Redirects keep the media fetcher's rule, and the header never crosses origins (Wave 7 D3, owner,
+  2026-12-29).** The brief said to keep the "no-redirect rules". Connectors never follow redirects (D15), but the core's
+  media download has always followed up to 5 guarded hops, which CDN-hosted files need. So that stays, and the header
+  is dropped at the first hop to another origin for good, as the URL source does with its credential header; a
+  redirect back to the first origin doesn't add it again. Refusing every redirect on authenticated downloads would
+  break a provider that hands files to signed storage URLs. (Design appendix §3.5.)
+- **D58 Odoo: published records only (Wave 7 D6, 2026-12-29).** Unpublished records' images need Odoo's session cookie,
+  not a header the core can send, so the connector reads only published records. Their image URLs are public and need
+  no core change (section 2.21.4, with the anonymous answers recorded for each image kind).
+- **D59 An Odoo image's identity includes `write_date` (Wave 7 D7, 2026-12-29).** The image URL doesn't change when the
+  image does, and reading `ir.attachment` checksums may be refused to an integration user. So an edit to a record
+  downloads its images once more, and the docs say so.
+- **D60 Akeneo's token (Wave 7, design appendix D5).** Akeneo's Connections use the OAuth password grant, which
+  neither credential kind of section 10 has. The connector does it itself, one token per fetch, picker call and
+  `downloadHeaders` call, as Ghost signs its token, and stores nothing.
+- **D61 Akeneo's records (Wave 7).** A record is a simple product or a root product model, whose variant products,
+  through any sub-model, are one child array: the import has one level of children, and a sub-model adds only values
+  its variants already carry. What the Community Edition recording showed, and the contract pins: variant products
+  include inherited values; only the product endpoints give option labels, so models borrow the products';
+  `products-uuid` has no `identifier`; refused credentials are `422`; a media download answers directly; the
+  `updated` filter is read in the PIM's time zone. The design appendix had records written as products arrive, but
+  every record carries every attribute key, so all are held to the end.
+- **D62 Webflow (Wave 7 Task 16, 2026-12-29).** Section 2.23, from the design appendix §4.3:
+  - **One request a second on every plan.** Starter and Basic allow 60 a minute, the other plans 120, and no request
+    says which plan a site is on.
+  - **IDs are `^[A-Za-z0-9]{1,64}$`**, not the appendix's 24 hex characters, which the reference's own examples break.
+  - **A locale picker.** Get Site lists `locales` with each `cmsLocaleId`, so the appendix's F9 is settled.
+  - **`site` takes a typed ID** (`allowOther`), so a token without `sites:read` can still pick a collection.
+  - **Live items only, and `isDraft` written `false`** (coordinator ruling on review I1). The appendix's `items: "staged"`
+    would publish drafts, queued and archived items and unpublished changes, since nothing holds them back on EmDash. It
+    comes later with a core guard. The preset gains `wp_post_status`.
+- **D63 Drupal paragraphs stay objects (Wave 7, design appendix D8).** A relationship to included paragraphs is a list
+  of objects for a child map. No `_paragraphsHtml` is written: which fields of which paragraph types are text, and in
+  what order they join, differs from site to site, and a wrong guess loses content without a sign.
+- **D64 Drupal image, file and term relationships are included by default (Wave 7, design appendix §4.4).** Without an
+  `include`, the connector derives the `file--file` and `taxonomy_term--*` relationships from page 1 and reads page 1 again with them: one
+  request more, and images and tags arrive without the user knowing JSON:API's `include`. A configured `include` replaces it.
+- **D65 HubSpot on the v3 paths (Wave 7 D9).** The date-versioned paths are the newer ones, and HubSpot files the v3
+  references under "legacy", still documented. The connector uses v3 for all three modes, one version for the whole
+  connector, and moves with HubSpot's deprecation notices. The custom object types are listed from
+  `/crm-object-schemas/v3/schemas`, the path the v3 schemas reference gives (the appendix names `/crm/v3/schemas`), and
+  authors page by `after`, as their reference says (the appendix says `offset`, which only the authors guide shows).
+- **D66 HubSpot CRM without list and reuse (Wave 7 D11).** Section 4.3 needs a cheap "changed since" listing, which for
+  CRM means the stricter Search API. CRM sources read every record on every fetch and the output's SHA-256 decides;
+  list and reuse comes later if large catalogues need it.
+
+- **D67 Oracle through node-oracledb Thin only (Wave 7, owner, 2026-12-29).** No Thick mode and no Instant Client, so
+  Relay's image carries no Oracle binaries. The limits are accepted and documented: Oracle Database 12.1 or later, TCPS
+  or clear TCP, no native network encryption or checksumming.
+- **D68 No `trustServerCertificate` and no `ca` for Oracle (Wave 7, 2026-12-29; D12 of the design appendix).** TCPS
+  with a checked certificate, or plain TCP with the clear-text warning; nothing in between that pretends to be secure.
+  The appendix offered `ca` if Thin accepted CA certificates as PEM text; it doesn't (section 2.26), so a private CA
+  goes in `NODE_EXTRA_CA_CERTS`.
+
+Wave 7 adds (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.7):
+
+- **D69 A drive's listed size is the known length.** Google Drive, Dropbox and OneDrive stream with the size their
+  listing gave. A `Content-Length` must equal it, and without one the bytes are counted and must end at exactly that
+  size, so nothing depends on whether a provider sends the header. A compressed answer's `Content-Length` counts
+  other bytes than the decoded ones, so it is ignored.
+- **D70 Drive's download redirect is followed once, without the token.** Google's pages don't say whether
+  `files.get?alt=media` answers directly or redirects, so both are handled. A `3xx`'s `Location` is fetched once
+  through the core's guarded fetch with no `Authorization` header, and a second `3xx` is `CONNECT_FAILED`. This is the
+  one redirect a connector follows (D15 stands for every other).
+- **D71 OneDrive allows app-only access.** Besides `oauth2-code`, an `oauth2-client` credential reads a named drive
+  (never `me`, which needs a signed-in user), for unattended imports. It needs the application permission
+  `Files.Read.All` with an administrator's consent.
 
 ## 10. OAuth 2.0 credentials
 
@@ -4645,6 +6526,8 @@ the cores know both kinds, keep them, and refuse to use them with `PRO_REQUIRED`
 | The free URL source (the core's fetcher) | the source's credential | `oauth2-client` (`generic`); `oauth2-code` (`generic`, `google`) |
 | `graphql` | `auth: "oauth"`, `credential` | `oauth2-client` (`generic`); `oauth2-code` (`generic`, `google`) |
 | `google-sheets` | `auth: "oauth"`, `credential` | `oauth2-code` (`google`) |
+| `dropbox` | `credential` | `oauth2-code` (`generic`) |
+| `onedrive` | `credential` | `oauth2-client` (`generic`); `oauth2-code` (`generic`) |
 | `shopify` | `auth: "client-credentials"` or `"authorization-code"`, `credential` | `oauth2-client` (`shopify`); `oauth2-code` (`shopify`) |
 
 Notion's public connections and Airtable's OAuth integrations are left out (design appendix §13). The `shopify`
