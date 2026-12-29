@@ -4876,10 +4876,11 @@ Wave 7's Odoo (section 2.21) writes API records too, with the same metadata keys
   content and CDATA included), and an attribute name never decodes a character reference. So no `data-flux-*` attribute
   reaches a converter. In HTML, text and attribute values decode `&#45;` back, so what is shown means what it did; only
   the literal bytes inside `script`, `style`, comments and CDATA differ, which both converters drop. The inert attribute
-  stays in the HTML. A string that isn't read as HTML keeps the literal `&#45;`. A URL or an ID matches only where
-  `data-flux-` follows one of the eight characters, such as a URL with a path segment that begins `data-flux-`, and is
-  then altered too. No Wave 7 connector writes a `data-flux-*` attribute itself.
-  `docs/shared/fixtures/connectors/html-attributes.json` pins the bytes.
+  stays in the HTML. A string that isn't read as HTML keeps the literal `&#45;`. A URL whose path contains `/data-flux-`
+  is also rewritten (to `/data-flux&#45;`), as is any other string where `data-flux-` follows one of the eight
+  characters. That's accepted as vanishingly rare. It isn't special-cased, because a template can splice any string into
+  an attribute, so limiting the rule to strings containing `<` would reopen the hole. No Wave 7 connector writes a
+  `data-flux-*` attribute itself. `docs/shared/fixtures/connectors/html-attributes.json` pins the bytes.
 
 ### 3.6 Authenticated downloads
 
