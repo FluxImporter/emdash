@@ -574,5 +574,137 @@
 			"error": "QUERY_FAILED",
 			"messageIncludes": "use a date-and-time column"
 		}
+	},
+	{
+		"name": "oracle: the first fetch stores the before clock, read before the snapshot, and the check's clock",
+		"engine": "oracle",
+		"type": "timestamp",
+		"previous": null,
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"before": "2026-03-01T09:00:05.001234Z",
+			"after": "2026-03-01T09:00:05.004567Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+				"seenAt": "2026-03-01T09:00:05.004567Z",
+				"queriedAt": "2026-03-01T09:00:05.001234Z"
+			}
+		}
+	},
+	{
+		"name": "oracle: a write between the clock and SET TRANSACTION shares the maximum's tick: the next fetch runs the query",
+		"engine": "oracle",
+		"type": "timestamp",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"seenAt": "2026-03-01T09:00:05.004567Z",
+			"queriedAt": "2026-03-01T09:00:05.001234Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"before": "2026-03-01T09:00:05.500318Z",
+			"after": "2026-03-01T09:00:05.503902Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+				"seenAt": "2026-03-01T09:00:05.004567Z",
+				"queriedAt": "2026-03-01T09:00:05.500318Z"
+			}
+		}
+	},
+	{
+		"name": "oracle: the first fetch a tick after the change runs the query",
+		"engine": "oracle",
+		"type": "timestamp",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"seenAt": "2026-03-01T09:00:05.004567Z",
+			"queriedAt": "2026-03-01T09:00:05.500318Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"before": "2026-03-01T09:00:06.100045Z",
+			"after": "2026-03-01T09:00:06.103771Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+				"seenAt": "2026-03-01T09:00:05.004567Z",
+				"queriedAt": "2026-03-01T09:00:06.100045Z"
+			}
+		}
+	},
+	{
+		"name": "oracle: queriedAt a tick after seenAt skips",
+		"engine": "oracle",
+		"type": "timestamp",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"seenAt": "2026-03-01T09:00:05.004567Z",
+			"queriedAt": "2026-03-01T09:00:06.100045Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "323748F86A762247E6631BC01C26FB22C63FD0176A2E1DB7B0D5B78DE228CD86",
+			"before": "2026-03-01T09:00:09.000012Z",
+			"after": "2026-03-01T09:00:09.003650Z"
+		},
+		"expected": {
+			"skip": true
+		}
+	},
+	{
+		"name": "oracle: a DATE maximum has the 25 hour tick: a second after seenAt still runs",
+		"engine": "oracle",
+		"type": "date",
+		"previous": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "0E87632CD46BD4907C516317EB6D81FE0F921A23C7643018F21292894B470681",
+			"seenAt": "2026-03-01T09:00:05.004567Z",
+			"queriedAt": "2026-03-01T09:00:06.100045Z"
+		},
+		"check": {
+			"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"rows": 2,
+			"watermark": "0E87632CD46BD4907C516317EB6D81FE0F921A23C7643018F21292894B470681",
+			"before": "2026-03-01T09:00:09.000012Z",
+			"after": "2026-03-01T09:00:09.003650Z"
+		},
+		"expected": {
+			"skip": false,
+			"state": {
+				"configHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"rows": 2,
+				"watermark": "0E87632CD46BD4907C516317EB6D81FE0F921A23C7643018F21292894B470681",
+				"seenAt": "2026-03-01T09:00:05.004567Z",
+				"queriedAt": "2026-03-01T09:00:09.000012Z"
+			}
+		}
 	}
 ]

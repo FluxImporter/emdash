@@ -3277,5 +3277,732 @@
 			"error": "QUERY_FAILED",
 			"messageIncludes": "to_jsonb"
 		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NUMBER",
+			"type": "number",
+			"precision": 10,
+			"scale": 0
+		},
+		"text": "42",
+		"expected": {
+			"json": "42"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NUMBER",
+			"type": "number",
+			"precision": 10,
+			"scale": 0
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NUMBER",
+			"type": "number",
+			"precision": 18,
+			"scale": 0
+		},
+		"text": "-9007199254740991",
+		"expected": {
+			"json": "-9007199254740991"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NUMBER",
+			"type": "number",
+			"precision": 18,
+			"scale": 0
+		},
+		"text": "9007199254740992",
+		"expected": {
+			"json": "\"9007199254740992\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NUMBER",
+			"type": "number",
+			"precision": 19,
+			"scale": 0
+		},
+		"text": "1",
+		"expected": {
+			"json": "\"1\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NUMBER",
+			"type": "number",
+			"precision": 10,
+			"scale": 2
+		},
+		"text": ".5",
+		"expected": {
+			"json": "\".5\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NUMBER",
+			"type": "number",
+			"precision": 0,
+			"scale": -127
+		},
+		"text": "-.5",
+		"expected": {
+			"json": "\"-.5\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NUMBER",
+			"type": "number",
+			"precision": 5,
+			"scale": -2
+		},
+		"text": "1200",
+		"expected": {
+			"json": "\"1200\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NUMBER",
+			"type": "number",
+			"precision": 0,
+			"scale": 0
+		},
+		"text": "3",
+		"expected": {
+			"json": "\"3\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BINARY_FLOAT",
+			"type": "binary_float"
+		},
+		"text": "1.100000023841858",
+		"expected": {
+			"json": "1.100000023841858"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BINARY_FLOAT",
+			"type": "binary_float"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BINARY_DOUBLE",
+			"type": "binary_double"
+		},
+		"text": "1e+300",
+		"expected": {
+			"json": "1e+300"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BINARY_DOUBLE",
+			"type": "binary_double"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BINARY_DOUBLE",
+			"type": "binary_double"
+		},
+		"text": "NaN",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "NaN"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BINARY_FLOAT",
+			"type": "binary_float"
+		},
+		"text": "-Infinity",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "-Infinity"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_VARCHAR2",
+			"type": "varchar2"
+		},
+		"text": "tête",
+		"expected": {
+			"json": "\"tête\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_VARCHAR2",
+			"type": "varchar2"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NVARCHAR2",
+			"type": "nvarchar2"
+		},
+		"text": "ș",
+		"expected": {
+			"json": "\"ș\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NVARCHAR2",
+			"type": "nvarchar2"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_CHAR",
+			"type": "char"
+		},
+		"text": "ab   ",
+		"expected": {
+			"json": "\"ab   \""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_CHAR",
+			"type": "char"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NCHAR",
+			"type": "nchar"
+		},
+		"text": "a  ",
+		"expected": {
+			"json": "\"a  \""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NCHAR",
+			"type": "nchar"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_CLOB",
+			"type": "clob"
+		},
+		"text": "long text",
+		"expected": {
+			"json": "\"long text\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_CLOB",
+			"type": "clob"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NCLOB",
+			"type": "nclob"
+		},
+		"text": "é",
+		"expected": {
+			"json": "\"é\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NCLOB",
+			"type": "nclob"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_LONG",
+			"type": "long"
+		},
+		"text": "a long value",
+		"expected": {
+			"json": "\"a long value\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_LONG",
+			"type": "long"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_ROWID",
+			"type": "rowid"
+		},
+		"text": "AAAAB0AABAAAAOhAAA",
+		"expected": {
+			"json": "\"AAAAB0AABAAAAOhAAA\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_ROWID",
+			"type": "rowid"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_UROWID",
+			"type": "urowid"
+		},
+		"text": "AAAAB0AABAAAAOhAAA",
+		"expected": {
+			"json": "\"AAAAB0AABAAAAOhAAA\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_UROWID",
+			"type": "urowid"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_DATE",
+			"type": "date"
+		},
+		"text": "2026-03-01T09:30:00.000",
+		"expected": {
+			"json": "\"2026-03-01T09:30:00.000\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_DATE",
+			"type": "date"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_DATE",
+			"type": "date"
+		},
+		"text": "-000043-03-15T00:00:00.000",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_TIMESTAMP",
+			"type": "timestamp"
+		},
+		"text": "2026-03-01T09:30:00.123",
+		"expected": {
+			"json": "\"2026-03-01T09:30:00.123\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_TIMESTAMP",
+			"type": "timestamp"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_TIMESTAMP_WITH_TIME_ZONE",
+			"type": "timestamp with time zone"
+		},
+		"text": "2026-03-01T07:30:00.123Z",
+		"expected": {
+			"json": "\"2026-03-01T07:30:00.123Z\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_TIMESTAMP_WITH_TIME_ZONE",
+			"type": "timestamp with time zone"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_TIMESTAMP_WITH_LOCAL_TIME_ZONE",
+			"type": "timestamp with local time zone"
+		},
+		"text": "2026-03-01T07:30:00.500Z",
+		"expected": {
+			"json": "\"2026-03-01T07:30:00.500Z\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_TIMESTAMP_WITH_LOCAL_TIME_ZONE",
+			"type": "timestamp with local time zone"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_TIMESTAMP_WITH_TIME_ZONE",
+			"type": "timestamp with time zone"
+		},
+		"text": "-000043-03-15T00:00:00.000Z",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "CASE"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_RAW",
+			"type": "raw"
+		},
+		"base64": "AP8Q",
+		"expected": {
+			"json": "\"AP8Q\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_RAW",
+			"type": "raw"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_LONG_RAW",
+			"type": "long raw"
+		},
+		"base64": "AP8Q",
+		"expected": {
+			"json": "\"AP8Q\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_LONG_RAW",
+			"type": "long raw"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BLOB",
+			"type": "blob"
+		},
+		"base64": "AP8Q",
+		"expected": {
+			"json": "\"AP8Q\""
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BLOB",
+			"type": "blob"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BOOLEAN",
+			"type": "boolean"
+		},
+		"text": "true",
+		"expected": {
+			"json": "true"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BOOLEAN",
+			"type": "boolean"
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_BOOLEAN",
+			"type": "boolean"
+		},
+		"text": "false",
+		"expected": {
+			"json": "false"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_INTERVAL_DAY_TO_SECOND",
+			"type": "interval day to second"
+		},
+		"text": "x",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "TO_CHAR"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_INTERVAL_DAY_TO_SECOND",
+			"type": "interval day to second"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "TO_CHAR"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_INTERVAL_YEAR_TO_MONTH",
+			"type": "interval year to month"
+		},
+		"text": "x",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "TO_CHAR"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_INTERVAL_YEAR_TO_MONTH",
+			"type": "interval year to month"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "TO_CHAR"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_JSON",
+			"type": "json"
+		},
+		"text": "x",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "TO_CHAR"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_JSON",
+			"type": "json"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "TO_CHAR"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_SYS.XMLTYPE",
+			"type": "sys.xmltype"
+		},
+		"text": "x",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "TO_CHAR"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_SYS.XMLTYPE",
+			"type": "sys.xmltype"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "TO_CHAR"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_VECTOR",
+			"type": "vector"
+		},
+		"text": "x",
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "TO_CHAR"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_VECTOR",
+			"type": "vector"
+		},
+		"null": true,
+		"expected": {
+			"error": "QUERY_FAILED",
+			"messageIncludes": "TO_CHAR"
+		}
+	},
+	{
+		"engine": "oracle",
+		"column": {
+			"name": "C_NUMBER",
+			"type": "number",
+			"precision": 10,
+			"scale": 2
+		},
+		"null": true,
+		"expected": {
+			"json": "null"
+		}
 	}
 ]

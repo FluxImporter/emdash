@@ -5,19 +5,22 @@
 		"type": {
 			"mysql": "datetime",
 			"postgres": "timestamp",
-			"sqlserver": "datetime2"
+			"sqlserver": "datetime2",
+			"oracle": "timestamp"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'insert' ORDER BY sku",
 			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'insert' ORDER BY sku",
-			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'insert' ORDER BY sku OFFSET 0 ROWS"
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'insert' ORDER BY sku OFFSET 0 ROWS",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", updated_at AS \"updated_at\" FROM products WHERE scenario = 'insert' ORDER BY sku"
 		},
 		"steps": [
 			{
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('insert', 'I-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('insert', 'I-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('insert', 'I-2', 'Floor lamp', '2026-03-01 10:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('insert', 'I-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-1', 'Desk lamp', TIMESTAMP '2026-03-01 09:00:00.000'), ('insert', 'I-2', 'Floor lamp', TIMESTAMP '2026-03-01 10:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -34,7 +37,8 @@
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-3', 'Wall lamp', '2026-03-01 11:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-3', 'Wall lamp', '2026-03-01 11:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-3', 'Wall lamp', '2026-03-01 11:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-3', 'Wall lamp', '2026-03-01 11:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-3', 'Wall lamp', TIMESTAMP '2026-03-01 11:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -51,7 +55,8 @@
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-0', 'Old lamp', '2026-03-01 08:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-0', 'Old lamp', '2026-03-01 08:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-0', 'Old lamp', '2026-03-01 08:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-0', 'Old lamp', '2026-03-01 08:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('insert', 'I-0', 'Old lamp', TIMESTAMP '2026-03-01 08:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -77,19 +82,22 @@
 		"type": {
 			"mysql": "datetime",
 			"postgres": "timestamp",
-			"sqlserver": "datetime2"
+			"sqlserver": "datetime2",
+			"oracle": "timestamp"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update' ORDER BY sku",
 			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update' ORDER BY sku",
-			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update' ORDER BY sku OFFSET 0 ROWS"
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update' ORDER BY sku OFFSET 0 ROWS",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", updated_at AS \"updated_at\" FROM products WHERE scenario = 'update' ORDER BY sku"
 		},
 		"steps": [
 			{
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update', 'U-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update', 'U-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update', 'U-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update', 'U-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update', 'U-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update', 'U-2', 'Floor lamp', '2026-03-01 10:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update', 'U-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update', 'U-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update', 'U-1', 'Desk lamp', TIMESTAMP '2026-03-01 09:00:00.000'), ('update', 'U-2', 'Floor lamp', TIMESTAMP '2026-03-01 10:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -97,7 +105,8 @@
 				"sql": {
 					"mysql": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 12:00:00.000' WHERE scenario = 'update' AND sku = 'U-1'",
 					"postgres": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 12:00:00.000' WHERE scenario = 'update' AND sku = 'U-1'",
-					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 12:00:00.000' WHERE scenario = 'update' AND sku = 'U-1'"
+					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 12:00:00.000' WHERE scenario = 'update' AND sku = 'U-1'",
+					"oracle": "UPDATE products SET name = 'Brass desk lamp', updated_at = TIMESTAMP '2026-03-01 12:00:00.000' WHERE scenario = 'update' AND sku = 'U-1'"
 				},
 				"expect": "changed"
 			},
@@ -123,19 +132,22 @@
 		"type": {
 			"mysql": "datetime",
 			"postgres": "timestamp",
-			"sqlserver": "datetime2"
+			"sqlserver": "datetime2",
+			"oracle": "timestamp"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'delete' ORDER BY sku",
 			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'delete' ORDER BY sku",
-			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'delete' ORDER BY sku OFFSET 0 ROWS"
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'delete' ORDER BY sku OFFSET 0 ROWS",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", updated_at AS \"updated_at\" FROM products WHERE scenario = 'delete' ORDER BY sku"
 		},
 		"steps": [
 			{
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('delete', 'D-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('delete', 'D-2', 'Floor lamp', '2026-03-01 10:00:00.000'), ('delete', 'D-3', 'Wall lamp', '2026-03-01 11:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('delete', 'D-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('delete', 'D-2', 'Floor lamp', '2026-03-01 10:00:00.000'), ('delete', 'D-3', 'Wall lamp', '2026-03-01 11:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('delete', 'D-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('delete', 'D-2', 'Floor lamp', '2026-03-01 10:00:00.000'), ('delete', 'D-3', 'Wall lamp', '2026-03-01 11:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('delete', 'D-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('delete', 'D-2', 'Floor lamp', '2026-03-01 10:00:00.000'), ('delete', 'D-3', 'Wall lamp', '2026-03-01 11:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('delete', 'D-1', 'Desk lamp', TIMESTAMP '2026-03-01 09:00:00.000'), ('delete', 'D-2', 'Floor lamp', TIMESTAMP '2026-03-01 10:00:00.000'), ('delete', 'D-3', 'Wall lamp', TIMESTAMP '2026-03-01 11:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -143,7 +155,8 @@
 				"sql": {
 					"mysql": "DELETE FROM products WHERE scenario = 'delete' AND sku = 'D-1'",
 					"postgres": "DELETE FROM products WHERE scenario = 'delete' AND sku = 'D-1'",
-					"sqlserver": "DELETE FROM products WHERE scenario = 'delete' AND sku = 'D-1'"
+					"sqlserver": "DELETE FROM products WHERE scenario = 'delete' AND sku = 'D-1'",
+					"oracle": "DELETE FROM products WHERE scenario = 'delete' AND sku = 'D-1'"
 				},
 				"expect": "changed"
 			},
@@ -169,19 +182,22 @@
 		"type": {
 			"mysql": "datetime",
 			"postgres": "timestamp",
-			"sqlserver": "datetime2"
+			"sqlserver": "datetime2",
+			"oracle": "timestamp"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update-without-watermark' ORDER BY sku",
 			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update-without-watermark' ORDER BY sku",
-			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update-without-watermark' ORDER BY sku OFFSET 0 ROWS"
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'update-without-watermark' ORDER BY sku OFFSET 0 ROWS",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", updated_at AS \"updated_at\" FROM products WHERE scenario = 'update-without-watermark' ORDER BY sku"
 		},
 		"steps": [
 			{
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update-without-watermark', 'M-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update-without-watermark', 'M-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update-without-watermark', 'M-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update-without-watermark', 'M-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update-without-watermark', 'M-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update-without-watermark', 'M-2', 'Floor lamp', '2026-03-01 10:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update-without-watermark', 'M-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('update-without-watermark', 'M-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('update-without-watermark', 'M-1', 'Desk lamp', TIMESTAMP '2026-03-01 09:00:00.000'), ('update-without-watermark', 'M-2', 'Floor lamp', TIMESTAMP '2026-03-01 10:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -194,7 +210,8 @@
 				"sql": {
 					"mysql": "UPDATE products SET name = 'Brass desk lamp' WHERE scenario = 'update-without-watermark' AND sku = 'M-1'",
 					"postgres": "UPDATE products SET name = 'Brass desk lamp' WHERE scenario = 'update-without-watermark' AND sku = 'M-1'",
-					"sqlserver": "UPDATE products SET name = 'Brass desk lamp' WHERE scenario = 'update-without-watermark' AND sku = 'M-1'"
+					"sqlserver": "UPDATE products SET name = 'Brass desk lamp' WHERE scenario = 'update-without-watermark' AND sku = 'M-1'",
+					"oracle": "UPDATE products SET name = 'Brass desk lamp' WHERE scenario = 'update-without-watermark' AND sku = 'M-1'"
 				},
 				"expect": "unchanged"
 			},
@@ -225,19 +242,22 @@
 		"type": {
 			"mysql": "datetime",
 			"postgres": "timestamp",
-			"sqlserver": "datetime2"
+			"sqlserver": "datetime2",
+			"oracle": "timestamp"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'null-watermark' ORDER BY sku",
 			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'null-watermark' ORDER BY sku",
-			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'null-watermark' ORDER BY sku OFFSET 0 ROWS"
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'null-watermark' ORDER BY sku OFFSET 0 ROWS",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", updated_at AS \"updated_at\" FROM products WHERE scenario = 'null-watermark' ORDER BY sku"
 		},
 		"steps": [
 			{
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('null-watermark', 'N-1', 'Desk lamp', NULL), ('null-watermark', 'N-2', 'Floor lamp', NULL)",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('null-watermark', 'N-1', 'Desk lamp', NULL), ('null-watermark', 'N-2', 'Floor lamp', NULL)",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('null-watermark', 'N-1', 'Desk lamp', NULL), ('null-watermark', 'N-2', 'Floor lamp', NULL)"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('null-watermark', 'N-1', 'Desk lamp', NULL), ('null-watermark', 'N-2', 'Floor lamp', NULL)",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('null-watermark', 'N-1', 'Desk lamp', NULL), ('null-watermark', 'N-2', 'Floor lamp', NULL)"
 				},
 				"expect": "changed"
 			},
@@ -254,7 +274,8 @@
 				"sql": {
 					"mysql": "UPDATE products SET updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'null-watermark' AND sku = 'N-1'",
 					"postgres": "UPDATE products SET updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'null-watermark' AND sku = 'N-1'",
-					"sqlserver": "UPDATE products SET updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'null-watermark' AND sku = 'N-1'"
+					"sqlserver": "UPDATE products SET updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'null-watermark' AND sku = 'N-1'",
+					"oracle": "UPDATE products SET updated_at = TIMESTAMP '2026-03-01 09:00:00.000' WHERE scenario = 'null-watermark' AND sku = 'N-1'"
 				},
 				"expect": "changed"
 			},
@@ -280,12 +301,14 @@
 		"type": {
 			"mysql": "datetime",
 			"postgres": "timestamp",
-			"sqlserver": "datetime2"
+			"sqlserver": "datetime2",
+			"oracle": "timestamp"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'empty' ORDER BY sku",
 			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'empty' ORDER BY sku",
-			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'empty' ORDER BY sku OFFSET 0 ROWS"
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'empty' ORDER BY sku OFFSET 0 ROWS",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", updated_at AS \"updated_at\" FROM products WHERE scenario = 'empty' ORDER BY sku"
 		},
 		"steps": [
 			{
@@ -310,7 +333,8 @@
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('empty', 'E-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('empty', 'E-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('empty', 'E-1', 'Desk lamp', '2026-03-01 09:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('empty', 'E-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('empty', 'E-1', 'Desk lamp', TIMESTAMP '2026-03-01 09:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -331,19 +355,22 @@
 		"type": {
 			"mysql": "int",
 			"postgres": "int4",
-			"sqlserver": "int"
+			"sqlserver": "int",
+			"oracle": "number"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, version FROM products WHERE scenario = 'version' ORDER BY sku",
 			"postgres": "SELECT sku, name, version FROM products WHERE scenario = 'version' ORDER BY sku",
-			"sqlserver": "SELECT sku, name, version FROM products WHERE scenario = 'version' ORDER BY sku OFFSET 0 ROWS"
+			"sqlserver": "SELECT sku, name, version FROM products WHERE scenario = 'version' ORDER BY sku OFFSET 0 ROWS",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", version AS \"version\" FROM products WHERE scenario = 'version' ORDER BY sku"
 		},
 		"steps": [
 			{
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, version) VALUES ('version', 'V-1', 'Desk lamp', 1), ('version', 'V-2', 'Floor lamp', 2)",
 					"postgres": "INSERT INTO products (scenario, sku, name, version) VALUES ('version', 'V-1', 'Desk lamp', 1), ('version', 'V-2', 'Floor lamp', 2)",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, version) VALUES ('version', 'V-1', 'Desk lamp', 1), ('version', 'V-2', 'Floor lamp', 2)"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, version) VALUES ('version', 'V-1', 'Desk lamp', 1), ('version', 'V-2', 'Floor lamp', 2)",
+					"oracle": "INSERT INTO products (scenario, sku, name, version) VALUES ('version', 'V-1', 'Desk lamp', 1), ('version', 'V-2', 'Floor lamp', 2)"
 				},
 				"expect": "changed"
 			},
@@ -360,7 +387,8 @@
 				"sql": {
 					"mysql": "UPDATE products SET name = 'Brass desk lamp', version = 3 WHERE scenario = 'version' AND sku = 'V-1'",
 					"postgres": "UPDATE products SET name = 'Brass desk lamp', version = 3 WHERE scenario = 'version' AND sku = 'V-1'",
-					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', version = 3 WHERE scenario = 'version' AND sku = 'V-1'"
+					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', version = 3 WHERE scenario = 'version' AND sku = 'V-1'",
+					"oracle": "UPDATE products SET name = 'Brass desk lamp', version = 3 WHERE scenario = 'version' AND sku = 'V-1'"
 				},
 				"expect": "changed"
 			},
@@ -441,19 +469,22 @@
 		"type": {
 			"mysql": "datetime",
 			"postgres": "timestamp",
-			"sqlserver": "datetime2"
+			"sqlserver": "datetime2",
+			"oracle": "timestamp"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'line-comment' ORDER BY sku -- sorted by sku",
 			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'line-comment' ORDER BY sku -- sorted by sku",
-			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'line-comment' ORDER BY sku OFFSET 0 ROWS -- sorted by sku"
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'line-comment' ORDER BY sku OFFSET 0 ROWS -- sorted by sku",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", updated_at AS \"updated_at\" FROM products WHERE scenario = 'line-comment' ORDER BY sku -- sorted by sku"
 		},
 		"steps": [
 			{
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-1', 'Desk lamp', '2026-03-01 09:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-1', 'Desk lamp', '2026-03-01 09:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-1', 'Desk lamp', TIMESTAMP '2026-03-01 09:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -470,7 +501,8 @@
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-2', 'Floor lamp', '2026-03-01 10:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-2', 'Floor lamp', '2026-03-01 10:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('line-comment', 'C-2', 'Floor lamp', TIMESTAMP '2026-03-01 10:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -496,19 +528,22 @@
 		"type": {
 			"mysql": "datetime",
 			"postgres": "timestamp",
-			"sqlserver": "datetime2"
+			"sqlserver": "datetime2",
+			"oracle": "timestamp"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku",
 			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku",
-			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku OFFSET 0 ROWS"
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku OFFSET 0 ROWS",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", updated_at AS \"updated_at\" FROM products WHERE scenario = 'sub-millisecond' ORDER BY sku"
 		},
 		"steps": [
 			{
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', '2026-03-01 09:00:00.000100')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', '2026-03-01 09:00:00.000100')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', '2026-03-01 09:00:00.000100')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', '2026-03-01 09:00:00.000100')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('sub-millisecond', 'S-1', 'Desk lamp', TIMESTAMP '2026-03-01 09:00:00.000100')"
 				},
 				"expect": "changed"
 			},
@@ -525,7 +560,8 @@
 				"sql": {
 					"mysql": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'",
 					"postgres": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'",
-					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'"
+					"sqlserver": "UPDATE products SET name = 'Brass desk lamp', updated_at = '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'",
+					"oracle": "UPDATE products SET name = 'Brass desk lamp', updated_at = TIMESTAMP '2026-03-01 09:00:00.000200' WHERE scenario = 'sub-millisecond' AND sku = 'S-1'"
 				},
 				"expect": "changed"
 			},
@@ -551,19 +587,22 @@
 		"type": {
 			"mysql": "datetime",
 			"postgres": "timestamp",
-			"sqlserver": "datetime2"
+			"sqlserver": "datetime2",
+			"oracle": "timestamp"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, updated_at FROM products WHERE scenario = 'same-tick' ORDER BY sku",
 			"postgres": "SELECT sku, name, updated_at FROM products WHERE scenario = 'same-tick' ORDER BY sku",
-			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'same-tick' ORDER BY sku OFFSET 0 ROWS"
+			"sqlserver": "SELECT sku, name, updated_at FROM products WHERE scenario = 'same-tick' ORDER BY sku OFFSET 0 ROWS",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", updated_at AS \"updated_at\" FROM products WHERE scenario = 'same-tick' ORDER BY sku"
 		},
 		"steps": [
 			{
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', '2026-03-01 08:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('same-tick', 'T-1', 'Desk lamp', TIMESTAMP '2026-03-01 09:00:00.000'), ('same-tick', 'T-2', 'Floor lamp', TIMESTAMP '2026-03-01 08:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -571,7 +610,8 @@
 				"sql": {
 					"mysql": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'",
 					"postgres": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'",
-					"sqlserver": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'"
+					"sqlserver": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'",
+					"oracle": "UPDATE products SET name = 'Brass floor lamp', updated_at = TIMESTAMP '2026-03-01 09:00:00.000' WHERE scenario = 'same-tick' AND sku = 'T-2'"
 				},
 				"expect": "changed"
 			},
@@ -588,7 +628,8 @@
 				"sql": {
 					"mysql": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'",
 					"postgres": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'",
-					"sqlserver": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'"
+					"sqlserver": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'",
+					"oracle": "UPDATE products SET name = 'Steel floor lamp' WHERE scenario = 'same-tick' AND sku = 'T-2'"
 				},
 				"expect": "unchanged"
 			},
@@ -605,19 +646,22 @@
 		"type": {
 			"mysql": "date",
 			"postgres": "date",
-			"sqlserver": "date"
+			"sqlserver": "date",
+			"oracle": "date"
 		},
 		"query": {
 			"mysql": "SELECT sku, name, CAST(updated_at AS DATE) AS updated_on FROM products WHERE scenario = 'date' ORDER BY sku",
 			"postgres": "SELECT sku, name, CAST(updated_at AS DATE) AS updated_on FROM products WHERE scenario = 'date' ORDER BY sku",
-			"sqlserver": "SELECT sku, name, CAST(updated_at AS DATE) AS updated_on FROM products WHERE scenario = 'date' ORDER BY sku OFFSET 0 ROWS"
+			"sqlserver": "SELECT sku, name, CAST(updated_at AS DATE) AS updated_on FROM products WHERE scenario = 'date' ORDER BY sku OFFSET 0 ROWS",
+			"oracle": "SELECT sku AS \"sku\", name AS \"name\", TRUNC(updated_at) AS \"updated_on\" FROM products WHERE scenario = 'date' ORDER BY sku"
 		},
 		"steps": [
 			{
 				"sql": {
 					"mysql": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('date', 'A-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('date', 'A-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
 					"postgres": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('date', 'A-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('date', 'A-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
-					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('date', 'A-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('date', 'A-2', 'Floor lamp', '2026-03-01 08:00:00.000')"
+					"sqlserver": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('date', 'A-1', 'Desk lamp', '2026-03-01 09:00:00.000'), ('date', 'A-2', 'Floor lamp', '2026-03-01 08:00:00.000')",
+					"oracle": "INSERT INTO products (scenario, sku, name, updated_at) VALUES ('date', 'A-1', 'Desk lamp', TIMESTAMP '2026-03-01 09:00:00.000'), ('date', 'A-2', 'Floor lamp', TIMESTAMP '2026-03-01 08:00:00.000')"
 				},
 				"expect": "changed"
 			},
@@ -634,7 +678,8 @@
 				"sql": {
 					"mysql": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'date' AND sku = 'A-2'",
 					"postgres": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'date' AND sku = 'A-2'",
-					"sqlserver": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'date' AND sku = 'A-2'"
+					"sqlserver": "UPDATE products SET name = 'Brass floor lamp', updated_at = '2026-03-01 10:00:00.000' WHERE scenario = 'date' AND sku = 'A-2'",
+					"oracle": "UPDATE products SET name = 'Brass floor lamp', updated_at = TIMESTAMP '2026-03-01 10:00:00.000' WHERE scenario = 'date' AND sku = 'A-2'"
 				},
 				"expect": "changed"
 			},
