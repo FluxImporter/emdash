@@ -5300,11 +5300,15 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   source's resource (`resourceOf`, D50). These guards have no filter, so the wizards offer no alternative, and a
   template without a filter is never guarded by it (each core tests that explicitly). A source saved with a change
   of guard key into a draft mode sets every schedule of it that publishes to `publish: false` in the same request,
-  right after the source's write, and the source dialog names how many, and any it couldn't change; a save that keeps the guard key touches nothing, and leaving a draft mode flips
-  nothing back (section 2.18.5). `docs/shared/fixtures/publish-guard-cases.json` is the shared table of cases. Webflow reads live items only
-  (section 2.23); a later staged mode joins the table. Reason: with the job option's default `publish: true`, every draft, scheduled
-  post, unpublished edit and archived page these modes read became a live entry, with no warning; three of the modes
-  write no per-record status a filter could read. Decision numbers D55 to D71 are Wave 7's, so this one is D72.
+  right after the source's write, and the source dialog names how many, and any it couldn't change; a save that
+  keeps the guard key touches nothing, and leaving a draft mode flips nothing back (section 2.18.5). A crash between
+  the source's write and the schedules' flip leaves those schedules publishing, and no later save with the same mode
+  repairs it; this is accepted for 0.12.0 (coordinator, 2026-12-29), since every job they make still carries the
+  publish warning. `docs/shared/fixtures/publish-guard-cases.json` is the shared table of cases. Webflow reads live
+  items only (section 2.23); a later staged mode joins the table. Reason: with the job option's default
+  `publish: true`, every draft, scheduled post, unpublished edit and archived page these modes read became a live
+  entry, with no warning; three of the modes write no per-record status a filter could read. Decision numbers D55 to
+  D71 are Wave 7's, so this one is D72.
 - **D51 A Shopify credential is checked against the shop (Wave 5 Task 14 review I2, coordinator, 2026-12-24).**
   `TokenSource` carries `shop?: string` for the `shopify` profile (section 2.8), on both cores, and the Shopify
   connector refuses, before any request, a token source of the wrong kind or profile or for another shop
