@@ -6,6 +6,7 @@ import { api } from "../../api.js";
 import { describeError } from "../../errors.js";
 import { isUrlKind, kindLabel, providerHost } from "../../home/sources/display.js";
 import { useT } from "../../i18n.js";
+import { guardKeyOf, readsDrafts } from "../../publish-warning.js";
 import { useAllSources, useAllTemplates, useSourceKinds } from "../../queries.js";
 import { M } from "./messages.js";
 import { proposedFormat } from "./SourceSettings.js";
@@ -76,9 +77,11 @@ export function SavedSourceTab({ busy, run, pick }: TabProps) {
 										...(isUrlKind(row.kind)
 											? { sourceId: row.id }
 											: { providerKind: row.kind as string }),
-										// Which publish guard applies (connectors.md §2.18.5, D50).
-										...(typeof row.config?.resource === "string"
-											? { providerResource: row.config.resource }
+										// Which publish guard and default apply (connectors.md §2.18.5, D50, D72):
+										// a draft mode, or the resource the config names.
+										...(readsDrafts(row.kind, row.config) ||
+										typeof row.config?.resource === "string"
+											? { providerResource: guardKeyOf(row.kind, row.config) }
 											: {}),
 										...(suggest === undefined ? {} : { suggest }),
 									},

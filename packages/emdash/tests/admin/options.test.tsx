@@ -10,6 +10,7 @@ import {
 	isEdited,
 	ownerOf,
 	publishWarnedIn,
+	publishWarningIn,
 	reachable,
 	reducer,
 	templateMarksOf,
@@ -1100,5 +1101,66 @@ describe("a Shopify or WooCommerce source on the Options step (connectors.md §2
 		const inserted = reducer(publishing, { type: "publicFilterInserted" });
 		expect(inserted.wizardFilter).toBeNull();
 		expect(inserted.sourceBlock).toEqual(publishing.sourceBlock);
+	});
+});
+
+describe("a source that reads drafts on the Options step (connectors.md §2.18.5, D72)", () => {
+	const SANITY =
+		"This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only.";
+	const NOTION =
+		"This job publishes Notion pages read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived pages out.";
+
+	/** A one-off draft of a saved provider source with the guard key `providerResource`. */
+	function drafts(providerKind: string, providerResource: string): WizardState {
+		return run(initialState, [
+			{
+				type: "sourceReady",
+				source: {
+					kind: "saved",
+					uploadId: UPLOAD_ID,
+					label: "CMS",
+					sourceId: "SRC5",
+					providerKind,
+					providerResource,
+				},
+				sourceBlock: { format: "jsonl" },
+				columns: COLUMNS,
+			},
+			{ type: "targetChosen", collection: "posts", locale: "en", translationLocale: null },
+			{ type: "rowSet", row: "key", mapping: { from: "id" } },
+			{ type: "rowSet", row: "field:title", mapping: { from: "title", type: "text" } },
+			{ type: "stepChanged", step: "options" },
+		]);
+	}
+
+	it("starts at draft, and warns with the mode's words and no filter to insert", async () => {
+		const sanity = drafts("sanity", "mode:drafts");
+		expect(sanity.options.status).toBe("draft");
+		const { user, seen } = renderOptions(sanity);
+		expect(screen.queryByText(SANITY)).toBeNull();
+		await user.click(screen.getByRole("radio", { name: "Publish" }));
+		expect(seen.state.options.status).toBe("publish");
+		expect(screen.getByText(SANITY)).toBeVisible();
+		expect(screen.getByText("Drafts can be published")).toBeVisible();
+		expect(screen.queryByRole("button", { name: "Use the filter and unpublish rule" })).toBeNull();
+		await user.click(screen.getByRole("radio", { name: "Draft" }));
+		expect(screen.queryByText(SANITY)).toBeNull();
+	});
+
+	it("keeps the warning with an unpublish rule and no filter", () => {
+		const notion = reducer(drafts("notion", "mode:drafts"), {
+			type: "optionsChanged",
+			patch: { status: "publish", missing: { action: "unpublish", maxPercent: 25 } },
+		});
+		expect(publishWarningIn(notion)?.warning.message).toBe(NOTION);
+		const inserted = reducer(notion, { type: "publicFilterInserted" });
+		expect(inserted.wizardFilter).toBeNull();
+		expect(publishWarnedIn(inserted)).toBe(true);
+	});
+
+	it("publishes by default, and never warns, in the source's published mode", () => {
+		const published = drafts("sanity", "products");
+		expect(published.options.status).toBe("publish");
+		expect(publishWarnedIn(published)).toBe(false);
 	});
 });

@@ -51,8 +51,10 @@ export interface SourceChoice {
 	/** A saved source's provider kind (`sftp`, `ghost`); absent for a URL source. */
 	providerKind?: string;
 	/**
-	 * A saved provider source's `config.resource` (Shopify, WooCommerce), which picks its publish
-	 * guard (connectors.md §2.18.5, D50); absent when the config names none.
+	 * A saved provider source's guard key (`guardKeyOf` its kind and config): `mode:drafts` for a
+	 * source in a draft mode (D72), else its `config.resource` (Shopify, WooCommerce). It picks the
+	 * source's publish guard and default (connectors.md §2.18.5, D50, D72); absent when the config
+	 * is in no draft mode and names no resource.
 	 */
 	providerResource?: string;
 	/** A saved source's provider form's `suggest` (connectors.md §2.8), sent with each ask. */
@@ -297,18 +299,25 @@ export const initialState: WizardState = {
 	generation: 0,
 };
 
-/** Whether the draft's source drafts by default, as a WordPress one does (§2.18.5, D43, D50). */
-const isDraftKind = (source: SourceChoice | null) => draftsByDefault(source?.providerKind);
+/**
+ * Whether the draft's source drafts by default, as a WordPress one or one in a draft mode does
+ * (§2.18.5, D43, D50, D72).
+ */
+const isDraftKind = (source: SourceChoice | null) =>
+	draftsByDefault(source?.providerKind, source?.providerResource);
 
-/** The guard filter the wizard can insert for the draft's source, if its kind has one. */
+/**
+ * The guard filter the wizard can insert for the draft's source, if its guard has one (a draft
+ * mode's has none, D72).
+ */
 export function guardFilterOf(source: SourceChoice | null): string | undefined {
 	return publishGuardOf(source?.providerKind, source?.providerResource ?? "products")?.filter;
 }
 
 /**
  * The status a draft starts with: Draft for a WordPress source, so its private, protected and
- * draft posts aren't published unless the user chooses to (connectors.md §2.18.5, D43); else
- * Publish.
+ * draft posts aren't published unless the user chooses to (connectors.md §2.18.5, D43), and for
+ * the other draft-by-default kinds and draft modes (D50, D72); else Publish.
  */
 export function statusDefaultOf(source: SourceChoice | null): Options["status"] {
 	return isDraftKind(source) ? "draft" : "publish";

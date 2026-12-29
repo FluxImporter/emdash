@@ -64,6 +64,7 @@ which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cas
 | `ai-suggest-cases.json` | What a mapping suggestion sends an AI provider and how its answer is read (`plugin/ai/*`): the prompt, the reply schema, the payload with its cuts and size cap, the reply validation, and each provider's request and envelope. |
 | `agent-tools.json` | The MCP tools an AI agent calls (`plugin/mcp.ts`): each tool's name, route, whether it is destructive, and its input schema. |
 | `published-at-cases.json` | The top-level `publishedAt` (`template-format.md` §11) read from one value: the UTC instant written (to the whole second), empty, or the record's error code, and whether the value named no timezone. |
+| `publish-guard-cases.json` | A source's publish guard (`connectors.md` §2.18.5, D43, D50, D72) from its kind and config: the guard key, the filter the wizard can insert (none for a draft mode), EmDash's default `publish`, and the warning of a job that publishes without and with the alternative. |
 | `slug-cases.json` | The top-level `slug` (`template-format.md` §1) read from one value and planned against a new or an existing entry: the slug written or none, the plan's action and slug change, or the record's error code. |
 | `presets/<feed>.xml` | **Hand-written.** Sample feeds for the shared presets (`docs/shared/presets/`): `rss2-basic`, `rss2-no-guid`, `rss2-dates`, `rss2-podcast`, `rss1-rdf`, `atom-basic`, `atom-xhtml` and `not-a-feed` for `rss`; `merchant-rss`, `merchant-atom` and `merchant-prices` for `google-merchant`. |
 | `presets/<case>.jsonl` | **Hand-written.** Sample connector outputs (API records, one per line) for the Wave 6 presets: `contentful-blog`, `contentful-custom` and `contentful-markdown-body` for `contentful`; `sanity-blog` and `sanity-custom` for `sanity`; `strapi-blog` and `strapi-markdown` for `strapi`; `ghost-posts`, `ghost-pages`, `ghost-members-hidden` and `ghost-single-public-tag` for `ghost`; `webflow-items` for `webflow` (Wave 7); `hubspot-blog-posts` for `hubspot` (Wave 7); and `not-a-cms`, tried against all six. |
@@ -445,6 +446,36 @@ zero time `0001-01-01T00:00:00Z` is below the floor; milliseconds are dropped (`
 `-1.5` truncates toward the past; a date 59.999 seconds ahead is written as `…59.000Z` and one 60 seconds ahead is
 refused, also when `now` has milliseconds; the floor is judged on the instant, so `1000-01-01T10:00` in a zone 14
 hours ahead of UTC is refused; and a local time ahead of UTC (`Pacific/Kiritimati`) is judged by the instant it names.
+
+### `publish-guard-cases.json`
+
+An array of `{ kind, config, guardKey, filter, publishDefault, warning, warningWithAlternative }`, one source each
+(`connectors.md` §2.18.5, D43, D50, D72):
+
+- `kind`: the source's kind, or `null` for a URL source;
+- `config`: the source's config as stored, or `null` for none;
+- `guardKey`: what `guardKeyOf(kind, config)` gives, the key the guard is looked up by: `"mode:drafts"` when the
+  config reads unpublished content (a draft mode: Sanity `perspective: "drafts"`, Strapi `status: "draft"`, Ghost
+  `status: "all"`, Contentful `api: "preview"`, Notion `archived: true`, the value itself and of the kind's own key
+  only), else the config's `resource` when it is text, else `"products"`. The guard is looked up by kind and then by
+  this key, falling back to the kind's `"*"` guard (`wordpress`); the source has no guard when `warning` is `null`;
+- `filter`: the filter the wizard inserts with `rules.missing` unpublish as the alternative, or `null`: no guard, or
+  a draft mode's guard, which has none, so the wizard offers no alternative;
+- `publishDefault`: **EmDash only**, a job's `publish` when it is left out: `false` for a draft-by-default kind or a
+  draft mode. WordPress keeps its job option `publish` at `true` for every source, and ignores this field;
+- `warning`: the warning a job carries when it publishes with a template that has neither a `source.filter` nor
+  `rules.missing`, not dismissed; `null` when the source has no guard;
+- `warningWithAlternative`: the warning a job carries when it publishes and runs `rules.missing: { "action":
+  "unpublish" }`, its template's `source.filter` being `filter` as the wizard inserted it (recorded beside the saved
+  template). When `filter` is `null` the template has no `source.filter` and no record of one (an inline template):
+  a guard without a filter is never guarded by a template without one, so a draft mode still warns. `null` when the
+  alternative guards the job, or when there is no guard.
+
+Every guard's warning goes away when the job doesn't publish or the warning was dismissed for its template; the file
+doesn't repeat those cases. The script calls the engine's `guardKeyOf`, `publishGuardOf`, `publishDefaultOf` and
+`publishingOf` (`plugin/publish-guards.ts`, EmDash 0.12.0) on a source row of each case. On WordPress the template is
+the job's (`PublishWarnings::forJob()` with a post target and the job option `publish` on), and the inserted filter
+may follow a filter the wizard kept (`carries()`).
 
 ### `slug-cases.json`
 

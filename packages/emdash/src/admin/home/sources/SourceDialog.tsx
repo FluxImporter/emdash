@@ -8,6 +8,7 @@ import { describeError } from "../../errors.js";
 import { useT } from "../../i18n.js";
 import { SOURCE_NAME_MAX, URL_KIND } from "../../limits.js";
 import { M as PAGE } from "../../messages.js";
+import { DRAFT_MODE, guardKeyOf, publishGuardOf, readsDrafts } from "../../publish-warning.js";
 import {
 	freshCredentialsAndSources,
 	queryKeys,
@@ -109,6 +110,14 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 					credentials: credentials.data ?? [],
 					sources: queryClient.getQueryData<SourceRow[]>(queryKeys.sources) ?? [],
 				});
+	// connectors.md §2.18.5 (D72): a config in a draft mode says that its jobs start unpublished,
+	// with the mode's publish warning title; an edit into one names the schedules' own Publish.
+	const draftGuard =
+		plan !== null && readsDrafts(kind, plan.config) ? publishGuardOf(kind, DRAFT_MODE) : undefined;
+	const intoDrafts =
+		draftGuard !== undefined &&
+		source !== undefined &&
+		guardKeyOf(source.kind, source.config) !== DRAFT_MODE;
 	const configChanged =
 		source !== undefined && plan !== null && canonicalJson(plan.config) !== canonicalJson(stored);
 	const edit: {
@@ -362,6 +371,16 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 									))}
 								</Select>
 							</>
+						)}
+						{draftGuard === undefined ? null : (
+							<Banner
+								variant="alert"
+								role="status"
+								title={t(draftGuard.title)}
+								description={
+									intoDrafts ? `${t(M.readsDrafts)} ${t(M.readsDraftsSchedules)}` : t(M.readsDrafts)
+								}
+							/>
 						)}
 						{source?.hookWarning === undefined ? null : (
 							<Banner variant="alert" description={source.hookWarning.message} />

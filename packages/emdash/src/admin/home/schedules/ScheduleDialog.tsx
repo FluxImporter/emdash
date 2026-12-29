@@ -23,7 +23,7 @@ import {
 	TEMPLATE_NAME_MAX,
 } from "../../limits.js";
 import { M as PAGE } from "../../messages.js";
-import { draftsByDefault, publishWarningOf, resourceOf } from "../../publish-warning.js";
+import { draftsByDefault, guardKeyOf, publishWarningOf } from "../../publish-warning.js";
 import { queryKeys, useTemplate } from "../../queries.js";
 import { PublishWarning } from "../../ui/PublishWarning.js";
 import { useHome } from "../Home.js";
@@ -368,15 +368,18 @@ function ScheduleForm(props: {
 	const [publishChosen, setPublishChosen] = useState(false);
 	const sourceOf = (id: string | null) => props.sources.find((s) => s.id === id);
 	const kindOf = (id: string | null) => sourceOf(id)?.kind;
+	// The key the source's guard is looked up by: a draft mode or its resource (D50, D72).
+	const guardKeyFor = (id: string | null) => guardKeyOf(kindOf(id), sourceOf(id)?.config);
+	const draftsFor = (id: string | null) => draftsByDefault(kindOf(id), guardKeyFor(id));
 	// Unless Publish was chosen here (§2.18.5, D43): a new schedule drafts for a source that drafts
 	// by default and publishes for another. A saved one gets its own `publish` back on its own
 	// source or on one that publishes by default, drafts only when moved from a kind that publishes
 	// by default to one that drafts, and keeps what the form shows between two such sources.
 	const publishFor = (sourceId: string | null): boolean | undefined => {
-		const drafts = draftsByDefault(kindOf(sourceId));
+		const drafts = draftsFor(sourceId);
 		if (base === null) return !drafts;
 		if (sourceId === base.sourceId || !drafts) return base.publish;
-		return draftsByDefault(kindOf(base.sourceId)) ? undefined : false;
+		return draftsFor(base.sourceId) ? undefined : false;
 	};
 	const chooseSource = (sourceId: string | null) => {
 		const publish = publishChosen ? undefined : publishFor(sourceId);
@@ -390,7 +393,7 @@ function ScheduleForm(props: {
 			? undefined
 			: publishWarningOf({
 					kind: kindOf(form.sourceId),
-					resource: resourceOf(sourceOf(form.sourceId)?.config),
+					resource: guardKeyFor(form.sourceId),
 					publish: form.publish,
 					// A body read before `source` had its default may lack it.
 					filter: body.template.source?.filter,

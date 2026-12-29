@@ -73,6 +73,21 @@ export const M = {
 		id: "fluximporter.home-sources.dialog-sentence",
 		message: "A source is where the site fetches its data from.",
 	},
+	/**
+	 * A provider's config in a draft mode (connectors.md §2.18.5, D72), under the mode's publish
+	 * warning title.
+	 */
+	readsDrafts: {
+		id: "fluximporter.home-sources.reads-drafts",
+		message:
+			"Reading drafts? Publish starts off; turning it on publishes drafts on your live site.",
+	},
+	/** An edit that moves a saved source into a draft mode: its schedules keep their Publish. */
+	readsDraftsSchedules: {
+		id: "fluximporter.home-sources.reads-drafts-schedules",
+		message:
+			"Schedules already saved for this source keep their Publish setting, so check them before they run.",
+	},
 	fieldName: { id: "fluximporter.home-sources.field-name", message: "Name" },
 	fieldUrl: { id: "fluximporter.home-sources.field-url", message: "Address" },
 	fieldCredential: { id: "fluximporter.home-sources.field-credential", message: "Credential" },

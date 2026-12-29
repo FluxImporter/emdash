@@ -1021,7 +1021,7 @@ typed properties, its files as attachment objects, and optionally its content as
 | `kind` | `"notion"` | yes | |
 | `dataSource` | string | yes | A UUID, with or without dashes, stored dashed and lower-case. A choice from `pro/notion/data-sources`, with `allowOther` so an ID can be pasted. |
 | `content` | boolean | no, default `true` | Fetch each page's content into `_content`. |
-| `archived` | boolean | no, default `false` | Include archived pages (`archive_status: "all"`). Pages in the trash are never included. |
+| `archived` | boolean | no, default `false` | Include archived pages (`archive_status: "all"`). Pages in the trash are never included. `true` is a draft mode (section 2.18.5, D72): on EmDash its jobs start with publish off, and both cores warn when they publish. |
 | `token` | string, secret | yes | 1 to 1,024 characters. |
 
 ```json
@@ -1319,7 +1319,7 @@ each entry as an API record (section 3.3), with rich text as HTML (section 3.5)
 | `space` | string | yes | `^[A-Za-z0-9_-]{1,64}$`. |
 | `environment` | string | no, default `master` | `^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$`, and not containing `..`. The CDA can't list environments, so it is typed. |
 | `region` | `"us"` \| `"eu"` | no, default `"us"` | A static choice. |
-| `api` | `"delivery"` \| `"preview"` | no, default `"delivery"` | A static choice. `preview` reads drafts with a preview token. |
+| `api` | `"delivery"` \| `"preview"` | no, default `"delivery"` | A static choice. `preview` reads drafts with a preview token. It is a draft mode (section 2.18.5, D72): on EmDash its jobs start with publish off, and both cores warn when they publish. |
 | `contentType` | string | yes | `^[A-Za-z0-9_-]{1,64}$`. A choice from `pro/contentful/content-types`, labelled with each type's name, `allowOther`. Percent-encoded in paths. |
 | `locale` | string | no, default the space's default locale | `^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,3}$`. A choice from `pro/contentful/locales`, `allowOther`. |
 | `token` | string, secret | yes | A delivery or preview access token, 1 to 1,024 characters. |
@@ -1450,7 +1450,7 @@ as an API record (section 3.3), with Portable Text as HTML (section 3.5).
 | `projectId` | string | yes | `^[a-z0-9]{1,32}$`. |
 | `dataset` | string | yes | `^[a-z0-9][a-z0-9_-]{0,63}$`. |
 | `type` | string | yes | 1 to 256 characters. A choice from `pro/sanity/types`, `allowOther`. Sent as a GROQ parameter, never interpolated. |
-| `perspective` | `"published"` \| `"drafts"` | no, default `"published"` | A static choice. `drafts` needs a token: without one it is `BAD_CONFIG`, "Reading drafts needs a token", before any request (D38). |
+| `perspective` | `"published"` \| `"drafts"` | no, default `"published"` | A static choice. `drafts` needs a token: without one it is `BAD_CONFIG`, "Reading drafts needs a token", before any request (D38). `drafts` is a draft mode (section 2.18.5, D72): on EmDash its jobs start with publish off, and both cores warn when they publish. |
 | `language` | string | no | Read only documents whose `languageField` equals it (without `baseLanguage`, also those that have no `languageField`; below), and pick this language from field-level translations. |
 | `languageField` | string | no, default `language` | `^[A-Za-z_][A-Za-z0-9_]{0,63}$`. |
 | `baseLanguage` | string | no | With `language`: write `_translationOf`, the ID of the document's base-language version (below). |
@@ -1571,7 +1571,7 @@ source".
 | `url` | string | yes | The Strapi base URL (`https://cms.example.com`, `https://example.com/cms`, or a Strapi Cloud `*.strapiapp.com`): as a URL source's URL (`parseSourceUrl`, as for GraphQL, section 2.10), with no user info, query or fragment. A path is kept as a prefix: `/api/…` is appended after it, with one `/` between. |
 | `collection` | string | yes | The plural API ID (`articles`): `^[a-z0-9][a-z0-9-]{0,99}$`. Typed: an API token can't read the schema (below). |
 | `locale` | string | no | `^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,3}$`. A choice from `pro/strapi/locales`, `allowOther`, because a read-only token may not reach it. |
-| `status` | `"published"` \| `"draft"` | no, default `"published"` | A static choice. |
+| `status` | `"published"` \| `"draft"` | no, default `"published"` | A static choice. `draft` is a draft mode (section 2.18.5, D72): on EmDash its jobs start with publish off, and both cores warn when they publish. |
 | `populate` | string | no, default `*` | `*`, or a query-string fragment of `populate…=…` parameters only (`populate[cover]=true&populate[blocks][populate]=*`), at most 4,096 characters: split on `&`, each part a name and a value joined by `=`, the name percent-decoded `populate` or `populate[…`. Names and values are percent-decoded as `decodeURIComponent` decodes (a `+` stays a `+`; a bad escape is refused). Anything else is `BAD_CONFIG`, before any request. |
 | `token` | string, secret | no | An API token, Read-only being enough (<https://docs.strapi.io/cms/features/api-tokens>), 1 to 1,024 characters. Without it, the collection needs public `find` permission. |
 
@@ -1675,7 +1675,7 @@ Wave 6 (design appendix §4.4). Reads every post or page through the Content API
 | `kind` | `"ghost"` | yes | |
 | `url` | string | yes | The admin domain, which can differ from the site's (Ghost(Pro) sites use their `*.ghost.io` domain): as a URL source's URL (`parseSourceUrl`), with no user info, query or fragment. A path is kept as a prefix, for Ghost installed in a subdirectory: `https://example.com/blog` gives `https://example.com/blog/ghost/api/…`. |
 | `resource` | `"posts"` \| `"pages"` | no, default `"posts"` | A static choice. |
-| `status` | `"published"` \| `"all"` | no, default `"published"` | A static choice, Admin API only. `published` reads published posts and email-only newsletters (status `sent`); `all` adds drafts and scheduled posts. |
+| `status` | `"published"` \| `"all"` | no, default `"published"` | A static choice, Admin API only. `published` reads published posts and email-only newsletters (status `sent`); `all` adds drafts and scheduled posts. `all` is a draft mode (section 2.18.5, D72): on EmDash its jobs start with publish off, and both cores warn when they publish. |
 | `contentKey` | string, secret | one of the two | A Content API key: `^[0-9a-f]{26}$`. |
 | `adminKey` | string, secret | one of the two | An Admin API key, `<id>:<secret>`: `^[0-9a-f]{24}:[0-9a-f]{64}$`. |
 
@@ -1699,6 +1699,13 @@ through it (Ghost forum answers from the Ghost team:
 newsletters aren't served at all. A newsletter site moving away needs those posts, so the Admin key is the recommended
 path for a migration, and the Content key is for public sites. Both come from a Custom Integration in Ghost Admin →
 Integrations; the form and docs recommend a dedicated one for the move, deleted afterwards.
+
+**Publishing with the Admin key.** With the Admin key, members-only and paid posts and email-only newsletters are
+imported in full, even with `status` `published`, so a job that publishes them makes paywalled posts and newsletters
+that were never on the website free public pages. Keep Publish off, or filter on `visibility` (and `email_only`):
+`visibility = 'public' and email_only != true` keeps the posts the website shows to everyone. With `status` `all` the
+source also reads drafts and scheduled posts (section 2.18.5, D72): "Reading drafts? Publish starts off; turning it on
+publishes drafts on your live site."
 
 **Content API.** `<url>/ghost/api/content/<resource>/` with the key as `key=<contentKey>`, which the Content API
 requires. It is the one secret allowed in a URL: it is never logged and never quoted (below).
@@ -2010,6 +2017,27 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   categories have no status at the source, so they get no filter and no warning (the EmDash default still starts
   them unpublished). On WordPress the presets' status roles set each product's or article's status, as for posts. The
   5C EmDash core task and the 5C WordPress free task build it.
+- **Sources that read drafts (D72 adds this).** A source of another kind gets the same default and warning when
+  its configuration reads unpublished content. The modes, per kind, are: Sanity `perspective: "drafts"`
+  (section 2.15), Strapi `status: "draft"` (section 2.16), Ghost `status: "all"` (section 2.17), Contentful
+  `api: "preview"` (section 2.14) and Notion `archived: true` (section 2.11). Both cores keep this as a table of the
+  config key and the values that read drafts, per kind, and look a source's guard up by a guard key: `mode:drafts`
+  for a source in one of these modes, else its resource, as above. On EmDash such a source's jobs start with
+  `publish: false`, everywhere the default above applies. On WordPress the job option `publish` keeps its default
+  (`true`), as for `wordpress`, and the warning shows. **There is no alternative:** three of the five modes write no
+  per-record marker, and reading unpublished versions is the mode's point, so neither wizard offers a filter, and the
+  warning goes away only when publish is off or the warning is dismissed for the template. A template is never
+  "guarded" by the absence of a filter: an inline template with no filter and `rules.missing` unpublish still warns.
+  The warning names the mode: "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at
+  the source can be published here. Keep publish off, or read published documents only.", "This job publishes Strapi
+  entries read as drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or
+  read published entries only.", "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and
+  scheduled posts at the source can be published here. Keep publish off, or read published posts only.", "This job
+  publishes Contentful entries read through the Preview API. Drafts and unpublished changes at the source can be
+  published here. Keep publish off, or read entries through the Delivery API." or "This job publishes Notion pages
+  read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived
+  pages out." `docs/shared/fixtures/publish-guard-cases.json` pins, for each kind and configuration, the guard key,
+  the filter, the EmDash default and the warning, so both cores replay one table.
 - **Scheduled posts** (`future`) import as drafts on both platforms. Their `date_gmt` is in the future, which
   `publishedAt` refuses (`published_in_future`, `template-format.md` §11.1), and a mapped `post_status` of `future`
   with an empty date would publish them at once (§11.3). So the preset's `publishedAt` is
@@ -5244,6 +5272,18 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   normally unmatched on EmDash, so with the job option's default `publish: true` hidden articles and draft, archived,
   unlisted, private or pending products would become public entries. The 5C EmDash core task and the 5C WordPress
   free task build it, as the 5B tasks build D43's.
+- **D72 Sources that read drafts start unpublished on EmDash (draft-modes report, owner ruling, 2026-12-29).**
+  Extends section 2.18.5's EmDash `publish: false` default and its publish warning (D43, D50) to sources whose
+  configuration reads unpublished content: Sanity `perspective: "drafts"`, Strapi `status: "draft"`, Ghost
+  `status: "all"`, Contentful `api: "preview"` and Notion `archived: true`. On WordPress the job option `publish`
+  keeps its default (`true`) and the warning shows. Both cores hold a per-kind table of the draft-reading config key
+  and values, and look a source's guard up by `guardKeyOf(kind, config)`: `mode:drafts` for a draft mode, else the
+  source's resource (`resourceOf`, D50). These guards have no filter, so the wizards offer no alternative, and a
+  template without a filter is never guarded by it (each core tests that explicitly).
+  `docs/shared/fixtures/publish-guard-cases.json` is the shared table of cases. Webflow's `items: "staged"` (Wave 7)
+  joins the table with its connector. Reason: with the job option's default `publish: true`, every draft, scheduled
+  post, unpublished edit and archived page these modes read became a live entry, with no warning; three of the modes
+  write no per-record status a filter could read. Decision numbers D55 to D71 are Wave 7's, so this one is D72.
 - **D51 A Shopify credential is checked against the shop (Wave 5 Task 14 review I2, coordinator, 2026-12-24).**
   `TokenSource` carries `shop?: string` for the `shopify` profile (section 2.8), on both cores, and the Shopify
   connector refuses, before any request, a token source of the wrong kind or profile or for another shop

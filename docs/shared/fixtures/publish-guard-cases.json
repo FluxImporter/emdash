@@ -1,0 +1,371 @@
+[
+	{
+		"kind": "wordpress",
+		"config": {
+			"mode": "rest"
+		},
+		"guardKey": "products",
+		"filter": "status = 'publish' and protected = false",
+		"publishDefault": false,
+		"warning": "This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "wordpress",
+		"config": null,
+		"guardKey": "products",
+		"filter": "status = 'publish' and protected = false",
+		"publishDefault": false,
+		"warning": "This job publishes WordPress posts. Posts that are private, protected or drafts at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "shopify",
+		"config": {},
+		"guardKey": "products",
+		"filter": "status = 'ACTIVE'",
+		"publishDefault": false,
+		"warning": "This job publishes Shopify products. Products that aren't active at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "shopify",
+		"config": {
+			"resource": "products",
+			"status": [
+				"ACTIVE",
+				"DRAFT"
+			]
+		},
+		"guardKey": "products",
+		"filter": "status = 'ACTIVE'",
+		"publishDefault": false,
+		"warning": "This job publishes Shopify products. Products that aren't active at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "shopify",
+		"config": {
+			"resource": "articles"
+		},
+		"guardKey": "articles",
+		"filter": "isPublished = true",
+		"publishDefault": false,
+		"warning": "This job publishes Shopify articles. Articles that are hidden at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "shopify",
+		"config": {
+			"resource": "pages"
+		},
+		"guardKey": "pages",
+		"filter": "isPublished = true",
+		"publishDefault": false,
+		"warning": "This job publishes Shopify pages. Pages that are hidden at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "shopify",
+		"config": {
+			"resource": "collections"
+		},
+		"guardKey": "collections",
+		"filter": null,
+		"publishDefault": false,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "woocommerce",
+		"config": {
+			"resource": "products",
+			"status": [
+				"publish",
+				"draft"
+			]
+		},
+		"guardKey": "products",
+		"filter": "status = 'publish'",
+		"publishDefault": false,
+		"warning": "This job publishes WooCommerce products. Products that are private, drafts or pending at the source, now or later, can be published here. Use the wizard's filter and unpublish rule, or keep publish off (on WordPress, map the status to draft).",
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "woocommerce",
+		"config": {
+			"resource": "categories"
+		},
+		"guardKey": "categories",
+		"filter": null,
+		"publishDefault": false,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "sanity",
+		"config": {
+			"perspective": "drafts"
+		},
+		"guardKey": "mode:drafts",
+		"filter": null,
+		"publishDefault": false,
+		"warning": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only.",
+		"warningWithAlternative": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only."
+	},
+	{
+		"kind": "sanity",
+		"config": {
+			"perspective": "published"
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "sanity",
+		"config": {},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "strapi",
+		"config": {
+			"status": "draft"
+		},
+		"guardKey": "mode:drafts",
+		"filter": null,
+		"publishDefault": false,
+		"warning": "This job publishes Strapi entries read as drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published entries only.",
+		"warningWithAlternative": "This job publishes Strapi entries read as drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published entries only."
+	},
+	{
+		"kind": "strapi",
+		"config": {
+			"status": "published"
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "strapi",
+		"config": {},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "ghost",
+		"config": {
+			"status": "all"
+		},
+		"guardKey": "mode:drafts",
+		"filter": null,
+		"publishDefault": false,
+		"warning": "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and scheduled posts at the source can be published here. Keep publish off, or read published posts only.",
+		"warningWithAlternative": "This job publishes Ghost posts read with drafts and scheduled posts. Drafts and scheduled posts at the source can be published here. Keep publish off, or read published posts only."
+	},
+	{
+		"kind": "ghost",
+		"config": {
+			"status": "published"
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "ghost",
+		"config": {},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "contentful",
+		"config": {
+			"api": "preview"
+		},
+		"guardKey": "mode:drafts",
+		"filter": null,
+		"publishDefault": false,
+		"warning": "This job publishes Contentful entries read through the Preview API. Drafts and unpublished changes at the source can be published here. Keep publish off, or read entries through the Delivery API.",
+		"warningWithAlternative": "This job publishes Contentful entries read through the Preview API. Drafts and unpublished changes at the source can be published here. Keep publish off, or read entries through the Delivery API."
+	},
+	{
+		"kind": "contentful",
+		"config": {
+			"api": "delivery"
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "contentful",
+		"config": {},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "notion",
+		"config": {
+			"archived": true
+		},
+		"guardKey": "mode:drafts",
+		"filter": null,
+		"publishDefault": false,
+		"warning": "This job publishes Notion pages read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived pages out.",
+		"warningWithAlternative": "This job publishes Notion pages read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived pages out."
+	},
+	{
+		"kind": "notion",
+		"config": {
+			"archived": false
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "notion",
+		"config": {},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "notion",
+		"config": {
+			"archived": "true"
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "sanity",
+		"config": {
+			"perspective": "Drafts"
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "sanity",
+		"config": {
+			"perspective": [
+				"drafts"
+			]
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "ghost",
+		"config": {
+			"status": "draft"
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "strapi",
+		"config": {
+			"status": "all"
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "contentful",
+		"config": {
+			"perspective": "drafts",
+			"status": "draft",
+			"archived": true
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "sanity",
+		"config": {
+			"perspective": "drafts",
+			"resource": "products"
+		},
+		"guardKey": "mode:drafts",
+		"filter": null,
+		"publishDefault": false,
+		"warning": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only.",
+		"warningWithAlternative": "This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only."
+	},
+	{
+		"kind": "airtable",
+		"config": {},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": "graphql",
+		"config": {
+			"url": "https://example.com/graphql"
+		},
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	},
+	{
+		"kind": null,
+		"config": null,
+		"guardKey": "products",
+		"filter": null,
+		"publishDefault": true,
+		"warning": null,
+		"warningWithAlternative": null
+	}
+]

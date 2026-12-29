@@ -63,6 +63,7 @@ export { sourceSchema } from "./src/engine/template.ts";
 export { editedMappings, modeSkip, narrowRecord, protectPlan, sameFields } from "./src/engine/rules.ts";
 export { recordMappings } from "./src/engine/fingerprints.ts";
 export { readPublishedAt } from "./src/engine/published-at.ts";
+export { guardKeyOf, publishDefaultOf, publishGuardOf, publishingOf } from "./src/plugin/publish-guards.ts";
 export { enterMissing, missingPass } from "./src/engine/missing.ts";
 export { missingLimitOf } from "./src/engine/jobs.ts";
 export { LookupCache } from "./src/engine/resolve.ts";
@@ -4089,6 +4090,95 @@ for (const [options, inputs, siteTimezone = "UTC", now = FIXED_NOW] of published
 	}
 }
 files.set("published-at-cases.json", json(publishedAtCases));
+
+// ---------------------------------------------------------------------------------------------
+// publish-guard-cases.json: the publish guard of a source (connectors.md §2.18.5, D43, D50, D72)
+// from its kind and config, by the engine's own `guardKeyOf`, `publishGuardOf`,
+// `publishDefaultOf` and `publishingOf` (plugin/publish-guards.ts): the guard key, the filter the
+// wizard can insert (none for a draft mode), EmDash's default `publish`, and the warning of a job
+// that publishes, without and with the alternative. A guard with no filter is never guarded by a
+// template without one: `warningWithAlternative` pins that check.
+// ---------------------------------------------------------------------------------------------
+
+/** [kind (null: a URL source), config (null: none)] */
+const publishGuardSources = [
+	["wordpress", { mode: "rest" }],
+	["wordpress", null],
+	["shopify", {}],
+	["shopify", { resource: "products", status: ["ACTIVE", "DRAFT"] }],
+	["shopify", { resource: "articles" }],
+	["shopify", { resource: "pages" }],
+	["shopify", { resource: "collections" }],
+	["woocommerce", { resource: "products", status: ["publish", "draft"] }],
+	["woocommerce", { resource: "categories" }],
+	// D72: each draft mode, its kind's other mode, and the key left out.
+	["sanity", { perspective: "drafts" }],
+	["sanity", { perspective: "published" }],
+	["sanity", {}],
+	["strapi", { status: "draft" }],
+	["strapi", { status: "published" }],
+	["strapi", {}],
+	["ghost", { status: "all" }],
+	["ghost", { status: "published" }],
+	["ghost", {}],
+	["contentful", { api: "preview" }],
+	["contentful", { api: "delivery" }],
+	["contentful", {}],
+	["notion", { archived: true }],
+	["notion", { archived: false }],
+	["notion", {}],
+	// Only the value itself, of the kind's own key, is a draft mode.
+	["notion", { archived: "true" }],
+	["sanity", { perspective: "Drafts" }],
+	["sanity", { perspective: ["drafts"] }],
+	["ghost", { status: "draft" }],
+	["strapi", { status: "all" }],
+	["contentful", { perspective: "drafts", status: "draft", archived: true }],
+	// A draft mode wins over a resource the config also names.
+	["sanity", { perspective: "drafts", resource: "products" }],
+	// No guard: kinds whose own query decides, and a URL source.
+	["airtable", {}],
+	["graphql", { url: "https://example.com/graphql" }],
+	[null, null],
+];
+
+const publishGuardCases = [];
+for (const [kind, config] of publishGuardSources) {
+	const row = {
+		id: "S",
+		name: "Source",
+		...(kind === null ? {} : { kind }),
+		...(config === null ? {} : { config }),
+	};
+	const sources = { get: async (id) => (id === "S" ? row : null) };
+	const guardKey = engine.guardKeyOf(row.kind, row.config);
+	const guard = engine.publishGuardOf(row.kind, guardKey);
+	const filter = guard?.filter ?? null;
+	const warningOf = async (template, marks) =>
+		(
+			await engine.publishingOf(sources, {
+				publish: true,
+				sourceIds: ["S"],
+				template,
+				marks,
+				missing: undefined,
+			})
+		).warning ?? null;
+	const unpublish = { missing: { action: "unpublish" } };
+	publishGuardCases.push({
+		kind,
+		config,
+		guardKey,
+		filter,
+		publishDefault: engine.publishDefaultOf(row),
+		warning: await warningOf({}, undefined),
+		warningWithAlternative:
+			filter === null
+				? await warningOf({ rules: unpublish }, undefined)
+				: await warningOf({ source: { filter }, rules: unpublish }, { wizardFilter: filter }),
+	});
+}
+files.set("publish-guard-cases.json", json(publishGuardCases));
 
 // ---------------------------------------------------------------------------------------------
 // slug-cases.json: the top-level `slug` (template-format.md §1, ruling 12-24) read from one value
