@@ -1,7 +1,7 @@
 # Connector fixtures
 
 Recorded API exchanges for the HTTPS connectors (`docs/shared/connectors.md` §2.6, §2.7, §2.9 to §2.11, §2.14 to
-§2.18, §2.23, §2.25, §2.27 to §2.29, §3.3 to §3.5 and §4), and what each fetch must give, plus the rich-text cases in `../rich-text/` (below).
+§2.18, §2.23 to §2.25, §2.27 to §2.29, §3.3 to §3.6 and §4), and what each fetch must give, plus the rich-text cases in `../rich-text/` (below).
 **They are hand-written and normative**, like the preset files: nothing generates them, and `shared-fixtures.mjs`
 neither compares nor removes them. Its `--check` checks their shape only: every `exchange.json` is valid JSON; every
 `notion-blocks/<case>.json` has its `<case>.html` (and the other way round); every `../rich-text/<kind>/<case>.json`
@@ -43,6 +43,7 @@ ghost-jwt.json                                         the Ghost Admin token vec
 odoo/<case>/exchange.json, expected.*                 (Wave 7, below)
 html-attributes.json                                   data-flux-* neutralising (Wave 7, below)
 webflow/<case>/exchange.json, expected.*               (Wave 7, below)
+drupal/<case>/exchange.json, expected.*                (Wave 7, below)
 ../rich-text/contentful/<case>.json, <case>.html       Wave 6 rich text (below)
 ../rich-text/sanity/<case>.json, <case>.html
 ../rich-text/strapi/<case>.json, <case>.html
@@ -190,6 +191,17 @@ layout above as it is. Their conventions:
   `ghost/jwt-echo-withheld`; no Content key in the message of `ghost/redirect-key-withheld` or `ghost/guard-refused`
   (EmDash's guard names only the host; WordPress's `HostGuard` message is held to the same rule); no e-mail address in any
   Ghost output.
+
+#### Wave 7: Drupal
+
+Wave 7 (`connectors.md` §2.24 and §3.6) adds two things:
+
+- `allowPrivateNetwork: true`: the case runs as on a site whose guard allows private networks (development), so the
+  connector accepts an `http` address with a secret (`ConnectorFetchInput.allowPrivateNetwork`). Absent: `false`.
+- **`downloadHeaders` cases** (`download-headers-*`): `{ config, secrets, tokens?, now, origin, fresh?, requests,
+  expected }`. `fresh: true` is passed on as `DownloadHeadersInput.fresh` (absent: `false`).
+  The case calls the source's `downloadHeaders` with `origin` instead of fetching, must make the case's requests, and
+  must answer `expected`, `{ "authorization", "expiresAt"? }` or `null`. Such a case has no `expected.*` file.
 
 #### Wave 7: HubSpot
 
@@ -721,6 +733,44 @@ check sees no change, but 24 hours have passed), `token-refused`, `collection-mi
 (`429`, `Retry-After: 2`, then `200`), `paced-one-per-second` (each request's `wait` of 1,000 ms is the pacing, so the
 replay's clock must count it), `picker-sites` (a site without a `displayName` is labelled with its `shortName`),
 `picker-collections`, `picker-locales` (the primary locale first, a disabled one kept).
+
+## Wave 7: Drupal
+
+`drupal/`, 47 cases on `https://cms.example.com` (`connectors.md` §2.24), clock `2026-12-01T12:00:00.000Z`. Recorded
+from the official `drupal:11` image (11.5.1) with `drush` 13.8.1, `simple_oauth` 6.1.5 and `paragraphs` 1.23.0, the
+standard install with the article, tags, page and image-media recipes, and made-up content, then trimmed: resource
+links, most revision attributes, `meta` other than a file's, and included resources no kept record reaches. The sign-ins
+are `editor` with `test-drupal-password`, and the token `test-drupal-token-not-real` (`tokens`, field `credential`).
+
+**Not as recorded**, each composed or edited from recorded answers, or written from the reference:
+
+- `short-pages`: the middle page, empty with a next link. `include-derived-empty-field-missed`: the next link
+  and the page after it.
+- `formatted-text-processed`: a `<script>` added to one `value`, and `processed` removed from the other resource.
+- `next-other-origin-refused`: the next link's host. `redirect-refused` and `forbidden`: the whole answer.
+- `jsonapi-off` and `http-allowed-in-development`: the `404` is what the fresh install gave before JSON:API was
+  enabled, its HTML cut to a line; the development case uses the `https` recording's answers.
+
+The `id` of an attachment is over the base URL of the case (`connectors.md` §2.24), so `subdirectory-install`'s differ.
+
+- **Reading**: `nodes-basic`, `paging-next`, `short-pages`, `next-other-origin-refused`, `language-prefix`,
+  `subdirectory-install`, `taxonomy-terms`, `media-entities`.
+- **Values**: `formatted-text-processed`, `formatted-text-summary`, `html-data-flux-stripped`, `path-alias-absolute`,
+  `relationship-names`, `relationship-not-included`, `paragraphs-objects`, `paragraphs-partly-included` (one paragraph the visitor cannot see), `media-image`.
+- **`include`**: `images-included-by-default` (page 1 twice), `include-derived-empty-field-missed`,
+  `media-needs-typed-include`, `include-given`.
+- **Published only**: `unpublished-left-out` (a draft page, and an unpublished paragraph and a draft article behind a
+  published page).
+- **Sign-in and files**: `basic-wrong-password` (the entry point without `meta.links.me`), `basic-auth`, `oauth-client-credentials`, `private-file-auth-oauth` (`auth: "source"`),
+  `private-file-auth-basic` and `private-file-auth-none` (no `auth`: F15).
+- **Change detection**: `check-unchanged`, `check-changed`, `full-due`.
+- **Errors**: `jsonapi-off`, `bundle-missing`, `bad-include`, `forbidden`, `http-refused`, `http-allowed-without-auth`,
+  `http-allowed-in-development`, `guard-refused`, `redirect-refused`.
+- **Picker and downloads**: `picker-bundles`, `picker-bundles-wrong-password`, `download-headers-basic`,
+  `download-headers-oauth`, `download-headers-oauth-fresh`,
+  `download-headers-none`, `download-headers-other-origin`.
+
+Each suite also checks: no `authorization` header in a case without `auth`.
 
 ## Wave 7: the drives
 

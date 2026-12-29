@@ -1,0 +1,235 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"bundle": "page"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/page",
+			"query": [
+				[
+					"page[limit]",
+					"1"
+				],
+				[
+					"sort",
+					"-changed"
+				],
+				[
+					"fields[node--page]",
+					"changed"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--page",
+							"id": "c9e3c758-3300-4701-8b01-00a1fa1db9c8",
+							"attributes": {
+								"changed": "2026-10-03T05:00:00+00:00"
+							}
+						}
+					],
+					"links": {
+						"next": {
+							"href": "https://cms.example.com/jsonapi/node/page?page%5Boffset%5D=1&page%5Blimit%5D=1&sort=-changed&fields%5Bnode--page%5D=changed"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/page",
+			"query": [
+				[
+					"page[limit]",
+					"50"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--page",
+							"id": "50407aa4-8ab2-46d1-8d28-7d7831d23e58",
+							"attributes": {
+								"drupal_internal__nid": 7,
+								"langcode": "en",
+								"status": true,
+								"title": "Page 01",
+								"created": "2026-10-01T01:00:00+00:00",
+								"changed": "2026-10-01T01:00:00+00:00",
+								"promote": false,
+								"path": {
+									"alias": null,
+									"pid": null,
+									"langcode": "en"
+								},
+								"body": null
+							},
+							"relationships": {
+								"node_type": {
+									"data": {
+										"type": "node_type--node_type",
+										"id": "e3457f7f-5abe-4105-baaa-cc88c06531ed"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "1f25959c-6de4-4135-95d2-0de87318d498"
+									}
+								}
+							}
+						},
+						{
+							"type": "node--page",
+							"id": "60b761fe-c30d-414e-9494-d56b814a0ecf",
+							"attributes": {
+								"drupal_internal__nid": 8,
+								"langcode": "en",
+								"status": true,
+								"title": "Page 02",
+								"created": "2026-10-01T02:00:00+00:00",
+								"changed": "2026-10-01T02:00:00+00:00",
+								"promote": false,
+								"path": {
+									"alias": null,
+									"pid": null,
+									"langcode": "en"
+								},
+								"body": null
+							},
+							"relationships": {
+								"node_type": {
+									"data": {
+										"type": "node_type--node_type",
+										"id": "e3457f7f-5abe-4105-baaa-cc88c06531ed"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "1f25959c-6de4-4135-95d2-0de87318d498"
+									}
+								}
+							}
+						}
+					],
+					"links": {
+						"next": {
+							"href": "https://cms.example.com/jsonapi/node/page?page%5Boffset%5D=50&page%5Blimit%5D=50"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/page",
+			"query": [
+				[
+					"page[offset]",
+					"50"
+				],
+				[
+					"page[limit]",
+					"50"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--page",
+							"id": "8ff2dd80-cbdc-4b28-aab6-dae029d4a6e6",
+							"attributes": {
+								"drupal_internal__nid": 57,
+								"langcode": "en",
+								"status": true,
+								"title": "Page 51",
+								"created": "2026-10-03T03:00:00+00:00",
+								"changed": "2026-10-03T03:00:00+00:00",
+								"promote": false,
+								"path": {
+									"alias": null,
+									"pid": null,
+									"langcode": "en"
+								},
+								"body": null
+							},
+							"relationships": {
+								"node_type": {
+									"data": {
+										"type": "node_type--node_type",
+										"id": "e3457f7f-5abe-4105-baaa-cc88c06531ed"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "1f25959c-6de4-4135-95d2-0de87318d498"
+									}
+								}
+							}
+						},
+						{
+							"type": "node--page",
+							"id": "81b88466-5978-45ee-93fc-4d5b77d416f7",
+							"attributes": {
+								"drupal_internal__nid": 58,
+								"langcode": "en",
+								"status": true,
+								"title": "Page 52",
+								"created": "2026-10-03T04:00:00+00:00",
+								"changed": "2026-10-03T04:00:00+00:00",
+								"promote": false,
+								"path": {
+									"alias": null,
+									"pid": null,
+									"langcode": "en"
+								},
+								"body": null
+							},
+							"relationships": {
+								"node_type": {
+									"data": {
+										"type": "node_type--node_type",
+										"id": "e3457f7f-5abe-4105-baaa-cc88c06531ed"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "1f25959c-6de4-4135-95d2-0de87318d498"
+									}
+								}
+							}
+						}
+					],
+					"links": {}
+				}
+			}
+		}
+	]
+}

@@ -1,0 +1,16 @@
+{
+	"items": [
+		{
+			"value": "article",
+			"label": "article"
+		},
+		{
+			"value": "landing",
+			"label": "landing"
+		},
+		{
+			"value": "page",
+			"label": "page"
+		}
+	]
+}

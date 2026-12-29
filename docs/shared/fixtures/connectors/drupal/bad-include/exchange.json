@@ -1,0 +1,82 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"bundle": "article",
+		"include": "field_nothing"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/article",
+			"query": [
+				[
+					"page[limit]",
+					"1"
+				],
+				[
+					"sort",
+					"-changed"
+				],
+				[
+					"fields[node--article]",
+					"changed"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--article",
+							"id": "4124e5f7-f7fd-417c-8e23-e77999cdba63",
+							"attributes": {
+								"changed": "2026-11-20T10:15:00+00:00"
+							}
+						}
+					],
+					"links": {
+						"next": {
+							"href": "https://cms.example.com/jsonapi/node/article?page%5Boffset%5D=1&page%5Blimit%5D=1&sort=-changed&fields%5Bnode--article%5D=changed"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/article",
+			"query": [
+				[
+					"page[limit]",
+					"50"
+				],
+				[
+					"include",
+					"field_nothing"
+				]
+			],
+			"response": {
+				"status": 400,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"errors": [
+						{
+							"title": "Bad Request",
+							"status": "400",
+							"detail": "`field_nothing` is not a valid relationship field name. Possible values: node_type, revision_uid, uid, field_attachment, field_image, field_media, field_tags."
+						}
+					]
+				}
+			}
+		}
+	]
+}

@@ -265,6 +265,24 @@
 		}
 	},
 	{
+		"engine": "mysql",
+		"name": "drupal7: articles",
+		"database": "drupal7",
+		"query": "SELECT\n  n.nid AS id,\n  r.title,\n  n.status,\n  FROM_UNIXTIME(n.created) AS created,\n  FROM_UNIXTIME(n.changed) AS changed,\n  u.name AS author,\n  b.body_value AS body,\n  b.body_summary AS summary,\n  b.body_format AS format,\n  (SELECT a.alias FROM url_alias a WHERE a.source = CONCAT('node/', n.nid) ORDER BY a.pid DESC LIMIT 1) AS path,\n  (SELECT GROUP_CONCAT(t.name ORDER BY d.delta SEPARATOR ',')\n     FROM field_data_field_tags d JOIN taxonomy_term_data t ON t.tid = d.field_tags_tid\n     WHERE d.entity_type = 'node' AND d.entity_id = n.nid AND d.revision_id = n.vid AND d.deleted = 0) AS tags,\n  f.uri AS image,\n  i.field_image_alt AS image_alt\nFROM node n\nJOIN node_revision r ON r.vid = n.vid\nLEFT JOIN users u ON u.uid = n.uid\nLEFT JOIN field_data_body b\n  ON b.entity_type = 'node' AND b.entity_id = n.nid AND b.revision_id = n.vid AND b.deleted = 0 AND b.delta = 0\nLEFT JOIN field_data_field_image i\n  ON i.entity_type = 'node' AND i.entity_id = n.nid AND i.revision_id = n.vid AND i.deleted = 0 AND i.delta = 0\nLEFT JOIN file_managed f ON f.fid = i.field_image_fid\nWHERE n.type = 'article' AND n.status = 1\nORDER BY n.nid",
+		"expected": {
+			"jsonl": "{\"id\":1,\"title\":\"Choosing a desk lamp\",\"status\":1,\"created\":\"2026-11-05T09:00:00.000\",\"changed\":\"2026-11-11T09:00:00.000\",\"author\":\"editor\",\"body\":\"<p>Choose a <strong>warm</strong> bulb.</p>\",\"summary\":\"What to look for.\",\"format\":\"filtered_html\",\"path\":\"articles/choosing-a-desk-lamp\",\"tags\":\"Lamps,Desks\",\"image\":\"public://field/image/desk-lamp.png\",\"image_alt\":\"A desk lamp on a desk\"}\n{\"id\":2,\"title\":\"Floor lamps and reading\",\"status\":1,\"created\":\"2026-11-07T09:00:00.000\",\"changed\":\"2026-11-07T09:00:00.000\",\"author\":\"editor\",\"body\":\"<p>Stand it behind the chair.</p>\",\"summary\":\"\",\"format\":\"filtered_html\",\"path\":\"articles/floor-lamps\",\"tags\":\"Lamps\",\"image\":null,\"image_alt\":null}\n"
+		}
+	},
+	{
+		"engine": "mysql",
+		"name": "drupal7: terms",
+		"database": "drupal7",
+		"query": "SELECT t.tid AS id, t.name, t.description, v.machine_name AS vocabulary\nFROM taxonomy_term_data t\nJOIN taxonomy_vocabulary v ON v.vid = t.vid\nORDER BY t.tid",
+		"expected": {
+			"jsonl": "{\"id\":1,\"name\":\"Lamps\",\"description\":\"<p>Everything that gives light.</p>\",\"vocabulary\":\"tags\"}\n{\"id\":2,\"name\":\"Desks\",\"description\":null,\"vocabulary\":\"tags\"}\n"
+		}
+	},
+	{
 		"engine": "postgres",
 		"name": "postgres: an untyped NULL is text",
 		"query": "SELECT id, NULL AS parent_id FROM type_cases ORDER BY id",

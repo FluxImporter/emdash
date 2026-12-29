@@ -1,0 +1,20 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"bundle": "article",
+		"auth": "oauth",
+		"credential": "drupal-oauth"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": [
+			{
+				"token": "test-drupal-token-not-real"
+			}
+		]
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"origin": "https://files.example.com",
+	"requests": [],
+	"expected": null
+}

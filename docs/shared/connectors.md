@@ -26,6 +26,8 @@ A connector produces one staged file that the existing readers parse. The import
   2.20 and 3.3).
 - **Webflow** (an HTTPS API connector, Wave 7) reads the items of one CMS collection and writes API records (sections
   2.23 and 3.3), with rich text as the HTML Webflow gives.
+- **Drupal** (an HTTPS API connector, Wave 7) reads the nodes, taxonomy terms or media of one bundle of a Drupal 9 to 12
+  site over JSON:API and writes API records (sections 2.24 and 3.3).
 - **HubSpot** (an HTTPS API connector, Wave 7) reads blog posts, a HubDB table's published rows or one CRM object
   type's records, and writes API records (sections 2.25 and 3.3).
 - **Google Drive, Dropbox, OneDrive** (HTTPS connectors, Wave 7) download the newest file matching a path or glob from
@@ -96,6 +98,7 @@ Where each connector runs:
 | WooCommerce | `woocommerce` | direct | direct | direct |
 | Odoo | `odoo` | direct | direct | direct |
 | Webflow | `webflow` | direct | direct | direct |
+| Drupal | `drupal` | direct | direct | direct |
 | HubSpot | `hubspot` | direct | direct | direct |
 | Google Drive | `google-drive` | direct | direct | direct |
 | Dropbox | `dropbox` | direct | direct | direct |
@@ -701,6 +704,7 @@ Wave 6 adds (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations
   | Strapi | `_id` | Strapi 5 `documentId`s are shared by a document's locales. |
   | Sanity | `_translationOf` | Document-level translations have one `_id` per language; `_translationOf` names the base-language version (section 2.15). |
   | Ghost | absent | Ghost has no locales. |
+  | Drupal (Wave 7) | `_id` | A node's translations share its UUID. |
 
   - **EmDash.** When the Target step names a translation locale, the Map step's `translationOf` row
     (`admin/wizard/map/FieldsPane.tsx`) is proposed as `{ "from": "<hint>" }`, **only when the sample has that key**.
@@ -3338,6 +3342,190 @@ Webflow's messages go through `quoteSafely`, cut to 500 characters.
 until a live capture re-records them, which also settles what the reference doesn't say: that the Data API works with a
 site token on a Starter site, and whether an item keeps its `id` across locales.
 
+### 2.24 Drupal
+
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.4). Reads every node,
+taxonomy term or media item of one bundle from Drupal 9 to 12 through JSON:API, a core module since Drupal 8.7
+(<https://www.drupal.org/docs/core-modules-and-themes/core-modules/jsonapi-module>), and writes each as an API record
+(section 3.3). A new standard install has JSON:API off (recorded on Drupal 11.5.1: `/jsonapi` answers `404`), so the
+docs say to enable it under Extend. JSON:API is read-only by default and respects entity access: a source reads what
+its sign-in may view, and of that only what is **published**: drafts are never written. Drupal 7 has no JSON:API and no connector: the MySQL connector reads its database, with the two
+queries of `docs/shared/sql-fixtures/cases.json` (`drupal7: articles`, `drupal7: terms`). The article query
+reads published nodes only (`n.status = 1`; without that line it returns drafts too, which the MySQL source has no
+preset to mark as drafts). Its tags come from the `field_tags` field's own table, so a term field of another name needs
+its own column. `image` is Drupal's `uri` (`public://…`), which the docs turn into
+`https://<old site>/sites/default/files/…` with an expression.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"drupal"` | yes | |
+| `url` | string | yes | The site's address, as a URL source's URL (`parseSourceUrl`), with no user info, query or fragment, checked by the guard. A path is kept as a prefix (a Drupal in a subdirectory). The **base URL** below is its origin and path, without a trailing `/`. |
+| `entityType` | `"node"` \| `"taxonomy_term"` \| `"media"` | no, default `"node"` | A static choice. |
+| `bundle` | string | yes | `^[a-z0-9_]{1,128}$` (`article`, `tags`, `image`). A choice from `pro/drupal/bundles`, `allowOther`. |
+| `language` | string | no | `^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$`. Reads `<base>/<language>/jsonapi/…`. |
+| `include` | string | no | Comma-separated dotted relationship paths, each `^[a-z0-9_]{1,128}(\.[a-z0-9_]{1,128}){0,4}$`, at most 2,048 characters in all. Sent as `include`. Anything else is `BAD_CONFIG`, before any request. |
+| `auth` | `"none"` \| `"basic"` \| `"oauth"` | no, default `"none"` | `basic`: the core `basic_auth` module. `oauth`: client credentials through the contrib `simple_oauth` module. |
+| `username` | string | with `basic` | 1 to 255 characters without control characters. |
+| `password` | string, secret | with `basic` | |
+| `credential` | credential | with `oauth` | An `oauth2-client` credential of the `generic` profile (section 2.8), token URL `<base>/oauth/token`. |
+
+```json
+{
+  "kind": "drupal",
+  "config": {
+    "url": "https://cms.example.com",
+    "bundle": "article",
+    "include": "field_image,field_tags",
+    "auth": "oauth",
+    "credential": "drupal-migration"
+  }
+}
+```
+
+**No secrets over `http`.** With `auth` `basic` or `oauth`, an `http` base URL is `BAD_CONFIG` ("… needs an https
+address") outside development, before any request. With `auth: "none"`, `http` is allowed.
+
+**Auth.** `basic` sends `Authorization: Basic base64(username ":" password)`; `oauth` sends `Authorization: Bearer`
+and `tokens.credential.get()`, asked before each request (a `simple_oauth` token lasts 300 s by default). Requests
+send `Accept: application/vnd.api+json`.
+
+**The Basic sign-in check.** A wrong Basic password is not refused (recorded): Drupal's `basic_auth` leaves the request
+anonymous and answers `200`, and it counts each failure (by default 5 for a user in 6 hours, after which the right
+password is ignored too). So with `auth: "basic"` the first request of a fetch is `GET <base>[/<language>]/jsonapi`,
+before the check, and an answer without `meta.links.me`, which only a signed-in user gets, is `AUTH_FAILED`: "Drupal
+did not sign in <username>: check the user name and password, that the account is active and not locked after failed
+attempts, and that the Basic Auth module is on". Only the presence of `meta.links.me` is tested, not its `href`. The
+picker applies the same test to the answer it reads. `oauth` needs none: a bad token is `401`.
+
+**Hosts.** The URL goes through the core's guarded fetch (section 4.2), as for Strapi: public addresses only, private
+ones in development; a refusal is `CONNECT_FAILED`, with the guard's message, before any request. No redirect is
+followed: a `3xx` is `CONNECT_FAILED`, "<url> redirects to <target>: enter that URL instead", the target being the
+`Location` resolved against the request and cut to the base URL a user would type (its origin and the path before
+`/jsonapi`, without the language segment when `language` is set, or the origin alone), with no query or fragment,
+through `quoteSafely`.
+
+**Picker** (section 2.8).
+
+| Field | Route | `after` | Items |
+| --- | --- | --- | --- |
+| `bundle` | `pro/drupal/bundles` | `url` | `GET <base>[/<language>]/jsonapi`, signed in as the source is: each key of `links` that starts with `<entityType>--`, the rest of it as `value` and `label`, in the answer's order. With `basic`, the sign-in check applies to this answer. Errors are the fetch's. |
+
+**Reading.**
+
+0. With `auth: "basic"`, the sign-in check above.
+1. The check of section 4: `GET <base>[/<language>]/jsonapi/<entityType>/<bundle>?page[limit]=1&sort=-changed&fields[<entityType>--<bundle>]=changed`.
+2. `GET <base>[/<language>]/jsonapi/<entityType>/<bundle>?page[limit]=50`, plus `include` when set, then each
+   `links.next.href` as given until there is none. Pages hold at most 50 and may hold fewer, or none, when access
+   removes items: only a missing `links.next` ends the fetch. A `links.next.href` whose origin differs from the base
+   URL's is `CONNECT_FAILED`, naming its host, with no request to it.
+3. **The derived `include`** (D64). Without a configured `include`, page 1 is first read without it, and the
+   relationships are taken where any of its resources has, as the first identifier left after dropping the ids
+   `virtual` and `missing`, one of `type` `file--file` or `taxonomy_term--*`, in the order of first appearance. When
+   there are any, page 1 is requested again with them as `include` (joined with `,`), that answer's records are the ones
+   written and its `links.next` is followed; the first answer's records are discarded. One extra request. Two limits,
+   which the docs state: a file or term field that is empty on every page-1 item is not included, so its values are IDs
+   (and it has no `_names`); and a media reference needs a nested path (`field_media.field_media_image`), which the
+   derived `include` does not add. A configured `include` replaces the derived one whole.
+
+**Published only.** A resource of the collection whose `status` attribute is `false` is not written. It adds no key and
+no value anywhere in the output. An included `node`, `media`, `taxonomy_term` or `paragraph` resource with `status`
+`false` is removed from every relationship that names it: no object, no name, no ID. `file--file` is left alone (its
+`status` says permanent or temporary). The test reads each resource's own `status`, so no filter is sent, and the check
+is **not** filtered: unpublishing any item moves the newest `changed` and is noticed at once. To remove from the target
+what is later unpublished in Drupal, set Missing entries to Unpublish. An unpublished target that the sign-in cannot
+read is not in `included`, so its status is unknown: its identifier stays, and the relationship is written as UUIDs.
+Paragraphs are the exception, so that one hidden paragraph does not cost the text of the others: when at least one
+paragraph of a relationship is in `included`, the value holds those that are (and are published), in order, and drops
+the rest, `[]` or `null` when none is left (recorded, read anonymously). When none is in `included`, as without an
+`include`, it is the UUIDs.
+
+**Output keys.** `_id` (the resource `id`, a UUID that a node's translations share), `_type` (`node--article`),
+`_locale` (`attributes.langcode`, or `null`), `_createdAt` (`created`), `_updatedAt` (`changed`), `_publishedAt`
+(`null`: core keeps no publication time), `status`, then every other attribute, then every relationship. Attributes
+whose name starts with `drupal_internal__`, and `langcode`, `created`, `changed` and `status`, are not repeated.
+`_createdAt` and `_updatedAt` are written with `Z`, as JavaScript's `toISOString` does (Drupal gives
+`2026-11-20T10:15:00+00:00`), `null` when absent (a term has no `created`). Attributes come in the order of first
+appearance over the whole fetch, the first resource's first, and so do relationships. Every record has every key,
+`null` where it lacks it. A derived key (`<field>_summary`, `<field>_names`) directly follows its field, and is a key
+of every record when at least one record produces it. A field named like a metadata key or like a derived key gets
+`_2`.
+
+**Values.**
+
+| JSON:API value | Output |
+| --- | --- |
+| A formatted text value: an object with a string `value` and a `format` key | `<field>`: `processed` (HTML the site's text format already filtered), else `value`; `<field>_summary`: `summary`, when the object has that key (`null` when it is not a string). A non-empty list of such objects gives a list of each |
+| `path` (`{ alias, pid, langcode }`) | `path`: the base URL, then `/<language>` when `language` is set, then the alias; `null` when `alias` is `null` or empty. So the preset's `source_url` needs no expression |
+| Any other attribute | as given |
+
+A relationship's `data` is `null` (output `null`), one resource identifier (one output value) or a list (a list, `[]`
+when empty). Identifiers whose `id` is `virtual` (a root term's `parent`, recorded) or `missing` are dropped first.
+Unpublished included targets are dropped too ("Published only"). Then, by the targets' `type`, "included" meaning present in the `included` of any answer whose records are written:
+
+| Targets | Output |
+| --- | --- |
+| `file--file`, all included | an attachment object each (below) |
+| `media--*`, all included, each media item's own file included | the media item's file as an attachment, `alt` from the media's file relationship `meta`. The media item's own file is its first relationship other than `thumbnail` to a `file--file` |
+| `paragraph--*`, at least one included | an object for each included one, in the relationship's order, the others dropped (below). Each is `_id`, `_type`, then every attribute but `drupal_internal__*`, then every relationship, by these same rules; no key union across objects, so a child map reads them (D63). |
+| `taxonomy_term--*` or `node--*`, all included | `<field>`: the UUID or list; `<field>_names`: each term's `name` or node's `title`, in the same shape and order. A record whose list is empty has `[]` in `<field>_names`, and one whose targets are not all included has `null` |
+| anything else, or not all included | the UUID or the list of UUIDs |
+
+**Attachments** are `{ id, url, filename, type, size, width, height, alt, auth }`: `id` is `drupal:` + SHA-256 hex of
+the base URL and the file's UUID, each followed by LF; `url` is `uri.url`, with the base URL's **origin** before it
+when it starts with `/` (`uri.url` already holds a subdirectory's path); `filename`, `type` and `size` are `filename`,
+`filemime` and `filesize`, `null` when absent; `width` and `height` come from the relationship's `meta` and are left
+out when they are not numbers; `alt` is `meta.alt`, else `null`; `auth` is `"source"` only when `uri.value` starts with
+`private://` and the source's `auth` is `oauth` (below), and is otherwise left out.
+
+**No forged Flux attributes.** Every formatted text output, summaries included, has forged `data-flux-` attributes
+neutralised as section 3.3 says.
+
+**Private files** (recorded on Drupal 11.5.1 with core `basic_auth` and `simple_oauth` 6.1.5, F15). `GET` of a private
+file's `uri.url` (`/system/files/…`):
+
+| File | Anonymous | Basic (an editor who reads it through JSON:API) | `simple_oauth` Bearer (the same user) |
+| --- | --- | --- | --- |
+| on a published article | `200` | `403` | `200` |
+| on an unpublished article | `403` | `403` | `200` |
+
+The private-file route ignores Basic, and sending it turns even a public `200` into a `403`. So `auth: "source"` is
+written only with `oauth`, and `downloadHeaders` answers `null` for `basic`: with `basic` or `none`, a private file
+downloads only where an anonymous visitor may read it, and fails otherwise. The docs say that private files need OAuth.
+
+**`downloadHeaders`** (section 3.6). It answers `null` for any origin but the base URL's, and for `auth` `none` or
+`basic`. With `oauth` it answers `{ "authorization": "Bearer <tokens.credential.get()>" }`; on `fresh: true`, the core's
+one re-ask after a `401` (section 3.6), it calls `tokens.credential.invalidate()` first. It checks the licence first. The token joins the withheld
+secrets, as the Basic value does.
+
+**Change detection** (section 4). `state` is `{ url, entityType, bundle, language, include, auth, updated, fullAt }`:
+`url` as configured, `language` and `include` as configured (`""` when unset, so a derived `include` is not stored),
+`updated` the check's `data[0].attributes.changed` as Drupal writes it (`""` when `data` is empty). The check runs
+on every fetch (after the sign-in check with `basic`); the fetch is unchanged, with no further request, when the whole `state` equals the previous one,
+`fullAt` is less than 24 hours old and the run isn't forced. JSON:API gives no total, so deletions show at the 24-hour
+full fetch. Drupal applies its published-status access to the sorted query (recorded), so an anonymous check gives the
+newest published item.
+
+**Errors.** Upstream text goes through `quoteSafely`, cut to 500 characters.
+
+| Answer | Code and message |
+| --- | --- |
+| `401`, `403` | `AUTH_FAILED` |
+| `basic`: an entry point without `meta.links.me` | `AUTH_FAILED`, as "The Basic sign-in check" says |
+| `404` on the entry point | `NOT_FOUND`, "No JSON:API at <url>: enable the JSON:API module under Extend" |
+| `404` on the collection | With `basic`, `NOT_FOUND` naming the entity type and bundle (the entry point already answered). Otherwise one more request, `GET <base>[/<language>]/jsonapi`. A `404` there too: `NOT_FOUND`, "No JSON:API at <url>: enable the JSON:API module under Extend". Otherwise `NOT_FOUND`, naming the entity type and bundle (Drupal's `404` page is the same for both). The same message answers the picker's `404` |
+| `400` | `BAD_CONFIG`, with JSON:API's `errors[0].detail` (a bad `include` path) |
+| `3xx` | `CONNECT_FAILED`, as "Hosts" says |
+| `429`, `5xx` | As every Wave 7 API connector: wait `Retry-After` at most 3 times within the total, then `RATE_LIMITED`; one retry after 2 s, then `CONNECT_FAILED` |
+
+**Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
+`{ "key": "_id", "referenceMatch": "key", "translationOf": "_id" }`.
+
+**Preset.** `docs/shared/presets/drupal.json`, variant `nodes`, `requires` `status` and `path`, `sources: ["drupal"]`.
+Its tags read `field_tags_names`, which the derived `include` gives; a configured `include` must name `field_tags` to
+keep them. `wp_post_status` is `status ? 'publish' : 'draft'`.
+
+**Tests.** `docs/shared/fixtures/connectors/drupal/`, recorded from the official `drupal:11` Docker image and trimmed.
+
 ### 2.25 HubSpot
 
 Wave 7, train 7F (design appendix
@@ -4138,7 +4326,7 @@ from the server). PostgreSQL has no `base64` `values.json` case, because no driv
 bytes: `cases.json`'s "postgres: a SQL_ASCII database: bytes that aren't UTF-8" runs against a `SQL_ASCII` database in
 the fixture server, and expects the server's error.
 
-### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, Webflow, HubSpot, Odoo)
+### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, Webflow, Drupal, HubSpot, Odoo)
 
 Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
 `source.format: "jsonl"`, which the provider form names (section 2.8), so the wizard proposes it.
@@ -4222,6 +4410,11 @@ Their attachment objects are `{ id, url, filename, width, height, alt }` (Shopif
 Wave 7's Webflow (section 2.23) writes API records with the same metadata keys (`_id` is the item's `id`, `_type` the
 collection's `slug`, `_locale` its `cmsLocaleId`), then `isDraft`, `isArchived` and the collection's fields. Its
 attachment objects are `{ id, url, alt }`, without `filename`, `type` or `size`, and have no `expiresAt` or `refresh`.
+
+Wave 7's Drupal (section 2.24) starts every record with the same metadata keys (`_id` the resource's UUID, `_type`
+`<entity type>--<bundle>`, `_locale` its `langcode`, `_publishedAt` always `null`). Its attachment objects are
+`{ id, url, filename, type, size, width, height, alt }`, plus `auth: "source"` for a private file read with OAuth; they
+have no `expiresAt` or `refresh`.
 
 Wave 7's HubSpot (section 2.25) starts every record with the metadata keys above. Its attachment objects are
 `{ id, url, alt }` for an image and `{ id, url }` for a file, with `id` `hubspot:` and the SHA-256 hex of the URL, and
@@ -4923,6 +5116,11 @@ a regular forced run reads everything.
   of strings and finite numbers, which `LastFetch::validState` already accepts. Relay: `meta.state`, which Relay keeps
   per connection and drops when the connection's settings change.
 
+- **Drupal** (Wave 7, section 2.24). `state` is `{ url, entityType, bundle, language, include, auth, updated, fullAt }`.
+  The check, the newest `changed` (one request, unfiltered), runs on every fetch, after the sign-in check with `basic`; an equal `state` with `fullAt` under 24
+  hours old is unchanged, unless forced. No count: deletions, and edits of related entities, wait for the 24-hour full
+  fetch.
+
 ### 4.1 On EmDash
 
 The last successful fetch is the source's `lastFetch` (`LastFetch`, `packages/emdash/src/sources/fetcher.ts`), which
@@ -5111,7 +5309,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   - **DNS.** The guard resolves each host by DNS over HTTPS, one subrequest for A and one for AAAA, and keeps the
     answer for its TTL within the route call or cron task (`dohResolver` in the core's `sources/net.ts`). Only the
     sources that send their requests through the guard pay for it (S3, GraphQL, Strapi, Ghost, WordPress,
-    WooCommerce): 2 subrequests for the one host, and 2 more each time its TTL runs out during the fetch. The
+    WooCommerce, Drupal): 2 subrequests for the one host, and 2 more each time its TTL runs out during the fetch. The
     sources pinned to their own hosts (Google Sheets, Airtable, Notion, Contentful, Sanity, Shopify) use the plain
     `fetch`, whose DNS costs no subrequest (`providers.ts` in Pro).
   - **The licence check.** Every Pro fetch passes the licence gate first; when the cached answer is older than
@@ -5137,6 +5335,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   | Odoo (products, JSON-2) | 1 licence + 2 DNS + 1 version + 1 `fields_get` + 2 check + `floor(n / 100) + 1` pages + the related reads (section 2.21.3); JSON-RPC 2 more | about 3,800 products without categories, gallery images or variant attributes (the variants' read is one request per 1,000 IDs, and so is each other related read) | the 120 s total and the size limit bind first |
   | WooCommerce (products) | full: 1 licence + 2 DNS + 1 or 2 discovery + `ceil(n / 100)` + one per page of each variable product's variations; list: the same discovery + `ceil(n / 100)` + `ceil(changed / 100)` + `ceil(left out / 100)` (section 4.3, "Confirming") + the variation pages of the changed and confirmed variable products | about 4,500 simple products (1 + 2 + 2 + 45 = 50), or about 45 variable ones of up to 100 variations each (1 + 2 + 1 + 1 + 45 = 50 with one discovery request, 44 with two) | the 240 s total binds first (section 2.20.4) |
   | Webflow | 1 licence + 1 check + 1 schema + `floor(n / 100) + 1` item pages, at least 1 s apart | 4,699 items (1 + 1 + 1 + 47 = 50) | about 23,000 items: the 240 s total binds first |
+  | Drupal | 1 licence + 2 DNS + 1 sign-in check (`basic` only) + 1 check + 1 (page 1 again with the derived `include`) + `ceil(n / 50)` | about 2,200 entities (`basic`: 1 + 2 + 1 + 1 + 1 + 44 = 50), fewer when access thins pages | the time and size limits bind first |
   | HubSpot (`blog`) | 1 licence + 1 check + `ceil(authors / 100)` + `ceil(tags / 100)` + `ceil(n / 20)` (at least 1 each) | about 900 posts | the 120 s total and the size limit bind first |
   | HubSpot (`hubdb`) | 1 licence + 1 table + one per page of HubSpot's own size (no `limit` sent) | 48 pages of rows | the same |
   | HubSpot (`crm`) | 1 licence + `ceil(n / 10)` | about 490 objects (1 + 49 = 50) | the same |
@@ -5817,6 +6016,12 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   - **Live items only, and `isDraft` written `false`** (coordinator ruling on review I1). The appendix's `items: "staged"`
     would publish drafts, queued and archived items and unpublished changes, since nothing holds them back on EmDash. It
     comes later with a core guard. The preset gains `wp_post_status`.
+- **D63 Drupal paragraphs stay objects (Wave 7, design appendix D8).** A relationship to included paragraphs is a list
+  of objects for a child map. No `_paragraphsHtml` is written: which fields of which paragraph types are text, and in
+  what order they join, differs from site to site, and a wrong guess loses content without a sign.
+- **D64 Drupal image, file and term relationships are included by default (Wave 7, design appendix §4.4).** Without an
+  `include`, the connector derives the `file--file` and `taxonomy_term--*` relationships from page 1 and reads page 1 again with them: one
+  request more, and images and tags arrive without the user knowing JSON:API's `include`. A configured `include` replaces it.
 - **D65 HubSpot on the v3 paths (Wave 7 D9).** The date-versioned paths are the newer ones, and HubSpot files the v3
   references under "legacy", still documented. The connector uses v3 for all three modes, one version for the whole
   connector, and moves with HubSpot's deprecation notices. The custom object types are listed from

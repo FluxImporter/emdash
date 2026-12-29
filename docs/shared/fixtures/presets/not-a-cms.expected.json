@@ -20,6 +20,10 @@
 		"error": "PRESET_NO_MATCH"
 	},
 	{
+		"preset": "drupal",
+		"error": "PRESET_NO_MATCH"
+	},
+	{
 		"preset": "hubspot",
 		"error": "PRESET_NO_MATCH"
 	},

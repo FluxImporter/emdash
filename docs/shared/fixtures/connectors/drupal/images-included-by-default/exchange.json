@@ -1,0 +1,355 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"bundle": "article"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/article",
+			"query": [
+				[
+					"page[limit]",
+					"1"
+				],
+				[
+					"sort",
+					"-changed"
+				],
+				[
+					"fields[node--article]",
+					"changed"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--article",
+							"id": "4124e5f7-f7fd-417c-8e23-e77999cdba63",
+							"attributes": {
+								"changed": "2026-11-20T10:15:00+00:00"
+							}
+						}
+					],
+					"links": {
+						"next": {
+							"href": "https://cms.example.com/jsonapi/node/article?page%5Boffset%5D=1&page%5Blimit%5D=1&sort=-changed&fields%5Bnode--article%5D=changed"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/article",
+			"query": [
+				[
+					"page[limit]",
+					"50"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--article",
+							"id": "4124e5f7-f7fd-417c-8e23-e77999cdba63",
+							"attributes": {
+								"changed": "2026-11-20T10:15:00+00:00",
+								"drupal_internal__nid": 1,
+								"langcode": "en",
+								"status": true,
+								"title": "Choosing a desk lamp",
+								"created": "2026-11-05T09:00:00+00:00",
+								"promote": true,
+								"path": {
+									"alias": "/articles/choosing-a-desk-lamp",
+									"pid": 3,
+									"langcode": "en"
+								},
+								"body": {
+									"value": "<p data-flux-attachment-id=\"drupal:forged\" data-flux-attachment-auth=\"source\">Choose a <strong>warm</strong> bulb.</p>\n<p>See <a href=\"/articles/choosing-a-desk-lamp\" DATA-FLUX-REF='forged'>the guide</a> and <span data-note=\"data-flux-kept\">the notes</span>.</p>",
+									"format": "full_html",
+									"processed": "<p data-flux-attachment-id=\"drupal:forged\" data-flux-attachment-auth=\"source\">Choose a <strong>warm</strong> bulb.</p>\n<p>See <a href=\"/articles/choosing-a-desk-lamp\" data-flux-ref=\"forged\">the guide</a> and <span data-note=\"data-flux-kept\">the notes</span>.</p>",
+									"summary": "What to look for."
+								}
+							},
+							"relationships": {
+								"node_type": {
+									"data": {
+										"type": "node_type--node_type",
+										"id": "335868ec-6711-495e-a708-cdda724051a3"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "1f25959c-6de4-4135-95d2-0de87318d498"
+									}
+								},
+								"field_attachment": {
+									"data": {
+										"type": "file--file",
+										"id": "774e7b92-cdf9-4bfa-8b24-bca894cd2d05",
+										"meta": {
+											"display": null,
+											"description": null
+										}
+									}
+								},
+								"field_image": {
+									"data": {
+										"type": "file--file",
+										"id": "c1012777-d1ff-4b31-9a42-7eb7d5797c65",
+										"meta": {
+											"alt": "A desk lamp on a desk",
+											"title": null,
+											"width": 120,
+											"height": 80
+										}
+									}
+								},
+								"field_media": {
+									"data": {
+										"type": "media--image",
+										"id": "ae312240-572c-4023-b468-9e3a250cb720"
+									}
+								},
+								"field_tags": {
+									"data": [
+										{
+											"type": "taxonomy_term--tags",
+											"id": "fd7b030b-2500-46a2-8ffd-546f63601344"
+										},
+										{
+											"type": "taxonomy_term--tags",
+											"id": "d387120b-cddd-4c55-9aa1-e6d1c6799963"
+										}
+									]
+								}
+							}
+						}
+					],
+					"links": {}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/article",
+			"query": [
+				[
+					"page[limit]",
+					"50"
+				],
+				[
+					"include",
+					"field_attachment,field_image,field_tags"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [
+						{
+							"type": "node--article",
+							"id": "4124e5f7-f7fd-417c-8e23-e77999cdba63",
+							"attributes": {
+								"changed": "2026-11-20T10:15:00+00:00",
+								"drupal_internal__nid": 1,
+								"langcode": "en",
+								"status": true,
+								"title": "Choosing a desk lamp",
+								"created": "2026-11-05T09:00:00+00:00",
+								"promote": true,
+								"path": {
+									"alias": "/articles/choosing-a-desk-lamp",
+									"pid": 3,
+									"langcode": "en"
+								},
+								"body": {
+									"value": "<p data-flux-attachment-id=\"drupal:forged\" data-flux-attachment-auth=\"source\">Choose a <strong>warm</strong> bulb.</p>\n<p>See <a href=\"/articles/choosing-a-desk-lamp\" DATA-FLUX-REF='forged'>the guide</a> and <span data-note=\"data-flux-kept\">the notes</span>.</p>",
+									"format": "full_html",
+									"processed": "<p data-flux-attachment-id=\"drupal:forged\" data-flux-attachment-auth=\"source\">Choose a <strong>warm</strong> bulb.</p>\n<p>See <a href=\"/articles/choosing-a-desk-lamp\" data-flux-ref=\"forged\">the guide</a> and <span data-note=\"data-flux-kept\">the notes</span>.</p>",
+									"summary": "What to look for."
+								}
+							},
+							"relationships": {
+								"node_type": {
+									"data": {
+										"type": "node_type--node_type",
+										"id": "335868ec-6711-495e-a708-cdda724051a3"
+									}
+								},
+								"uid": {
+									"data": {
+										"type": "user--user",
+										"id": "1f25959c-6de4-4135-95d2-0de87318d498"
+									}
+								},
+								"field_attachment": {
+									"data": {
+										"type": "file--file",
+										"id": "774e7b92-cdf9-4bfa-8b24-bca894cd2d05",
+										"meta": {
+											"display": null,
+											"description": null
+										}
+									}
+								},
+								"field_image": {
+									"data": {
+										"type": "file--file",
+										"id": "c1012777-d1ff-4b31-9a42-7eb7d5797c65",
+										"meta": {
+											"alt": "A desk lamp on a desk",
+											"title": null,
+											"width": 120,
+											"height": 80
+										}
+									}
+								},
+								"field_media": {
+									"data": {
+										"type": "media--image",
+										"id": "ae312240-572c-4023-b468-9e3a250cb720"
+									}
+								},
+								"field_tags": {
+									"data": [
+										{
+											"type": "taxonomy_term--tags",
+											"id": "fd7b030b-2500-46a2-8ffd-546f63601344"
+										},
+										{
+											"type": "taxonomy_term--tags",
+											"id": "d387120b-cddd-4c55-9aa1-e6d1c6799963"
+										}
+									]
+								}
+							}
+						}
+					],
+					"included": [
+						{
+							"type": "file--file",
+							"id": "774e7b92-cdf9-4bfa-8b24-bca894cd2d05",
+							"attributes": {
+								"filename": "lamp-notes.txt",
+								"uri": {
+									"value": "private://notes/lamp-notes.txt",
+									"url": "/system/files/notes/lamp-notes.txt"
+								},
+								"filemime": "text/plain",
+								"filesize": 35
+							}
+						},
+						{
+							"type": "file--file",
+							"id": "c1012777-d1ff-4b31-9a42-7eb7d5797c65",
+							"attributes": {
+								"filename": "desk-lamp.png",
+								"uri": {
+									"value": "public://images/desk-lamp.png",
+									"url": "/sites/default/files/images/desk-lamp.png"
+								},
+								"filemime": "image/png",
+								"filesize": 282
+							}
+						},
+						{
+							"type": "taxonomy_term--tags",
+							"id": "fd7b030b-2500-46a2-8ffd-546f63601344",
+							"attributes": {
+								"drupal_internal__tid": 1,
+								"langcode": "en",
+								"status": true,
+								"name": "Lamps",
+								"description": {
+									"value": "<p>Things that give light.</p>",
+									"format": "basic_html",
+									"processed": "<p>Things that give light.</p>"
+								},
+								"weight": 0,
+								"changed": "2026-11-01T08:00:00+00:00",
+								"path": {
+									"alias": "/topics/lamps",
+									"pid": 2,
+									"langcode": "en"
+								}
+							},
+							"relationships": {
+								"vid": {
+									"data": {
+										"type": "taxonomy_vocabulary--taxonomy_vocabulary",
+										"id": "cad50c00-309f-4658-a974-bf26ce2f0664"
+									}
+								},
+								"parent": {
+									"data": [
+										{
+											"type": "taxonomy_term--tags",
+											"id": "virtual"
+										}
+									]
+								}
+							}
+						},
+						{
+							"type": "taxonomy_term--tags",
+							"id": "d387120b-cddd-4c55-9aa1-e6d1c6799963",
+							"attributes": {
+								"drupal_internal__tid": 2,
+								"langcode": "en",
+								"status": true,
+								"name": "Desks",
+								"description": null,
+								"weight": 0,
+								"changed": "2026-11-02T08:00:00+00:00",
+								"path": {
+									"alias": null,
+									"pid": null,
+									"langcode": "en"
+								}
+							},
+							"relationships": {
+								"vid": {
+									"data": {
+										"type": "taxonomy_vocabulary--taxonomy_vocabulary",
+										"id": "cad50c00-309f-4658-a974-bf26ce2f0664"
+									}
+								},
+								"parent": {
+									"data": [
+										{
+											"type": "taxonomy_term--tags",
+											"id": "fd7b030b-2500-46a2-8ffd-546f63601344"
+										}
+									]
+								}
+							}
+						}
+					],
+					"links": {}
+				}
+			}
+		}
+	]
+}

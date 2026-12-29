@@ -18,6 +18,8 @@ services:
       - "127.0.0.1:13306:3306"
     volumes:
       - ./mysql.sql:/docker-entrypoint-initdb.d/mysql.sql:ro
+      # Named to run after mysql.sql, which creates the login it grants to.
+      - ./drupal7.sql:/docker-entrypoint-initdb.d/zz-drupal7.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping --protocol=TCP -h 127.0.0.1 -u root -pflux-root-pass"]
       interval: 2s
@@ -32,6 +34,8 @@ services:
       - "127.0.0.1:13307:3306"
     volumes:
       - ./mysql.sql:/docker-entrypoint-initdb.d/mysql.sql:ro
+      # Named to run after mysql.sql, which creates the login it grants to.
+      - ./drupal7.sql:/docker-entrypoint-initdb.d/zz-drupal7.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mariadb-admin ping --protocol=TCP -h 127.0.0.1 -u root -pflux-root-pass"]
       interval: 2s

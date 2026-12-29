@@ -1,0 +1,54 @@
+{
+	"config": {
+		"url": "https://cms.example.com"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"picker": "pro/drupal/bundles",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.api+json"
+				},
+				"body": {
+					"data": [],
+					"links": {
+						"block_content--basic": {
+							"href": "https://cms.example.com/jsonapi/block_content/basic"
+						},
+						"file--file": {
+							"href": "https://cms.example.com/jsonapi/file/file"
+						},
+						"media--image": {
+							"href": "https://cms.example.com/jsonapi/media/image"
+						},
+						"node--article": {
+							"href": "https://cms.example.com/jsonapi/node/article"
+						},
+						"node--landing": {
+							"href": "https://cms.example.com/jsonapi/node/landing"
+						},
+						"node--page": {
+							"href": "https://cms.example.com/jsonapi/node/page"
+						},
+						"node_type--node_type": {
+							"href": "https://cms.example.com/jsonapi/node_type/node_type"
+						},
+						"self": {
+							"href": "https://cms.example.com/jsonapi"
+						},
+						"taxonomy_term--tags": {
+							"href": "https://cms.example.com/jsonapi/taxonomy_term/tags"
+						}
+					}
+				}
+			}
+		}
+	]
+}
