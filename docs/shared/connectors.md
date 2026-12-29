@@ -3347,7 +3347,8 @@ values include those it inherits from its models: Akeneo's product list carries 
 An attribute named like a metadata key, or `family`, `categories`, `categories_labels`, `enabled` or `variants`, gets
 `_2` added in records; in variant objects, one named like a metadata key or `enabled` does. An identifier attribute
 whose code is `identifier` is written once in a variant object, as `identifier`; any other attribute named
-`identifier` is `identifier_2` there.
+`identifier` is `identifier_2` there. The suffix is section 3.3's, with the real attribute codes reserved first; in
+variant objects `identifier` is reserved too.
 
 **Values.** An attribute's value is the entry of `values[<code>]` whose `locale` is `locale` or `null` and whose
 `scope` is `channel` or `null`; of several, the one with most exact matches. None, or `data: null`, is `null`.
@@ -3539,7 +3540,9 @@ locales isn't confirmed.
 **Rate limits.** 60 requests a minute on Starter and Basic site plans, 120 on CMS, eCommerce and Business, per API key
 (`rate-limits`). The plan isn't known, so every request of a fetch starts at least 1,000 ms after the one before. A
 `429` waits `Retry-After` (at most 60 s; 60 s without the header), at most 3 times a fetch while the total allows, then
-`RATE_LIMITED`. The total is 240 s (`totalMs: 240000`); the connect limit is 15 s a request.
+`RATE_LIMITED`. The header's value is trimmed, and one that isn't a whole number of seconds is invalid and counts as no
+header (RFC 9110's delay-seconds is an integer). The total is 240 s (`totalMs: 240000`); the connect limit is 15 s a
+request.
 
 **Errors.** The body is `{ "message", "code", "externalReference", "details" }`.
 
@@ -3663,7 +3666,7 @@ whose name starts with `drupal_internal__`, and `langcode`, `created`, `changed`
 appearance over the whole fetch, the first resource's first, and so do relationships. Every record has every key,
 `null` where it lacks it. A derived key (`<field>_summary`, `<field>_names`) directly follows its field, and is a key
 of every record when at least one record produces it. A field named like a metadata key or like a derived key gets
-`_2`.
+`_2`, or the next free suffix, with the real field names reserved first (section 3.3).
 
 **Values.**
 
@@ -3772,11 +3775,12 @@ paths, which HubSpot files under "legacy" and still documents (D65).
 - **Token.** A `token` secret: a service key (Development, Keys, Service keys) or a legacy private-app token, both sent
   as `Authorization: Bearer`. There is no OAuth.
 - **Read scopes.** `cms.blogs.blog_posts.read` covers posts, authors and tags (the authors and tags references accept it
-  or `cms.blogs.authors.read` / `cms.blogs.tags.read`); HubDB rows `hubdb` or `hubdb.rows.read`, tables `hubdb` or
-  `hubdb.tables.read`. CRM records, by object type: `products` needs `crm.objects.products.read` (the list reference
-  also accepts `e-commerce`), `companies` `crm.objects.companies.read`, and every custom object type
-  `crm.objects.custom.read` (there is no scope per custom type); contacts, typed by hand,
-  `crm.objects.contacts.read`. The list of custom object types needs `crm.schemas.custom.read`.
+  or `cms.blogs.authors.read` / `cms.blogs.tags.read`); HubDB rows `hubdb.rows.read`, tables `hubdb.tables.read`. The
+  older `hubdb` scope also reads both but allows writing too, so don't grant it. CRM records, by object type: `products`
+  needs `crm.objects.products.read` (the list reference also accepts `e-commerce`), `companies`
+  `crm.objects.companies.read`, and every custom object type `crm.objects.custom.read` (there is no scope per custom
+  type); contacts, typed by hand, `crm.objects.contacts.read`. The list of custom object types needs
+  `crm.schemas.custom.read`.
 - **Public HubDB table.** In `hubdb` mode a table "allowed for public access" is read without a token, with `portalId`
   (the HubSpot account ID) as a query parameter on the table and every rows page (`D/api-reference/legacy/cms/hubdb/guide`).
   No `Authorization` header is sent then. With a token, the token is sent and `portalId` isn't.
@@ -3885,7 +3889,9 @@ author. Posts that use drag-and-drop layouts may hold content outside `postBody`
 | `path`, `name` | as given |
 | each column's `name` | the row's `values.<name>`, converted by the column's `type`, in the table's column order; a column with `deleted: true` is left out |
 
-A column named like an earlier key of the record (`name`, `path`) gets `_2` added, as repeated headers do.
+A column named like an earlier key of the record (`name`, `path`) gets `_2` added, as repeated headers do, or the next
+free suffix. Columns and CRM properties are named in order, so a later name never changes an earlier one's key
+(section 3.3).
 
 The column `type` enum (the v3 tables reference) is `BOOLEAN`, `CODE`, `COMPOSITE`, `CTA`, `CURRENCY`, `DATE`,
 `DATETIME`, `EMBED`, `FILE`, `FOREIGN_ID`, `HUBSPOT_VIDEO`, `IMAGE`, `JSON`, `LOCATION`, `MULTISELECT`, `NULL`,
@@ -3924,7 +3930,7 @@ string value, by the rule of section 3.3 ("No forged Flux attributes"), which
 | Answer | Code and message |
 | --- | --- |
 | `401` | `AUTH_FAILED`, with HubSpot's `message`. |
-| `403` | `AUTH_FAILED`, with HubSpot's `message` (which names the missing scope when HubSpot does), and in `blog` and `hubdb` mode (the tables picker included) "The blog API needs Content Hub Starter or higher; HubDB, Professional or higher"; in `crm` mode, for an `objectType` other than `products` and `companies`, "Custom objects need Enterprise". |
+| `403` | `AUTH_FAILED`, with HubSpot's `message` (which names the missing scope when HubSpot does), and in `blog` and `hubdb` mode (the tables picker included) "The blog API needs Content Hub Starter or higher; HubDB, Professional or higher"; in `crm` mode, for a custom object type only (an ID that starts with a digit but not with `0-`, or a name that is no standard object's), "Custom objects need Enterprise". |
 | `404` | `NOT_FOUND`, naming the table or object type, with HubSpot's `message`. |
 | `429` with `policyName` `"DAILY"` | `RATE_LIMITED` at once: "HubSpot's daily API limit for this account is used up". |
 | any other `429` | Wait `Retry-After` (at most 60 s), or 10 s without one, at most 3 times a fetch while the total allows, then `RATE_LIMITED` with HubSpot's `message`. |
@@ -3959,10 +3965,13 @@ requests per second" (`D/api-reference/legacy/cms/hubdb/guide`). The 10 s wait i
 #### 2.25.8 Pickers, form and preset
 
 - `pro/hubspot/tables`: every page of the tables list. `value` is the table's `name` (which HubSpot never changes),
-  `label` its `label`, or the name when empty.
+  `label` its `label`, or the name when empty. The `table` field waits for the token or the portal ID. Without a token
+  the picker makes no request: it answers no items, with the notice "Type the table's name or ID".
 - `pro/hubspot/object-types`: `products` ("Products"), `companies` ("Companies"), then each custom schema in HubSpot's
   order, `value` its `objectTypeId`, `label` `labels.plural`, or the `name`. A `403` (no scope, or no Enterprise) gives
   the two standard types with the notice "This token can't list custom objects. Type the object type ID or name."
+- **Another mode.** When the form's `mode` is one that doesn't use a picker, that picker makes no request and answers
+  no items with a notice ("Only used to read a HubDB table." or "Only used to read CRM records.").
 - **Form.** `suggest`: `{ "key": "_id", "referenceMatch": "key", "html": ["postBody", "postSummary"], "translationOf":
   "translatedFromId" }`. A translated post's `translatedFromId` is its primary post's ID; the EmDash Map step proposes
   it only when the sample has the key.
@@ -4740,10 +4749,13 @@ record starts with the same metadata keys, so the presets and the docs can rely 
 | `_locale` | The locale read, or `null` (Ghost, or a Sanity source without a language). |
 | `_createdAt`, `_updatedAt`, `_publishedAt` | ISO 8601 instants with `Z`, or `null` when the CMS has no such time. |
 
-The CMS's own fields follow, as each section says. A field named like a metadata key gets `_2` added, as repeated
-headers do. Rich text arrives as HTML (section 3.5), and its images carry `data-flux-attachment-id`, the same `id` as
-the attachment object of the same file, so a file used in a field and in rich text is one media item. None of these
-attachment objects has `expiresAt` or `refresh`: their URLs don't expire.
+The CMS's own fields follow, as each section says. A field named like a metadata key gets the first `_N` (N ≥ 2) that
+isn't already a key of that record, as repeated headers do, and keys stay in source order. Akeneo and Drupal reserve the
+record's real field names first, so with a real `_id_2` a field named `_id` is written `_id_3`. The other connectors
+name the fields in source order, so there `_id` is `_id_2` and a later `_id_2` is `_id_2_2`. Rich text arrives as HTML
+(section 3.5), and its images carry `data-flux-attachment-id`, the same `id` as the attachment object of the same file,
+so a file used in a field and in rich text is one media item. None of these attachment objects has `expiresAt` or
+`refresh`: their URLs don't expire.
 
 Wave 5's Shopify and WooCommerce (sections 2.19 and 2.20) write a product's variants (`variants`) or variations
 (`variations`) as a **child array** in the product's record: a list of objects, each with its own `_id`, which a
