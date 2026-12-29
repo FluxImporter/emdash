@@ -1,0 +1,4 @@
+{
+	"error": "NOT_FOUND",
+	"message": "event.event isn't in this Odoo: install Events"
+}

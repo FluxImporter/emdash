@@ -1,0 +1,794 @@
+{
+	"config": {
+		"url": "https://odoo.example.com",
+		"database": "flux",
+		"login": "admin"
+	},
+	"secrets": {
+		"apiKey": "test-odoo-key"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "odoo.example.com",
+			"path": "/web/version",
+			"query": [],
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "text/html;charset=utf-8"
+				},
+				"body": "<!DOCTYPE html><html><head><title>Page Not Found</title></head><body></body></html>"
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "common",
+					"method": "version",
+					"args": []
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": {
+						"server_version": "18.0-20261203",
+						"server_version_info": [
+							18,
+							0,
+							0,
+							"final",
+							0,
+							""
+						],
+						"server_serie": "18.0",
+						"protocol_version": 1
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "common",
+					"method": "authenticate",
+					"args": [
+						"flux",
+						"admin",
+						"test-odoo-key",
+						{}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": 2
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.template",
+						"fields_get",
+						[],
+						{
+							"attributes": [
+								"type",
+								"relation"
+							]
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": {
+						"name": {
+							"type": "char"
+						},
+						"default_code": {
+							"type": "char"
+						},
+						"barcode": {
+							"type": "char"
+						},
+						"list_price": {
+							"type": "float"
+						},
+						"compare_list_price": {
+							"type": "monetary"
+						},
+						"currency_id": {
+							"relation": "res.currency",
+							"type": "many2one"
+						},
+						"website_description": {
+							"type": "html"
+						},
+						"description_ecommerce": {
+							"type": "html"
+						},
+						"description_sale": {
+							"type": "text"
+						},
+						"public_categ_ids": {
+							"relation": "product.public.category",
+							"type": "many2many"
+						},
+						"product_template_image_ids": {
+							"relation": "product.image",
+							"type": "one2many"
+						},
+						"website_ribbon_id": {
+							"relation": "product.ribbon",
+							"type": "many2one"
+						},
+						"website_url": {
+							"type": "char"
+						},
+						"image_1920": {
+							"type": "binary"
+						},
+						"product_variant_ids": {
+							"relation": "product.product",
+							"type": "one2many"
+						},
+						"create_date": {
+							"type": "datetime"
+						},
+						"write_date": {
+							"type": "datetime"
+						},
+						"id": {
+							"type": "integer"
+						},
+						"display_name": {
+							"type": "char"
+						},
+						"is_published": {
+							"type": "boolean"
+						},
+						"website_published": {
+							"type": "boolean"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.template",
+						"search_count",
+						[],
+						{
+							"domain": [
+								[
+									"is_published",
+									"=",
+									true
+								]
+							]
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": 2
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.template",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"is_published",
+									"=",
+									true
+								]
+							],
+							"fields": [
+								"write_date"
+							],
+							"limit": 1,
+							"order": "write_date desc"
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 9,
+							"write_date": "2026-11-20 09:53:35"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.template",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"is_published",
+									"=",
+									true
+								]
+							],
+							"fields": [
+								"name",
+								"default_code",
+								"barcode",
+								"list_price",
+								"compare_list_price",
+								"currency_id",
+								"website_description",
+								"description_ecommerce",
+								"description_sale",
+								"public_categ_ids",
+								"product_template_image_ids",
+								"website_ribbon_id",
+								"website_url",
+								"image_1920",
+								"product_variant_ids",
+								"create_date",
+								"write_date"
+							],
+							"limit": 100,
+							"order": "id asc",
+							"context": {
+								"bin_size": true
+							}
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 6,
+							"name": "Office Lamp",
+							"default_code": "FURN_8888",
+							"barcode": false,
+							"list_price": 40,
+							"compare_list_price": 0,
+							"currency_id": [
+								1,
+								"USD"
+							],
+							"website_description": false,
+							"description_ecommerce": false,
+							"description_sale": false,
+							"public_categ_ids": [
+								7
+							],
+							"product_template_image_ids": [],
+							"website_ribbon_id": false,
+							"website_url": "/shop/furn-8888-office-lamp-6",
+							"image_1920": "12.50 Kb",
+							"product_variant_ids": [
+								6
+							],
+							"create_date": "2026-11-20 09:52:57",
+							"write_date": "2026-11-20 09:53:29"
+						},
+						{
+							"id": 9,
+							"name": "Customizable Desk",
+							"default_code": false,
+							"barcode": false,
+							"list_price": 750,
+							"compare_list_price": 850,
+							"currency_id": [
+								1,
+								"USD"
+							],
+							"website_description": "<p data-flux-attachment-id=\"forged\">See <a href=\"/shop\">the shop</a> and <a href=\"//example.org/x\">elsewhere</a>.</p><img src=\"/web/image/product.template/9/image_1920\" DATA-FLUX-ATTACHMENT-REF=\"forged\">",
+							"description_ecommerce": false,
+							"description_sale": "160x80cm, with large legs.",
+							"public_categ_ids": [
+								1,
+								49
+							],
+							"product_template_image_ids": [
+								1
+							],
+							"website_ribbon_id": false,
+							"website_url": "/shop/customizable-desk-9",
+							"image_1920": "14.56 Kb",
+							"product_variant_ids": [
+								47,
+								48,
+								12,
+								13,
+								14
+							],
+							"create_date": "2026-11-20 09:52:57",
+							"write_date": "2026-11-20 09:53:35"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.public.category",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"id",
+									"in",
+									[
+										1,
+										7,
+										49
+									]
+								]
+							],
+							"fields": [
+								"name"
+							],
+							"context": {
+								"bin_size": true
+							}
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 1,
+							"name": "Desks"
+						},
+						{
+							"id": 7,
+							"name": "Lamps"
+						},
+						{
+							"id": 49,
+							"name": "Recording shelf"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.image",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"id",
+									"in",
+									[
+										1
+									]
+								]
+							],
+							"fields": [
+								"name",
+								"image_1920",
+								"write_date"
+							],
+							"context": {
+								"bin_size": true
+							}
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 1,
+							"name": "Side view",
+							"image_1920": "153.00 bytes",
+							"write_date": "2026-11-20 09:53:35"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.product",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"id",
+									"in",
+									[
+										6,
+										12,
+										13,
+										14,
+										47,
+										48
+									]
+								]
+							],
+							"fields": [
+								"default_code",
+								"barcode",
+								"lst_price",
+								"product_template_attribute_value_ids",
+								"image_variant_1920",
+								"write_date"
+							],
+							"context": {
+								"bin_size": true
+							}
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 47,
+							"default_code": "DESK0005",
+							"barcode": false,
+							"lst_price": 750,
+							"product_template_attribute_value_ids": [
+								18,
+								3
+							],
+							"image_variant_1920": "152.00 bytes",
+							"write_date": "2026-11-20 09:53:35"
+						},
+						{
+							"id": 48,
+							"default_code": "DESK0006",
+							"barcode": false,
+							"lst_price": 750,
+							"product_template_attribute_value_ids": [
+								18,
+								4
+							],
+							"image_variant_1920": false,
+							"write_date": "2026-11-20 09:53:35"
+						},
+						{
+							"id": 12,
+							"default_code": "FURN_0096",
+							"barcode": false,
+							"lst_price": 750,
+							"product_template_attribute_value_ids": [
+								1,
+								3
+							],
+							"image_variant_1920": false,
+							"write_date": "2026-11-20 09:53:35"
+						},
+						{
+							"id": 13,
+							"default_code": "FURN_0097",
+							"barcode": false,
+							"lst_price": 750,
+							"product_template_attribute_value_ids": [
+								1,
+								4
+							],
+							"image_variant_1920": "13.60 Kb",
+							"write_date": "2026-11-20 09:53:35"
+						},
+						{
+							"id": 14,
+							"default_code": "FURN_0098",
+							"barcode": false,
+							"lst_price": 800.4,
+							"product_template_attribute_value_ids": [
+								2,
+								3
+							],
+							"image_variant_1920": "11.34 Kb",
+							"write_date": "2026-11-20 09:53:35"
+						},
+						{
+							"id": 6,
+							"default_code": "FURN_8888",
+							"barcode": false,
+							"lst_price": 40,
+							"product_template_attribute_value_ids": [],
+							"image_variant_1920": false,
+							"write_date": "2026-11-20 09:53:29"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.template.attribute.value",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"id",
+									"in",
+									[
+										1,
+										2,
+										3,
+										4,
+										18
+									]
+								]
+							],
+							"fields": [
+								"name"
+							],
+							"context": {
+								"bin_size": true
+							}
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 1,
+							"name": "Steel"
+						},
+						{
+							"id": 2,
+							"name": "Aluminium"
+						},
+						{
+							"id": 18,
+							"name": "Custom"
+						},
+						{
+							"id": 3,
+							"name": "White"
+						},
+						{
+							"id": 4,
+							"name": "Black"
+						}
+					]
+				}
+			}
+		}
+	]
+}

@@ -31,11 +31,14 @@ A connector produces one staged file that the existing readers parse. The import
 - **Google Drive, Dropbox, OneDrive** (HTTPS connectors, Wave 7) download the newest file matching a path or glob from
   a drive, byte for byte, as S3 does (sections 2.27 to 2.29 and 3.1).
 
+- **Odoo** (an HTTPS API connector, Wave 7) reads the published products, with their variants as a child array, the
+  blog posts or the events of an Odoo website, and writes API records (sections 2.21 and 3.3).
+
 The file is read in the format the template's `source.format` names, which defaults to `"csv"` as in template v1
 (`docs/shared/template-format.md` §1). Neither platform reads the format from a file name or extension. So a template
 used with a connector always sets `source.format` explicitly: the wizard writes `"jsonl"` for a SQL kind, whose
 output is always JSON Lines (named `query.jsonl`), and for Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity,
-Strapi, Ghost and Webflow, whose provider forms name it (section 2.8), and for a file connector (S3 and the drives included) the format the admin confirms when setting up the source (the wizard proposes
+Strapi, Ghost, Webflow and Odoo, whose provider forms name it (section 2.8), and for a file connector (S3 and the drives included) the format the admin confirms when setting up the source (the wizard proposes
 it from the file's extension).
 
 Both wizards propose a new URL source's format the same way: from its path's extension when it has one (`.csv`,
@@ -91,6 +94,7 @@ Where each connector runs:
 | WordPress | `wordpress` | direct | direct | direct |
 | Shopify | `shopify` | direct | direct | direct |
 | WooCommerce | `woocommerce` | direct | direct | direct |
+| Odoo | `odoo` | direct | direct | direct |
 | Webflow | `webflow` | direct | direct | direct |
 | HubSpot | `hubspot` | direct | direct | direct |
 | Google Drive | `google-drive` | direct | direct | direct |
@@ -2963,6 +2967,200 @@ where it adds to the appendix:
 - **Term names are escaped**, as in WordPress, so they go through the entity decoder.
 - **The listing needs `status`** to drop records of other statuses (step 1).
 
+### 2.21 Odoo
+
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.1). Reads the
+published products, blog posts or events of an Odoo website and writes each as an API record (section 3.3). Odoo 19
+and later is read through the external JSON-2 API
+(<https://www.odoo.com/documentation/19.0/developer/reference/external_api.html>), Odoo 16 to 18 through JSON-RPC
+(<https://www.odoo.com/documentation/18.0/developer/reference/external_api.html>). XML-RPC is never used. Odoo plans
+to remove JSON-RPC in Odoo 22 and Odoo Online 21.1, so JSON-2 is the main path. Tested with the official `odoo` 17, 18
+and 19 Docker images; 16 uses the same JSON-RPC path but isn't tested, and the docs promise 17 and later.
+
+#### 2.21.1 Configuration
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"odoo"` | yes | |
+| `url` | string | yes | The Odoo address (`https://example.odoo.com`, an Odoo.sh or self-hosted URL): `parseSourceUrl`'s rules, with no user info, query or fragment, checked by the core's guard. A path is kept as a prefix. `http` only in development (section 3.3). |
+| `database` | string | 16 to 18: yes; 19+: no | `^[A-Za-z0-9_.-]{1,63}$`. On JSON-2 it is sent as `X-Odoo-Database` only when set. |
+| `login` | string | 16 to 18: yes; 19+: no | The user's login, often an e-mail address: 1 to 255 characters without control characters. Only `authenticate` uses it. |
+| `resource` | `"products"` \| `"blog-posts"` \| `"events"` | no, default `"products"` | A static choice. |
+| `lang` | string | no | `^[a-z]{2,3}(_[A-Za-z0-9]{2,8})?(@[a-z]+)?$`. Sent as `context.lang`. A choice from `pro/odoo/languages`, `allowOther`. |
+| `websiteId` | integer | no | Only records of that website or of none. A choice from `pro/odoo/websites` (`valueType: "number"`). |
+| `apiKey` | string, secret | yes | An Odoo user's API key (Preferences, Account Security, New API Key). |
+
+**Published records only** (D58). Every read of the resource's model has `["is_published", "=", true]` in its domain,
+or `["website_published", "=", true]` when `fields_get` has no `is_published`. When it has neither, the website module
+isn't installed: `NOT_FOUND`, as for a missing model (2.21.6). With `websiteId`, the domain then has
+`["website_id", "in", [websiteId, false]]`.
+
+#### 2.21.2 Protocols
+
+The base is the URL's origin and path prefix without a trailing `/`. Requests go to `<base><path>`.
+
+1. **Version.** `GET /web/version`, without credentials. A `200` gives `version_info[0]` (Odoo 19:
+   `{"version_info": [19, 0, 0, "final", 0, ""], "version": "19.0"}`). **Odoo 17 and 18 don't have this route: they
+   answer `404`**, as 16 does (recorded); 19 defines it in its `rpc` module. On a `404` the connector sends JSON-RPC `common.version` and reads
+   `result.server_version_info[0]`. A major given as a string matching `^saas~([0-9]+)$` (Odoo's `release.py` writes SaaS
+   majors so) counts as that number; any other string is `BAD_CONFIG` as below, naming the string.
+   Below 16 is `BAD_CONFIG`, "Odoo <major> isn't supported: Flux Importer reads Odoo 16 and later". 19 and later use
+   JSON-2, 16 to 18 JSON-RPC.
+2. **JSON-RPC** (16 to 18): `POST /jsonrpc`, header `content-type: application/json`, body
+   `{"jsonrpc":"2.0","method":"call","params":{"service":…,"method":…,"args":[…]},"id":1}`. Without `database` or
+   `login`, `BAD_CONFIG`: "Odoo <major> needs the database name" or "Odoo <major> needs the login". Then `common`,
+   `authenticate`, args `[database, login, apiKey, {}]`; its `result` is the user ID, and **`false` means the login or
+   key was refused** (`AUTH_FAILED`; no error object). Every model call is `object`, `execute_kw`, args
+   `[database, uid, apiKey, model, method, [], params]`.
+3. **JSON-2** (19 and later): every model call is `POST /json/2/<model>/<method>`, headers
+   `authorization: bearer <apiKey>`, `content-type: application/json` and, with `database`, `x-odoo-database`; the body
+   is `params`.
+
+`params` is the same object in both protocols.
+
+#### 2.21.3 Reading
+
+The requests, in order, after the version (and, for JSON-RPC, `authenticate`):
+
+| # | Model and method | `params` |
+| --- | --- | --- |
+| 1 | resource model, `fields_get` | `{"attributes": ["type", "relation"]}` |
+| 2 | resource model, `search_count` | `{"domain": D}` |
+| 3 | resource model, `search_read` | `{"domain": D, "fields": ["write_date"], "limit": 1, "order": "write_date desc"}` |
+| 4 | resource model, `search_read`, one per page | `{"domain": D, "fields": F, "limit": 100, "order": "id asc", "context": C}`; from the second page `domain` ends with `["id", ">", <last ID read>]`. No `offset`. A page of fewer than 100 is the last. |
+| 5 | each related model, `search_read` | `{"domain": [["id", "in", ids]], "fields": …, "context": C}` |
+
+`D` is the domain of 2.21.1. `F` is the resource's field list below, in its order, without the fields `fields_get`
+doesn't have. `C` is `{"lang": lang, "bin_size": true}`, or `{"bin_size": true}` without `lang`. Paging by key means a
+record deleted or unpublished mid-fetch can't shift a page and skip another; on WordPress the last ID is kept across
+steps. **`bin_size`** makes a binary field answer its size as text (`"14.56 Kb"`) or `false`, so an image is read as set
+or not without its bytes (recorded on 17, 18 and 19; appendix F5).
+
+| `resource` | Model | Fields |
+| --- | --- | --- |
+| `products` | `product.template` | `name`, `default_code`, `barcode`, `list_price`, `compare_list_price`, `currency_id`, `website_description`, `description_ecommerce`, `description_sale`, `public_categ_ids`, `product_template_image_ids`, `website_ribbon_id`, `website_url`, `image_1920`, `product_variant_ids`, `create_date`, `write_date` |
+| `blog-posts` | `blog.post` | `name`, `subtitle`, `content`, `teaser`, `author_id`, `blog_id`, `tag_ids`, `post_date`, `published_date`, `website_url`, `create_date`, `write_date` |
+| `events` | `event.event` | `name`, `subtitle`, `description`, `date_begin`, `date_end`, `date_tz`, `address_id`, `tag_ids`, `website_url`, `create_date`, `write_date` |
+
+Related reads happen after all the pages, in this order, each only when its source field is in `F`. `ids` are the
+distinct IDs the records hold, ascending, in chunks of 1,000; with no ID there is no request.
+
+| Related model | IDs from | `fields` |
+| --- | --- | --- |
+| `product.public.category` | `public_categ_ids` | `["name"]` |
+| `product.image` | `product_template_image_ids` | `["name", "image_1920", "write_date"]` |
+| `product.product` | `product_variant_ids` | `["default_code", "barcode", "lst_price", "product_template_attribute_value_ids", "image_variant_1920", "write_date"]` |
+| `product.template.attribute.value` | the variants' `product_template_attribute_value_ids` | `["name"]` |
+| `blog.tag` (`blog-posts`), `event.tag` (`events`) | `tag_ids` | `["name"]` |
+| `res.partner` | `address_id` | `["name", "street", "city", "zip", "country_id"]` |
+
+**Check.** Requests 1 to 3 run on every fetch. Unchanged (section 4) when `previous.state` has the same shaping values,
+`count` and `updated`, and its `fullAt` is less than 24 hours before now: nothing more is read. Otherwise requests 4 and
+5 read everything. `state` is `{ "url", "database", "resource", "lang", "websiteId", "count", "updated", "fullAt" }`:
+`url` as configured; `database`, `lang` and `websiteId` `""` when unset (`websiteId` otherwise its number); `count`
+request 2's answer; `updated` request 3's `write_date` as ISO 8601 with `Z`, `""` when there is no record; `fullAt`
+the full fetch's time. A product's `write_date` doesn't move when only a variant or a category name changes, so the
+24-hour full fetch and `force` bound those (as WooCommerce, D39).
+
+#### 2.21.4 Output
+
+One record per line (section 3.3), in `id` order. Keys: `_id` (the integer ID, a number), `_type` (the model),
+`_locale` (`lang`, or `null`), `_createdAt` (`create_date`), `_updatedAt` (`write_date`), `_publishedAt`
+(`blog-posts`: `post_date`; else `null`), then the fields of `F` in order, without `create_date` and `write_date`. A
+field `fields_get` doesn't have is left out. Odoo's datetimes are UTC `YYYY-MM-DD HH:MM:SS`, written `YYYY-MM-DDTHH:MM:SSZ`.
+
+| Odoo value | Output |
+| --- | --- |
+| `false` for a field whose type isn't `boolean` | `null` |
+| `char`, `text`, `selection`, `date` | string, as given |
+| `integer`, `float`, `monetary` | number |
+| `boolean` | boolean |
+| `datetime` | ISO 8601 with `Z` |
+| `html` | string: first with `data-flux-*` attribute names neutralised (section 3.3), then with relative addresses made absolute (below). No other change. |
+| `many2one` (`[id, "name"]`) | `<field>`: the ID; then `<field>_name`: the name |
+| `many2many`, `one2many` with names read (`public_categ_ids`, `tag_ids`) | `<field>`: the IDs; then `<field>_names`: the names in the same order. An ID the related read didn't answer is left out of both. |
+| `image_1920` | an attachment object when set, else `null` |
+| `product_template_image_ids` | `images`, in its place: an attachment object (of `image_1920`) for each `product.image` with one, in the field's order |
+| `product_variant_ids` | `variants`, in its place: a child array in the field's order, one object per variant the related read answered: `_id`, `default_code`, `barcode`, `price` (`lst_price`), `attributes` (its attribute values' names, in its order), `image` (an attachment object of `image_variant_1920` when set, else `null`) |
+| `address_id` (events) | `address_id`, `address_id_name`, then `venue`: `{ "name", "street", "city", "zip", "country" }` (`country` is `country_id`'s name; `false` is `null`), or `null` without an address |
+| `website_url` | the base followed by the value when it starts with `/`; otherwise as given |
+
+**Relative addresses in HTML.** Every occurrence of the bytes ` src="/` or ` href="/` (one space, the attribute in
+lower case, `="`, then a `/` not followed by another `/`) has the base inserted before that `/`: with the base
+`https://odoo.example.com/erp`, ` href="/shop"` becomes ` href="https://odoo.example.com/erp/shop"`. `//host/…`, single
+quotes and everything else stay as they are.
+
+**Images** are attachment objects `{ "id", "url" }`, without `auth`. `url` is `<base>/web/image/<model>/<record ID>/<field>?download=1`.
+`id` is `odoo:` followed by the lower-case hex SHA-256 of these five values, each followed by LF, in this order (D59):
+
+1. the base,
+2. the model (`product.template`, `product.image` or `product.product`),
+3. the record ID,
+4. the field (`image_1920` or `image_variant_1920`),
+5. that record's `write_date`, as Odoo gave it (`2026-11-20 09:53:37`).
+
+**`?download=1`.** Without it, Odoo's `/web/image` answers an image it won't serve with `200` and a placeholder PNG,
+so a product unpublished or deleted between the fetch and the media download would import the placeholder. With it, the
+refusal is a `404` and the image fails as any missing file does. The query isn't part of the image's identity.
+
+**Which images anonymous visitors get** (appendix F16; an anonymous `GET` of `<path>?download=1` on Odoo 17, 18 and
+19, the same on all three):
+
+| Path | Published product | Unpublished product | Missing record |
+| --- | --- | --- | --- |
+| `/web/image/product.template/<id>/image_1920` | `200`, the image | `404` | `404` |
+| `/web/image/product.product/<id>/image_variant_1920` | `200`, the image | `404` | `404` |
+| `/web/image/product.image/<id>/image_1920` | `200`, the image | `200`, the image | `404` |
+
+All three kinds are therefore written. Gallery images (`product.image`) are public whether or not their product is
+published; the connector reads only those of published products. `/web/content/<model>/<id>/<field>` answered the same
+statuses. A published product of another website answered with its image too. Images inside editor HTML
+(`/web/image/…` of an attachment) stay plain URLs, without the query.
+
+#### 2.21.5 Pickers
+
+`pro/odoo/languages` and `pro/odoo/websites` send the version request (and `authenticate`), then one call, without
+`context`:
+
+| Route | Call | Items |
+| --- | --- | --- |
+| `pro/odoo/languages` | `res.lang` `search_read` `{"domain": [["active", "=", true]], "fields": ["code", "name"], "order": "name asc"}` | `value` `code`, `label` `name` |
+| `pro/odoo/websites` | `website` `search_read` `{"domain": [], "fields": ["name"], "order": "id asc"}` | `value` the ID (a number), `label` `name` |
+
+#### 2.21.6 Errors
+
+The rules of the Wave 7 connectors apply (appendix §4): a `429` waits `Retry-After` (at most 60 s) at most 3 times a
+fetch while the total allows, then `RATE_LIMITED`; a `5xx` is retried once after 2 s, then `CONNECT_FAILED`; a `3xx` is
+`CONNECT_FAILED` naming its target cut to a base URL, and isn't followed ("<base> redirects to <target>: enter that URL
+instead"). Messages quote Odoo's `message` through `quoteSafely`, never its `debug` traceback.
+
+| Answer | Code and message |
+| --- | --- |
+| `authenticate` answers `false`; JSON-RPC `odoo.exceptions.AccessDenied`; JSON-2 `401` | `AUTH_FAILED`: "The Odoo API key was refused or has expired (Odoo 18 and later limit keys to 90 days unless an administrator made them)" |
+| JSON-RPC `odoo.exceptions.AccessError`; JSON-2 `403` | `AUTH_FAILED`, naming the model: "The Odoo user can't read <model>" |
+| JSON-2 `404` on a model call; JSON-RPC `error.data.message` "Object <model> doesn't exist"; no published flag (2.21.1) | `NOT_FOUND`: "<model> isn't in this Odoo: install <Website Sale \| Blog \| Events>" |
+| Any other JSON-RPC `error` (a database that doesn't exist is one) or JSON-2 `4xx` | `BAD_CONFIG` with Odoo's message |
+| A guard refusal, or a `200` that isn't the JSON expected | `CONNECT_FAILED` |
+
+JSON-RPC errors come with HTTP `200`: the error is `error.data.name`. The docs' FAQ adds Odoo Online's plan gate:
+"Access to the external API is only available on Custom Odoo pricing plans".
+
+#### 2.21.7 Form, preset and limits
+
+**Form.** `format: "jsonl"`; `suggest`: `{ "key": "_id", "referenceMatch": "key", "html": ["website_description",
+"description_ecommerce", "content", "description"], "translationOf": "_id" }`. A second source per language reads the
+same records in another `lang`, so they share their keys.
+
+**Preset.** `docs/shared/presets/odoo.json` (`sources: ["odoo"]`), variants `products` (`requires` `list_price` and
+`variants`), `blog-posts` (`blog_id`, `content`) and `events` (`date_begin`, `date_end`). Only products have an image
+field. `source_url` maps `website_url`, which is already absolute. Variants aren't mapped to children.
+
+**Requests** for `n` products on JSON-2: 1 version + 1 `fields_get` + 2 check + `floor(n / 100) + 1` pages + the related
+reads (the variants' read is always there: `ceil(n / 1000)` requests), plus 2 DNS and the licence check on Workers; JSON-RPC adds the second version request and `authenticate`.
+Limits are the API connectors' (15 s per request, 120 s per fetch, the site's size limit).
+
+**Tests.** `docs/shared/fixtures/connectors/odoo/` (the connectors README says how they were recorded).
+
 ### 2.23 Webflow
 
 Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.3). Reads every
@@ -3048,7 +3246,7 @@ The field types are the `type` values of Get Collection Details: `Color`, `DateT
 | Webflow field type | Output |
 | --- | --- |
 | `PlainText`, `Link`, `Email`, `Phone`, `Color`, `VideoLink` | the string |
-| `RichText` | the HTML string, without its `data-flux-*` attributes (below) |
+| `RichText` | the HTML string, with `data-flux-*` attribute names neutralised (below) |
 | `Number` | the number |
 | `Switch` | the boolean |
 | `DateTime` | the ISO 8601 string as Webflow gives it |
@@ -3059,9 +3257,9 @@ The field types are the `type` values of Get Collection Details: `Color`, `DateT
 | `MultiReference` | the list of IDs; `[]` stays `[]` |
 | any other type (`ExtFileRef`) | as given |
 
-**Rich text.** Every `data-flux-*` attribute is removed (design appendix §4, pinned by
-`docs/shared/fixtures/connectors/html-attributes.json`), since only the core's own connectors may write them. Images in
-the HTML stay plain URLs. Component instances arrive as `<wf-component>` markup and are written as given. Of code
+**Rich text.** `data-flux-*` attribute names are neutralised, by the rule of section 3.3 ("No forged Flux attributes",
+pinned by `docs/shared/fixtures/connectors/html-attributes.json`), since only the core's own connectors may write them.
+Images in the HTML stay plain URLs. Component instances arrive as `<wf-component>` markup and are written as given. Of code
 blocks the field-types page says: "The API doesn't currently support code blocks in Rich Text fields. Passing code
 blocks will result in an empty string."
 
@@ -3214,7 +3412,7 @@ the "Missing entries" setting applies, and the default leaves the entry, still p
 | `_createdAt`, `_updatedAt` | `created`, `updated` (the reference's schema); else `createdAt`, `updatedAt` (the names in the guide's example) |
 | `_publishedAt` | `publishDate` |
 | `name`, `slug`, `url` | as given |
-| `postBody`, `postSummary` | HTML, without `data-flux-*` attributes (below) |
+| `postBody`, `postSummary` | HTML, with `data-flux-*` attribute names neutralised (below) |
 | `featuredImage` | `{ "id", "url", "alt" }`, or `null` when `featuredImage` is empty or `useFeaturedImage` is `false`. `id` is `hubspot:` and the SHA-256 hex of the URL; `alt` is `featuredImageAltText`, or `null` when empty |
 | `metaDescription`, `htmlTitle` | as given |
 | `blogAuthorId` | as given, or `null` when empty |
@@ -3245,7 +3443,7 @@ The column `type` enum (the v3 tables reference) is `BOOLEAN`, `CODE`, `COMPOSIT
 
 | Type | Value written |
 | --- | --- |
-| `RICHTEXT` | the HTML string, without `data-flux-*` attributes |
+| `RICHTEXT` | the HTML string, with `data-flux-*` attribute names neutralised |
 | `BOOLEAN` | `1` is `true`, `0` is `false` ("Use `0` for unchecked and `1` for checked") |
 | `DATE` | `YYYY-MM-DD`, the UTC date of the number ("a millisecond timestamp set to midnight UTC") |
 | `DATETIME` | the number of milliseconds as ISO 8601 with milliseconds and `Z` |
@@ -3267,9 +3465,9 @@ values. The article capture re-records them.
 gives it. With `properties` configured: exactly those, in that order, whatever else HubSpot adds. Without: the first
 record's property names in its order, then any a later record adds, as they first appear.
 
-**HTML** (`postBody`, `postSummary`, `RICHTEXT`): every attribute whose name starts with `data-flux-` (ASCII
-case-insensitive) is removed, with its value and the whitespace before it, inside any tag, by the rule Odoo's contract
-pins in `docs/shared/fixtures/connectors/html-attributes.json`. Images in the HTML stay plain URLs.
+**HTML** (`postBody`, `postSummary`, `RICHTEXT`): `data-flux-*` attribute names are neutralised, by the rule of
+section 3.3 ("No forged Flux attributes"), which `docs/shared/fixtures/connectors/html-attributes.json` pins. Images in
+the HTML stay plain URLs.
 
 #### 2.25.5 Errors
 
@@ -3889,7 +4087,7 @@ from the server). PostgreSQL has no `base64` `values.json` case, because no driv
 bytes: `cases.json`'s "postgres: a SQL_ASCII database: bytes that aren't UTF-8" runs against a `SQL_ASCII` database in
 the fixture server, and expects the server's error.
 
-### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, Webflow, HubSpot)
+### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, Webflow, HubSpot, Odoo)
 
 Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
 `source.format: "jsonl"`, which the provider form names (section 2.8), so the wizard proposes it.
@@ -4187,6 +4385,29 @@ Where the tables above leave a choice, `docs/shared/fixtures/rich-text/` pins th
   is a link. So `vbscript:`, `JaVaScRiPt:`, and a `javascript:` URL with a space or tab before it keep their text, as
   a relative URL does.
 
+Wave 7's Odoo (section 2.21) writes API records too, with the same metadata keys, and a product's variants as a
+`variants` child array. Two rules hold for every Wave 7 API connector (design appendix §4):
+
+- **No secrets over `http`.** A base URL with the `http` scheme is refused (`BAD_CONFIG`, naming the `https address`
+  it needs) outside development for Odoo, Akeneo, and Drupal with `basic` or `oauth`, before any request, as
+  WooCommerce refuses it for its keys (section 2.20.1). API keys, passwords, tokens and download headers would
+  otherwise travel in clear text. Drupal with `auth: "none"` may use `http`.
+- **No forged Flux attributes.** In HTML written from upstream values (Odoo `html` fields, Drupal `processed`, HubSpot
+  `postBody`, `postSummary` and `RICHTEXT`, Webflow `RichText`, Akeneo WYSIWYG text areas), the names of `data-flux-*`
+  attributes are **neutralised**: every ASCII case-insensitive occurrence of `data-flux-` that comes right after tab,
+  LF, FF, CR, space, `/`, `"` or `'` has its final `-` replaced by `&#45;`. This is the whole rule: nothing is removed
+  and the HTML isn't tokenised.
+  - JavaScript: `html.replace(/(?<=[\t\n\f\r /"'])(data-flux)-/gi, "$1&#45;")`
+  - PHP: `preg_replace('/(?<=[\t\n\f\r \/"\'])(data-flux)-/i', '$1&#45;', $html)`
+
+  Why it is complete: in the HTML tokenizer an attribute name starts only after whitespace, `/` or a closing quote, so
+  its first character always follows one of those eight, in every tokenizer state (raw text, script escapes, foreign
+  content and CDATA included), and an attribute name never decodes a character reference. So no `data-flux-*` attribute
+  reaches a converter. Text and attribute values decode `&#45;` back, so what is shown means what it did; only the
+  literal bytes inside `script`, `style`, comments and CDATA differ, which both converters drop. The inert attribute
+  stays in the HTML. No Wave 7 connector writes a `data-flux-*` attribute itself.
+  `docs/shared/fixtures/connectors/html-attributes.json` pins the bytes.
+
 ## 4. Change detection
 
 A schedule skips an unchanged source, as URL sources do with `ETag`. A run with `force` skips the checks and always
@@ -4202,6 +4423,8 @@ fetches (a SQL kind's watermark check and the Wave 6 check still run, only to st
   the SHA-256 of the bytes is compared with the last fetch's; equal means unchanged too. A server that reports no
   modification time always downloads and relies on the hash. FTP and FTPS take the modification time from the `MLSD`
   listing when the server supports it, else from `MDTM` for each matching file, else the server reports none.
+- **Odoo** (section 2.21.3). Every fetch asks the count and the newest `write_date`; unchanged when both, and the
+  shaping settings, equal `previous.state`'s and the last full fetch is less than 24 hours old.
 - **SQL kinds** (SQL Server, MySQL and MariaDB, PostgreSQL). The query runs on every fetch, unless the watermark check
   below finds nothing changed. The connector computes the SHA-256 of the JSON Lines bytes (lowercase hex) and compares
   it with the last fetch's: equal means unchanged.
@@ -4499,7 +4722,7 @@ the provider gets back as `previous` (absent with `force`, or once its staged fi
 | `at` | the fetch time (`now()`) |
 | `status` | `200`, always (it is the HTTP status for URL sources) |
 | `sha256`, `bytes`, `uploadId` | from `stage`'s result for a changed fetch; `previous`'s for an unchanged one |
-| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"?, "seenAt", "queriedAt" }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3, Google Drive, Dropbox and OneDrive: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). Contentful, Sanity, Strapi and Ghost: the configuration fields, `count`, `updated` and `fullAt` (Contentful also `assetCount` and `assetUpdated`; section 4).WordPress: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` in `rest` mode (section 4.3), `{ "upload", "configHash" }` in `wxr` mode (section 2.18). Shopify and WooCommerce: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` (section 4.3). |
+| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"?, "seenAt", "queriedAt" }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3, Google Drive, Dropbox and OneDrive: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). Contentful, Sanity, Strapi and Ghost: the configuration fields, `count`, `updated` and `fullAt` (Contentful also `assetCount` and `assetUpdated`; section 4).WordPress: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` in `rest` mode (section 4.3), `{ "upload", "configHash" }` in `wxr` mode (section 2.18). Shopify and WooCommerce: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` (section 4.3). Odoo: `{ "url", "database", "resource", "lang", "websiteId", "count", "updated", "fullAt" }` (section 2.21.3). |
 | `etag`, `lastModified`, `records` | not set by connectors (`records` is the core's, kept from `previous`) |
 
 `state` is an optional object of strings and finite numbers; the core stores it, hands it back as `previous.state`,
@@ -4655,6 +4878,8 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   limit. 15 s per request and 120 s per fetch apply as for every API connector (section 6). A converted rich-text field
   over EmDash's 512 KiB HTML limit per field (`MAX_PORTABLE_TEXT_SOURCE_BYTES`) fails that record, not the fetch, as any
   oversized HTML does today.
+- **Odoo** (section 2.21) counts the bytes it writes as the Wave 6 connectors do, with their cap on one answer and,
+  on Workers, `min(maxBytes, bufferBytes)`.
 - **One answer** of a Wave 6 connector (Contentful, Sanity, Strapi, Ghost), and of Shopify and WooCommerce (Wave 5),
   is at most `max(8 MiB, maxBytes)` bytes, and one of its picker requests at most 8 MiB. Past the cap the fetch or the picker is `TOO_LARGE`, naming the host, with
   no further request.
@@ -4697,6 +4922,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   | WordPress (`rest`) | full: 1 licence + 2 DNS + 1 or 2 discovery + 2 + `ceil(n / 100)`; list: the same + `ceil(changed / 100)` + `ceil(confirm / 100)`, the listing taking `ceil(n / 100)` and `confirm` being the previous posts the listing left out (section 4.3, "Confirming"; usually 0) | about 4,200 posts, every run (1 + 2 + 2 + 2 + 42 + 1 = 50 with one batch of changes), since the listing alone needs `ceil(n / 100)`; near that, a run with a post gone needs one more and fails until the next full refresh | the 240 s total and the size limit bind first |
   | WordPress (`wxr`) | 1 licence: the upload is read from the site's storage | any size within the upload limit | the same |
   | Shopify (products) | full: 1 licence + `ceil(n / 5)` + the follow-ups (one per 100 variants past 10, one each for media past 10 and collections past 10); list: 1 licence + `ceil(n / 250)` + `ceil(changed / 5)` + their follow-ups; no DNS, since Shopify uses the plain fetch (section 2.19.8) | about 240 simple products on a full fetch (1 + 49 = 50 allows 245 with no follow-up); a list fetch with few changes, about 10,000 | the 240 s total and Shopify's bucket bind first (section 2.19.5) |
+  | Odoo (products, JSON-2) | 1 licence + 2 DNS + 1 version + 1 `fields_get` + 2 check + `floor(n / 100) + 1` pages + the related reads (section 2.21.3); JSON-RPC 2 more | about 3,800 products without categories, gallery images or variant attributes (the variants' read is one request per 1,000 IDs, and so is each other related read) | the 120 s total and the size limit bind first |
   | WooCommerce (products) | full: 1 licence + 2 DNS + 1 or 2 discovery + `ceil(n / 100)` + one per page of each variable product's variations; list: the same discovery + `ceil(n / 100)` + `ceil(changed / 100)` + `ceil(left out / 100)` (section 4.3, "Confirming") + the variation pages of the changed and confirmed variable products | about 4,500 simple products (1 + 2 + 2 + 45 = 50), or about 45 variable ones of up to 100 variations each (1 + 2 + 1 + 1 + 45 = 50 with one discovery request, 44 with two) | the 240 s total binds first (section 2.20.4) |
   | Webflow | 1 licence + 1 check + 1 schema + `floor(n / 100) + 1` item pages, at least 1 s apart | 4,699 items (1 + 1 + 1 + 47 = 50) | about 23,000 items: the 240 s total binds first |
   | HubSpot (`blog`) | 1 licence + 1 check + `ceil(authors / 100)` + `ceil(tags / 100)` + `ceil(n / 20)` (at least 1 each) | about 900 posts | the 120 s total and the size limit bind first |
@@ -4807,6 +5033,8 @@ Wave 5's Shopify and WooCommerce (sections 2.19 and 2.20) add no code either. `Q
 GraphQL errors, as for the GraphQL connector, and `AUTH_FAILED` a frozen, locked or refused Shopify store. A
 WooCommerce key over `http` and a Shopify custom domain are `BAD_CONFIG`; the WooCommerce consumer secret is withheld
 from every message as stored secrets are.
+
+Wave 7's Odoo adds no code either: section 2.21.6 maps its answers.
 
 How each engine's failures map:
 
@@ -5324,6 +5552,12 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   - **Any throw from `hints`** is a body the receiver can't read: the receiver ships in Pro and the catch is in the
     core, so neither side depends on the other's error class.
   - **The answers' bodies, the marks' results and the exact limits** are section 11.7's.
+- **D58 Odoo: published records only (Wave 7 D6, 2026-12-29).** Unpublished records' images need Odoo's session cookie,
+  not a header the core can send, so the connector reads only published records. Their image URLs are public and need
+  no core change (section 2.21.4, with the anonymous answers recorded for each image kind).
+- **D59 An Odoo image's identity includes `write_date` (Wave 7 D7, 2026-12-29).** The image URL doesn't change when the
+  image does, and reading `ir.attachment` checksums may be refused to an integration user. So an edit to a record
+  downloads its images once more, and the docs say so.
 - **D62 Webflow (Wave 7 Task 16, 2026-12-29).** Section 2.23, from the design appendix §4.3:
   - **One request a second on every plan.** Starter and Basic allow 60 a minute, the other plans 120, and no request
     says which plan a site is on.

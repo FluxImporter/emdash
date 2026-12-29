@@ -1,0 +1,579 @@
+{
+	"config": {
+		"url": "https://odoo.example.com",
+		"database": "flux",
+		"login": "admin",
+		"resource": "events"
+	},
+	"secrets": {
+		"apiKey": "test-odoo-key"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "odoo.example.com",
+			"path": "/web/version",
+			"query": [],
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "text/html;charset=utf-8"
+				},
+				"body": "<!DOCTYPE html><html><head><title>Page Not Found</title></head><body></body></html>"
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "common",
+					"method": "version",
+					"args": []
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": {
+						"server_version": "18.0-20261203",
+						"server_version_info": [
+							18,
+							0,
+							0,
+							"final",
+							0,
+							""
+						],
+						"server_serie": "18.0",
+						"protocol_version": 1
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "common",
+					"method": "authenticate",
+					"args": [
+						"flux",
+						"admin",
+						"test-odoo-key",
+						{}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": 2
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"event.event",
+						"fields_get",
+						[],
+						{
+							"attributes": [
+								"type",
+								"relation"
+							]
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": {
+						"name": {
+							"type": "char"
+						},
+						"subtitle": {
+							"type": "char"
+						},
+						"description": {
+							"type": "html"
+						},
+						"date_begin": {
+							"type": "datetime"
+						},
+						"date_end": {
+							"type": "datetime"
+						},
+						"date_tz": {
+							"type": "selection"
+						},
+						"address_id": {
+							"relation": "res.partner",
+							"type": "many2one"
+						},
+						"tag_ids": {
+							"relation": "event.tag",
+							"type": "many2many"
+						},
+						"website_url": {
+							"type": "char"
+						},
+						"create_date": {
+							"type": "datetime"
+						},
+						"write_date": {
+							"type": "datetime"
+						},
+						"id": {
+							"type": "integer"
+						},
+						"display_name": {
+							"type": "char"
+						},
+						"is_published": {
+							"type": "boolean"
+						},
+						"website_published": {
+							"type": "boolean"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"event.event",
+						"search_count",
+						[],
+						{
+							"domain": [
+								[
+									"is_published",
+									"=",
+									true
+								]
+							]
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": 3
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"event.event",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"is_published",
+									"=",
+									true
+								]
+							],
+							"fields": [
+								"write_date"
+							],
+							"limit": 1,
+							"order": "write_date desc"
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 1,
+							"write_date": "2026-11-20 09:53:26"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"event.event",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"is_published",
+									"=",
+									true
+								]
+							],
+							"fields": [
+								"name",
+								"subtitle",
+								"description",
+								"date_begin",
+								"date_end",
+								"date_tz",
+								"address_id",
+								"tag_ids",
+								"website_url",
+								"create_date",
+								"write_date"
+							],
+							"limit": 100,
+							"order": "id asc",
+							"context": {
+								"bin_size": true
+							}
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 1,
+							"name": "Design Fair Los Angeles",
+							"subtitle": "Get Inspired • Stay Connected • Have Fun",
+							"description": "<div class=\"oe_structure\">\n                <h5>Join us for this 3-day Event</h5>\n                <p class=\"lead mb-3\">Every year we invite our community, partners and end-users to come and meet us! It's the ideal event to get together and present new features, roadmap of future versions, achievements of the software, workshops, training sessions, etc....</p>\n                <p class=\"mb-3\">This event is also an opportunity to showcase our partners' case studies, methodology or developments. Be there and see directly from the source the features of the version 12!\n                </p>\n                <div class=\"text-bg-light border-start border-2 border-secondary p-3\">\n                    <p class=\"mb-0\"><i class=\"fa fa-info-circle me-2\"></i>This event and all the conferences are in <b>English</b>!</p>\n                </div>\n                <h5 class=\"mb-2\">What's new?</h5>\n                <ul class=\"mb-5\">\n                    <li class=\"mb-2\"><b>The Design Fair is preceded by 2 days of Training Sessions for experts!</b><br> We propose 3 different training sessions, 2 days each.</li>\n                    <li class=\"mb-2\"><b>The whole event is open to all public!</b> <br>We ask a participation fee of 49.50€ for the costs for the 3 days (coffee breaks, catering, drinks and a surprising concert and beer party).<br> For those who don't want to contribute, there is a free ticket, therefore, catering and access to evening events aren't included.</li>\n                    <li class=\"mb-2\"><b>The plenary sessions in the morning will be shorter</b> and we will give more time for thematical meetings, conferences, workshops and tutorial sessions in the afternoon.</li>\n                </ul>\n                <h5 class=\"mb-2\">Program</h5>\n                <p>Conferences, workshops and trainings will be organized in 6 rooms:</p>\n                <ul class=\"mb-5\">\n                    <li><b>Technical Rooms</b> - One dedicated to advanced Odoo developers, one for new developers.</li>\n                    <li><b>Technical Rooms</b> - One dedicated to advanced Odoo developers, one for new developers.</li>\n                    <li><b>Business Room</b> - To discuss implementation methodologies, best sales practices, etc.</li>\n                    <li><b>Workshop Room</b> - Mainly for developers.</li>\n                </ul>\n                <div class=\"rounded-end border-start border-secondary p-3 mb-3\" style=\"border-start-width: 3px !important;\">\n                    <p class=\"mb-0\"><em>If you wish to make a presentation, please send your topic proposal as soon as possible for approval to Mr. Famke Jenssens at ngh (a) yourcompany (dot) com. The presentations should be, for example, a presentation of a community module, a case study, methodology feedback, technical, etc. Each presentation must be in English.</em></p>\n                </div>\n                <p class=\"mb-3\">For any additional information, please contact us at <a href=\"mailto:events@example.com\">events@example.com</a>.</p>\n                <div class=\"text-bg-light border-start border-2 border-secondary p-3\">\n                    <p class=\"mb-0\">OpenElec Applications reserves the right to cancel, re-name or re-locate the event or change the dates on which it is held.</p>\n                </div>\n            </div>\n        ",
+							"date_begin": "2027-01-08 08:00:00",
+							"date_end": "2027-01-12 18:00:00",
+							"date_tz": "America/Los_Angeles",
+							"address_id": [
+								44,
+								"Los Angeles Convention Center"
+							],
+							"tag_ids": [
+								5,
+								1
+							],
+							"website_url": "/event/design-fair-los-angeles-1",
+							"create_date": "2026-11-20 09:53:04",
+							"write_date": "2026-11-20 09:53:26"
+						},
+						{
+							"id": 2,
+							"name": "Great Reno Ballon Race",
+							"subtitle": "The Great Reno Balloon Race is the world's largest free hot-air ballooning event.",
+							"description": "<div class=\"oe_structure\">\n                <h5>Join us for the greatest ballon race of all times!</h5>\n                <p class=\"lead mb-3\">The best aeronauts of the world will gather on this event to offer you the most spectacular show.</p>\n                <p class=\"lead mb-3\">Around one hundred ballons will simultaneously take flight and turn the sky into a beautiful canvas of colours.</p>\n                <p class=\"lead mb-3\">This is the perfect place for spending a nice day with your family, we guarantee you will be leaving with beautiful everlasting memories!</p>\n                <p class=\"mb-3\">For any additional information, please contact us at <a href=\"mailto:events@example.com\">events@example.com</a>.</p>\n                <div class=\"text-bg-light border-start border-2 border-secondary p-3\">\n                    <p class=\"mb-1\">We reserve the right to cancel, re-name or re-locate the event or change the dates on which it is held in case the weather fails us.</p>\n                    <p class=\"mb0\">The safety of our attendees and our aeronauts comes first!</p>\n                </div>\n            </div>\n        ",
+							"date_begin": "2027-04-08 20:15:00",
+							"date_end": "2027-04-09 00:30:00",
+							"date_tz": "America/Los_Angeles",
+							"address_id": [
+								42,
+								"Reno Airfield"
+							],
+							"tag_ids": [
+								7,
+								4
+							],
+							"website_url": "/event/great-reno-ballon-race-2",
+							"create_date": "2026-11-20 09:53:04",
+							"write_date": "2026-11-20 09:53:26"
+						},
+						{
+							"id": 8,
+							"name": "OpenWood Collection Online Reveal",
+							"subtitle": "Our newest collection will be revealed online! Interact with us on our live streams!",
+							"description": "<div class=\"oe_structure\">\n    <h5>The finest OpenWood furnitures are coming to your house in a brand new collection</h5>\n    <p>\n        And this time, we go fully ONLINE! Meet us in our live streams from the comfort of your house.<br>\n        Special discount codes will be handed out during the various streams, make sure to be there on time.\n    </p>\n    <p class=\"mb-3\">For any additional information, please contact us at <a href=\"mailto:events@openwood.example.com\">events@penwood.example.com</a>.</p>\n    <div class=\"text-bg-light border-start border-2 border-secondary p-3\">\n        <p class=\"mb-1\">This event is fully online and FREE, if you have paid for tickets, you should get a refund.<br>\n        It will require a good Internet connection to get the best video quality.</p>\n    </div>\n</div>\n        ",
+							"date_begin": "2026-12-28 05:00:00",
+							"date_end": "2026-12-30 15:00:00",
+							"date_tz": "Europe/Brussels",
+							"address_id": false,
+							"tag_ids": [
+								8
+							],
+							"website_url": "/event/openwood-collection-online-reveal-8",
+							"create_date": "2026-11-20 09:53:04",
+							"write_date": "2026-11-20 09:53:26"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"event.tag",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"id",
+									"in",
+									[
+										1,
+										4,
+										5,
+										7,
+										8
+									]
+								]
+							],
+							"fields": [
+								"name"
+							],
+							"context": {
+								"bin_size": true
+							}
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 5,
+							"name": "Culture"
+						},
+						{
+							"id": 7,
+							"name": "Sport"
+						},
+						{
+							"id": 8,
+							"name": "Online"
+						},
+						{
+							"id": 1,
+							"name": "5-10"
+						},
+						{
+							"id": 4,
+							"name": "18+"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"res.partner",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"id",
+									"in",
+									[
+										42,
+										44
+									]
+								]
+							],
+							"fields": [
+								"name",
+								"street",
+								"city",
+								"zip",
+								"country_id"
+							],
+							"context": {
+								"bin_size": true
+							}
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 44,
+							"name": "Los Angeles Convention Center",
+							"street": "1201 S Figueroa St",
+							"city": "Los Angeles",
+							"zip": "90015",
+							"country_id": [
+								233,
+								"United States"
+							]
+						},
+						{
+							"id": 42,
+							"name": "Reno Airfield",
+							"street": "1235 Columbia Hill Rd",
+							"city": "Reno",
+							"zip": "89508",
+							"country_id": [
+								233,
+								"United States"
+							]
+						}
+					]
+				}
+			}
+		}
+	]
+}

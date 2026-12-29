@@ -1,0 +1,16 @@
+{
+	"items": [
+		{
+			"value": 1,
+			"label": "My Website"
+		},
+		{
+			"value": 2,
+			"label": "My Website 2"
+		},
+		{
+			"value": 3,
+			"label": "Outlet"
+		}
+	]
+}

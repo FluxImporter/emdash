@@ -1,0 +1,330 @@
+{
+	"config": {
+		"url": "https://odoo.example.com",
+		"database": "flux",
+		"login": "admin"
+	},
+	"secrets": {
+		"apiKey": "test-odoo-key"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "odoo.example.com",
+			"path": "/web/version",
+			"query": [],
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "text/html;charset=utf-8"
+				},
+				"body": "<!DOCTYPE html><html><head><title>Page Not Found</title></head><body></body></html>"
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "common",
+					"method": "version",
+					"args": []
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": {
+						"server_version": "saas~18.4",
+						"server_version_info": [
+							"saas~18",
+							4,
+							0,
+							"final",
+							0,
+							""
+						],
+						"server_serie": "saas~18.4",
+						"protocol_version": 1
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "common",
+					"method": "authenticate",
+					"args": [
+						"flux",
+						"admin",
+						"test-odoo-key",
+						{}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": 2
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.template",
+						"fields_get",
+						[],
+						{
+							"attributes": [
+								"type",
+								"relation"
+							]
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": {
+						"name": {
+							"type": "char"
+						},
+						"create_date": {
+							"type": "datetime"
+						},
+						"write_date": {
+							"type": "datetime"
+						},
+						"id": {
+							"type": "integer"
+						},
+						"is_published": {
+							"type": "boolean"
+						},
+						"website_published": {
+							"type": "boolean"
+						}
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.template",
+						"search_count",
+						[],
+						{
+							"domain": [
+								[
+									"is_published",
+									"=",
+									true
+								]
+							]
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": 1
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.template",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"is_published",
+									"=",
+									true
+								]
+							],
+							"fields": [
+								"write_date"
+							],
+							"limit": 1,
+							"order": "write_date desc"
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 9,
+							"write_date": "2026-11-20 10:35:20"
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/jsonrpc",
+			"query": [],
+			"headers": {
+				"content-type": "application/json"
+			},
+			"body": {
+				"jsonrpc": "2.0",
+				"method": "call",
+				"params": {
+					"service": "object",
+					"method": "execute_kw",
+					"args": [
+						"flux",
+						2,
+						"test-odoo-key",
+						"product.template",
+						"search_read",
+						[],
+						{
+							"domain": [
+								[
+									"is_published",
+									"=",
+									true
+								]
+							],
+							"fields": [
+								"name",
+								"create_date",
+								"write_date"
+							],
+							"limit": 100,
+							"order": "id asc",
+							"context": {
+								"bin_size": true
+							}
+						}
+					]
+				},
+				"id": 1
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"jsonrpc": "2.0",
+					"id": 1,
+					"result": [
+						{
+							"id": 9,
+							"name": "Customizable Desk",
+							"create_date": "2026-11-20 10:34:23",
+							"write_date": "2026-11-20 10:35:20"
+						}
+					]
+				}
+			}
+		}
+	]
+}

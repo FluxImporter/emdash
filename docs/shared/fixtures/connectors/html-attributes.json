@@ -1,0 +1,137 @@
+[
+	{
+		"name": "double-quoted",
+		"html": "<img src=\"a.jpg\" data-flux-attachment-id=\"odoo:abc\">",
+		"expected": "<img src=\"a.jpg\" data-flux&#45;attachment-id=\"odoo:abc\">"
+	},
+	{
+		"name": "single-quoted",
+		"html": "<img data-flux-attachment-id='odoo:abc' src='a.jpg'>",
+		"expected": "<img data-flux&#45;attachment-id='odoo:abc' src='a.jpg'>"
+	},
+	{
+		"name": "unquoted",
+		"html": "<img src=a.jpg data-flux-attachment-id=odoo:abc alt=x>",
+		"expected": "<img src=a.jpg data-flux&#45;attachment-id=odoo:abc alt=x>"
+	},
+	{
+		"name": "upper-case-name",
+		"html": "<img DATA-FLUX-ATTACHMENT-REF=\"r\" Data-Flux-Attachment-Id=\"i\" SRC=\"a.jpg\">",
+		"expected": "<img DATA-FLUX&#45;ATTACHMENT-REF=\"r\" Data-Flux&#45;Attachment-Id=\"i\" SRC=\"a.jpg\">"
+	},
+	{
+		"name": "several-per-tag",
+		"html": "<img data-flux-attachment-id=\"i\" data-flux-attachment-ref=\"r\" src=\"a.jpg\" data-flux-attachment-auth=\"source\"/><p data-flux-x=\"1\">a</p>",
+		"expected": "<img data-flux&#45;attachment-id=\"i\" data-flux&#45;attachment-ref=\"r\" src=\"a.jpg\" data-flux&#45;attachment-auth=\"source\"/><p data-flux&#45;x=\"1\">a</p>"
+	},
+	{
+		"name": "without-a-value",
+		"html": "<div data-flux-raw data-flux-x class=\"a\">t</div>",
+		"expected": "<div data-flux&#45;raw data-flux&#45;x class=\"a\">t</div>"
+	},
+	{
+		"name": "whitespace-before-and-around-the-equals-sign",
+		"html": "<img\n\t data-flux-attachment-id = \"i\"\r\n src=\"a.jpg\">",
+		"expected": "<img\n\t data-flux&#45;attachment-id = \"i\"\r\n src=\"a.jpg\">"
+	},
+	{
+		"name": "quoted-value-with-a-greater-than-sign",
+		"html": "<p data-flux-x=\"a>b\" title=\"c\">t</p>",
+		"expected": "<p data-flux&#45;x=\"a>b\" title=\"c\">t</p>"
+	},
+	{
+		"name": "no-whitespace-before",
+		"html": "<img src=\"a.jpg\"data-flux-attachment-id=\"i\">",
+		"expected": "<img src=\"a.jpg\"data-flux&#45;attachment-id=\"i\">"
+	},
+	{
+		"name": "no-whitespace-after",
+		"html": "<img data-flux-attachment-id=\"i\"src=\"a.jpg\">",
+		"expected": "<img data-flux&#45;attachment-id=\"i\"src=\"a.jpg\">"
+	},
+	{
+		"name": "slash-before",
+		"html": "<img/data-flux-attachment-id=i src=a.jpg>",
+		"expected": "<img/data-flux&#45;attachment-id=i src=a.jpg>"
+	},
+	{
+		"name": "end-tag",
+		"html": "<p>a</p data-flux-x=\"1\">",
+		"expected": "<p>a</p data-flux&#45;x=\"1\">"
+	},
+	{
+		"name": "text-after-a-space",
+		"html": "<p>Write data-flux-attachment-id=\"i\" in a template, or 2 < 3 data-flux-x=\"1\".</p>",
+		"expected": "<p>Write data-flux&#45;attachment-id=\"i\" in a template, or 2 < 3 data-flux&#45;x=\"1\".</p>"
+	},
+	{
+		"name": "inside-another-attributes-value",
+		"html": "<a title=\" data-flux-x='1'\" href='x?q=\" data-flux-y=2'>t</a>",
+		"expected": "<a title=\" data-flux&#45;x='1'\" href='x?q=\" data-flux&#45;y=2'>t</a>"
+	},
+	{
+		"name": "other-names-left-alone",
+		"html": "<div data-fluxx-a=\"1\" data-flux=\"2\" x-data-flux-a=\"3\" data-id=\"4\">t</div>",
+		"expected": "<div data-fluxx-a=\"1\" data-flux=\"2\" x-data-flux-a=\"3\" data-id=\"4\">t</div>"
+	},
+	{
+		"name": "inside-a-comment-and-the-tag-after-it",
+		"html": "<!-- <a data-flux-x=\"1\" title=\" --><img data-flux-attachment-id=\"i\" src=\"a.jpg\">",
+		"expected": "<!-- <a data-flux&#45;x=\"1\" title=\" --><img data-flux&#45;attachment-id=\"i\" src=\"a.jpg\">"
+	},
+	{
+		"name": "comment-opened-inside-a-textarea",
+		"html": "<textarea><!--</textarea><img data-flux-attachment-id=\"i\" src=\"a.jpg\">",
+		"expected": "<textarea><!--</textarea><img data-flux&#45;attachment-id=\"i\" src=\"a.jpg\">"
+	},
+	{
+		"name": "inside-a-raw-text-element",
+		"html": "<style><img data-flux-attachment-id=\"i\"></style><p>t</p>",
+		"expected": "<style><img data-flux&#45;attachment-id=\"i\"></style><p>t</p>"
+	},
+	{
+		"name": "unterminated-tag",
+		"html": "<p>a</p><img data-flux-attachment-id=\"i\" src=\"a.jpg",
+		"expected": "<p>a</p><img data-flux&#45;attachment-id=\"i\" src=\"a.jpg"
+	},
+	{
+		"name": "form-feed-before",
+		"html": "<img\fdata-flux-attachment-id=\"i\" src=\"a.jpg\">",
+		"expected": "<img\fdata-flux&#45;attachment-id=\"i\" src=\"a.jpg\">"
+	},
+	{
+		"name": "slash-before-without-whitespace",
+		"html": "<img src=a.jpg /data-flux-attachment-ref=r>",
+		"expected": "<img src=a.jpg /data-flux&#45;attachment-ref=r>"
+	},
+	{
+		"name": "directly-after-a-double-quote",
+		"html": "<img src=\"a.jpg\"data-flux-attachment-auth=\"source\">",
+		"expected": "<img src=\"a.jpg\"data-flux&#45;attachment-auth=\"source\">"
+	},
+	{
+		"name": "directly-after-a-single-quote",
+		"html": "<img src='a.jpg'data-flux-attachment-auth=source>",
+		"expected": "<img src='a.jpg'data-flux&#45;attachment-auth=source>"
+	},
+	{
+		"name": "svg-style-closing-inside-a-quoted-value",
+		"html": "<svg><style><a title=\"</style><b title='\"><img data-flux-attachment-id=x src=a.jpg>'>",
+		"expected": "<svg><style><a title=\"</style><b title='\"><img data-flux&#45;attachment-id=x src=a.jpg>'>"
+	},
+	{
+		"name": "script-double-escaped",
+		"html": "<script><!--<script></script><b title='</script><img data-flux-attachment-id=x src=a.jpg>'>",
+		"expected": "<script><!--<script></script><b title='</script><img data-flux&#45;attachment-id=x src=a.jpg>'>"
+	},
+	{
+		"name": "cdata-in-svg",
+		"html": "<svg><![CDATA[a>b<!--]]><img data-flux-attachment-id=x src=a.jpg>",
+		"expected": "<svg><![CDATA[a>b<!--]]><img data-flux&#45;attachment-id=x src=a.jpg>"
+	},
+	{
+		"name": "after-a-letter-left-alone",
+		"html": "<p>xdata-flux-a (data-flux-b) =data-flux-c</p>",
+		"expected": "<p>xdata-flux-a (data-flux-b) =data-flux-c</p>"
+	}
+]
