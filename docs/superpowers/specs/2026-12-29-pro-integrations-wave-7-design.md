@@ -45,7 +45,7 @@ builder would otherwise have to make are listed in section 15, "Calls made".
 | --- | --- | --- |
 | API records: JSON Lines, every key on every record, typed values, attachment objects, linked records as IDs | Odoo, Akeneo, Webflow, Drupal and HubSpot output | `connectors.md` §3.3; Wave 1 §3 |
 | Attachment objects in `image` and `file`, keyed by `id`; `expiresAt`/`refresh` and `refreshAttachment` | The new `auth` key sits beside them | `template-format.md` §12.2; Wave 3 §3.4; `connectors.md` D16 |
-| `data-flux-attachment-*` on `<img>` in HTML | The core reads them; Wave 7 connectors write none in HTML and strip any that arrive from upstream (section 4) | `template-format.md` §12.2 |
+| `data-flux-attachment-*` on `<img>` in HTML | The core reads them; Wave 7 connectors write none in HTML and neutralise any that arrive from upstream (section 4) | `template-format.md` §12.2 |
 | Wave 6's metadata keys (`_id`, `_type`, `_locale`, `_createdAt`, `_updatedAt`, `_publishedAt`) and the count-plus-newest change check with a 24-hour full fetch | Odoo, Akeneo, Webflow, Drupal, HubSpot | `connectors.md` §3.3, §4, D36; Wave 6 §4.5 |
 | Pinned-host `apiClient`, `ApiDeadline`, `jsonlRecords`, `replay`, `quoteSafely`; WordPress `ApiHttp`, `HostGuard`, `JsonlWriter`, `Backoff`, `StepClock` | Webflow, HubSpot, Google Drive, Dropbox, OneDrive | Wave 1 Tasks 8 and 15 |
 | The core's guarded fetch (`ProviderContext.fetch`, `guardedFetch`), Pro's `openClient` / WordPress `OpenHttp` | Odoo, Akeneo and Drupal base URLs, OneDrive's download URL | Wave 3 §3.1; `connectors.md` D15 |
@@ -235,7 +235,7 @@ two DNS lookups from its own subrequest budget, as its downloads do.
   already see a URL source's credential header. Flux Importer can't hide a request's headers from code running in the
   same WordPress; the docs say so.
 - **Forged attributes.** Every connector that passes upstream HTML through (Odoo, Drupal, HubSpot, Webflow, Akeneo)
-  removes incoming `data-flux-*` attributes from it (section 4), so a source editor can't forge an attachment `id`
+  neutralises incoming `data-flux-*` attribute names in it (section 4), so a source editor can't forge an attachment `id`
   (and reuse another record's media) or an `auth` marker. Even a forged marker could only send the source's own
   header to the source's own origin.
 
@@ -305,12 +305,22 @@ Two more rules for every connector of this section:
   Akeneo, and Drupal with `basic` or `oauth`, as WooCommerce refuses it for its keys (`connectors.md` §2.20.1). API keys,
   passwords, tokens and download headers would otherwise travel in clear text. Drupal with `auth: "none"` may use
   `http`.
-- **No forged Flux attributes.** HTML written from upstream values (Odoo `html` fields, Drupal `processed`, HubSpot
-  `postBody`/`postSummary`/`RICHTEXT`, Webflow `RichText`, Akeneo WYSIWYG text areas) has every attribute whose name
-  starts with `data-flux-` (ASCII case-insensitive) removed, with its value and the whitespace before it, inside any
-  tag. The exact bytes are pinned by `docs/shared/fixtures/connectors/html-attributes.json` (Odoo's contract task) and
-  shared by all five connectors. No Wave 7 connector writes a `data-flux-*` attribute itself: their images arrive as
-  attachment objects in fields, and images inline in HTML stay plain URLs.
+- **No forged Flux attributes.** In HTML written from upstream values (Odoo `html` fields, Drupal `processed`, HubSpot
+  `postBody`, `postSummary` and `RICHTEXT`, Webflow `RichText`, Akeneo WYSIWYG text areas), the names of `data-flux-*`
+  attributes are **neutralised**: every ASCII case-insensitive occurrence of `data-flux-` that comes right after tab,
+  LF, FF, CR, space, `/`, `"` or `'` has its final `-` replaced by `&#45;`. This is the whole rule: nothing is removed
+  and the HTML isn't tokenised.
+  - JavaScript: `html.replace(/(?<=[\t\n\f\r /"'])(data-flux)-/gi, "$1&#45;")`
+  - PHP: `preg_replace('/(?<=[\t\n\f\r \/"\'])(data-flux)-/i', '$1&#45;', $html)`
+
+  Why it is complete: in the HTML tokenizer an attribute name starts only after whitespace, `/` or a closing quote, so
+  its first character always follows one of those eight, in every tokenizer state (raw text, script escapes, foreign
+  content and CDATA included), and an attribute name never decodes a character reference. So no `data-flux-*` attribute
+  reaches a converter. Text and attribute values decode `&#45;` back, so what is shown means what it did; only the
+  literal bytes inside `script`, `style`, comments and CDATA differ, which both converters drop. The inert attribute
+  stays in the HTML. No Wave 7 connector writes a `data-flux-*` attribute itself.
+  `docs/shared/fixtures/connectors/html-attributes.json` (Odoo's contract task) pins the bytes, shared by all five
+  connectors, whose inline images stay plain URLs.
 
 ### 4.1 Odoo (`odoo`)
 
@@ -1052,7 +1062,7 @@ two DNS lookups and the licence check to them (section 3.4 step 7).
 
 | Connector | Requests for `n` records | Workers Free | Workers Paid |
 | --- | --- | --- | --- |
-| Odoo `products` (JSON-2) | 1 + 2 DNS + 1 version + 2 check + 1 `fields_get` + `ceil(n / 100)` + related reads | about 4,000 products without variants (R-ERP §2.4) | the 120 s total and the size limit bind first |
+| Odoo `products` (JSON-2) | 1 + 2 DNS + 1 version + 2 check + 1 `fields_get` + `ceil(n / 100)` + related reads | about 3,800 products (JSON-RPC, and Odoo 16 to 18's extra version request, take 2 more requests; `connectors.md` §2.21.7) | the 120 s total and the size limit bind first |
 | Akeneo | 1 + 2 DNS + 1 token + 2 check (sharing the token) + 1 channel + attribute and category pages + `ceil(models / 100)` + `ceil(products / 100)` | about 3,800 products and models (R-ERP §4.4) | as above |
 | Webflow | 1 + 1 check + 1 schema + `floor(n / 100) + 1`, paced 1 a second | 4,699 items | 240 s at 1 a second: about 23,000 items |
 | Drupal | 1 + 2 DNS + 1 check + 1 (page 1 again with the derived `include`) + `ceil(n / 50)` | about 2,200 entities, fewer when access thins pages | the time and size limits |
@@ -1296,7 +1306,7 @@ nor the research. Each can be overruled by the owner.
 15. **Three spikes only**: S2 done; S1 and S3 live and deferred to article capture; every train works whatever they
     find.
 16. **No secrets over `http`** (Odoo, Akeneo, Drupal with credentials) outside development, and **no forged
-    `data-flux-*` attributes** in upstream HTML.
+    `data-flux-*` attributes** in upstream HTML (names neutralised, section 4).
 17. **Fixed numbering** so trains don't collide: `connectors.md` §2.21 Odoo, §2.22 Akeneo, §2.23 Webflow, §2.24 Drupal,
     §2.25 HubSpot, §2.26 Oracle, §2.27 Google Drive, §2.28 Dropbox, §2.29 OneDrive, §3.6 authenticated downloads;
     decisions D55-D57 (shared piece), D58-D59 (Odoo), D60-D61 (Akeneo), D62 (Webflow), D63-D64 (Drupal), D65-D66

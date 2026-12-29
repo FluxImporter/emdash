@@ -22,5 +22,9 @@
 	{
 		"preset": "hubspot",
 		"error": "PRESET_NO_MATCH"
+	},
+	{
+		"preset": "odoo",
+		"error": "PRESET_NO_MATCH"
 	}
 ]

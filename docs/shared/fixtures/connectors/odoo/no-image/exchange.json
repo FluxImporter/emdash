@@ -1,0 +1,249 @@
+{
+	"config": {
+		"url": "https://odoo.example.com"
+	},
+	"secrets": {
+		"apiKey": "test-odoo-key"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "odoo.example.com",
+			"path": "/web/version",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"version_info": [
+						19,
+						0,
+						0,
+						"final",
+						0,
+						""
+					],
+					"version": "19.0-20261203"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/fields_get",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"attributes": [
+					"type",
+					"relation"
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"name": {
+						"type": "char"
+					},
+					"product_template_image_ids": {
+						"relation": "product.image",
+						"type": "one2many"
+					},
+					"image_1920": {
+						"type": "binary"
+					},
+					"product_variant_ids": {
+						"relation": "product.product",
+						"type": "one2many"
+					},
+					"create_date": {
+						"type": "datetime"
+					},
+					"write_date": {
+						"type": "datetime"
+					},
+					"id": {
+						"type": "integer"
+					},
+					"is_published": {
+						"type": "boolean"
+					},
+					"website_published": {
+						"type": "boolean"
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_count",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": 1
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				],
+				"fields": [
+					"write_date"
+				],
+				"limit": 1,
+				"order": "write_date desc"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 43,
+						"write_date": "2026-11-20 09:53:37"
+					}
+				]
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				],
+				"fields": [
+					"name",
+					"product_template_image_ids",
+					"image_1920",
+					"product_variant_ids",
+					"create_date",
+					"write_date"
+				],
+				"limit": 100,
+				"order": "id asc",
+				"context": {
+					"bin_size": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 43,
+						"name": "Recording item without an image",
+						"product_template_image_ids": [],
+						"image_1920": false,
+						"product_variant_ids": [
+							64
+						],
+						"create_date": "2026-11-20 09:53:37",
+						"write_date": "2026-11-20 09:53:37"
+					}
+				]
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.product/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"id",
+						"in",
+						[
+							64
+						]
+					]
+				],
+				"fields": [
+					"default_code",
+					"barcode",
+					"lst_price",
+					"product_template_attribute_value_ids",
+					"image_variant_1920",
+					"write_date"
+				],
+				"context": {
+					"bin_size": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 64,
+						"default_code": false,
+						"barcode": false,
+						"lst_price": 5,
+						"product_template_attribute_value_ids": [],
+						"image_variant_1920": false,
+						"write_date": "2026-11-20 09:53:37"
+					}
+				]
+			}
+		}
+	]
+}

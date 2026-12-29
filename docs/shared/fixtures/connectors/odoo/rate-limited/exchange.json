@@ -1,0 +1,215 @@
+{
+	"config": {
+		"url": "https://odoo.example.com"
+	},
+	"secrets": {
+		"apiKey": "test-odoo-key"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "odoo.example.com",
+			"path": "/web/version",
+			"query": [],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"version_info": [
+						19,
+						0,
+						0,
+						"final",
+						0,
+						""
+					],
+					"version": "19.0-20261203"
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/fields_get",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"attributes": [
+					"type",
+					"relation"
+				]
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "text/plain; charset=utf-8",
+					"retry-after": "2"
+				},
+				"body": "Too Many Requests"
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/fields_get",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"attributes": [
+					"type",
+					"relation"
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": {
+					"name": {
+						"type": "char"
+					},
+					"create_date": {
+						"type": "datetime"
+					},
+					"write_date": {
+						"type": "datetime"
+					},
+					"id": {
+						"type": "integer"
+					},
+					"is_published": {
+						"type": "boolean"
+					},
+					"website_published": {
+						"type": "boolean"
+					}
+				}
+			},
+			"wait": {
+				"min": 2000,
+				"max": 2000
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_count",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				]
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": 2
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				],
+				"fields": [
+					"write_date"
+				],
+				"limit": 1,
+				"order": "write_date desc"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 2,
+						"write_date": "2026-11-20 09:00:00"
+					}
+				]
+			}
+		},
+		{
+			"method": "POST",
+			"host": "odoo.example.com",
+			"path": "/json/2/product.template/search_read",
+			"query": [],
+			"headers": {
+				"authorization": "bearer test-odoo-key",
+				"content-type": "application/json"
+			},
+			"body": {
+				"domain": [
+					[
+						"is_published",
+						"=",
+						true
+					]
+				],
+				"fields": [
+					"name",
+					"create_date",
+					"write_date"
+				],
+				"limit": 100,
+				"order": "id asc",
+				"context": {
+					"bin_size": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=utf-8"
+				},
+				"body": [
+					{
+						"id": 1,
+						"name": "Item 1",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					},
+					{
+						"id": 2,
+						"name": "Item 2",
+						"create_date": "2026-11-20 08:00:00",
+						"write_date": "2026-11-20 09:00:00"
+					}
+				]
+			}
+		}
+	]
+}

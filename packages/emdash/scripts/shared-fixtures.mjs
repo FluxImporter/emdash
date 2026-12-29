@@ -200,6 +200,19 @@ function connectorProblems(dir) {
 			problems.push(`${shown(file)}: not valid JSON: ${e.message}`);
 		}
 	}
+	// Wave 7: html-attributes.json is a list of { name, html, expected } strings.
+	const attributes = join(dir, "html-attributes.json");
+	if (all.includes(attributes)) {
+		try {
+			const cases = JSON.parse(readFileSync(attributes, "utf8"));
+			const ok =
+				Array.isArray(cases) &&
+				cases.every((c) => ["name", "html", "expected"].every((k) => typeof c?.[k] === "string"));
+			if (!ok) problems.push(`${shown(attributes)}: not a list of { name, html, expected }`);
+		} catch (e) {
+			problems.push(`${shown(attributes)}: not valid JSON: ${e.message}`);
+		}
+	}
 	const blocks = join(dir, "notion-blocks");
 	const blockFiles = new Set(all.filter((p) => dirname(p) === blocks));
 	for (const file of blockFiles) {
@@ -4702,8 +4715,8 @@ files.set("agent-tools.json", json({ tools: agentTools }));
 // ---------------------------------------------------------------------------------------------
 // presets/<feed>.expected.json: each hand-written sample under its preset. A feed
 // (presets/<feed>.xml): merchant-* under google-merchant, the rest under rss. A connector output
-// (presets/<case>.jsonl, Wave 6 §6.3): contentful-*, sanity-*, strapi-*, ghost-*, webflow-* and
-// hubspot-* under that preset; any other (not-a-cms) under all six, its expected file a list of one outcome each. The
+// (presets/<case>.jsonl, Wave 6 §6.3): contentful-*, sanity-*, strapi-*, ghost-*, webflow-*, hubspot-*
+// and odoo-* under that preset; any other (not-a-cms) under all seven, its expected file a list of one outcome each. The
 // outcome: the variant chooseVariant picks from each variant's first 20 records, read as a job
 // reads them (engine/presets.ts, §2.3), or PRESET_NO_MATCH; then, for every record of the sample,
 // read with that variant's template:
@@ -4725,9 +4738,9 @@ const feeds = readdirSync(feedsDir)
 	.sort();
 
 /** The presets over the CMS connectors, by the sample name prefix that picks each. */
-const CMS_PRESETS = ["contentful", "sanity", "strapi", "ghost", "webflow", "hubspot"];
+const CMS_PRESETS = ["contentful", "sanity", "strapi", "ghost", "webflow", "hubspot", "odoo"];
 
-/** The presets a sample is read with: one, or every CMS preset for an unprefixed .jsonl. */
+/** The presets a sample is read with: one, or all seven for an unprefixed .jsonl. */
 function samplePresets(feed) {
 	if (feed.endsWith(".xml")) return [feed.startsWith("merchant-") ? "google-merchant" : "rss"];
 	const id = CMS_PRESETS.find((p) => feed.startsWith(`${p}-`));

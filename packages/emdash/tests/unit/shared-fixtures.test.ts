@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { type DefaultTreeAdapterTypes, parseFragment } from "parse5";
 import { describe, expect, it } from "vitest";
 import { csvCell } from "../../src/engine/log.js";
 import {
@@ -85,6 +86,19 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 			expect(run.stderr).toContain(
 				'variants[0].template.fields.teaser: "teaser" is not a role in roles',
 			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check when html-attributes.json isn't a list of cases", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "connectors-"));
+		try {
+			cpSync(connectors, dir, { recursive: true });
+			writeFileSync(join(dir, "html-attributes.json"), '[{ "name": "a", "html": "<p>" }]');
+			const run = await checkConnectors(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain("html-attributes.json: not a list of { name, html, expected }");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -2030,6 +2044,9 @@ const WAVE_6_SAMPLES = [
 	"ghost-single-public-tag",
 	"webflow-items",
 	"hubspot-blog-posts",
+	"odoo-products",
+	"odoo-blog-posts",
+	"odoo-events",
 	"not-a-cms",
 ];
 
@@ -2118,10 +2135,10 @@ describe("connectors/ (Wave 7: Webflow)", () => {
 		expect(readFileSync(changed, "utf8")).toMatch(/"isDraft": true/);
 	});
 
-	it("html-data-flux-stripped writes no data-flux-* attribute", () => {
+	it("html-data-flux-stripped neutralises every data-flux-* attribute name", () => {
 		const dir = join(connectors, "webflow", "html-data-flux-stripped");
 		expect(readFileSync(join(dir, "exchange.json"), "utf8")).toMatch(/data-flux-/i);
-		expect(readFileSync(join(dir, "expected.jsonl"), "utf8")).not.toMatch(/<[^>]*\sdata-flux-/i);
+		expect(readFileSync(join(dir, "expected.jsonl"), "utf8")).toMatch(/data-flux&#45;/i);
 	});
 });
 
@@ -2134,6 +2151,7 @@ describe("presets/ (Contentful, Sanity, Strapi, Ghost, HubSpot samples)", () => 
 		for (const name of WAVE_6_SAMPLES.filter((n) => n !== "not-a-cms")) {
 			const expected = readSample(name) as SampleExpected;
 			expect(expected.preset, name).toBe(name.split("-")[0]);
+			if (expected.preset === "odoo") expect(expected.variant).toBe(name.slice("odoo-".length));
 			expect(expected.records?.length, name).toBeGreaterThan(0);
 		}
 	});
@@ -2186,7 +2204,7 @@ describe("presets/ (Contentful, Sanity, Strapi, Ghost, HubSpot samples)", () => 
 
 	it("not-a-cms gives PRESET_NO_MATCH for each CMS preset", () => {
 		expect(readSample("not-a-cms")).toEqual(
-			["contentful", "sanity", "strapi", "ghost", "webflow", "hubspot"].map((preset) => ({
+			["contentful", "sanity", "strapi", "ghost", "webflow", "hubspot", "odoo"].map((preset) => ({
 				preset,
 				error: "PRESET_NO_MATCH",
 			})),
@@ -2662,4 +2680,149 @@ describe("push/ (Wave 5: webhook push)", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	}, 60_000);
+});
+
+const ODOO_CASES = [
+	"json2-products",
+	"json2-database-header",
+	"jsonrpc-18-products",
+	"jsonrpc-17-products",
+	"version-15-refused",
+	"version-saas-string",
+	"database-missing-jsonrpc",
+	"paging-keyset",
+	"deleted-mid-fetch-not-skipped",
+	"fields-missing-skipped",
+	"variants-child-array",
+	"public-categories-names",
+	"product-image-public",
+	"variant-image-access",
+	"gallery-image-access",
+	"no-image",
+	"html-relative-urls",
+	"html-data-flux-stripped",
+	"website-url-absolute",
+	"blog-posts",
+	"events-venue",
+	"lang-fr",
+	"website-filter",
+	"is-published-fallback-field",
+	"check-unchanged",
+	"check-changed",
+	"full-due",
+	"key-refused-json2",
+	"access-denied-jsonrpc",
+	"module-missing",
+	"rate-limited",
+	"server-error-once",
+	"http-refused",
+	"http-allowed-in-development",
+	"guard-refused",
+	"redirect-refused",
+	"picker-languages",
+	"picker-websites",
+];
+
+describe("connectors/odoo (Wave 7)", () => {
+	it("holds the listed cases, each with one outcome and the test key only", () => {
+		const dir = join(connectors, "odoo");
+		expect(readdirSync(dir).sort()).toEqual([...ODOO_CASES].sort());
+		for (const name of ODOO_CASES) {
+			const files = readdirSync(join(dir, name)).sort();
+			const outcome = files.includes("expected.jsonl")
+				? ["exchange.json", "expected.jsonl", "expected.state.json"]
+				: ["exchange.json", "expected.json"];
+			expect(files, name).toEqual(outcome);
+			const exchange = JSON.parse(readFileSync(join(dir, name, "exchange.json"), "utf8"));
+			expect(exchange.secrets, name).toEqual({ apiKey: "test-odoo-key" });
+		}
+	});
+
+	it("attachment IDs hash the base URL, the model, the record, the field and its write_date", () => {
+		for (const name of ODOO_CASES) {
+			const exchange = JSON.parse(
+				readFileSync(join(connectors, "odoo", name, "exchange.json"), "utf8"),
+			) as {
+				config: { url: string };
+				requests: {
+					path: string;
+					body?: { params?: { args: unknown[] } };
+					response: { body: unknown };
+				}[];
+			};
+			const base = exchange.config.url.replace(/\/$/, "");
+			// Every record answered, by model and ID, to read each image's `write_date` from.
+			const written = new Map<string, string>();
+			for (const r of exchange.requests) {
+				const model = /\/json\/2\/([a-z.]+)\/search_read$/.exec(r.path)?.[1];
+				const rpc = r.body?.params?.args;
+				const rows = model
+					? r.response.body
+					: rpc?.[4] === "search_read"
+						? (r.response.body as { result?: unknown }).result
+						: undefined;
+				for (const row of (rows ?? []) as { id: number; write_date?: string }[]) {
+					if (row.write_date) written.set(`${model ?? rpc?.[3]}/${row.id}`, row.write_date);
+				}
+			}
+			walk(readRecords("odoo", name), (v) => {
+				if (v === null || typeof v !== "object" || !("url" in v) || !("id" in v)) return;
+				const { id, url } = v as { id: string; url: string };
+				const [, model, record, field] =
+					/\/web\/image\/([a-z.]+)\/(\d+)\/(\w+)\?download=1$/.exec(url) ?? [];
+				const writeDate = written.get(`${model}/${record}`);
+				expect(url, name).toBe(`${base}/web/image/${model}/${record}/${field}?download=1`);
+				expect(id, `${name}: ${url}`).toBe(
+					`odoo:${sha256(`${base}\n${model}\n${record}\n${field}\n${writeDate}\n`)}`,
+				);
+			});
+		}
+	});
+
+	it("no output holds a root-relative src or href", () => {
+		for (const name of ODOO_CASES) {
+			const text = JSON.stringify(readRecords("odoo", name));
+			expect(text, name).not.toMatch(/ (?:src|href)=\\"\/(?!\/)/);
+		}
+	});
+});
+
+/** connectors.md §3.3, "No forged Flux attributes": the whole rule. */
+const neutralise = (html: string) => html.replace(/(?<=[\t\n\f\r /"'])(data-flux)-/gi, "$1&#45;");
+
+/** The `data-flux-*` attributes a parser finds, template content included. */
+function fluxAttributes(html: string): string[] {
+	const found: string[] = [];
+	const visit = (node: DefaultTreeAdapterTypes.Node) => {
+		if ("attrs" in node) {
+			for (const a of node.attrs) if (a.name.startsWith("data-flux-")) found.push(a.name);
+		}
+		if ("childNodes" in node) for (const child of node.childNodes) visit(child);
+		if ("content" in node) visit(node.content);
+	};
+	visit(parseFragment(html));
+	return found;
+}
+
+describe("connectors/html-attributes.json and the Wave 7 HTML cases", () => {
+	const cases: { name: string; html: string; expected: string }[] = JSON.parse(
+		readFileSync(join(connectors, "html-attributes.json"), "utf8"),
+	);
+
+	it("each expected is the rule's output, in which a parser finds no data-flux attribute", () => {
+		for (const c of cases) {
+			expect(c.expected, c.name).toBe(neutralise(c.html));
+			expect(fluxAttributes(c.expected), c.name).toEqual([]);
+		}
+	});
+
+	it("no Odoo, Webflow or HubSpot output holds a data-flux attribute", () => {
+		for (const kind of ["odoo", "webflow", "hubspot"]) {
+			for (const name of readdirSync(join(connectors, kind))) {
+				walk(readRecords(kind, name), (v) => {
+					if (typeof v === "string") expect(fluxAttributes(v), `${kind}/${name}`).toEqual([]);
+				});
+			}
+		}
+	});
 });

@@ -1,0 +1,241 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "odoo",
+	"label": "Odoo website",
+	"description": "Published products, blog posts or events read by the Odoo connector. Variants aren't mapped: add a children map for them by hand.",
+	"sources": ["odoo"],
+	"variants": [
+		{
+			"id": "products",
+			"label": "Odoo products",
+			"requires": ["list_price", "variants"],
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"key": {
+					"from": "_id"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"from": "name"
+					},
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"expr": "website_description ? website_description : description_ecommerce"
+					},
+					"excerpt": {
+						"type": "text",
+						"from": "description_sale"
+					},
+					"image": {
+						"type": "image",
+						"from": "image_1920"
+					},
+					"price": {
+						"type": "number",
+						"from": "list_price"
+					},
+					"sku": {
+						"type": "text",
+						"from": "default_code"
+					},
+					"source_url": {
+						"type": "text",
+						"from": "website_url"
+					}
+				},
+				"taxonomies": {
+					"categories": {
+						"expr": "[public_categ_ids_names]",
+						"create": true
+					}
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			}
+		},
+		{
+			"id": "blog-posts",
+			"label": "Odoo blog posts",
+			"requires": ["blog_id", "content"],
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"key": {
+					"from": "_id"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"from": "name"
+					},
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"from": "content"
+					},
+					"excerpt": {
+						"type": "text",
+						"from": "teaser"
+					},
+					"author": {
+						"type": "text",
+						"from": "author_id_name"
+					},
+					"source_url": {
+						"type": "text",
+						"from": "website_url"
+					}
+				},
+				"taxonomies": {
+					"tags": {
+						"expr": "[tag_ids_names]",
+						"create": true
+					}
+				},
+				"publishedAt": {
+					"from": "_publishedAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			}
+		},
+		{
+			"id": "events",
+			"label": "Odoo events",
+			"requires": ["date_begin", "date_end"],
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"key": {
+					"from": "_id"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"from": "name"
+					},
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"from": "description"
+					},
+					"excerpt": {
+						"type": "text",
+						"from": "subtitle"
+					},
+					"event_start": {
+						"type": "date",
+						"from": "date_begin"
+					},
+					"event_end": {
+						"type": "date",
+						"from": "date_end"
+					},
+					"venue": {
+						"type": "text",
+						"from": "address_id_name"
+					},
+					"source_url": {
+						"type": "text",
+						"from": "website_url"
+					}
+				},
+				"taxonomies": {
+					"tags": {
+						"expr": "[tag_ids_names]",
+						"create": true
+					}
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": ["title", "name", "headline"],
+			"wordpress": "post_title"
+		},
+		"content": {
+			"label": "Content",
+			"match": ["content", "body", "description", "text"],
+			"wordpress": "post_content"
+		},
+		"excerpt": {
+			"label": "Excerpt",
+			"match": ["excerpt", "summary", "short description", "teaser", "subtitle"],
+			"wordpress": "post_excerpt"
+		},
+		"image": {
+			"label": "Image",
+			"match": ["image", "featured image", "cover", "thumbnail", "picture", "photo"],
+			"wordpress": "post_thumbnail"
+		},
+		"price": {
+			"label": "Price",
+			"match": ["price", "list price", "cost", "amount"],
+			"wordpress": "meta:price"
+		},
+		"sku": {
+			"label": "SKU",
+			"match": ["sku", "product code", "item code", "part number", "reference"],
+			"wordpress": "meta:sku"
+		},
+		"author": {
+			"label": "Author",
+			"match": ["author", "byline", "writer"]
+		},
+		"event_start": {
+			"label": "Event start",
+			"match": ["event start", "start date", "starts at", "start"],
+			"wordpress": "meta:event_start"
+		},
+		"event_end": {
+			"label": "Event end",
+			"match": ["event end", "end date", "ends at", "end"],
+			"wordpress": "meta:event_end"
+		},
+		"venue": {
+			"label": "Venue",
+			"match": ["venue", "location", "place", "address"],
+			"wordpress": "meta:venue"
+		},
+		"source_url": {
+			"label": "Old address",
+			"match": ["source url", "old url", "link", "url", "permalink"],
+			"wordpress": "meta:source_url"
+		}
+	},
+	"taxonomies": {
+		"categories": {
+			"label": "Categories",
+			"match": ["category", "categories", "product categories", "sections"],
+			"wordpress": "category"
+		},
+		"tags": {
+			"label": "Tags",
+			"match": ["tag", "tags", "keywords", "labels"],
+			"wordpress": "post_tag"
+		}
+	}
+}

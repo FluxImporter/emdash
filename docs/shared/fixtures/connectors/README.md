@@ -40,6 +40,8 @@ strapi/<case>/exchange.json, expected.*
 ghost/<case>/exchange.json, expected.*
 hubspot/<case>/exchange.json, expected.*              (Wave 7, below)
 ghost-jwt.json                                         the Ghost Admin token vector
+odoo/<case>/exchange.json, expected.*                 (Wave 7, below)
+html-attributes.json                                   data-flux-* neutralising (Wave 7, below)
 webflow/<case>/exchange.json, expected.*               (Wave 7, below)
 ../rich-text/contentful/<case>.json, <case>.html       Wave 6 rich text (below)
 ../rich-text/sanity/<case>.json, <case>.html
@@ -696,6 +698,8 @@ Cases, 21:
   `timeout-progress` (`delayMs` 14,500 on every answer after the discovery: the 240 s total runs out during the 16th product's
   variations, `TIMEOUT` naming 15 of 20).
 
+## Wave 7: Odoo
+
 ## Wave 7: Webflow
 
 ### `webflow/<case>/`
@@ -720,66 +724,60 @@ replay's clock must count it), `picker-sites` (a site without a `displayName` is
 
 ## Wave 7: the drives
 
-`google-drive/`, `dropbox/` and `onedrive/` (`connectors.md` §2.27 to §2.29) use the layout above: `exchange.json`,
-`expected.json` and, where a case downloads, `object.bin`. **They are doc-derived**: no account existed, so each answer
-follows the providers' reference pages (cited in those sections and in the Wave 7 design appendix's §4.7). Drive's are
-re-recorded at article capture, when spike S1 shows whether a download answers directly or redirects; until then both
-paths are main cases. Every case uses the clock `2027-01-01T00:00:00.000Z`. The tokens are `test-drive-token`,
-`test-dropbox-token`, `test-dropbox-2-token`, `test-onedrive-token` and `test-onedrive-2-token`; the signatures in
-download URLs are `test-…` text. A download answer without `content-length` must reach the connector without one.
+`connectors.md` §2.21. One key joins `exchange.json`:
 
-Wave 7 adds these optional keys:
+- `allowPrivateNetwork`: `true` runs the case as a development site: the replay hands the connector
+  `allowPrivateNetwork: true` (EmDash) or a `local` environment (WordPress), which alone lets an `http` base URL
+  through. Absent: production. Only `odoo/http-allowed-in-development` has it.
 
-- `requests[].headers` with a `null` value: the request must **not** send that header (`"authorization": null` on a
-  Drive redirect target and a OneDrive download URL).
-- `requests[].guarded`: `true` means this request goes through the core's guarded fetch. The drives are otherwise
-  pinned to their hosts and use the plain `fetch`, so a request without the key must not use the guard.
-- `after`: `"<connector>/<case>"`, a case the suite replays first with the same service-account token cache, and which
-  must pass as it does on its own. `google-drive/token-cache-by-scope` runs after `google-sheets/unchanged`: the Drive
-  fetch must still ask for its own token and send that one.
+Odoo sends every request through the core's guarded fetch.
 
-- `platforms`: the suites that replay the case; without it, both do. The resume cases have `["wordpress"]`: EmDash
-  downloads in one fetch.
-- `response.stopAfter`: the step ends once this many bytes of this answer's body are written. The suite then runs the
-  next step, which must make the next requests. The token cache and the step's saved state carry over. These cases
-  keep the whole file as `object.bin`, a `206`'s body as `rest.bin`, and an older version's body as `first.bin`.
+### `odoo/<case>/`
 
-A Drive case's token request carries `google-auth/expected-drive.jwt`. A drive's `expected.json` is `{ "file",
-"sha256", "state" }`, `{ "unchanged": true, "state" }`, `{ "error", "message"? }` (`message` is a substring of the
-error's message) or a picker's answer. An error that a download shows only at its end (`short-body`) is the fetch's
-once the body has been read.
+`exchange.json`, `expected.jsonl` with `expected.state.json`, or `expected.json`.
 
-Google Drive, 33 cases: `file-by-id`, `folder-glob-newest` (two files share the newest time, so the greater name wins; a
-newer Google Sheet and a newer folder whose names match are never files), `no-match`, `paging`,
-`unchanged-no-download`, `changed-downloads` (only `md5Checksum` differs), `too-large-listed`, `length-mismatch`,
-`short-body`, `no-content-length-counted`, `token-refused` (`401`, a new token, `401` again), `forbidden`, `not-found`,
-`rate-limited` (a `403 userRateLimitExceeded` waits 2 s, two `429`s wait their `Retry-After`, and a fourth refusal is
-`RATE_LIMITED`), `picker-folders`, `native-sheet-refused`, `native-doc-refused`, `shared-drive` (a folder URL of a
-shared drive), `download-direct` (the default pattern `*`; `2xx` with the token), `redirect-once-no-token` (`302`, then
-the target through the guard with no `Authorization`), `redirect-twice-refused`, `scope-drive-readonly` (a `/file/d/`
-URL; the token request's scope is `drive.readonly` alone), `token-cache-by-scope`, `api-not-enabled`,
-`daily-limit-exceeded` (no retry), `shortcut-refused`, and the resume cases `resume-appends`,
-`range-ignored-restarts`, `content-range-mismatch`, `etag-changed-restarts-once` (a new `version`, the same size),
-`etag-changed-twice-refused`, `modified-time-changed-restarts` (no `version`) and `redirect-resume-appends` (`Range`
-to the redirect target too).
+**Where the recordings come from.** Recorded on 2026-12-29 from the official Docker images with PostgreSQL 16:
+`odoo:17.0-20260908`, `odoo:18.0-20261203` and `odoo:19.0-20261203`, each with `website_sale`, `website_blog` and
+`website_event`, their demo data, and a few seeded records (a category, a variant image, a gallery image, editor HTML
+with relative addresses and forged `data-flux-*` attributes, a French name, a second website, a product without an
+image). Then trimmed: the address is `https://odoo.example.com`, the key `test-odoo-key`, the capture day's dates
+moved to 2026-11-20, `fields_get` cut to the fields each case reads, tracebacks and the `404` page cut, and each
+resource model's rows cut to the case's records (`count` and the newest `write_date` with them). The related reads are
+real answers for those records.
 
-Dropbox, 26 cases: `file-by-path`, `folder-glob-newest` (a tie; a matching folder and a file that isn't downloadable are
-never files), `no-match`, `paging`, `continue-cursor` (the top folder as `""`, an empty page with `has_more`, each
-request with the latest cursor), `unchanged-no-download`, `changed-downloads` (only `rev` differs), `too-large-listed`,
-`length-mismatch`, `short-body`, `no-content-length-counted`, `token-refused`, `token-refreshed-once`, `forbidden`,
-`not-found` (`get_metadata`'s `409 path/not_found`), `path-not-found-409` (the folder listing's),
-`other-409-quoted`, `rate-limited` (three waits, then `RATE_LIMITED`), `non-ascii-path-escaped` (`é`, `€`, U+007F and
-an emoji in `Dropbox-API-Arg`; the U+007F is in the folder's name), `picker-folders`, `missing-scope` (`401`, no
-`invalidate()`), and the resume cases `resume-appends`, `range-ignored-restarts`, `content-range-mismatch`,
-`etag-changed-restarts-once` (a new `rev`) and `etag-changed-twice-refused`.
+These parts are **made by hand** to the recorded shapes, not recorded:
 
-OneDrive, 26 cases: `file-by-path`, `folder-glob-newest`, `no-match`, `paging` (`@odata.nextLink`),
-`next-link-other-host-refused`, `unchanged-no-download`, `changed-downloads` (only `eTag` differs), `too-large-listed`,
-`length-mismatch`, `short-body`, `no-content-length-counted`, `token-refused`, `forbidden`, `not-found`,
-`rate-limited`, `me-drive-code` (a file in the top folder), `drive-id-app-only`, `drive-me-with-app-only-refused` (no
-request), `download-url-no-token`, `path-segments-encoded` (spaces, `&`, `'`, `#`, `%`, brackets, `!`, non-ASCII, and
-an item ID holding `!`), `picker-folders`, and the resume cases `resume-appends`, `range-ignored-restarts`,
-`content-range-mismatch`, `etag-changed-restarts-once` and `etag-changed-twice-refused`.
+- `version-15-refused` and `version-saas-string` (the version answer), `redirect-refused`, `rate-limited` and `server-error-once` (the failure);
+- `key-refused-json2` and `module-missing` (the `401` and `404` bodies are the shapes Odoo 19 gave);
+- `access-denied-jsonrpc`: a portal user reads every field of §2.21 on the demo data, so the `AccessError` is the one
+  Odoo 17 gave that user for another model, with the model's name changed;
+- the records and counts of `paging-keyset`, `deleted-mid-fetch-not-skipped`, `check-unchanged`, `check-changed`,
+  `full-due`, `rate-limited` and `server-error-once`;
+- `fields-missing-skipped` and `is-published-fallback-field`: fields taken out of a recorded `fields_get`.
+
+- **Credentials.** The key is `test-odoo-key`; the database is `flux` and the login `admin`.
+- **Clock.** `2026-12-01T12:00:00.000Z`.
+
+Cases, 38:
+
+- **Protocols**: `json2-products`, `json2-database-header`, `jsonrpc-18-products`, `jsonrpc-17-products`,
+  `version-15-refused`, `version-saas-string` (`saas~18` reads as 18: JSON-RPC), `database-missing-jsonrpc`.
+- **Reading**: `paging-keyset` (102 records, the second page after ID 100), `deleted-mid-fetch-not-skipped` (ID 5 gone
+  between the pages: page 2 still starts after 100), `fields-missing-skipped` (no `compare_list_price`),
+  `variants-child-array`, `public-categories-names`, `product-image-public`, `variant-image-access`,
+  `gallery-image-access`, `no-image`, `html-relative-urls` and `website-url-absolute` (a path prefix),
+  `html-data-flux-stripped`, `blog-posts`, `events-venue`, `lang-fr`, `website-filter`, `is-published-fallback-field`.
+- **Changes**: `check-unchanged`, `check-changed`, `full-due`.
+- **Errors and limits**: `key-refused-json2`, `access-denied-jsonrpc`, `module-missing`, `rate-limited`
+  (`Retry-After: 2`), `server-error-once`, `http-refused`, `http-allowed-in-development`, `guard-refused`,
+  `redirect-refused`.
+- **Pickers**: `picker-languages`, `picker-websites`.
+
+## `html-attributes.json`
+
+`[{ "name", "html", "expected" }]`: what the rule of `connectors.md` §3.3 ("No forged Flux attributes") gives for
+each `html`, byte for byte. Each platform runs every case, and also checks that its HTML parser finds no attribute
+starting `data-flux-` in the result; every Wave 7 connector that writes HTML uses the rule.
 
 ## `s3-sigv4/cases.json`
 

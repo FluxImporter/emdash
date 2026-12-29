@@ -130,6 +130,7 @@ describe("presetProblems", () => {
 			"ghost.json",
 			"google-merchant.json",
 			"hubspot.json",
+			"odoo.json",
 			"rss.json",
 			"sanity.json",
 			"shopify.json",
@@ -196,6 +197,20 @@ describe("presetProblems", () => {
 			got.push(result.ok ? result.value : result.message);
 		}
 		expect(got).toEqual(["publish", "draft", "draft", "draft"]);
+	});
+
+	it("the odoo preset is offered for Odoo only, its variants told apart by their keys", () => {
+		const p = preset("odoo");
+		expect(p.sources).toEqual(["odoo"]);
+		expect(p.variants.map((v) => [v.id, v.requires])).toEqual([
+			["products", ["list_price", "variants"]],
+			["blog-posts", ["blog_id", "content"]],
+			["events", ["date_begin", "date_end"]],
+		]);
+		for (const variant of p.variants) {
+			expect(variant.template.key, variant.id).toEqual({ from: "_id" });
+			expect(variant.template.rules, variant.id).toEqual({ mode: "upsert" });
+		}
 	});
 
 	it("names a field key that isn't a role, an unknown key and a left-out template key", () => {

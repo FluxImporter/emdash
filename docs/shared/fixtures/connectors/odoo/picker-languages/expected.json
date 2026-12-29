@@ -1,0 +1,12 @@
+{
+	"items": [
+		{
+			"value": "en_US",
+			"label": "English (US)"
+		},
+		{
+			"value": "fr_FR",
+			"label": "French / Français"
+		}
+	]
+}
