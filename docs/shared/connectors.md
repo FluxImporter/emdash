@@ -3234,7 +3234,8 @@ shared drive. Key rules, the JWT and the token cache are section 2.6's, with the
   there is one. At most 100 pages, past which it is `TOO_LARGE`. The ID matched its pattern, so it holds no quote.
 - `size` and `version` are strings holding integers (`int64`), and `modifiedTime` an RFC 3339 time. `version` ("A
   monotonically increasing version number for the file") only guards a resumed download (below); the state's `etag`
-  is `md5Checksum`.
+  is `md5Checksum`. It moves with every change on the server, unseen ones included, so a share or a rename during a
+  download restarts it too.
 - A file whose `mimeType` starts with `application/vnd.google-apps.` never matches a glob, and neither does one whose
   name isn't a plain file name (it holds `/` or a control character). Named by `file`, a Google type is `BAD_CONFIG`:
   `application/vnd.google-apps.spreadsheet` "This is a Google Sheets file: use the Google Sheets source",
@@ -3372,10 +3373,9 @@ escaped. Both platforms send the same bytes.
 **Folder picker.** `path` is a choice field from `pro/dropbox/folders` with `allowOther: true`, so the value can be
 typed and edited. The route, after `credential`, lists the folders directly in the top folder (`list_folder` of `""`,
 following `continue`), at most 1,000. Each item's label is the folder's name and its value `<path_display>/*`, a path
-the user can narrow (`/Exports/*.csv`). A folder whose name holds `[`, `*` or `?` needs the user to edit the pattern,
-which is why the value is editable: section 3.1 reads those characters as a glob and allows one in the last segment
-only, so the value as picked is `BAD_CONFIG`. No escape makes them literal in a folder name, so reaching a file in that
-folder means renaming it.
+the user can narrow (`/Exports/*.csv`). A folder whose name holds `[`, `*` or `?` can't be used: section 3.1 reads those
+characters as a glob and allows one in the last segment only, with no escape in a folder name. The value as picked is
+`BAD_CONFIG`, and editing it can't fix that: rename the folder.
 
 **Errors.** As "Drive errors" (section 2.27), and Dropbox's error format
 (<https://docs.dropboxapi.com/dropbox-api/docs/error-handling>):
@@ -3475,10 +3475,9 @@ its host only. On WordPress a download resumes as section 2.27 says, each step r
 **Folder picker.** `path` is a choice field from `pro/onedrive/folders` with `allowOther: true`, so the value can be
 typed and edited. The route, after `credential` (and `drive` when set), lists the items with a `folder` facet in
 `…/<drive>/root/children`, following `nextLink`, at most 1,000. Each item's label is the folder's name and its value
-`/<name>/*`. A folder whose name holds `[`, `*` or `?` needs the user to edit the pattern,
-which is why the value is editable: section 3.1 reads those characters as a glob and allows one in the last segment
-only, so the value as picked is `BAD_CONFIG`. No escape makes them literal in a folder name, so reaching a file in that
-folder means renaming it.
+`/<name>/*`. A folder whose name holds `[`, `*` or `?` can't be used: section 3.1 reads those
+characters as a glob and allows one in the last segment only, with no escape in a folder name. The value as picked is
+`BAD_CONFIG`, and editing it can't fix that: rename the folder.
 
 **Errors.** As "Drive errors" (section 2.27), and:
 
