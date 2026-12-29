@@ -1,0 +1,5140 @@
+[
+	{
+		"name": "same-origin-sent",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "other-origin-asks-provider-null",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://cdn.example.net/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://cdn.example.net",
+				"fresh": false,
+				"answer": null
+			}
+		],
+		"responses": [
+			{
+				"url": "https://cdn.example.net/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://cdn.example.net/media/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "cached-per-origin",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a3",
+				"url": "https://PIM.example.com:443/media/x.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1",
+					"expiresAt": "2026-12-29T13:00:00.000Z"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com/media/2.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com/media/x.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/2.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/x.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				},
+				{
+					"id": "a2",
+					"media": true
+				},
+				{
+					"id": "a3",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "two-origins-two-calls",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a3",
+				"url": "https://pim.example.com/media/3.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com:8443",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com/media/3.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com:8443/media/2.jpg",
+					"authorization": "Bearer test-download-token-2"
+				},
+				{
+					"url": "https://pim.example.com/media/3.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				},
+				{
+					"id": "a2",
+					"media": true
+				},
+				{
+					"id": "a3",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "redirect-same-origin-keeps",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1/download",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1/download",
+				"status": 302,
+				"location": "https://pim.example.com/files/1.jpg"
+			},
+			{
+				"url": "https://pim.example.com/files/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1/download",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/files/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "redirect-cross-origin-drops",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1/download",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1/download",
+				"status": 302,
+				"location": "https://cdn.example.net/signed/1.jpg?sig=fixture"
+			},
+			{
+				"url": "https://cdn.example.net/signed/1.jpg?sig=fixture",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1/download",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://cdn.example.net/signed/1.jpg?sig=fixture",
+					"authorization": null
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "redirect-back-not-readded",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1/download",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1/download",
+				"status": 302,
+				"location": "https://cdn.example.net/hop/1"
+			},
+			{
+				"url": "https://cdn.example.net/hop/1",
+				"status": 302,
+				"location": "https://pim.example.com/files/1.jpg"
+			},
+			{
+				"url": "https://pim.example.com/files/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1/download",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://cdn.example.net/hop/1",
+					"authorization": null
+				},
+				{
+					"url": "https://pim.example.com/files/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "401-asks-again-once",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-2"
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "401-twice-fails",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-2"
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				}
+			]
+		}
+	},
+	{
+		"name": "401-reask-once-per-origin",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-2"
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				},
+				{
+					"id": "a2",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				}
+			]
+		}
+	},
+	{
+		"name": "403-not-retried",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 403
+			},
+			{
+				"url": "https://pim.example.com/media/2.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/2.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "The source doesn't allow this file",
+					"messageExcludes": "may have expired"
+				},
+				{
+					"id": "a2",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "hook-null",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": null
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "hook-throws",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "throws"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "hook-throws-cached",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "throws"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com/media/2.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				},
+				{
+					"url": "https://pim.example.com/media/2.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				},
+				{
+					"id": "a2",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "token-waiting-defers",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"tokenSource": {
+			"accessToken": "test-download-token-1",
+			"expiresAt": "2026-12-29T11:59:00.000Z",
+			"refreshTo": "test-download-token-2",
+			"lockHeld": true
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "token-source"
+			}
+		],
+		"responses": [],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [],
+			"hookCalls": 1,
+			"tokenRequests": 0,
+			"fields": [
+				{
+					"id": "a1",
+					"deferred": true
+				}
+			]
+		}
+	},
+	{
+		"name": "token-deadline-defers",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"auth": "source"
+			}
+		],
+		"clock": {
+			"mediaLeftMs": 10000
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com:8443",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			},
+			{
+				"origin": "https://pim.example.com:8443",
+				"fresh": true,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200,
+				"elapsedMs": 1000
+			},
+			{
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"status": 401,
+				"elapsedMs": 5000
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com:8443/media/2.jpg",
+					"authorization": "Bearer test-download-token-2"
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				},
+				{
+					"id": "a2",
+					"deferred": true
+				}
+			]
+		}
+	},
+	{
+		"name": "bad-value-crlf",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1\r\nX-Flux-Injected: 1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com:8443",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-2\u0000"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				},
+				{
+					"url": "https://pim.example.com:8443/media/2.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				},
+				{
+					"id": "a2",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "bad-value-too-long",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+				}
+			},
+			{
+				"origin": "https://pim.example.com:8443",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				},
+				{
+					"url": "https://pim.example.com:8443/media/2.jpg",
+					"authorization": "Bearer test-download-token-2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				},
+				{
+					"id": "a2",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "bad-value-not-string",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": 12345
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "expires-soon-asks-again",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a3",
+				"url": "https://pim.example.com/media/3.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1",
+					"expiresAt": "2026-12-29T12:01:00.000Z"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-2",
+					"expiresAt": "2026-12-29T12:01:01.000Z"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com/media/2.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com/media/3.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/2.jpg",
+					"authorization": "Bearer test-download-token-2"
+				},
+				{
+					"url": "https://pim.example.com/media/3.jpg",
+					"authorization": "Bearer test-download-token-2"
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				},
+				{
+					"id": "a2",
+					"media": true
+				},
+				{
+					"id": "a3",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "no-hook",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 0,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "upload-job",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"job": {
+			"kind": "upload"
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 0,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "dry-run",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"job": {
+			"kind": "source",
+			"dryRun": true
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [],
+			"hookCalls": 0,
+			"fields": []
+		}
+	},
+	{
+		"name": "hit-no-call",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source",
+				"mapHit": true
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [],
+			"hookCalls": 0,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "refresh-then-auth",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/old.jpg",
+				"auth": "source",
+				"expiresAt": "2026-12-29T12:01:00.000Z",
+				"refresh": "ref-1"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://files.example.org",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"refresh": [
+			{
+				"url": "https://files.example.org/media/1.jpg",
+				"expiresAt": "2026-12-29T13:00:00.000Z"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://files.example.org/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://files.example.org/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"refreshCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "401-header-then-refresh",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source",
+				"refresh": "ref-1"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			},
+			{
+				"origin": "https://cdn.example.net",
+				"fresh": false,
+				"answer": null
+			}
+		],
+		"refresh": [
+			{
+				"url": "https://cdn.example.net/signed/1.jpg?sig=fixture"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://cdn.example.net/signed/1.jpg?sig=fixture",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-2"
+				},
+				{
+					"url": "https://cdn.example.net/signed/1.jpg?sig=fixture",
+					"authorization": null
+				}
+			],
+			"hookCalls": 3,
+			"refreshCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "feed-source-asked",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"job": {
+			"kind": "source",
+			"feedSource": true
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "cap-50",
+		"attachments": [
+			{
+				"id": "c1",
+				"url": "https://img1.example.com/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c2",
+				"url": "https://img2.example.com/2.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c3",
+				"url": "https://img3.example.com/3.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c4",
+				"url": "https://img4.example.com/4.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c5",
+				"url": "https://img5.example.com/5.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c6",
+				"url": "https://img6.example.com/6.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c7",
+				"url": "https://img7.example.com/7.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c8",
+				"url": "https://img8.example.com/8.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c9",
+				"url": "https://img9.example.com/9.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c10",
+				"url": "https://img10.example.com/10.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c11",
+				"url": "https://img11.example.com/11.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c12",
+				"url": "https://img12.example.com/12.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c13",
+				"url": "https://img13.example.com/13.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c14",
+				"url": "https://img14.example.com/14.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c15",
+				"url": "https://img15.example.com/15.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c16",
+				"url": "https://img16.example.com/16.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c17",
+				"url": "https://img17.example.com/17.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c18",
+				"url": "https://img18.example.com/18.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c19",
+				"url": "https://img19.example.com/19.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c20",
+				"url": "https://img20.example.com/20.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c21",
+				"url": "https://img21.example.com/21.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c22",
+				"url": "https://img22.example.com/22.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c23",
+				"url": "https://img23.example.com/23.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c24",
+				"url": "https://img24.example.com/24.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c25",
+				"url": "https://img25.example.com/25.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c26",
+				"url": "https://img26.example.com/26.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c27",
+				"url": "https://img27.example.com/27.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c28",
+				"url": "https://img28.example.com/28.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c29",
+				"url": "https://img29.example.com/29.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c30",
+				"url": "https://img30.example.com/30.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c31",
+				"url": "https://img31.example.com/31.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c32",
+				"url": "https://img32.example.com/32.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c33",
+				"url": "https://img33.example.com/33.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c34",
+				"url": "https://img34.example.com/34.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c35",
+				"url": "https://img35.example.com/35.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c36",
+				"url": "https://img36.example.com/36.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c37",
+				"url": "https://img37.example.com/37.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c38",
+				"url": "https://img38.example.com/38.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c39",
+				"url": "https://img39.example.com/39.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c40",
+				"url": "https://img40.example.com/40.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c41",
+				"url": "https://img41.example.com/41.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c42",
+				"url": "https://img42.example.com/42.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c43",
+				"url": "https://img43.example.com/43.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c44",
+				"url": "https://img44.example.com/44.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c45",
+				"url": "https://img45.example.com/45.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c46",
+				"url": "https://img46.example.com/46.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c47",
+				"url": "https://img47.example.com/47.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c48",
+				"url": "https://img48.example.com/48.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c49",
+				"url": "https://img49.example.com/49.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c50",
+				"url": "https://img50.example.com/50.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c51",
+				"url": "https://img51.example.com/51.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://img1.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img2.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img3.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img4.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img5.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img6.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img7.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img8.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img9.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img10.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img11.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img12.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img13.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img14.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img15.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img16.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img17.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img18.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img19.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img20.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img21.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img22.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img23.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img24.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img25.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img26.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img27.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img28.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img29.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img30.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img31.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img32.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img33.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img34.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img35.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img36.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img37.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img38.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img39.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img40.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img41.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img42.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img43.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img44.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img45.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img46.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img47.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img48.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img49.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img50.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://img1.example.com/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img2.example.com/2.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img3.example.com/3.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img4.example.com/4.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img5.example.com/5.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img6.example.com/6.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img7.example.com/7.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img8.example.com/8.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img9.example.com/9.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img10.example.com/10.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img11.example.com/11.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img12.example.com/12.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img13.example.com/13.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img14.example.com/14.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img15.example.com/15.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img16.example.com/16.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img17.example.com/17.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img18.example.com/18.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img19.example.com/19.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img20.example.com/20.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img21.example.com/21.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img22.example.com/22.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img23.example.com/23.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img24.example.com/24.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img25.example.com/25.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img26.example.com/26.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img27.example.com/27.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img28.example.com/28.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img29.example.com/29.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img30.example.com/30.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img31.example.com/31.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img32.example.com/32.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img33.example.com/33.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img34.example.com/34.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img35.example.com/35.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img36.example.com/36.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img37.example.com/37.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img38.example.com/38.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img39.example.com/39.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img40.example.com/40.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img41.example.com/41.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img42.example.com/42.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img43.example.com/43.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img44.example.com/44.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img45.example.com/45.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img46.example.com/46.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img47.example.com/47.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img48.example.com/48.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img49.example.com/49.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img50.example.com/50.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img51.example.com/51.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://img1.example.com/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img2.example.com/2.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img3.example.com/3.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img4.example.com/4.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img5.example.com/5.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img6.example.com/6.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img7.example.com/7.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img8.example.com/8.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img9.example.com/9.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img10.example.com/10.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img11.example.com/11.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img12.example.com/12.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img13.example.com/13.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img14.example.com/14.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img15.example.com/15.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img16.example.com/16.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img17.example.com/17.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img18.example.com/18.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img19.example.com/19.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img20.example.com/20.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img21.example.com/21.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img22.example.com/22.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img23.example.com/23.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img24.example.com/24.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img25.example.com/25.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img26.example.com/26.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img27.example.com/27.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img28.example.com/28.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img29.example.com/29.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img30.example.com/30.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img31.example.com/31.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img32.example.com/32.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img33.example.com/33.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img34.example.com/34.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img35.example.com/35.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img36.example.com/36.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img37.example.com/37.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img38.example.com/38.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img39.example.com/39.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img40.example.com/40.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img41.example.com/41.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img42.example.com/42.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img43.example.com/43.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img44.example.com/44.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img45.example.com/45.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img46.example.com/46.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img47.example.com/47.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img48.example.com/48.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img49.example.com/49.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img50.example.com/50.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img51.example.com/51.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 50,
+			"fields": [
+				{
+					"id": "c1",
+					"media": true
+				},
+				{
+					"id": "c2",
+					"media": true
+				},
+				{
+					"id": "c3",
+					"media": true
+				},
+				{
+					"id": "c4",
+					"media": true
+				},
+				{
+					"id": "c5",
+					"media": true
+				},
+				{
+					"id": "c6",
+					"media": true
+				},
+				{
+					"id": "c7",
+					"media": true
+				},
+				{
+					"id": "c8",
+					"media": true
+				},
+				{
+					"id": "c9",
+					"media": true
+				},
+				{
+					"id": "c10",
+					"media": true
+				},
+				{
+					"id": "c11",
+					"media": true
+				},
+				{
+					"id": "c12",
+					"media": true
+				},
+				{
+					"id": "c13",
+					"media": true
+				},
+				{
+					"id": "c14",
+					"media": true
+				},
+				{
+					"id": "c15",
+					"media": true
+				},
+				{
+					"id": "c16",
+					"media": true
+				},
+				{
+					"id": "c17",
+					"media": true
+				},
+				{
+					"id": "c18",
+					"media": true
+				},
+				{
+					"id": "c19",
+					"media": true
+				},
+				{
+					"id": "c20",
+					"media": true
+				},
+				{
+					"id": "c21",
+					"media": true
+				},
+				{
+					"id": "c22",
+					"media": true
+				},
+				{
+					"id": "c23",
+					"media": true
+				},
+				{
+					"id": "c24",
+					"media": true
+				},
+				{
+					"id": "c25",
+					"media": true
+				},
+				{
+					"id": "c26",
+					"media": true
+				},
+				{
+					"id": "c27",
+					"media": true
+				},
+				{
+					"id": "c28",
+					"media": true
+				},
+				{
+					"id": "c29",
+					"media": true
+				},
+				{
+					"id": "c30",
+					"media": true
+				},
+				{
+					"id": "c31",
+					"media": true
+				},
+				{
+					"id": "c32",
+					"media": true
+				},
+				{
+					"id": "c33",
+					"media": true
+				},
+				{
+					"id": "c34",
+					"media": true
+				},
+				{
+					"id": "c35",
+					"media": true
+				},
+				{
+					"id": "c36",
+					"media": true
+				},
+				{
+					"id": "c37",
+					"media": true
+				},
+				{
+					"id": "c38",
+					"media": true
+				},
+				{
+					"id": "c39",
+					"media": true
+				},
+				{
+					"id": "c40",
+					"media": true
+				},
+				{
+					"id": "c41",
+					"media": true
+				},
+				{
+					"id": "c42",
+					"media": true
+				},
+				{
+					"id": "c43",
+					"media": true
+				},
+				{
+					"id": "c44",
+					"media": true
+				},
+				{
+					"id": "c45",
+					"media": true
+				},
+				{
+					"id": "c46",
+					"media": true
+				},
+				{
+					"id": "c47",
+					"media": true
+				},
+				{
+					"id": "c48",
+					"media": true
+				},
+				{
+					"id": "c49",
+					"media": true
+				},
+				{
+					"id": "c50",
+					"media": true
+				},
+				{
+					"id": "c51",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "message-fixed-text",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "throws"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				}
+			]
+		}
+	},
+	{
+		"name": "html-image-auth",
+		"attachments": [
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/g.jpg",
+				"auth": "source",
+				"html": true
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/g.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/g.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a2",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "auth-true-ignored",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": true
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "Source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com/media/2.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				},
+				{
+					"url": "https://pim.example.com/media/2.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 0,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				},
+				{
+					"id": "a2",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "token-expired-refreshes",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"clock": {
+			"mediaLeftMs": 3000,
+			"leaseLeftMs": 60000
+		},
+		"tokenSource": {
+			"accessToken": "test-download-token-1",
+			"expiresAt": "2026-12-29T11:59:00.000Z",
+			"refreshTo": "test-download-token-2"
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "token-source"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-2"
+				}
+			],
+			"hookCalls": 1,
+			"tokenRequests": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "token-expired-refreshes-default-budget",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"clock": {
+			"mediaLeftMs": 24000,
+			"leaseLeftMs": 34000
+		},
+		"tokenSource": {
+			"accessToken": "test-download-token-1",
+			"expiresAt": "2026-12-29T11:59:00.000Z",
+			"refreshTo": "test-download-token-2"
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "token-source"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-2"
+				}
+			],
+			"hookCalls": 1,
+			"tokenRequests": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "token-too-late-defers",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"clock": {
+			"mediaLeftMs": 10000,
+			"leaseLeftMs": 15000
+		},
+		"tokenSource": {
+			"accessToken": "test-download-token-1",
+			"expiresAt": "2026-12-29T11:59:00.000Z",
+			"refreshTo": "test-download-token-2"
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "token-source"
+			}
+		],
+		"responses": [],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"deferred": true
+				}
+			]
+		}
+	},
+	{
+		"name": "401-after-cross-origin-redirect",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1/download",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1/download",
+				"status": 302,
+				"location": "https://cdn.example.net/signed/1.jpg?sig=fixture"
+			},
+			{
+				"url": "https://cdn.example.net/signed/1.jpg?sig=fixture",
+				"status": 401
+			},
+			{
+				"url": "https://pim.example.com/media/2.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1/download",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://cdn.example.net/signed/1.jpg?sig=fixture",
+					"authorization": null
+				},
+				{
+					"url": "https://pim.example.com/media/2.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				},
+				{
+					"id": "a2",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "401-refused-refresh-same-origin",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source",
+				"refresh": "ref-1"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			}
+		],
+		"refresh": [
+			{
+				"url": "https://pim.example.com/media/1-fresh.jpg"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://pim.example.com/media/1-fresh.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-2"
+				},
+				{
+					"url": "https://pim.example.com/media/1-fresh.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 2,
+			"refreshCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "401-fresh-throws-refuses",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": "throws"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				},
+				{
+					"id": "a2",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				}
+			]
+		}
+	},
+	{
+		"name": "401-fresh-null-refuses",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com/media/2.jpg",
+				"auth": "source",
+				"refresh": "ref-2"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": null
+			}
+		],
+		"refresh": [
+			{
+				"url": "https://pim.example.com/media/2-fresh.jpg"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://pim.example.com/media/2-fresh.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/2-fresh.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 2,
+			"refreshCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				},
+				{
+					"id": "a2",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "401-header-then-refresh-fails",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source",
+				"refresh": "ref-1"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			},
+			{
+				"origin": "https://cdn.example.net",
+				"fresh": false,
+				"answer": null
+			}
+		],
+		"refresh": [
+			{
+				"url": "https://cdn.example.net/signed/1.jpg?sig=fixture"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			},
+			{
+				"url": "https://cdn.example.net/signed/1.jpg?sig=fixture",
+				"status": 401
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-2"
+				},
+				{
+					"url": "https://cdn.example.net/signed/1.jpg?sig=fixture",
+					"authorization": null
+				}
+			],
+			"hookCalls": 3,
+			"refreshCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				}
+			]
+		}
+	},
+	{
+		"name": "bad-value-non-ascii",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a3",
+				"url": "https://files.example.org/media/3.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1€"
+				}
+			},
+			{
+				"origin": "https://pim.example.com:8443",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-2\u0001"
+				}
+			},
+			{
+				"origin": "https://files.example.org",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1 "
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://files.example.org/media/3.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				},
+				{
+					"url": "https://pim.example.com:8443/media/2.jpg",
+					"authorization": null
+				},
+				{
+					"url": "https://files.example.org/media/3.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 3,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				},
+				{
+					"id": "a2",
+					"media": true
+				},
+				{
+					"id": "a3",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "redirect-downgrade-drops",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1/download",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1/download",
+				"status": 302,
+				"location": "http://pim.example.com/files/1.jpg"
+			},
+			{
+				"url": "http://pim.example.com/files/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1/download",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "http://pim.example.com/files/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "refresh-hit-conditional",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source",
+				"refreshHit": true
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 304
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "403-then-refresh",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source",
+				"refresh": "ref-1"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"refresh": [
+			{
+				"url": "https://pim.example.com/media/1-fresh.jpg"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 403
+			},
+			{
+				"url": "https://pim.example.com/media/1-fresh.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/1-fresh.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"refreshCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "403-then-refresh-404",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source",
+				"refresh": "ref-1"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"refresh": [
+			{
+				"url": "https://pim.example.com/media/1-fresh.jpg"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 403
+			},
+			{
+				"url": "https://pim.example.com/media/1-fresh.jpg",
+				"status": 404
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://pim.example.com/media/1-fresh.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"refreshCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "may have expired",
+					"messageExcludes": "The source doesn't allow this file"
+				}
+			]
+		}
+	},
+	{
+		"name": "404-expired-sentence",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 404
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "may have expired",
+					"messageExcludes": "This file needs the source's credentials"
+				}
+			]
+		}
+	},
+	{
+		"name": "expires-at-malformed",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a2",
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "a3",
+				"url": "https://pim.example.com:8443/media/3.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1",
+					"expiresAt": 1767009600
+				}
+			},
+			{
+				"origin": "https://pim.example.com:8443",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-2",
+					"expiresAt": "tomorrow"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com:8443/media/2.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://pim.example.com:8443/media/3.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				},
+				{
+					"url": "https://pim.example.com:8443/media/2.jpg",
+					"authorization": "Bearer test-download-token-2"
+				},
+				{
+					"url": "https://pim.example.com:8443/media/3.jpg",
+					"authorization": "Bearer test-download-token-2"
+				}
+			],
+			"hookCalls": 2,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				},
+				{
+					"id": "a2",
+					"media": true
+				},
+				{
+					"id": "a3",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "cap-then-fresh-refuses",
+		"attachments": [
+			{
+				"id": "c1",
+				"url": "https://img1.example.com/1.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c2",
+				"url": "https://img2.example.com/2.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c3",
+				"url": "https://img3.example.com/3.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c4",
+				"url": "https://img4.example.com/4.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c5",
+				"url": "https://img5.example.com/5.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c6",
+				"url": "https://img6.example.com/6.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c7",
+				"url": "https://img7.example.com/7.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c8",
+				"url": "https://img8.example.com/8.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c9",
+				"url": "https://img9.example.com/9.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c10",
+				"url": "https://img10.example.com/10.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c11",
+				"url": "https://img11.example.com/11.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c12",
+				"url": "https://img12.example.com/12.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c13",
+				"url": "https://img13.example.com/13.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c14",
+				"url": "https://img14.example.com/14.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c15",
+				"url": "https://img15.example.com/15.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c16",
+				"url": "https://img16.example.com/16.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c17",
+				"url": "https://img17.example.com/17.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c18",
+				"url": "https://img18.example.com/18.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c19",
+				"url": "https://img19.example.com/19.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c20",
+				"url": "https://img20.example.com/20.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c21",
+				"url": "https://img21.example.com/21.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c22",
+				"url": "https://img22.example.com/22.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c23",
+				"url": "https://img23.example.com/23.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c24",
+				"url": "https://img24.example.com/24.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c25",
+				"url": "https://img25.example.com/25.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c26",
+				"url": "https://img26.example.com/26.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c27",
+				"url": "https://img27.example.com/27.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c28",
+				"url": "https://img28.example.com/28.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c29",
+				"url": "https://img29.example.com/29.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c30",
+				"url": "https://img30.example.com/30.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c31",
+				"url": "https://img31.example.com/31.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c32",
+				"url": "https://img32.example.com/32.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c33",
+				"url": "https://img33.example.com/33.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c34",
+				"url": "https://img34.example.com/34.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c35",
+				"url": "https://img35.example.com/35.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c36",
+				"url": "https://img36.example.com/36.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c37",
+				"url": "https://img37.example.com/37.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c38",
+				"url": "https://img38.example.com/38.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c39",
+				"url": "https://img39.example.com/39.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c40",
+				"url": "https://img40.example.com/40.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c41",
+				"url": "https://img41.example.com/41.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c42",
+				"url": "https://img42.example.com/42.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c43",
+				"url": "https://img43.example.com/43.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c44",
+				"url": "https://img44.example.com/44.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c45",
+				"url": "https://img45.example.com/45.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c46",
+				"url": "https://img46.example.com/46.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c47",
+				"url": "https://img47.example.com/47.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c48",
+				"url": "https://img48.example.com/48.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c49",
+				"url": "https://img49.example.com/49.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c50",
+				"url": "https://img50.example.com/50.jpg",
+				"auth": "source"
+			},
+			{
+				"id": "c51",
+				"url": "https://img50.example.com/51.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://img1.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img2.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img3.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img4.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img5.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img6.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img7.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img8.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img9.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img10.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img11.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img12.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img13.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img14.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img15.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img16.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img17.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img18.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img19.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img20.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img21.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img22.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img23.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img24.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img25.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img26.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img27.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img28.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img29.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img30.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img31.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img32.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img33.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img34.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img35.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img36.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img37.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img38.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img39.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img40.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img41.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img42.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img43.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img44.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img45.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img46.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img47.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img48.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img49.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img50.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			},
+			{
+				"origin": "https://img50.example.com",
+				"fresh": true,
+				"answer": {
+					"authorization": "Bearer test-download-token-2"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://img1.example.com/1.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img2.example.com/2.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img3.example.com/3.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img4.example.com/4.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img5.example.com/5.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img6.example.com/6.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img7.example.com/7.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img8.example.com/8.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img9.example.com/9.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img10.example.com/10.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img11.example.com/11.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img12.example.com/12.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img13.example.com/13.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img14.example.com/14.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img15.example.com/15.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img16.example.com/16.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img17.example.com/17.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img18.example.com/18.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img19.example.com/19.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img20.example.com/20.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img21.example.com/21.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img22.example.com/22.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img23.example.com/23.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img24.example.com/24.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img25.example.com/25.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img26.example.com/26.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img27.example.com/27.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img28.example.com/28.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img29.example.com/29.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img30.example.com/30.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img31.example.com/31.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img32.example.com/32.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img33.example.com/33.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img34.example.com/34.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img35.example.com/35.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img36.example.com/36.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img37.example.com/37.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img38.example.com/38.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img39.example.com/39.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img40.example.com/40.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img41.example.com/41.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img42.example.com/42.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img43.example.com/43.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img44.example.com/44.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img45.example.com/45.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img46.example.com/46.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img47.example.com/47.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img48.example.com/48.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img49.example.com/49.jpg",
+				"status": 200
+			},
+			{
+				"url": "https://img50.example.com/50.jpg",
+				"status": 401
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://img1.example.com/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img2.example.com/2.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img3.example.com/3.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img4.example.com/4.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img5.example.com/5.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img6.example.com/6.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img7.example.com/7.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img8.example.com/8.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img9.example.com/9.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img10.example.com/10.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img11.example.com/11.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img12.example.com/12.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img13.example.com/13.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img14.example.com/14.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img15.example.com/15.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img16.example.com/16.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img17.example.com/17.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img18.example.com/18.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img19.example.com/19.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img20.example.com/20.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img21.example.com/21.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img22.example.com/22.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img23.example.com/23.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img24.example.com/24.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img25.example.com/25.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img26.example.com/26.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img27.example.com/27.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img28.example.com/28.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img29.example.com/29.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img30.example.com/30.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img31.example.com/31.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img32.example.com/32.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img33.example.com/33.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img34.example.com/34.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img35.example.com/35.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img36.example.com/36.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img37.example.com/37.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img38.example.com/38.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img39.example.com/39.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img40.example.com/40.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img41.example.com/41.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img42.example.com/42.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img43.example.com/43.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img44.example.com/44.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img45.example.com/45.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img46.example.com/46.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img47.example.com/47.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img48.example.com/48.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img49.example.com/49.jpg",
+					"authorization": "Bearer test-download-token-1"
+				},
+				{
+					"url": "https://img50.example.com/50.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 50,
+			"fields": [
+				{
+					"id": "c1",
+					"media": true
+				},
+				{
+					"id": "c2",
+					"media": true
+				},
+				{
+					"id": "c3",
+					"media": true
+				},
+				{
+					"id": "c4",
+					"media": true
+				},
+				{
+					"id": "c5",
+					"media": true
+				},
+				{
+					"id": "c6",
+					"media": true
+				},
+				{
+					"id": "c7",
+					"media": true
+				},
+				{
+					"id": "c8",
+					"media": true
+				},
+				{
+					"id": "c9",
+					"media": true
+				},
+				{
+					"id": "c10",
+					"media": true
+				},
+				{
+					"id": "c11",
+					"media": true
+				},
+				{
+					"id": "c12",
+					"media": true
+				},
+				{
+					"id": "c13",
+					"media": true
+				},
+				{
+					"id": "c14",
+					"media": true
+				},
+				{
+					"id": "c15",
+					"media": true
+				},
+				{
+					"id": "c16",
+					"media": true
+				},
+				{
+					"id": "c17",
+					"media": true
+				},
+				{
+					"id": "c18",
+					"media": true
+				},
+				{
+					"id": "c19",
+					"media": true
+				},
+				{
+					"id": "c20",
+					"media": true
+				},
+				{
+					"id": "c21",
+					"media": true
+				},
+				{
+					"id": "c22",
+					"media": true
+				},
+				{
+					"id": "c23",
+					"media": true
+				},
+				{
+					"id": "c24",
+					"media": true
+				},
+				{
+					"id": "c25",
+					"media": true
+				},
+				{
+					"id": "c26",
+					"media": true
+				},
+				{
+					"id": "c27",
+					"media": true
+				},
+				{
+					"id": "c28",
+					"media": true
+				},
+				{
+					"id": "c29",
+					"media": true
+				},
+				{
+					"id": "c30",
+					"media": true
+				},
+				{
+					"id": "c31",
+					"media": true
+				},
+				{
+					"id": "c32",
+					"media": true
+				},
+				{
+					"id": "c33",
+					"media": true
+				},
+				{
+					"id": "c34",
+					"media": true
+				},
+				{
+					"id": "c35",
+					"media": true
+				},
+				{
+					"id": "c36",
+					"media": true
+				},
+				{
+					"id": "c37",
+					"media": true
+				},
+				{
+					"id": "c38",
+					"media": true
+				},
+				{
+					"id": "c39",
+					"media": true
+				},
+				{
+					"id": "c40",
+					"media": true
+				},
+				{
+					"id": "c41",
+					"media": true
+				},
+				{
+					"id": "c42",
+					"media": true
+				},
+				{
+					"id": "c43",
+					"media": true
+				},
+				{
+					"id": "c44",
+					"media": true
+				},
+				{
+					"id": "c45",
+					"media": true
+				},
+				{
+					"id": "c46",
+					"media": true
+				},
+				{
+					"id": "c47",
+					"media": true
+				},
+				{
+					"id": "c48",
+					"media": true
+				},
+				{
+					"id": "c49",
+					"media": true
+				},
+				{
+					"id": "c50",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				},
+				{
+					"id": "c51",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				}
+			]
+		}
+	},
+	{
+		"name": "no-hook-401",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 0,
+			"fields": [
+				{
+					"id": "a1",
+					"error": "media_http_error",
+					"messageIncludes": "This file needs the source's credentials",
+					"messageExcludes": "may have expired"
+				}
+			]
+		}
+	},
+	{
+		"name": "url-source-job",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"job": {
+			"kind": "url"
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": {
+					"authorization": "Bearer test-download-token-1"
+				}
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": null
+				}
+			],
+			"hookCalls": 0,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "token-fresh-call-media-deadline",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"clock": {
+			"mediaLeftMs": 20000
+		},
+		"tokenSource": {
+			"accessToken": "test-download-token-1",
+			"expiresAt": "2026-12-29T13:00:00.000Z",
+			"refreshTo": "test-download-token-2"
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "token-source"
+			},
+			{
+				"origin": "https://pim.example.com",
+				"fresh": true,
+				"answer": "token-source"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 401,
+				"elapsedMs": 8000
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-1"
+				}
+			],
+			"hookCalls": 2,
+			"tokenRequests": 0,
+			"fields": [
+				{
+					"id": "a1",
+					"deferred": true
+				}
+			]
+		}
+	},
+	{
+		"name": "token-busy-message-not-kept",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "waiting"
+			}
+		],
+		"responses": [],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [],
+			"hookCalls": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"deferred": true
+				}
+			]
+		}
+	}
+]

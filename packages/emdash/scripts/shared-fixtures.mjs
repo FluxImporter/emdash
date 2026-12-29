@@ -5,8 +5,9 @@
 //   node packages/emdash/scripts/shared-fixtures.mjs           writes the fixtures
 //   node packages/emdash/scripts/shared-fixtures.mjs --check   exits 1 if a fixture is stale,
 //                                                              a preset file is invalid, or a
-//                                                              connector, rich-text, OAuth or
-//                                                              push fixture is malformed
+//                                                              connector, rich-text, OAuth,
+//                                                              push or download-auth fixture
+//                                                              is malformed
 //
 // The engine's TypeScript is bundled with the workspace's esbuild (Astro's dependency); its npm
 // dependencies stay external and resolve from packages/emdash/node_modules.
@@ -441,6 +442,89 @@ const pushIssues = pushProblems(pushDir);
 if (pushIssues.length > 0) {
 	for (const p of pushIssues) console.error(`invalid push fixture: ${p}`);
 	console.error("Fix the push fixtures: docs/shared/fixtures/README.md gives the layout");
+	process.exit(1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// docs/shared/fixtures/download-auth/: hand-written and normative too (template-format.md section
+// 12.3, its README). Checked with --check too: cases.json parses, every case name is unique, every
+// hook entry has a boolean `fresh` and an `answer` of a known kind (an object, null, "throws",
+// "waiting" or "token-source", so no runner reads a stray string its own way), and every string `authorization` (a hook answer's or an expected
+// request's) and every `tokenSource` token is a test value, so no real credential lands in a case.
+// `--download-auth <dir>` checks another folder (the unit test's broken copy).
+// ---------------------------------------------------------------------------------------------
+
+const downloadAuthAt = process.argv.indexOf("--download-auth");
+if (downloadAuthAt !== -1 && !process.argv[downloadAuthAt + 1]) {
+	console.error("--download-auth needs a folder: --download-auth <dir>");
+	process.exit(2);
+}
+const downloadAuthDir =
+	downloadAuthAt === -1 ? join(outDir, "download-auth") : process.argv[downloadAuthAt + 1];
+
+/** The string answers a download-auth hook entry may give (README: "The answers"). */
+const HOOK_ANSWERS = new Set(["throws", "waiting", "token-source"]);
+const knownAnswer = (answer) =>
+	answer === null ||
+	HOOK_ANSWERS.has(answer) ||
+	(typeof answer === "object" && !Array.isArray(answer));
+
+/** The header values a download-auth case may hold. */
+const TEST_AUTHORIZATION = /^(?:Bearer test-download-token-|Basic dGVzdA)/;
+
+function downloadAuthProblems(dir) {
+	const file = join(dir, "cases.json");
+	const shown = relative(repo, file).split(sep).join("/");
+	let cases;
+	try {
+		cases = JSON.parse(readFileSync(file, "utf8"));
+	} catch (e) {
+		return [`${shown}: not valid JSON: ${e.message}`];
+	}
+	if (!Array.isArray(cases)) return [`${shown}: not an array of cases`];
+	const problems = [];
+	const seen = new Set();
+	for (const [index, c] of cases.entries()) {
+		const name = typeof c?.name === "string" ? c.name : `#${index}`;
+		if (typeof c?.name !== "string") problems.push(`${shown}: case ${name} has no name`);
+		else if (seen.has(name)) problems.push(`${shown}: the case "${name}" is named twice`);
+		seen.add(name);
+		if (Array.isArray(c?.hook) && c.hook.some((h) => typeof h?.fresh !== "boolean")) {
+			problems.push(`${shown}: the case "${name}" has a hook entry without a boolean fresh`);
+		}
+		if (Array.isArray(c?.hook) && c.hook.some((h) => !knownAnswer(h?.answer))) {
+			problems.push(
+				`${shown}: the case "${name}" has a hook answer that isn't an object, null, "throws", "waiting" or "token-source"`,
+			);
+		}
+		const tokens = [c?.tokenSource?.accessToken, c?.tokenSource?.refreshTo];
+		if (tokens.some((t) => typeof t === "string" && !t.startsWith("test-download-token-"))) {
+			problems.push(
+				`${shown}: the case "${name}" has a tokenSource token that isn't a test value (test-download-token-…)`,
+			);
+		}
+		const values = [
+			...(Array.isArray(c?.hook) ? c.hook.map((h) => h?.answer?.authorization) : []),
+			...(Array.isArray(c?.expected?.requests)
+				? c.expected.requests.map((r) => r?.authorization)
+				: []),
+		];
+		for (const value of values) {
+			if (typeof value === "string" && !TEST_AUTHORIZATION.test(value)) {
+				problems.push(
+					`${shown}: the case "${name}" has an authorization that isn't a test value (Bearer test-download-token-… or Basic dGVzdA…)`,
+				);
+				break;
+			}
+		}
+	}
+	return problems;
+}
+
+const downloadAuthIssues = downloadAuthProblems(downloadAuthDir);
+if (downloadAuthIssues.length > 0) {
+	for (const p of downloadAuthIssues) console.error(`invalid download-auth fixture: ${p}`);
+	console.error("Fix the download-auth cases: docs/shared/fixtures/download-auth/README.md");
 	process.exit(1);
 }
 
@@ -5042,9 +5126,10 @@ files.set("preset-cases.json", json(presetCases));
 files.set("children-cases.json", json(await engine.childrenCases()));
 
 // ---------------------------------------------------------------------------------------------
-// Write the fixtures, or with --check compare them. README.md, connectors/, rich-text/, oauth/, push/
-// and the samples presets/*.xml and presets/*.jsonl are written by hand (the fixtures README), so they are
-// neither compared nor removed (connectors/, rich-text/, oauth/ and push/ have their own checks above).
+// Write the fixtures, or with --check compare them. README.md, connectors/, rich-text/, oauth/, push/,
+// download-auth/ and the samples presets/*.xml and presets/*.jsonl are written by hand (the fixtures
+// README), so they are neither compared nor removed (connectors/, rich-text/, oauth/, push/ and
+// download-auth/ have their own checks above).
 // ---------------------------------------------------------------------------------------------
 
 const handWritten = (p) =>
@@ -5053,6 +5138,7 @@ const handWritten = (p) =>
 	p.startsWith("rich-text/") ||
 	p.startsWith("oauth/") ||
 	p.startsWith("push/") ||
+	p.startsWith("download-auth/") ||
 	/^presets\/[^/]+\.(xml|jsonl)$/.test(p);
 
 function existing(dir) {

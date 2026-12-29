@@ -7,7 +7,8 @@ the EmDash engine, so the two platforms are tested against the same outputs rath
 Every file here is generated, except these, which are **hand-written** and normative: this README, everything in
 `connectors/` (recorded API exchanges, `connectors/README.md`), everything in `rich-text/` (Wave 6's rich-text cases,
 `connectors/README.md`), everything in `oauth/` (OAuth vectors and recorded token exchanges, below), everything in `push/` (webhook push
-vectors and cases, below), the sample
+vectors and cases, below), everything in `download-auth/` (Wave 7's authenticated media downloads, its own
+`README.md`), the sample
 feeds `presets/*.xml` and the sample connector outputs `presets/*.jsonl`. Don't edit the generated files by hand. The
 script neither compares nor removes the hand-written ones; for `connectors/` it only checks that every
 `exchange.json` is valid JSON, that every `notion-blocks/<case>.json` has its `<case>.html`, that every
@@ -16,7 +17,10 @@ that every `mirror/<case>/` has `previous.jsonl`, `listing.json`, `fetched.jsonl
 `rich-text/` that every `<case>.json` is valid JSON and has its `<case>.html`, and for `oauth/` that every `.json`
 file is valid JSON and that every `token/<case>/` has both
 `exchange.json` and `expected.json`, and for `push/` that every `.json` file is valid JSON and that `signatures.json`,
-`receive/`, `hints/` and `inbox/` are there. The preset files themselves are in `docs/shared/presets/` (its README), and
+`receive/`, `hints/` and `inbox/` are there, and for `download-auth/` that `cases.json` parses, that no two cases
+share a name, that every hook entry has a boolean `fresh`, and that every string `authorization` in it starts
+`Bearer test-download-token-` or `Basic dGVzdA` (and every stored token `test-download-token-`).
+The preset files themselves are in `docs/shared/presets/` (its README), and
 the script checks them before it writes anything.
 
 ## Regenerating
@@ -42,7 +46,9 @@ core runs the callback cases and the core layer of the token cases), and the Pro
 protocols run the protocol layer of every token case). `push/` is pinned by the Pro repo (its receivers run
 `signatures.json` and `hints/`) and by WordPress Pro, which owns the WordPress route and inbox (it runs every file
 there); the EmDash core runs `receive/` and `inbox/` from this folder directly, and the WordPress repo's free core,
-which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cases.json`.
+which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cases.json`. `download-auth/` is pinned by
+the WordPress repo, whose free core runs every case through `Media\MediaImporter`; the EmDash core runs it from this
+folder directly.
 
 ## Files
 
@@ -70,7 +76,7 @@ which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cas
 | `presets/<case>.jsonl` | **Hand-written.** Sample connector outputs (API records, one per line) for the Wave 6 presets: `contentful-blog`, `contentful-custom` and `contentful-markdown-body` for `contentful`; `sanity-blog` and `sanity-custom` for `sanity`; `strapi-blog` and `strapi-markdown` for `strapi`; `ghost-posts`, `ghost-pages`, `ghost-members-hidden` and `ghost-single-public-tag` for `ghost`; `webflow-items` for `webflow` (Wave 7); `hubspot-blog-posts` for `hubspot` (Wave 7); `odoo-products`, `odoo-blog-posts` and `odoo-events` for `odoo`; and `not-a-cms`, tried against all seven. |
 | `presets/<feed>.expected.json` | Generated: for each feed or `.jsonl` sample and its preset, the variant chosen (or `PRESET_NO_MATCH`) and, per record, the key, slug, `publishedAt`, each role's converted value (as `value-cases.json` converts with no target) or error code, an image role's alt text when its mapping has `alt`, and each taxonomy role's terms. |
 | `preset-cases.json` | Generated: `applyPreset` (`engine/presets.ts`) on a preset, a variant and a collection's fields and taxonomies, and the template and `unmatched` roles it gives. |
-| `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`, and an attachment's `expiresAt` and `refresh`), empty, or the error code; and one HTML case with the images it gives (Wave 3). |
+| `media-cases.json` | Generated: an `image` or `file` mapping's value (`template-format.md` §12.2) and the media request it gives (`url`, `key`, and an attachment's `expiresAt`, `refresh` and `auth`), empty, or the error code; and one HTML case with the images it gives (Wave 3). Wave 7 adds an attachment with `auth: "source"` (its request keeps `auth: "source"`), one with `auth: true` (no `auth`), and to the HTML case an `<img>` with `data-flux-attachment-auth="source"` (`template-format.md` §12.3). |
 | `children-cases.json` | Generated: child records (`template-format.md` §13.7): how a parent's array reads, `invalid_children`, the 1,000-children limit, a `$parent` key, the template problems, and whole runs on a fake site with their rows, counters, warnings and entry statuses (removal, the threshold, the cascade, retry, resume, dry run, rollback, an editor's change with and without `protectEdited`). |
 | `connectors/` | **Hand-written.** Recorded API exchanges for the Google Sheets and Airtable connectors, what each fetch gives, and the Google auth test key and JWT (`connectors/README.md`). |
 | `connectors/s3/`, `connectors/s3-sigv4/cases.json` | **Hand-written.** Recorded S3 exchanges, with the `object.bin` bodies of the cases that download, and SigV4 signing vectors, AWS's published examples first (`connectors/README.md`). |
@@ -94,6 +100,7 @@ which only marks schedules due (`connectors.md` §11.6), runs only `push/pin-cas
 | `oauth/callback/<case>.json` | **Hand-written.** A callback's state record and raw query, and the redirect it gives (`connectors.md` §10.3, §10.8). |
 | `oauth/token/<case>/exchange.json`, `expected.json` | **Hand-written.** Recorded token-endpoint exchanges (client credentials, code exchange, refresh, Google revocation) and the token state, error or completion result each gives (`connectors.md` §10.3 to §10.7). |
 | `push/signatures.json`, `push/receive/<case>.json`, `push/hints/<case>.json`, `push/inbox/<case>.json` | **Hand-written.** Webhook signature vectors, the push route's answer and effects per delivery, the record IDs a delivery hints, and the inbox's recording, reading, draining and sweep (`connectors.md` §11; below). |
+| `download-auth/cases.json`, `download-auth/README.md` | **Hand-written.** Authenticated media downloads (Wave 7, `template-format.md` §12.3, `connectors.md` §3.6): one batch's attachments, the provider's `downloadHeaders` answers and the download server's responses, and the requests made with the `Authorization` each carried, the number of provider calls and each field's result. The README gives the format, the readings the cases settle and the 51 cases. |
 
 In `presets/<feed>.expected.json` a feed named `merchant-*` is read with `google-merchant`, any other with `rss`.
 A `.jsonl` sample named `contentful-*`, `sanity-*`, `strapi-*`, `ghost-*`, `webflow-*`, `hubspot-*` or `odoo-*` is read with that preset. Any other
@@ -514,13 +521,13 @@ An array of `{ input, output }`, one `image` or `file` mapping value each (`temp
 - `output`: one of
   - `{ url, key }`: the media request, with the normalised URL and the media map key (`u` plus the SHA-256 of the URL
     in hex for text, `a` plus the SHA-256 of the attachment's `id` in hex for an attachment), and an attachment's
-    `expiresAt` and `refresh` when it has them (Wave 3);
+    `expiresAt` and `refresh` when it has them (Wave 3), and `auth` when it is exactly `"source"` (Wave 7);
   - `{ empty: true }`: the field is empty;
   - `{ error: { code } }`: the record's error for the field (`not_scalar`, `invalid_media_url`).
 
 One case (Wave 3) is `{ html, output: { images } }` instead: the HTML of a `portableText` mapping with
 `format: "html"`, and its distinct images in document order, each `{ url, key, alt }` with `expiresAt` and `refresh`
-when set. An `<img>` with a valid `data-flux-attachment-id` is one image per id, whatever its signed URL, keyed `a`
+when set, and `auth: "source"` for an image with `data-flux-attachment-auth="source"` (Wave 7). An `<img>` with a valid `data-flux-attachment-id` is one image per id, whatever its signed URL, keyed `a`
 plus the SHA-256 of the id; any other is keyed by its URL (`u` plus the SHA-256), and a `data-flux-attachment-ref`
 without an id counts for nothing. What is stored keeps no `data-flux-*` attribute: EmDash's Portable Text has none
 (the script checks it), and WordPress strips them from the post content.
@@ -533,6 +540,12 @@ The readings worth knowing: the rest of a list after its first attachment is ign
 without `id` fail `not_scalar`; an attachment's blank `url` fails `invalid_media_url` instead of being empty; an `id`'s
 length counts code points, so 200 emoji are accepted and 201 ASCII characters are not; an optional key of the
 wrong type is ignored, not refused; and a `refresh` of 501 characters fails `not_scalar`, as a bad `id` does.
+
+Wave 7 (`template-format.md` §12.3) adds three inputs, generated once the engine keeps `auth`: `{ id: "a1", url:
+"https://pim.example.com/f.jpg", auth: "source" }`, giving `{ url, key, auth: "source" }`; the same with `auth: true`,
+giving `{ url, key }` without `auth`; and, in the HTML case, `<img data-flux-attachment-id="a2"
+data-flux-attachment-auth="source" src="https://pim.example.com/g.jpg">`, whose image has `auth: "source"`. When the
+core asks for a header and where it sends it are `download-auth/`'s (its `README.md`).
 
 ### `children-cases.json`
 

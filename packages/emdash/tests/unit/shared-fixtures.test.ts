@@ -37,6 +37,7 @@ const fixtures = new URL("../../../../docs/shared/fixtures/", import.meta.url);
 const presets = new URL("../../../../docs/shared/presets/", import.meta.url);
 const connectors = fileURLToPath(new URL("connectors/", fixtures));
 const oauth = fileURLToPath(new URL("oauth/", fixtures));
+const downloadAuth = fileURLToPath(new URL("download-auth/", fixtures));
 
 /** `--check` with another connectors folder: its exit code and what it wrote to stderr. */
 function checkConnectors(dir: string): Promise<{ code: number; stderr: string }> {
@@ -49,6 +50,14 @@ function checkConnectors(dir: string): Promise<{ code: number; stderr: string }>
 /** `--check` with another oauth folder: its exit code and what it wrote to stderr. */
 function checkOAuth(dir: string): Promise<{ code: number; stderr: string }> {
 	return promisify(execFile)(process.execPath, [script, "--check", "--oauth", dir]).then(
+		() => ({ code: 0, stderr: "" }),
+		(e: { code: number; stderr: string }) => e,
+	);
+}
+
+/** `--check` with another download-auth folder: its exit code and what it wrote to stderr. */
+function checkDownloadAuth(dir: string): Promise<{ code: number; stderr: string }> {
+	return promisify(execFile)(process.execPath, [script, "--check", "--download-auth", dir]).then(
 		() => ({ code: 0, stderr: "" }),
 		(e: { code: number; stderr: string }) => e,
 	);
@@ -177,6 +186,66 @@ describe("shared fixtures (docs/shared/fixtures)", () => {
 			const run = await checkOAuth(dir);
 			expect(run.code).toBe(1);
 			expect(run.stderr).toContain("callback/ok.json: not valid JSON");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when a download-auth authorization isn't a test value", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "download-auth-"));
+		try {
+			const cases = JSON.parse(readFileSync(join(downloadAuth, "cases.json"), "utf8"));
+			cases.find(
+				(c: DownloadAuthCase) => c.name === "hook-null",
+			).expected.requests[0].authorization = "Bearer real";
+			writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+			const run = await checkDownloadAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(
+				`the case "hook-null" has an authorization that isn't a test value`,
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when two download-auth cases share a name", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "download-auth-"));
+		try {
+			const cases = JSON.parse(readFileSync(join(downloadAuth, "cases.json"), "utf8"));
+			cases[1].name = cases[0].name;
+			writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+			const run = await checkDownloadAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(`the case "same-origin-sent" is named twice`);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when a download-auth hook entry has no fresh", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "download-auth-"));
+		try {
+			const cases = JSON.parse(readFileSync(join(downloadAuth, "cases.json"), "utf8"));
+			delete cases.find((c: DownloadAuthCase) => c.name === "hook-null").hook[0].fresh;
+			writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+			const run = await checkDownloadAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(`the case "hook-null" has a hook entry without a boolean fresh`);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	it("fail --check naming the case when a download-auth hook answer is of an unknown kind", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "download-auth-"));
+		try {
+			const cases = JSON.parse(readFileSync(join(downloadAuth, "cases.json"), "utf8"));
+			cases.find((c: DownloadAuthCase) => c.name === "hook-null").hook[0].answer = "deadline";
+			writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+			const run = await checkDownloadAuth(dir);
+			expect(run.code).toBe(1);
+			expect(run.stderr).toContain(`the case "hook-null" has a hook answer that isn't an object`);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -1275,6 +1344,140 @@ describe("connectors/ (Wave 5: Shopify, WooCommerce)", () => {
 				}
 			});
 		}
+	});
+});
+
+type DownloadAuthCase = {
+	name: string;
+	attachments: { id: string; url: string; auth?: unknown; html?: true }[];
+	job?: { kind: "source" | "upload" | "url"; dryRun?: true; feedSource?: true };
+	hook?: { origin: string; fresh: boolean; answer: unknown }[];
+	refresh?: unknown[];
+	responses: { url: string; status: number; location?: string }[];
+	now: string;
+	expected: {
+		requests: { url: string; authorization: string | null }[];
+		hookCalls: number;
+		refreshCalls?: number;
+		fields: { id: string; messageIncludes?: string; messageExcludes?: string }[];
+	};
+};
+
+const DOWNLOAD_AUTH_CASES = [
+	"same-origin-sent",
+	"other-origin-asks-provider-null",
+	"cached-per-origin",
+	"two-origins-two-calls",
+	"redirect-same-origin-keeps",
+	"redirect-cross-origin-drops",
+	"redirect-back-not-readded",
+	"401-asks-again-once",
+	"401-twice-fails",
+	"401-reask-once-per-origin",
+	"403-not-retried",
+	"hook-null",
+	"hook-throws",
+	"hook-throws-cached",
+	"token-waiting-defers",
+	"token-deadline-defers",
+	"bad-value-crlf",
+	"bad-value-too-long",
+	"bad-value-not-string",
+	"expires-soon-asks-again",
+	"no-hook",
+	"upload-job",
+	"dry-run",
+	"hit-no-call",
+	"refresh-then-auth",
+	"401-header-then-refresh",
+	"feed-source-asked",
+	"cap-50",
+	"message-fixed-text",
+	"html-image-auth",
+	"auth-true-ignored",
+	"token-expired-refreshes",
+	"token-expired-refreshes-default-budget",
+	"token-too-late-defers",
+	"401-after-cross-origin-redirect",
+	"401-refused-refresh-same-origin",
+	"401-fresh-throws-refuses",
+	"401-fresh-null-refuses",
+	"401-header-then-refresh-fails",
+	"bad-value-non-ascii",
+	"redirect-downgrade-drops",
+	"refresh-hit-conditional",
+	"403-then-refresh",
+	"403-then-refresh-404",
+	"404-expired-sentence",
+	"expires-at-malformed",
+	"cap-then-fresh-refuses",
+	"no-hook-401",
+	"url-source-job",
+	"token-fresh-call-media-deadline",
+	"token-busy-message-not-kept",
+];
+
+describe("download-auth/ (Wave 7: authenticated media downloads)", () => {
+	const cases: DownloadAuthCase[] = JSON.parse(
+		readFileSync(join(downloadAuth, "cases.json"), "utf8"),
+	);
+
+	it("holds the listed cases, in order", () => {
+		expect(cases.map((c) => c.name)).toEqual(DOWNLOAD_AUTH_CASES);
+	});
+
+	it("each case is consistent: requests follow the responses, calls within the answers, a field per attachment", () => {
+		for (const c of cases) {
+			expect(
+				c.expected.requests.map((r) => r.url),
+				c.name,
+			).toEqual(c.responses.map((r) => r.url));
+			expect(c.expected.hookCalls, c.name).toBeLessThanOrEqual(c.hook?.length ?? 0);
+			expect(c.expected.refreshCalls ?? 0, c.name).toBeLessThanOrEqual(c.refresh?.length ?? 0);
+			expect(
+				c.expected.fields.map((f) => f.id),
+				c.name,
+			).toEqual(c.job?.dryRun ? [] : c.attachments.map((a) => a.id));
+			for (const h of c.hook ?? []) expect(new URL(h.origin).origin, c.name).toBe(h.origin);
+		}
+	});
+
+	it("bad-value-too-long sends 8,192 characters and refuses 8,193", () => {
+		const c = cases.find((x) => x.name === "bad-value-too-long");
+		const lengths = c?.hook?.map(
+			(h) => (h.answer as { authorization: string }).authorization.length,
+		);
+		expect(lengths).toEqual([8193, 8192]);
+		expect(c?.expected.requests.map((r) => r.authorization?.length ?? null)).toEqual([null, 8192]);
+	});
+
+	it("every re-ask is fresh: a fresh entry follows an answer for the same origin", () => {
+		for (const c of cases) {
+			for (const [i, h] of (c.hook ?? []).entries()) {
+				if (h.fresh)
+					expect(
+						c.hook?.slice(0, i).some((p) => p.origin === h.origin),
+						c.name,
+					).toBe(true);
+			}
+		}
+	});
+
+	it("a failed field never shows the expired-link sentence beside the credentials one", () => {
+		for (const c of cases) {
+			for (const f of c.expected.fields) {
+				if (f.messageIncludes?.startsWith("This file needs the source's credentials")) {
+					expect(f.messageExcludes, `${c.name} ${f.id}`).toBe("may have expired");
+				}
+			}
+		}
+	});
+
+	it("cap-50 asks 50 origins and downloads the 51st without a header", () => {
+		const c = cases.find((x) => x.name === "cap-50");
+		expect(new Set(c?.attachments.map((a) => new URL(a.url).origin)).size).toBe(51);
+		expect(c?.expected.hookCalls).toBe(50);
+		expect(c?.expected.requests.at(-1)?.authorization).toBeNull();
 	});
 });
 
