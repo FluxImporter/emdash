@@ -550,6 +550,10 @@ the same in every locale, so one source per locale works as Contentful's does (R
 
 ### 4.3 Webflow (`webflow`)
 
+**Changed at the contract (`connectors.md` §2.23, D62), which wins over this section and §6 and §7:** live items only
+(no `items` field; staged mode comes later with a core guard), `isDraft` written `false`, IDs
+`^[A-Za-z0-9]{1,64}$`, a `pro/webflow/locales` picker, and a `wp_post_status` role in the preset.
+
 **API** (R-CMS §1.2). Data API v2. Live items `GET /v2/collections/{collection_id}/items/live`; staged items
 `GET /v2/collections/{collection_id}/items`; the schema `GET /v2/collections/{collection_id}`; pickers `GET /v2/sites` and
 `GET /v2/sites/{site_id}/collections`. The live list takes `offset`, `limit` ("max limit: 100"), `cmsLocaleId`,
@@ -1050,7 +1054,7 @@ two DNS lookups and the licence check to them (section 3.4 step 7).
 | --- | --- | --- | --- |
 | Odoo `products` (JSON-2) | 1 + 2 DNS + 1 version + 2 check + 1 `fields_get` + `ceil(n / 100)` + related reads | about 4,000 products without variants (R-ERP §2.4) | the 120 s total and the size limit bind first |
 | Akeneo | 1 + 2 DNS + 1 token + 2 check (sharing the token) + 1 channel + attribute and category pages + `ceil(models / 100)` + `ceil(products / 100)` | about 3,800 products and models (R-ERP §4.4) | as above |
-| Webflow | 1 + 1 check + 1 schema + `ceil(n / 100)`, paced 1 a second | about 4,600 items | 240 s at 1 a second: about 23,000 items |
+| Webflow | 1 + 1 check + 1 schema + `floor(n / 100) + 1`, paced 1 a second | 4,699 items | 240 s at 1 a second: about 23,000 items |
 | Drupal | 1 + 2 DNS + 1 check + 1 (page 1 again with the derived `include`) + `ceil(n / 50)` | about 2,200 entities, fewer when access thins pages | the time and size limits |
 | HubSpot `blog` | 1 + 1 check + `ceil(authors / 100)` + `ceil(tags / 100)` + `ceil(n / 20)` | about 900 posts | the time and size limits |
 | HubSpot `hubdb` | 1 + 1 table + one request per page of HubSpot's own size (no `limit` sent, S2) | 48 pages of HubSpot's default size | the time and size limits |

@@ -2057,8 +2057,9 @@ const presetFile = (id: string) =>
 /** The Wave 7 Webflow cases `connectors/README.md` lists. */
 const WEBFLOW_CASES = [
 	"live-items",
-	"staged-items",
+	"live-draft-changes",
 	"paging-offset",
+	"paging-exact-hundred",
 	"all-field-types",
 	"option-names",
 	"references",
@@ -2071,7 +2072,6 @@ const WEBFLOW_CASES = [
 	"total-absent-check",
 	"check-unchanged",
 	"check-changed",
-	"staged-check",
 	"full-due",
 	"token-refused",
 	"collection-missing",
@@ -2101,6 +2101,21 @@ describe("connectors/ (Wave 7: Webflow)", () => {
 				);
 			}
 		}
+	});
+
+	it("reads the live list only, and writes every record as not a draft", () => {
+		for (const name of WEBFLOW_CASES) {
+			const exchange = readExchange("webflow", name);
+			expect(exchange.config, name).not.toHaveProperty("items");
+			for (const r of exchange.requests) {
+				expect(r.path, name).not.toMatch(/\/items$/);
+			}
+			for (const record of readRecords("webflow", name) as { isDraft: unknown }[]) {
+				expect(record.isDraft, name).toBe(false);
+			}
+		}
+		const changed = join(connectors, "webflow", "live-draft-changes", "exchange.json");
+		expect(readFileSync(changed, "utf8")).toMatch(/"isDraft": true/);
 	});
 
 	it("html-data-flux-stripped writes no data-flux-* attribute", () => {

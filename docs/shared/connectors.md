@@ -2965,11 +2965,12 @@ where it adds to the appendix:
 
 ### 2.23 Webflow
 
-Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.3). Reads every item of
-one CMS collection through the Data API v2 and writes each as an API record (section 3.3). The reference pages (read
-2026-12-29, under <https://developers.webflow.com/data/reference/>): `cms/collections/get`,
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.3). Reads every
+published item of one CMS collection through the Data API v2 and writes each as an API record (section 3.3). The
+reference pages (read 2026-12-29, under <https://developers.webflow.com/data/reference/>): `cms/collections/get`,
 `cms/collection-items/live-items/list-items-live`, `cms/collection-items/staged-items/list-items`, `sites/list`,
-`sites/get`, `cms/collections/list`, `field-types-item-values`, `rate-limits` and `eu-hosting`.
+`sites/get`, `cms/collections/list`, `field-types-item-values`, `rate-limits` and `eu-hosting`, and the guide
+<https://developers.webflow.com/data/docs/working-with-the-cms/publishing>.
 
 | Field | Type | Required | Rule |
 | --- | --- | --- | --- |
@@ -2978,7 +2979,6 @@ one CMS collection through the Data API v2 and writes each as an API record (sec
 | `token` | string, secret | yes | A site token. |
 | `site` | string | no | `^[A-Za-z0-9]{1,64}$`. Only feeds the collection and locale pickers. A choice from `pro/webflow/sites`, `allowOther`. |
 | `collection` | string | yes | `^[A-Za-z0-9]{1,64}$`. A choice from `pro/webflow/collections`, `allowOther`. |
-| `items` | `"live"` \| `"staged"` | no, default `"live"` | A static choice. `staged` includes drafts. |
 | `locale` | string | no | `^[A-Za-z0-9]{1,64}$`: a `cmsLocaleId`, sent as `cmsLocaleId`. A choice from `pro/webflow/locales`, `allowOther`. |
 
 ```json
@@ -2987,13 +2987,17 @@ one CMS collection through the Data API v2 and writes each as an API record (sec
 	"region": "us",
 	"site": "6650a1f0c9e1dc700a857a01",
 	"collection": "6650a1f0c9e1dc700a857c01",
-	"items": "live",
 	"credentials": { "token": "webflow-blog-token" }
 }
 ```
 
 The ID rule is wide on purpose: the reference's own examples aren't all 24 hex characters (a 32-character collection
 ID, a 23-character site ID, a `cmsLocaleId` ending in `g`).
+
+**Live items only.** The connector reads the live list, "List all published items in a collection". The staged list,
+"List of all Items within a Collection", would also include never-published drafts, items queued for the next site
+publish, archived items and the unpublished changes held on live items; neither list documents a filter on `isDraft` or
+`isArchived`. A staged mode comes later, with a core guard that keeps those out of public view.
 
 **Hosts.** `api.webflow.com`, or `api.eu.webflow.com` with `region` `eu`, both pinned. "Credentials from one region
 don't work in the other": "The US API rejects EU tokens, and the EU API rejects US tokens" (`eu-hosting`).
@@ -3014,22 +3018,27 @@ are `CMS:read` for the schema and the items, and `sites:read` for the site and l
 1. The check of section 4 (one request).
 2. Schema: `GET /v2/collections/{collection}`: `slug` and `fields`, each with its `slug`, `type`, `displayName` and, for
    `Option` fields, `validations.options` (`[{ "id", "name" }]`). A field without a `slug` is left out.
-3. Items: `GET /v2/collections/{collection}/items/live` (`live`) or `GET /v2/collections/{collection}/items` (`staged`),
-   with `limit=100&offset=<n>&sortBy=createdOn&sortOrder=asc` (plus `cmsLocaleId`), `offset` from 0 in steps of 100,
-   until a page holds fewer than 100 items. Both reference pages take `sortBy` (`createdOn`, `lastPublished`,
-   `lastUpdated`, `name`, `slug`), `sortOrder` (`asc`, `desc`), `offset` and `limit` ("max limit: 100"), and answer
-   `pagination` with `limit`, `offset` and an optional `total`.
+3. Items: `GET /v2/collections/{collection}/items/live`, with `limit=100&offset=<n>&sortBy=createdOn&sortOrder=asc`
+   (plus `cmsLocaleId`), `offset` from 0 in steps of 100, until a page holds fewer than 100 items (so a collection of
+   exactly 100, 200, … items ends with an empty page; `total` doesn't end it). The reference page gives `sortBy`
+   (`createdOn`, `lastPublished`, `lastUpdated`, `name`, `slug`), `sortOrder` (`asc`, `desc`), `offset` and `limit`
+   ("max limit: 100"), and `pagination` with `limit`, `offset` and an optional `total`.
 
 **Known limit.** Webflow offers only offset paging, so an item deleted or unpublished mid-fetch shifts the later pages
 and one item can be missed until the next fetch: the change check then sees the new `total`, and the 24-hour full fetch
-reads it.
+reads it. With `rules.missing: unpublish`, the skipped item is unpublished until that fetch.
 
 **Records.** `_id` (`id`), `_type` (the collection's `slug`), `_locale` (`cmsLocaleId`), `_createdAt` (`createdOn`),
-`_updatedAt` (`lastUpdated`), `_publishedAt` (`lastPublished`), `isDraft`, `isArchived`, then `name`, `slug` and every
-other schema field in schema order, each under its `slug`, from the item's `fieldData`. A missing `cmsLocaleId` or time
-is `null`; `isDraft` and `isArchived` are `false` when absent. A field slug that equals one of the keys before it gets
-`_2`. A `fieldData` key the schema doesn't list is left out. A field the item has no value for (absent or `null`) is
-`null`.
+`_updatedAt` (`lastUpdated`), `_publishedAt` (`lastPublished`), `isDraft` (always `false`), `isArchived`, then `name`,
+`slug` and every other schema field in schema order, each under its `slug`, from the item's `fieldData`. A missing
+`cmsLocaleId` or time is `null`; `isArchived` is `false` when absent. A field slug that equals one of the keys before it
+gets `_2`. A `fieldData` key the schema doesn't list is left out. A field the item has no value for (absent or `null`)
+is `null`.
+
+`isDraft` is written `false` whatever the item says: a live item with draft changes has `isDraft: true` and "remains
+published on your site" (the publishing guide), and the reference doesn't say what the live list returns for it.
+`lastPublished` is the last publish, not the first, so an item published again in Webflow gets that later date on a
+first import.
 
 The field types are the `type` values of Get Collection Details: `Color`, `DateTime`, `Email`, `ExtFileRef`, `File`,
 `Image`, `Link`, `MultiImage`, `MultiReference`, `Number`, `Option`, `Phone`, `PlainText`, `Reference`, `RichText`,
@@ -3054,6 +3063,9 @@ The field types are the `type` values of Get Collection Details: `Color`, `DateT
 the HTML stay plain URLs. Component instances arrive as `<wf-component>` markup and are written as given. Of code
 blocks the field-types page says: "The API doesn't currently support code blocks in Rich Text fields. Passing code
 blocks will result in an empty string."
+
+**Preset** (`docs/shared/presets/webflow.json`). Its `wp_post_status` role (WordPress target `post_status`, unmatched on
+EmDash) is `isDraft or isArchived or _publishedAt = null ? 'draft' : 'publish'`.
 
 **Change detection** is section 4's. **Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
 `{ "key": "_id", "referenceMatch": "key" }`. There is no `translationOf` hint: that an item keeps its `id` across
@@ -4312,8 +4324,8 @@ fetches (a SQL kind's watermark check and the Wave 6 check still run, only to st
   a watermark. The 24-hour full fetch catches what the blog check can't see.
 
 - **Webflow** (Wave 7, section 2.23) follows the four steps above, with `state`
-  `{ region, collection, items, locale, count, updated, fullAt }` (`locale` `""` when unset). The check is one request on
-  the items list the fetch reads, `…/items/live` or `…/items`:
+  `{ region, collection, locale, count, updated, fullAt }` (`locale` `""` when unset). The check is one request on
+  the live list, `…/items/live`:
   `?limit=1&sortBy=lastUpdated&sortOrder=desc` (plus `cmsLocaleId`). `count` is `pagination.total`, or `null` when the
   answer has none, and `updated` the first item's `lastUpdated` (`""` when there is no item). When the answer has no
   `total`, only `updated` is compared. A referenced item's changes are left to the 24-hour full fetch and `force`.
@@ -4725,7 +4737,8 @@ A provider may declare a total of up to 270 s (`totalMs` on EmDash's `SourceProv
 Node's default `server.requestTimeout` of 300 s (<https://nodejs.org/api/http.html#serverrequesttimeout>), and EmDash
 fetches inside the admin's request. Notion declares 240 s (D17), and so does WordPress (section 2.18), whose first
 fetch of a large site and WXR reading at the size limit need it, and so do Shopify and WooCommerce (sections 2.19.5
-and 2.20.4), whose first fetch of a large store, waits for Shopify's bucket included, needs it. Per-request limits don't change.
+and 2.20.4), whose first fetch of a large store, waits for Shopify's bucket included, needs it, and Webflow (section
+2.23), paced at one request a second. Per-request limits don't change.
 
 **SQL kinds.** The connect limit covers session setup too (section 3.2). The watermark check counts against the total.
 MySQL, MariaDB and PostgreSQL also set the server's own limit, so a statement the client gave up on doesn't keep
@@ -5316,7 +5329,9 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   - **IDs are `^[A-Za-z0-9]{1,64}$`**, not the appendix's 24 hex characters, which the reference's own examples break.
   - **A locale picker.** Get Site lists `locales` with each `cmsLocaleId`, so the appendix's F9 is settled.
   - **`site` takes a typed ID** (`allowOther`), so a token without `sites:read` can still pick a collection.
-  - **The staged list is sorted** as the live one: its reference page takes `sortBy` and `sortOrder`.
+  - **Live items only, and `isDraft` written `false`** (coordinator ruling on review I1). The appendix's `items: "staged"`
+    would publish drafts, queued and archived items and unpublished changes, since nothing holds them back on EmDash. It
+    comes later with a core guard. The preset gains `wp_post_status`.
 - **D65 HubSpot on the v3 paths (Wave 7 D9).** The date-versioned paths are the newer ones, and HubSpot files the v3
   references under "legacy", still documented. The connector uses v3 for all three modes, one version for the whole
   connector, and moves with HubSpot's deprecation notices. The custom object types are listed from

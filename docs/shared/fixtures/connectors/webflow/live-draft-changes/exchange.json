@@ -1,7 +1,6 @@
 {
 	"config": {
-		"collection": "6650a1f0c9e1dc700a857c01",
-		"items": "staged"
+		"collection": "6650a1f0c9e1dc700a857c01"
 	},
 	"secrets": {
 		"token": "test-webflow-token"
@@ -11,7 +10,7 @@
 		{
 			"method": "GET",
 			"host": "api.webflow.com",
-			"path": "/v2/collections/6650a1f0c9e1dc700a857c01/items",
+			"path": "/v2/collections/6650a1f0c9e1dc700a857c01/items/live",
 			"query": [
 				[
 					"limit",
@@ -123,7 +122,7 @@
 		{
 			"method": "GET",
 			"host": "api.webflow.com",
-			"path": "/v2/collections/6650a1f0c9e1dc700a857c01/items",
+			"path": "/v2/collections/6650a1f0c9e1dc700a857c01/items/live",
 			"query": [
 				[
 					"limit",
@@ -168,7 +167,7 @@
 						},
 						{
 							"id": "66a100000000000000000002",
-							"lastPublished": null,
+							"lastPublished": "2026-11-02T10:00:00.000Z",
 							"lastUpdated": "2026-11-02T10:00:00.000Z",
 							"createdOn": "2026-11-02T09:00:00.000Z",
 							"fieldData": {

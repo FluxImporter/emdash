@@ -53,6 +53,10 @@
 						"type": "reference",
 						"match": "key",
 						"from": "author"
+					},
+					"wp_post_status": {
+						"type": "text",
+						"expr": "isDraft or isArchived or _publishedAt = null ? 'draft' : 'publish'"
 					}
 				},
 				"publishedAt": {
@@ -121,6 +125,13 @@
 				"writer",
 				"creator"
 			]
+		},
+		"wp_post_status": {
+			"label": "WordPress status",
+			"match": [
+				"wp_post_status"
+			],
+			"wordpress": "post_status"
 		}
 	}
 }

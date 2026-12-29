@@ -194,7 +194,8 @@ records by `_id` with `rules` `{ "mode": "upsert" }`.
   each role reads the field slugs of Webflow's blog template: `name`, `slug`, `post-body` else `body` else `content`
   as HTML with its images imported, `post-summary` else `summary`, `main-image` else `thumbnail-image` else `image`
   with its `alt`, `author` as a `reference` with `match: "key"`, and `_publishedAt` as `publishedAt`. A hyphenated
-  slug is written in backticks. No taxonomies.
+  slug is written in backticks. Its `wp_post_status` role keeps an archived item, or one never published, a draft on
+  WordPress. No taxonomies.
 
 `docs/shared/fixtures/presets/` holds a sample connector output for each (`<case>.jsonl`) and what its preset gives
 (`<case>.expected.json`). The `wordpress` preset reads the `wordpress` source's API records, so its samples are that
