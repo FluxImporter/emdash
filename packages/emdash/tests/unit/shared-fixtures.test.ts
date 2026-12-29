@@ -1382,6 +1382,7 @@ const DOWNLOAD_AUTH_CASES = [
 	"html-image-auth",
 	"auth-true-ignored",
 	"token-expired-refreshes",
+	"token-expired-refreshes-default-budget",
 	"token-too-late-defers",
 	"401-after-cross-origin-redirect",
 	"401-refused-refresh-same-origin",

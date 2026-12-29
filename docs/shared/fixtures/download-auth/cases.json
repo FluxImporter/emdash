@@ -2828,8 +2828,57 @@
 			}
 		],
 		"clock": {
-			"mediaLeftMs": 24000,
+			"mediaLeftMs": 5000,
 			"leaseLeftMs": 60000
+		},
+		"tokenSource": {
+			"accessToken": "test-download-token-1",
+			"expiresAt": "2026-12-29T11:59:00.000Z",
+			"refreshTo": "test-download-token-2"
+		},
+		"hook": [
+			{
+				"origin": "https://pim.example.com",
+				"fresh": false,
+				"answer": "token-source"
+			}
+		],
+		"responses": [
+			{
+				"url": "https://pim.example.com/media/1.jpg",
+				"status": 200
+			}
+		],
+		"now": "2026-12-29T12:00:00.000Z",
+		"expected": {
+			"requests": [
+				{
+					"url": "https://pim.example.com/media/1.jpg",
+					"authorization": "Bearer test-download-token-2"
+				}
+			],
+			"hookCalls": 1,
+			"tokenRequests": 1,
+			"fields": [
+				{
+					"id": "a1",
+					"media": true
+				}
+			]
+		}
+	},
+	{
+		"name": "token-expired-refreshes-default-budget",
+		"attachments": [
+			{
+				"id": "a1",
+				"url": "https://pim.example.com/media/1.jpg",
+				"auth": "source"
+			}
+		],
+		"clock": {
+			"mediaLeftMs": 24000,
+			"leaseLeftMs": 34000
 		},
 		"tokenSource": {
 			"accessToken": "test-download-token-1",
@@ -2876,11 +2925,20 @@
 				"auth": "source"
 			}
 		],
+		"clock": {
+			"mediaLeftMs": 10000,
+			"leaseLeftMs": 15000
+		},
+		"tokenSource": {
+			"accessToken": "test-download-token-1",
+			"expiresAt": "2026-12-29T11:59:00.000Z",
+			"refreshTo": "test-download-token-2"
+		},
 		"hook": [
 			{
 				"origin": "https://pim.example.com",
 				"fresh": false,
-				"answer": "too-late"
+				"answer": "token-source"
 			}
 		],
 		"responses": [],

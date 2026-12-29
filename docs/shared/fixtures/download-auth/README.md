@@ -25,7 +25,7 @@ Array<{
   hook?: Array<{
     origin: string;
     fresh: boolean;
-    answer: Record<string, unknown> | null | "throws" | "waiting" | "too-late" | "token-source";
+    answer: Record<string, unknown> | null | "throws" | "waiting" | "token-source";
   }>;
   tokenSource?: { accessToken: string; expiresAt: string; refreshTo: string };
   refresh?: Array<{ url: string; expiresAt?: string } | null>;
@@ -78,13 +78,12 @@ Array<{
     WordPress it throws `ProviderError::waiting(retryAt)`, as `OAuthTokenSource::get()` does; on EmDash the authoriser's
     token sources are built with `wait: false`, so `get()` throws at once instead of waiting on the lock. The hook lets
     the error through;
-  - `"too-late"`: the hook's token source refuses to start a refresh because its deadline leaves too little time for a
-    token request (EmDash's `refreshTooLate`, WordPress's `OAuthTokenSource::checkTimeLeft()`), and the hook lets the
-    error through;
   - `"token-source"`: the hook answers `Bearer ` plus its token source's `get()` (calling `invalidate()` first when
     `fresh`), over a real token source on the stored credential `tokenSource` (`accessToken`, its `expiresAt`) whose
-    token endpoint answers `refreshTo` with `expires_in` 3600. The token source gets the deadline the authoriser gives
-    it, so whether it can refresh is the core's to decide.
+    token endpoint answers `refreshTo` with `expires_in` 3600. The token source has the allowance and the deadline the
+    authoriser gives it, so whether it can refresh is the core's to decide; when it refuses (too little time to its
+    deadline: EmDash's `refreshTooLate`, WordPress's `OAuthTokenSource::checkTimeLeft()`), the hook lets the marked
+    error through.
 - **`refresh`**: the provider's `refreshAttachment` answers, in call order, for the cases with a `refresh` reference.
   Absent means none are expected; a call past the end fails the case.
 - **`responses`**: the download server's answers, one per request, in request order. A request whose URL isn't the next
@@ -137,9 +136,13 @@ header, a stored token nor the thrown error's message leaves the authoriser.
 - **Time.** A header call (a first call or a fresh re-ask) that would start with less than the minimum media time left
   (`MEDIA_MIN_LEFT_MS`, `MediaImporter::MIN_LEFT_SECONDS`: 5 s), other than for the batch's first download, defers the
   record without calling (`token-deadline-defers`). A busy token source (`"waiting"`) and a token source with too little
-  time (`"too-late"`) defer the record too, and neither is cached (`token-waiting-defers`, `token-too-late-defers`).
-  The header call's token source gets the deadline `max(media deadline, now + 40 s)`, kept inside the lease, so an
-  expired token can be refreshed during a batch (`token-expired-refreshes`).
+  time defer the record too, and neither is cached (`token-waiting-defers`, `token-too-late-defers`). A header call's
+  token sources have a 20 s allowance (a 15 s token request and a 5 s write margin: `HEADER_TOKEN_ALLOWANCE_MS`,
+  `TOKEN_ALLOWANCE_SECONDS`), and the batch's first header call gets the deadline `max(media deadline, now + 20 s)`,
+  later calls the media deadline, each capped at the lease. So an expired token is refreshed on the first header call
+  even with 5 s of media time left (`token-expired-refreshes`) and with the default 4 s schedule budget, whose lease
+  ends 34 s after the batch starts (`token-expired-refreshes-default-budget`); only a lease with less than 20 s left
+  defers (`token-too-late-defers`).
 - **A header's own `expiresAt`** is checked only when it is reused from the cache: the answer is used for the download
   it was asked for, and a later download asks again unless more than 60 s are left; exactly 60 s asks again
   (`expires-soon-asks-again`). An `expiresAt` that isn't a string makes the answer malformed (`null`); a string that
@@ -164,7 +167,8 @@ header, a stored token nor the thrown error's message leaves the authoriser.
 `token-waiting-defers`, `token-deadline-defers`, `bad-value-crlf`, `bad-value-too-long`, `bad-value-not-string`,
 `expires-soon-asks-again`, `no-hook`, `upload-job`, `dry-run`, `hit-no-call`, `refresh-then-auth`,
 `401-header-then-refresh`, `feed-source-asked`, `cap-50`, `message-fixed-text`, `html-image-auth`, `auth-true-ignored`,
-and, from the contract's first review, `token-expired-refreshes`, `token-too-late-defers`,
+and, from the contract's first review, `token-expired-refreshes`, `token-expired-refreshes-default-budget`,
+`token-too-late-defers`,
 `401-after-cross-origin-redirect`, `401-refused-refresh-same-origin`, `401-fresh-null-refuses`,
 `401-header-then-refresh-fails`, `bad-value-non-ascii`, `redirect-downgrade-drops`, `refresh-hit-conditional`,
 `403-then-refresh`, `404-expired-sentence`, `expires-at-malformed`, `cap-then-fresh-refuses`, `no-hook-401` and

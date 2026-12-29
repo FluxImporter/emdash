@@ -155,12 +155,17 @@ doesn't (`plugin/sources.ts`: "refreshing a link gets no token in Wave 5"). That
 each platform:
 
 - **EmDash:** `tokenSourceOf(deps, name, stored, deadline)` with `wait: false` (a held lock throws at once, as on
-  WordPress) and the wall-clock deadline `now() + max(mediaDeadline - monotonic(), 40_000)`, capped at the lease's
-  `expiresAt`, so an expired token can be refreshed in a batch whenever the lease allows it (fix round 1). A provider
-  whose fetch would throw `proRequired()` because the source has tokens but `context.oauth` is missing (Pro inactive)
-  gets no call: the authoriser answers `null` for it.
-- **WordPress:** the token sources `FetchRunner::inputs()` builds for a fetch, built the same way for the step, with the
-  deadline `max(step's media deadline, now + 40 s)` capped at the step's lease.
+  WordPress) and the header calls' allowance, `HEADER_TOKEN_ALLOWANCE_MS = 20_000` (a 15 s token request and a 5 s
+  write margin, where a fetch has 30 s and 10 s). The first header call of a batch gets the wall-clock deadline `now() +
+  max(mediaDeadline - monotonic(), HEADER_TOKEN_ALLOWANCE_MS)`, later calls the media deadline, each capped at the
+  lease's `expiresAt`. So with the default 4 s budget (lease end 34 s after the batch starts) an expired token is
+  refreshed on the batch's first header call, and a refresh never outlasts the lease. A provider whose fetch would throw
+  `proRequired()` because the source has tokens but `context.oauth` is missing (Pro inactive) gets no call: the
+  authoriser answers `null` for it.
+- **WordPress:** the token sources `FetchRunner::inputs()` builds for a fetch, built the same way for the step, with
+  `DownloadAuthoriser::TOKEN_ALLOWANCE_SECONDS = 20` (15 s request, 5 s margin) and, from the step clock, the deadline
+  `max(step's media deadline, now + 20 s)` for the step's first header call and the media deadline for later ones, each
+  capped at the step's lease. `OAuthTokenSource` already yields on a held lock (`ProviderError::waiting`).
 
 **`fresh`.** The core calls with `fresh: true` only on its one re-ask per origin per batch, after the provider's header
 got a `401` from that origin. The provider drops whatever it would reuse first (`invalidate()`, or its own cached
@@ -199,11 +204,17 @@ For each media download in a real run (never a dry run, which downloads nothing,
 
      Pro connectors let these errors pass through unchanged, and each core tells them apart from the provider's other
      failures by a marker its token source sets (Tasks 6 and 7).
-   - **The token sources' deadline.** The token sources a header call uses get the deadline `max(media deadline, now +
-     40 s)`, capped at the end of the batch's lease (step's lease on WordPress), on the wall clock: 40 s is one token
-     request (30 s) and the write margin (10 s), so an expired token can be refreshed during a batch whenever its lease
-     allows it. On EmDash the media deadline is on the steady clock, so the wall-clock deadline is `now() +
-     max(mediaDeadline - monotonic(), 40_000)`, capped at `lease.expiresAt`.
+   - **The token sources' allowance and deadline.** The token sources a header call uses have a shorter token-request
+     allowance than a fetch's: a 15 s token request and a 5 s write margin, 20 s in all (`HEADER_TOKEN_ALLOWANCE_MS =
+     20_000` on EmDash, `DownloadAuthoriser::TOKEN_ALLOWANCE_SECONDS = 20` on WordPress), so they refuse a refresh only
+     with less than 20 s to their deadline, not 40 s. The first header call of a batch (step) gets the deadline
+     `max(media deadline, now + 20 s)`; later calls get the media deadline. Either is capped at the end of the batch's
+     lease (the step's lease on WordPress), on the wall clock. So with the default schedule budget (4 s: media deadline
+     24 s and lease end 34 s after the batch starts) an expired token is refreshed on the batch's first header call; a
+     batch whose lease leaves less than 20 s even then defers the record, and a later batch tries again. On EmDash the
+     media deadline is on the steady clock, so the first call's wall-clock deadline is `now() + max(mediaDeadline -
+     monotonic(), HEADER_TOKEN_ALLOWANCE_MS)`, capped at `lease.expiresAt`; WordPress takes the same from its step
+     clock.
 4. A header is well formed when `authorization` is a string of 1 to 8,192 characters, each a visible ASCII character,
    a space or a tab (`^[\x20-\x7E\t]{1,8192}$`), with no space or tab at either end, and `expiresAt`, when present, is
    a string (one that isn't ISO 8601 with `Z` or an offset is ignored, as if absent). Anything else, a CR, LF or NUL
@@ -326,7 +337,7 @@ two DNS lookups from its own subrequest budget, as its downloads do.
   - an HTML `<img>` with `data-flux-attachment-id` and `data-flux-attachment-auth="source"`, giving the attachment's key
     and `auth`, and stored HTML with no `data-flux-*` attribute.
 - A new `docs/shared/fixtures/download-auth/cases.json` pins the behaviour of section 3.4 and 3.5 on both cores. Each case
-  names the attachments of one batch, the hook's answers in order (an answer, `null`, `"throws"`, a busy or too-late token, or a real token source), and the downloads'
+  names the attachments of one batch, the hook's answers in order (an answer, `null`, `"throws"`, a busy token, or a real token source), and the downloads'
   responses (status and optional `location`), and expects every request made (URL and the `authorization` sent, or
   `null`), the number of hook calls and each field's result (a media key or an error code with `messageIncludes`). The
   cases: `same-origin-sent`, `other-origin-asks-provider-null`, `cached-per-origin`, `two-origins-two-calls`,
@@ -336,7 +347,8 @@ two DNS lookups from its own subrequest budget, as its downloads do.
   `token-waiting-defers`, `token-deadline-defers`, `bad-value-crlf`, `bad-value-too-long`, `bad-value-not-string`,
   `expires-soon-asks-again`, `no-hook`, `upload-job`, `dry-run`, `hit-no-call`, `refresh-then-auth`,
   `401-header-then-refresh` (the order of section 3.4 step 6), `feed-source-asked`, `cap-50`, `message-fixed-text`,
-  `html-image-auth`, `auth-true-ignored`, and from the first review `token-expired-refreshes`, `token-too-late-defers`,
+  `html-image-auth`, `auth-true-ignored`, and from the first review `token-expired-refreshes`,
+  `token-expired-refreshes-default-budget`, `token-too-late-defers`,
   `401-after-cross-origin-redirect`, `401-refused-refresh-same-origin`, `401-fresh-null-refuses`,
   `401-header-then-refresh-fails`, `bad-value-non-ascii`, `redirect-downgrade-drops`, `refresh-hit-conditional`,
   `403-then-refresh`, `404-expired-sentence`, `expires-at-malformed`, `cap-then-fresh-refuses`, `no-hook-401`,

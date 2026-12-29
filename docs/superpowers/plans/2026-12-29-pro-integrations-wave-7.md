@@ -238,7 +238,7 @@ Array<{
 
   The cases (appendix §3.9): `same-origin-sent`, `other-origin-asks-provider-null`, `cached-per-origin`, `two-origins-two-calls`, `redirect-same-origin-keeps`, `redirect-cross-origin-drops`, `redirect-back-not-readded`, `401-asks-again-once`, `401-twice-fails`, `401-reask-once-per-origin`, `403-not-retried`, `hook-null`, `hook-throws`, `hook-throws-cached`, `token-waiting-defers`, `token-deadline-defers`, `bad-value-crlf`, `bad-value-too-long`, `bad-value-not-string`, `expires-soon-asks-again`, `no-hook`, `upload-job`, `dry-run`, `hit-no-call`, `refresh-then-auth`, `401-header-then-refresh`, `feed-source-asked`, `cap-50`, `message-fixed-text`, `html-image-auth`, `auth-true-ignored`.
 
-  **Amended by the contract's first review (PR #221, fix round 1):** `hook` entries carry `fresh`; `"deadline"` is clock-driven (`clock`, `elapsedMs`); new answers `"too-late"` and `"token-source"`; `messageExcludes`; runner keys `refreshHit`, `html`; job kind `"url"`; 15 more cases (46 in all). `docs/shared/fixtures/download-auth/README.md` is the format Tasks 6 and 7 follow.
+  **Amended by the contract's first review (PR #221, fix round 1):** `hook` entries carry `fresh`; `"deadline"` is clock-driven (`clock`, `elapsedMs`); a new answer `"token-source"` (a real token source with the header calls' 20 s allowance); `messageExcludes`; runner keys `refreshHit`, `html`; job kind `"url"`; 16 more cases (47 in all). `docs/shared/fixtures/download-auth/README.md` is the format Tasks 6 and 7 follow.
 
 - [ ] **Step 1:** Write §12.3 and §3.6 from the appendix, word for word where it gives exact rules.
 - [ ] **Step 2:** Write the cases by hand. Field errors use the existing media error codes (the code `obtainMedia` gives today for an HTTP status); `messageIncludes` for `message-fixed-text` is "This file needs the source's credentials".
@@ -264,7 +264,7 @@ git commit -m "Add authenticated media downloads to the shared contract"
   - `src/engine/portable-text.ts` (strip `data-flux-attachment-auth` from what is stored);
   - `src/engine/media.ts` (`mediaUrlConverter` keeps `auth: "source"`; `obtainMedia` asks the authoriser; the `401` order, only for a `401` whose final hop is the header's origin; refused origins; the deferrals; the sentences: credentials for `401`, permission for `403`, `ATTACHMENT_EXPIRED` for `404`/`410`, never two);
   - `src/plugin/sources.ts` (`downloadAuthOf(deps, sourceId)`, built like `attachmentRefreshOf`, with token sources from `tokenSourceOf(deps, name, stored, deadline, { wait: false })`, the deadline given per call);
-  - `src/plugin/oauth/tokens.ts` (a marker on the `wait: false` busy error and on the `refreshTooLate` error, e.g. `ServiceError.tokenBusy` / `tokenTooLate`, so the authoriser can tell them from the provider's other failures);
+  - `src/plugin/oauth/tokens.ts` (a marker on the `wait: false` busy error and on the `refreshTooLate` error, e.g. `ServiceError.tokenBusy` / `tokenTooLate`, so the authoriser can tell them from the provider's other failures; `createTokenSource` options `tokenRequestMs` and `writeMarginMs`, default `OAUTH_TOKEN_REQUEST_MS` / `OAUTH_WRITE_MARGIN_MS`, used by `refreshTooLate` and the token request's timeout; header calls pass 15_000 and 5_000);
   - `src/plugin/services.ts` (wires `downloadAuth` beside `attachmentRefresh`);
   - the batch runner that calls `batchRefresher` (builds the authoriser the same way and puts it on the `LookupCache`);
   - `packages/emdash/scripts/shared-fixtures.mjs` (the three `media-cases` inputs)
@@ -293,14 +293,14 @@ export interface DownloadHeaders { authorization: string; expiresAt?: string; }
 
 // engine/types.ts — EngineDeps gains, mirroring attachmentRefresh:
 //   downloadAuth?: (sourceId: string) => Promise<HeaderCall | null>;
-/** `tokenDeadline`: wall-clock epoch ms for the token sources, `now() + max(mediaDeadline - monotonic(), 40_000)` capped at the lease's `expiresAt`. */
+/** `tokenDeadline`: wall-clock epoch ms for the token sources: the batch's first header call `now() + max(mediaDeadline - monotonic(), HEADER_TOKEN_ALLOWANCE_MS)`, later calls the media deadline, each capped at the lease's `expiresAt`. */
 export type HeaderCall = (origin: string, fresh: boolean, tokenDeadline: number) => Promise<DownloadHeaders | null>;
 
 // engine/download-auth.ts
 export const MAX_HEADER_CALLS = 50;              // fresh re-asks included
 export const MAX_AUTHORIZATION_LENGTH = 8192;
 export const HEADER_REUSE_LEAD_MS = 60_000;      // a cached header is reused while expiresAt is more than this away
-export const TOKEN_REQUEST_ROOM_MS = 40_000;     // OAUTH_TOKEN_REQUEST_MS + OAUTH_WRITE_MARGIN_MS
+export const HEADER_TOKEN_ALLOWANCE_MS = 20_000; // a header call's token sources: a 15 s token request + a 5 s write margin (a fetch's: 30 s + 10 s)
 export class MediaAuthDeferred extends Error {}  // a busy token source, a token source with too little time, or a header call that would start with less than MEDIA_MIN_LEFT_MS left: obtainMedia turns it into MediaDeferred
 export interface DownloadAuthoriser {
 	/** The header for this URL's origin, or null. `fresh` bypasses the cache once per origin per batch (after a 401); a fresh null, throw, malformed answer or a fresh call past the cap refuses the origin. Throws MediaAuthDeferred, never cached. */
@@ -337,7 +337,7 @@ it("no header value in the media map, the journal or any logged line", async () 
 it("registerProvider refuses a downloadHeaders that isn't a function", () => { /* … */ });
 it("mediaUrlConverter keeps auth only when it is exactly 'source'", () => { /* media-cases */ });
 it("stored Portable Text has no data-flux-attachment-auth", () => { /* html-image-auth */ });
-it("the hook gets the job's token sources, built with wait: false and the deadline max(media deadline, now + 40 s) capped at the lease", async () => { /* a provider with an oauth2-client credential field sees tokens.credential; a held lock throws at once */ });
+it("the hook gets the job's token sources, built with wait: false, the 20 s allowance, and the deadline max(media deadline, now + 20 s) on the batch's first call (the media deadline after), capped at the lease", async () => { /* a provider with an oauth2-client credential field sees tokens.credential; a held lock throws at once; token-expired-refreshes-default-budget refreshes with a 4 s budget */ });
 it("a 401 from a hop on another origin isn't re-asked and refuses nothing", async () => { /* 401-after-cross-origin-redirect; MediaError.finalOrigin */ });
 it("the busy and too-late token errors defer and are never cached", async () => { /* token-waiting-defers, token-too-late-defers, then a second batch asks again */ });
 it("a source with tokens but no OAuth extension gets no call", async () => { /* context.oauth missing */ });
@@ -360,9 +360,9 @@ Starts after Task 5. It consumes Task 6's regenerated `media-cases.json`, so it 
 - Modify:
   - `src/Media/MediaFetcher.php` (`fetch(..., ?string $authorization = null)`; sends `Authorization` while the hop's origin equals the first URL's, compared with `ResolvedUrl::origin()`, then drops it for good; `MediaError` gains the final hop's origin beside `httpStatus`);
   - `src/Media/MediaImporter.php` (asks the authoriser for `auth: "source"` misses; the `401` order, only for a `401` whose final hop is the header's origin; refused origins; the deferrals; the sentences: credentials for `401`, permission for `403`, `EXPIRED_HINT` for `404`/`410`, never two);
-  - `src/Security/OAuthTokenSource.php` (`checkTimeLeft()` throws a marked error, e.g. `ProviderError::tooLate()`, so the authoriser can tell it from the provider's other failures);
+  - `src/Security/OAuthTokenSource.php` (`checkTimeLeft()` throws a marked error, e.g. `ProviderError::tooLate()`, so the authoriser can tell it from the provider's other failures; a constructor option for the token request and write margin seconds, default `TOKEN_REQUEST_SECONDS` / `OAuthTokenStore::WRITE_MARGIN_SECONDS`, which header calls set to 15 and 5);
   - `src/Media/Attachment.php` (keeps `auth: "source"`), `src/Media/HtmlImages.php` (reads and strips `data-flux-attachment-auth`);
-  - `src/Sources/Provider/FetchRunner.php` (beside `refresher()`: an `authoriser()` built with the tokens `inputs($row, $provider, $deadline)` builds, `$deadline` being `max(step's media deadline, now + 40 s)` capped at the step's lease);
+  - `src/Sources/Provider/FetchRunner.php` (beside `refresher()`: an `authoriser()` built with the tokens `inputs($row, $provider, $deadline)` builds, the token sources built with the 20 s allowance, `$deadline` being `max(step's media deadline, now + 20 s)` for the step's first header call and the media deadline for later ones, from the step clock, capped at the step's lease);
   - `src/Jobs/JobRunner.php` (the factory closure builds the authoriser per step, as it builds the refresher);
   - `src/Plugin.php` (wiring, if the factory lives there);
   - `tests/Fixtures/shared/` (copy and `SOURCE` at Task 6's commit)
@@ -381,6 +381,7 @@ final class DownloadAuthoriser {
     public const MAX_CALLS = 50;              // fresh re-asks included
     public const MAX_LENGTH = 8192;
     public const REUSE_LEAD_SECONDS = 60;     // a cached header is reused while expiresAt is more than this away
+    public const TOKEN_ALLOWANCE_SECONDS = 20; // a header call's token sources: a 15 s token request + a 5 s write margin
     /** @param \Closure(): float $clock the closure clock AttachmentRefresher and MediaFetcher use */
     public static function forJob(?SourceProviderInterface $provider, array $config, array $secrets, array $tokens, \Closure $clock): self;  // a no-op unless $provider implements SuppliesDownloadHeaders
     public function headerFor(string $url, bool $fresh = false): ?string;   // throws ProviderError::waiting and the token source's too-late error through, uncached; a fresh null/throw/malformed/capped answer refuses the origin

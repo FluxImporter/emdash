@@ -4554,14 +4554,17 @@ doesn't (`plugin/sources.ts`: "refreshing a link gets no token in Wave 5"). That
 each platform:
 
 - **EmDash:** `tokenSourceOf(deps, name, stored, deadline)` with `wait: false` (a held lock throws at once, as on
-  WordPress) and the wall-clock deadline `now() + max(mediaDeadline - monotonic(), 40_000)`, capped at the lease's
-  `expiresAt`: one token request (30 s) and the write margin (10 s), so an expired token can be refreshed in a batch
-  whenever the lease allows it, and a refresh never outlasts the lease. A provider whose fetch would throw
+  WordPress) and the header calls' allowance, `HEADER_TOKEN_ALLOWANCE_MS = 20_000` (a 15 s token request and a 5 s
+  write margin, where a fetch has 30 s and 10 s). The first header call of a batch gets the wall-clock deadline `now() +
+  max(mediaDeadline - monotonic(), HEADER_TOKEN_ALLOWANCE_MS)`, later calls the media deadline, each capped at the
+  lease's `expiresAt`. So with the default 4 s budget (lease end 34 s after the batch starts) an expired token is
+  refreshed on the batch's first header call, and a refresh never outlasts the lease. A provider whose fetch would throw
   `proRequired()` because the source has tokens but `context.oauth` is missing (Pro inactive) gets no call: the
   authoriser answers `null` for it.
-- **WordPress:** the token sources `FetchRunner::inputs()` builds for a fetch, built the same way for the step, with the
-  deadline `max(step's media deadline, now + 40 s)` capped at the step's lease. `OAuthTokenSource` already yields on a
-  held lock (`ProviderError::waiting`).
+- **WordPress:** the token sources `FetchRunner::inputs()` builds for a fetch, built the same way for the step, with
+  `DownloadAuthoriser::TOKEN_ALLOWANCE_SECONDS = 20` (15 s request, 5 s margin) and, from the step clock, the deadline
+  `max(step's media deadline, now + 20 s)` for the step's first header call and the media deadline for later ones, each
+  capped at the step's lease. `OAuthTokenSource` already yields on a held lock (`ProviderError::waiting`).
 
 **Secrets.**
 

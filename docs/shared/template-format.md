@@ -1404,11 +1404,17 @@ which downloads nothing, and never a rollback):
 
      Pro connectors let these errors pass through unchanged, and each core tells them apart from the provider's other
      failures by a marker its token source sets (Tasks 6 and 7).
-   - **The token sources' deadline.** The token sources a header call uses get the deadline `max(media deadline, now +
-     40 s)`, capped at the end of the batch's lease (step's lease on WordPress), on the wall clock: 40 s is one token
-     request (30 s) and the write margin (10 s), so an expired token can be refreshed during a batch whenever its lease
-     allows it. On EmDash the media deadline is on the steady clock, so the wall-clock deadline is `now() +
-     max(mediaDeadline - monotonic(), 40_000)`, capped at `lease.expiresAt`.
+   - **The token sources' allowance and deadline.** The token sources a header call uses have a shorter token-request
+     allowance than a fetch's: a 15 s token request and a 5 s write margin, 20 s in all (`HEADER_TOKEN_ALLOWANCE_MS =
+     20_000` on EmDash, `DownloadAuthoriser::TOKEN_ALLOWANCE_SECONDS = 20` on WordPress), so they refuse a refresh only
+     with less than 20 s to their deadline, not 40 s. The first header call of a batch (step) gets the deadline
+     `max(media deadline, now + 20 s)`; later calls get the media deadline. Either is capped at the end of the batch's
+     lease (the step's lease on WordPress), on the wall clock. So with the default schedule budget (4 s: media deadline
+     24 s and lease end 34 s after the batch starts) an expired token is refreshed on the batch's first header call; a
+     batch whose lease leaves less than 20 s even then defers the record, and a later batch tries again. On EmDash the
+     media deadline is on the steady clock, so the first call's wall-clock deadline is `now() + max(mediaDeadline -
+     monotonic(), HEADER_TOKEN_ALLOWANCE_MS)`, capped at `lease.expiresAt`; WordPress takes the same from its step
+     clock.
 4. A header is well formed when `authorization` is a string of 1 to 8,192 characters, each a visible ASCII character,
    a space or a tab (`^[\x20-\x7E\t]{1,8192}$`), with no space or tab at either end, and `expiresAt`, when present, is
    a string (one that isn't ISO 8601 with `Z` or an offset is ignored, as if absent). Anything else, a CR, LF or NUL
