@@ -320,8 +320,8 @@ two DNS lookups from its own subrequest budget, as its downloads do.
   and debugging plugins such as Query Monitor see the arguments of `wp_remote_request`, headers included, as they
   already see a URL source's credential header. Flux Importer can't hide a request's headers from code running in the
   same WordPress; the docs say so.
-- **Forged attributes.** Every connector that passes upstream HTML through (Odoo, Drupal, HubSpot, Webflow, Akeneo)
-  neutralises incoming `data-flux-*` attribute names in it (section 4), so a source editor can't forge an attachment `id`
+- **Forged attributes.** Every connector here that reads upstream values (Odoo, Drupal, HubSpot, Webflow, Akeneo)
+  neutralises incoming `data-flux-*` attribute names in every string (section 4), so a source editor can't forge an attachment `id`
   (and reuse another record's media) or an `auth` marker. Even a forged marker could only send the source's own
   header to the source's own origin.
 
@@ -399,11 +399,11 @@ Two more rules for every connector of this section:
   Akeneo, and Drupal with `basic` or `oauth`, as WooCommerce refuses it for its keys (`connectors.md` §2.20.1). API keys,
   passwords, tokens and download headers would otherwise travel in clear text. Drupal with `auth: "none"` may use
   `http`.
-- **No forged Flux attributes.** In HTML written from upstream values (Odoo `html` fields, Drupal `processed`, HubSpot
-  `postBody`, `postSummary` and `RICHTEXT`, Webflow `RichText`, Akeneo WYSIWYG text areas), the names of `data-flux-*`
-  attributes are **neutralised**: every ASCII case-insensitive occurrence of `data-flux-` that comes right after tab,
-  LF, FF, CR, space, `/`, `"` or `'` has its final `-` replaced by `&#45;`. This is the whole rule: nothing is removed
-  and the HTML isn't tokenised.
+- **No forged Flux attributes.** Each of these connectors **neutralises** `data-flux-*` attribute names in every string
+  value it writes into a record, recursively through arrays and objects. Not only in rich text and HTML fields: a preset
+  or the user may map any field as HTML. Every ASCII case-insensitive occurrence of `data-flux-` that comes right after
+  tab, LF, FF, CR, space, `/`, `"` or `'` has its final `-` replaced by `&#45;`. This is the whole rule: nothing is
+  removed and the HTML isn't tokenised (`connectors.md` §3.3).
   - JavaScript: `html.replace(/(?<=[\t\n\f\r /"'])(data-flux)-/gi, "$1&#45;")`
   - PHP: `preg_replace('/(?<=[\t\n\f\r \/"\'])(data-flux)-/i', '$1&#45;', $html)`
 

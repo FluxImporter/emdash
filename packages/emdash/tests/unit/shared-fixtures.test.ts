@@ -2288,6 +2288,7 @@ const WEBFLOW_CASES = [
 	"multi-image",
 	"rich-text",
 	"html-data-flux-stripped",
+	"plain-text-data-flux-stripped",
 	"locale-id",
 	"eu-region",
 	"us-token-on-eu",

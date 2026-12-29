@@ -3130,7 +3130,7 @@ field `fields_get` doesn't have is left out. Odoo's datetimes are UTC `YYYY-MM-D
 | `integer`, `float`, `monetary` | number |
 | `boolean` | boolean |
 | `datetime` | ISO 8601 with `Z` |
-| `html` | string: first with `data-flux-*` attribute names neutralised (section 3.3), then with relative addresses made absolute (below). No other change. |
+| `html` | string: first with `data-flux-*` attribute names neutralised (section 3.3), then with relative addresses made absolute (below). No other change. Every other string value is neutralised too (section 3.3). |
 | `many2one` (`[id, "name"]`) | `<field>`: the ID; then `<field>_name`: the name |
 | `many2many`, `one2many` with names read (`public_categ_ids`, `tag_ids`) | `<field>`: the IDs; then `<field>_names`: the names in the same order. An ID the related read didn't answer is left out of both. |
 | `image_1920` | an attachment object when set, else `null` |
@@ -3520,11 +3520,11 @@ The field types are the `type` values of Get Collection Details: `Color`, `DateT
 | `MultiReference` | the list of IDs; `[]` stays `[]` |
 | any other type (`ExtFileRef`) | as given |
 
-**Rich text.** `data-flux-*` attribute names are neutralised, by the rule of section 3.3 ("No forged Flux attributes",
-pinned by `docs/shared/fixtures/connectors/html-attributes.json`), since only the core's own connectors may write them.
-Images in the HTML stay plain URLs. Component instances arrive as `<wf-component>` markup and are written as given. Of code
-blocks the field-types page says: "The API doesn't currently support code blocks in Rich Text fields. Passing code
-blocks will result in an empty string."
+**Rich text.** `data-flux-*` attribute names are neutralised, here as in every other string value, by the rule of
+section 3.3 ("No forged Flux attributes", pinned by `docs/shared/fixtures/connectors/html-attributes.json`), since only
+the core's own connectors may write them. Images in the HTML stay plain URLs. Component instances arrive as
+`<wf-component>` markup and are written as given. Of code blocks the field-types page says: "The API doesn't currently
+support code blocks in Rich Text fields. Passing code blocks will result in an empty string."
 
 **Preset** (`docs/shared/presets/webflow.json`). Its `wp_post_status` role (WordPress target `post_status`, unmatched on
 EmDash) is `isDraft or isArchived or _publishedAt = null ? 'draft' : 'publish'`.
@@ -3912,9 +3912,9 @@ values. The article capture re-records them.
 gives it. With `properties` configured: exactly those, in that order, whatever else HubSpot adds. Without: the first
 record's property names in its order, then any a later record adds, as they first appear.
 
-**HTML** (`postBody`, `postSummary`, `RICHTEXT`): `data-flux-*` attribute names are neutralised, by the rule of
-section 3.3 ("No forged Flux attributes"), which `docs/shared/fixtures/connectors/html-attributes.json` pins. Images in
-the HTML stay plain URLs.
+**HTML** (`postBody`, `postSummary`, `RICHTEXT`): `data-flux-*` attribute names are neutralised, as in every other
+string value, by the rule of section 3.3 ("No forged Flux attributes"), which
+`docs/shared/fixtures/connectors/html-attributes.json` pins. Images in the HTML stay plain URLs.
 
 #### 2.25.5 Errors
 
@@ -4862,20 +4862,23 @@ Wave 7's Odoo (section 2.21) writes API records too, with the same metadata keys
   it needs) outside development for Odoo, Akeneo, and Drupal with `basic` or `oauth`, before any request, as
   WooCommerce refuses it for its keys (section 2.20.1). API keys, passwords, tokens and download headers would
   otherwise travel in clear text. Drupal with `auth: "none"` may use `http`.
-- **No forged Flux attributes.** In HTML written from upstream values (Odoo `html` fields, Drupal `processed`, HubSpot
-  `postBody`, `postSummary` and `RICHTEXT`, Webflow `RichText`, Akeneo WYSIWYG text areas), the names of `data-flux-*`
-  attributes are **neutralised**: every ASCII case-insensitive occurrence of `data-flux-` that comes right after tab,
-  LF, FF, CR, space, `/`, `"` or `'` has its final `-` replaced by `&#45;`. This is the whole rule: nothing is removed
-  and the HTML isn't tokenised.
-  - JavaScript: `html.replace(/(?<=[\t\n\f\r /"'])(data-flux)-/gi, "$1&#45;")`
-  - PHP: `preg_replace('/(?<=[\t\n\f\r \/"\'])(data-flux)-/i', '$1&#45;', $html)`
+- **No forged Flux attributes.** Each of these connectors (Odoo, Akeneo, Webflow, Drupal, HubSpot) **neutralises**
+  `data-flux-*` attribute names in every string value it writes into a record, recursively through arrays and objects
+  (attachment objects and child arrays included). Not only in rich text and HTML fields: a preset or the user may map
+  any field as HTML. Object keys aren't values. Every ASCII case-insensitive occurrence of `data-flux-` that comes right
+  after tab, LF, FF, CR, space, `/`, `"` or `'` has its final `-` replaced by `&#45;`. This is the whole rule: nothing is
+  removed and the HTML isn't tokenised.
+  - JavaScript: `value.replace(/(?<=[\t\n\f\r /"'])(data-flux)-/gi, "$1&#45;")`
+  - PHP: `preg_replace('/(?<=[\t\n\f\r \/"\'])(data-flux)-/i', '$1&#45;', $value)`
 
   Why it is complete: in the HTML tokenizer an attribute name starts only after whitespace, `/` or a closing quote, so
   its first character always follows one of those eight, in every tokenizer state (raw text, script escapes, foreign
   content and CDATA included), and an attribute name never decodes a character reference. So no `data-flux-*` attribute
-  reaches a converter. Text and attribute values decode `&#45;` back, so what is shown means what it did; only the
-  literal bytes inside `script`, `style`, comments and CDATA differ, which both converters drop. The inert attribute
-  stays in the HTML. No Wave 7 connector writes a `data-flux-*` attribute itself.
+  reaches a converter. In HTML, text and attribute values decode `&#45;` back, so what is shown means what it did; only
+  the literal bytes inside `script`, `style`, comments and CDATA differ, which both converters drop. The inert attribute
+  stays in the HTML. A string that isn't read as HTML keeps the literal `&#45;`. A URL or an ID matches only where
+  `data-flux-` follows one of the eight characters, such as a URL with a path segment that begins `data-flux-`, and is
+  then altered too. No Wave 7 connector writes a `data-flux-*` attribute itself.
   `docs/shared/fixtures/connectors/html-attributes.json` pins the bytes.
 
 ### 3.6 Authenticated downloads

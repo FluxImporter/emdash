@@ -747,12 +747,13 @@ made up in the documented shape. They are re-recorded from real responses when t
 case uses the clock `2026-12-01T12:00:00.000Z` and the token `test-webflow-token`, pinned in each request's
 `authorization` header.
 
-Webflow (`connectors.md` §2.23 and §4), 25 cases: `live-items`, `live-draft-changes` (a live item with `isDraft`
+Webflow (`connectors.md` §2.23 and §4), 26 cases: `live-items`, `live-draft-changes` (a live item with `isDraft`
 `true` is written `false`; an archived one is kept with `isArchived` `true`), `paging-offset` (101 items: `offset` 0
 and 100), `paging-exact-hundred` (100 items: a second, empty page), `all-field-types` (every field type, and an item with
 only a name and a slug; a `fieldData` key the schema lacks is left out), `option-names` (an ID not among the options is
 kept, a missing value is `null`), `references`, `multi-image` (an empty and a `null` `alt`, an empty list, a missing
-value), `rich-text`, `html-data-flux-stripped`, `locale-id` (`cmsLocaleId` on the check and the items), `eu-region`,
+value), `rich-text`, `html-data-flux-stripped`, `plain-text-data-flux-stripped` (a `PlainText` value and an image's
+`alt` that hold a forged attribute are neutralised too), `locale-id` (`cmsLocaleId` on the check and the items), `eu-region`,
 `us-token-on-eu` (`401`), `total-absent-check`, `check-unchanged`, `check-changed`, `full-due` (the
 check sees no change, but 24 hours have passed), `token-refused`, `collection-missing`, `bad-request`, `rate-limited`
 (`429`, `Retry-After: 2`, then `200`), `paced-one-per-second` (each request's `wait` of 1,000 ms is the pacing, so the
