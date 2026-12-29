@@ -1,0 +1,43 @@
+{
+	"config": {
+		"site": "6650a1f0c9e1dc700a857a01"
+	},
+	"secrets": {
+		"token": "test-webflow-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"picker": "pro/webflow/collections",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.webflow.com",
+			"path": "/v2/sites/6650a1f0c9e1dc700a857a01/collections",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-webflow-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"collections": [
+						{
+							"id": "6650a1f0c9e1dc700a857c01",
+							"displayName": "Blog Posts",
+							"singularName": "Blog Post",
+							"slug": "post"
+						},
+						{
+							"id": "6650a1f0c9e1dc700a857c02",
+							"displayName": "Authors",
+							"singularName": "Author",
+							"slug": "author"
+						}
+					]
+				}
+			}
+		}
+	]
+}

@@ -1,0 +1,4 @@
+{
+	"error": "AUTH_FAILED",
+	"message": "The site token was refused: check it belongs to this site and region"
+}

@@ -1,7 +1,7 @@
 # Connector fixtures
 
 Recorded API exchanges for the HTTPS connectors (`docs/shared/connectors.md` §2.6, §2.7, §2.9 to §2.11, §2.14 to
-§2.18, §2.25, §2.27 to §2.29, §3.3 to §3.5 and §4), and what each fetch must give, plus the rich-text cases in `../rich-text/` (below).
+§2.18, §2.23, §2.25, §2.27 to §2.29, §3.3 to §3.5 and §4), and what each fetch must give, plus the rich-text cases in `../rich-text/` (below).
 **They are hand-written and normative**, like the preset files: nothing generates them, and `shared-fixtures.mjs`
 neither compares nor removes them. Its `--check` checks their shape only: every `exchange.json` is valid JSON; every
 `notion-blocks/<case>.json` has its `<case>.html` (and the other way round); every `../rich-text/<kind>/<case>.json`
@@ -40,6 +40,7 @@ strapi/<case>/exchange.json, expected.*
 ghost/<case>/exchange.json, expected.*
 hubspot/<case>/exchange.json, expected.*              (Wave 7, below)
 ghost-jwt.json                                         the Ghost Admin token vector
+webflow/<case>/exchange.json, expected.*               (Wave 7, below)
 ../rich-text/contentful/<case>.json, <case>.html       Wave 6 rich text (below)
 ../rich-text/sanity/<case>.json, <case>.html
 ../rich-text/strapi/<case>.json, <case>.html
@@ -694,6 +695,27 @@ Cases, 21:
   `no-route-404`, `rate-limited-429` (`Retry-After: 2`, then the page), `http-refused` (`BAD_CONFIG`, no request),
   `timeout-progress` (`delayMs` 14,500 on every answer after the discovery: the 240 s total runs out during the 16th product's
   variations, `TIMEOUT` naming 15 of 20).
+
+## Wave 7: Webflow
+
+### `webflow/<case>/`
+
+The layout above, with no new key. **Doc-derived:** no Webflow account existed, so every recording is built from the
+reference pages `connectors.md` §2.23 lists, not captured from the service; the error messages but the `429`'s are
+made up in the documented shape. They are re-recorded from real responses when the Webflow article is captured. Every
+case uses the clock `2026-12-01T12:00:00.000Z` and the token `test-webflow-token`, pinned in each request's
+`authorization` header.
+
+Webflow (`connectors.md` §2.23 and §4), 25 cases: `live-items`, `staged-items` (a draft with no `lastPublished`, an
+archived item), `paging-offset` (101 items: `offset` 0 and 100), `all-field-types` (every field type, and an item with
+only a name and a slug; a `fieldData` key the schema lacks is left out), `option-names` (an ID not among the options is
+kept, a missing value is `null`), `references`, `multi-image` (an empty and a `null` `alt`, an empty list, a missing
+value), `rich-text`, `html-data-flux-stripped`, `locale-id` (`cmsLocaleId` on the check and the items), `eu-region`,
+`us-token-on-eu` (`401`), `total-absent-check`, `check-unchanged`, `check-changed`, `staged-check`, `full-due` (the
+check sees no change, but 24 hours have passed), `token-refused`, `collection-missing`, `bad-request`, `rate-limited`
+(`429`, `Retry-After: 2`, then `200`), `paced-one-per-second` (each request's `wait` of 1,000 ms is the pacing, so the
+replay's clock must count it), `picker-sites` (a site without a `displayName` is labelled with its `shortName`),
+`picker-collections`, `picker-locales` (the primary locale first, a disabled one kept).
 
 ## Wave 7: the drives
 

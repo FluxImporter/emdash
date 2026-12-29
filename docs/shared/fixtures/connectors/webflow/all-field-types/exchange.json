@@ -1,0 +1,376 @@
+{
+	"config": {
+		"collection": "6650a1f0c9e1dc700a857c01"
+	},
+	"secrets": {
+		"token": "test-webflow-token"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.webflow.com",
+			"path": "/v2/collections/6650a1f0c9e1dc700a857c01/items/live",
+			"query": [
+				[
+					"limit",
+					"1"
+				],
+				[
+					"sortBy",
+					"lastUpdated"
+				],
+				[
+					"sortOrder",
+					"desc"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-webflow-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"items": [
+						{
+							"id": "66a100000000000000000002",
+							"lastPublished": "2026-11-02T10:00:00.000Z",
+							"lastUpdated": "2026-11-02T10:00:00.000Z",
+							"createdOn": "2026-11-02T09:00:00.000Z",
+							"fieldData": {
+								"name": "Bare lamp",
+								"slug": "bare-lamp"
+							},
+							"isArchived": false,
+							"isDraft": false
+						}
+					],
+					"pagination": {
+						"limit": 1,
+						"offset": 0,
+						"total": 2
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.webflow.com",
+			"path": "/v2/collections/6650a1f0c9e1dc700a857c01",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-webflow-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "6650a1f0c9e1dc700a857c01",
+					"displayName": "Blog Posts",
+					"singularName": "Blog Post",
+					"slug": "post",
+					"createdOn": "2026-09-01T08:00:00.000Z",
+					"lastUpdated": "2026-10-01T08:00:00.000Z",
+					"fields": [
+						{
+							"id": "f-name",
+							"isRequired": true,
+							"type": "PlainText",
+							"displayName": "Name",
+							"isEditable": true,
+							"slug": "name",
+							"validations": null
+						},
+						{
+							"id": "f-slug",
+							"isRequired": true,
+							"type": "PlainText",
+							"displayName": "Slug",
+							"isEditable": true,
+							"slug": "slug",
+							"validations": null
+						},
+						{
+							"id": "f-subtitle",
+							"isRequired": false,
+							"type": "PlainText",
+							"displayName": "Subtitle",
+							"isEditable": true,
+							"slug": "subtitle",
+							"validations": null
+						},
+						{
+							"id": "f-body",
+							"isRequired": false,
+							"type": "RichText",
+							"displayName": "Body",
+							"isEditable": true,
+							"slug": "body",
+							"validations": null
+						},
+						{
+							"id": "f-cover",
+							"isRequired": false,
+							"type": "Image",
+							"displayName": "Cover",
+							"isEditable": true,
+							"slug": "cover",
+							"validations": null
+						},
+						{
+							"id": "f-gallery",
+							"isRequired": false,
+							"type": "MultiImage",
+							"displayName": "Gallery",
+							"isEditable": true,
+							"slug": "gallery",
+							"validations": null
+						},
+						{
+							"id": "f-video",
+							"isRequired": false,
+							"type": "VideoLink",
+							"displayName": "Video",
+							"isEditable": true,
+							"slug": "video",
+							"validations": null
+						},
+						{
+							"id": "f-website",
+							"isRequired": false,
+							"type": "Link",
+							"displayName": "Website",
+							"isEditable": true,
+							"slug": "website",
+							"validations": null
+						},
+						{
+							"id": "f-contact",
+							"isRequired": false,
+							"type": "Email",
+							"displayName": "Contact",
+							"isEditable": true,
+							"slug": "contact",
+							"validations": null
+						},
+						{
+							"id": "f-phone",
+							"isRequired": false,
+							"type": "Phone",
+							"displayName": "Phone",
+							"isEditable": true,
+							"slug": "phone",
+							"validations": null
+						},
+						{
+							"id": "f-rating",
+							"isRequired": false,
+							"type": "Number",
+							"displayName": "Rating",
+							"isEditable": true,
+							"slug": "rating",
+							"validations": null
+						},
+						{
+							"id": "f-released",
+							"isRequired": false,
+							"type": "DateTime",
+							"displayName": "Released",
+							"isEditable": true,
+							"slug": "released",
+							"validations": null
+						},
+						{
+							"id": "f-in-stock",
+							"isRequired": false,
+							"type": "Switch",
+							"displayName": "In stock",
+							"isEditable": true,
+							"slug": "in-stock",
+							"validations": null
+						},
+						{
+							"id": "f-accent",
+							"isRequired": false,
+							"type": "Color",
+							"displayName": "Accent",
+							"isEditable": true,
+							"slug": "accent",
+							"validations": null
+						},
+						{
+							"id": "f-size",
+							"isRequired": false,
+							"type": "Option",
+							"displayName": "Size",
+							"isEditable": true,
+							"slug": "size",
+							"validations": {
+								"options": [
+									{
+										"name": "Small",
+										"id": "a1"
+									},
+									{
+										"name": "Large",
+										"id": "a2"
+									}
+								]
+							}
+						},
+						{
+							"id": "f-designer",
+							"isRequired": false,
+							"type": "Reference",
+							"displayName": "Designer",
+							"isEditable": true,
+							"slug": "designer",
+							"validations": {
+								"collectionId": "6650a1f0c9e1dc700a857c02"
+							}
+						},
+						{
+							"id": "f-related",
+							"isRequired": false,
+							"type": "MultiReference",
+							"displayName": "Related",
+							"isEditable": true,
+							"slug": "related",
+							"validations": {
+								"collectionId": "6650a1f0c9e1dc700a857c01"
+							}
+						},
+						{
+							"id": "f-manual",
+							"isRequired": false,
+							"type": "File",
+							"displayName": "Manual",
+							"isEditable": true,
+							"slug": "manual",
+							"validations": null
+						},
+						{
+							"id": "f-external",
+							"isRequired": false,
+							"type": "ExtFileRef",
+							"displayName": "External file",
+							"isEditable": true,
+							"slug": "external",
+							"validations": null
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "api.webflow.com",
+			"path": "/v2/collections/6650a1f0c9e1dc700a857c01/items/live",
+			"query": [
+				[
+					"limit",
+					"100"
+				],
+				[
+					"offset",
+					"0"
+				],
+				[
+					"sortBy",
+					"createdOn"
+				],
+				[
+					"sortOrder",
+					"asc"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-webflow-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"items": [
+						{
+							"id": "66a100000000000000000001",
+							"lastPublished": "2026-11-01T10:00:00.000Z",
+							"lastUpdated": "2026-11-01T10:00:00.000Z",
+							"createdOn": "2026-11-01T09:00:00.000Z",
+							"fieldData": {
+								"name": "Ärger lamp",
+								"slug": "arger-lamp",
+								"subtitle": "Line one\nLine two",
+								"body": "<p>Light.</p>",
+								"cover": {
+									"fileId": "66b100000000000000000001",
+									"url": "https://cdn.prod.website-files.com/6650a1f0c9e1dc700a857a01/66b100000000000000000001_lamp.jpg",
+									"alt": "A brass desk lamp"
+								},
+								"gallery": [
+									{
+										"fileId": "66b100000000000000000001",
+										"url": "https://cdn.prod.website-files.com/6650a1f0c9e1dc700a857a01/66b100000000000000000001_lamp.jpg",
+										"alt": "A brass desk lamp"
+									},
+									{
+										"fileId": "66b100000000000000000002",
+										"url": "https://cdn.prod.website-files.com/6650a1f0c9e1dc700a857a01/66b100000000000000000002_side.jpg"
+									}
+								],
+								"video": "https://www.youtube.com/watch?v=jfKfPfyJRdk",
+								"website": "https://www.example.com/lamp",
+								"contact": "hello@example.com",
+								"phone": "2024561111",
+								"rating": 4.5,
+								"released": "2026-11-18T00:00:00.000Z",
+								"in-stock": false,
+								"accent": "#FFCC00",
+								"size": "a2",
+								"designer": "66c100000000000000000001",
+								"related": [
+									"66a100000000000000000002"
+								],
+								"manual": {
+									"fileId": "66b100000000000000000003",
+									"url": "https://cdn.prod.website-files.com/6650a1f0c9e1dc700a857a01/66b100000000000000000003_manual.pdf"
+								},
+								"external": {
+									"fileId": "66b100000000000000000004",
+									"url": "https://cdn.prod.website-files.com/6650a1f0c9e1dc700a857a01/spec.pdf"
+								},
+								"not-in-schema": "dropped"
+							},
+							"isArchived": false,
+							"isDraft": false
+						},
+						{
+							"id": "66a100000000000000000002",
+							"lastPublished": "2026-11-02T10:00:00.000Z",
+							"lastUpdated": "2026-11-02T10:00:00.000Z",
+							"createdOn": "2026-11-02T09:00:00.000Z",
+							"fieldData": {
+								"name": "Bare lamp",
+								"slug": "bare-lamp"
+							},
+							"isArchived": false,
+							"isDraft": false
+						}
+					],
+					"pagination": {
+						"limit": 100,
+						"offset": 0,
+						"total": 2
+					}
+				}
+			}
+		}
+	]
+}

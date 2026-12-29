@@ -1,0 +1,75 @@
+{
+	"config": {
+		"collection": "6650a1f0c9e1dc700a857c01"
+	},
+	"secrets": {
+		"token": "test-webflow-token"
+	},
+	"previous": {
+		"at": "2026-12-01T11:00:00.000Z",
+		"sha256": "4fbb0e4c52f00977dffd544faeadb132c2b4b793488b419bb482d0ea43a1341f",
+		"state": {
+			"region": "us",
+			"collection": "6650a1f0c9e1dc700a857c01",
+			"items": "live",
+			"locale": "",
+			"count": 2,
+			"updated": "2026-11-02T10:00:00.000Z",
+			"fullAt": "2026-12-01T06:00:00.000Z"
+		}
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "api.webflow.com",
+			"path": "/v2/collections/6650a1f0c9e1dc700a857c01/items/live",
+			"query": [
+				[
+					"limit",
+					"1"
+				],
+				[
+					"sortBy",
+					"lastUpdated"
+				],
+				[
+					"sortOrder",
+					"desc"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-webflow-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"items": [
+						{
+							"id": "66a100000000000000000002",
+							"lastPublished": "2026-11-02T10:00:00.000Z",
+							"lastUpdated": "2026-11-02T10:00:00.000Z",
+							"createdOn": "2026-11-02T09:00:00.000Z",
+							"fieldData": {
+								"name": "Floor lamps & reading",
+								"slug": "floor-lamps-and-reading",
+								"post-summary": "Tall light for long books.",
+								"featured": false
+							},
+							"isArchived": false,
+							"isDraft": false
+						}
+					],
+					"pagination": {
+						"limit": 1,
+						"offset": 0,
+						"total": 2
+					}
+				}
+			}
+		}
+	]
+}

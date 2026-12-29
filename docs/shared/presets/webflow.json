@@ -1,0 +1,126 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "webflow",
+	"label": "Webflow collection items",
+	"description": "Items of one CMS collection read from Webflow by the Webflow connector. Each role reads the field slugs of Webflow's blog template: edit the expression for any other slug.",
+	"sources": [
+		"webflow"
+	],
+	"variants": [
+		{
+			"id": "items",
+			"label": "Webflow collection items",
+			"requires": [
+				"isDraft",
+				"isArchived"
+			],
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"from": "slug"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"from": "name"
+					},
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"expr": "`post-body` ? `post-body` : body ? body : content"
+					},
+					"summary": {
+						"type": "text",
+						"expr": "`post-summary` ? `post-summary` : summary"
+					},
+					"image": {
+						"type": "image",
+						"expr": "`main-image` ? `main-image` : `thumbnail-image` ? `thumbnail-image` : image",
+						"alt": {
+							"expr": "(`main-image` ? `main-image` : `thumbnail-image` ? `thumbnail-image` : image)[0].alt"
+						}
+					},
+					"author": {
+						"type": "reference",
+						"match": "key",
+						"from": "author"
+					}
+				},
+				"publishedAt": {
+					"from": "_publishedAt"
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": [
+				"title",
+				"name",
+				"headline"
+			],
+			"wordpress": "post_title"
+		},
+		"content": {
+			"label": "Content",
+			"match": [
+				"content",
+				"body",
+				"post body",
+				"text",
+				"rich text",
+				"article"
+			],
+			"wordpress": "post_content"
+		},
+		"summary": {
+			"label": "Summary",
+			"match": [
+				"summary",
+				"excerpt",
+				"post summary",
+				"description",
+				"teaser"
+			],
+			"wordpress": "post_excerpt"
+		},
+		"image": {
+			"label": "Image",
+			"match": [
+				"image",
+				"main image",
+				"featured image",
+				"hero image",
+				"cover image",
+				"cover",
+				"thumbnail image",
+				"thumbnail",
+				"picture",
+				"photo"
+			],
+			"wordpress": "post_thumbnail"
+		},
+		"author": {
+			"label": "Author",
+			"match": [
+				"author",
+				"byline",
+				"writer",
+				"creator"
+			]
+		}
+	}
+}

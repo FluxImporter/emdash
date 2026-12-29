@@ -24,6 +24,8 @@ A connector produces one staged file that the existing readers parse. The import
 - **Shopify, WooCommerce** (HTTPS API connectors, Wave 5) read a store's products, with their variants or variations
   as child arrays, or its collections, articles, pages or product categories, and write API records (sections 2.19,
   2.20 and 3.3).
+- **Webflow** (an HTTPS API connector, Wave 7) reads the items of one CMS collection and writes API records (sections
+  2.23 and 3.3), with rich text as the HTML Webflow gives.
 - **HubSpot** (an HTTPS API connector, Wave 7) reads blog posts, a HubDB table's published rows or one CRM object
   type's records, and writes API records (sections 2.25 and 3.3).
 - **Google Drive, Dropbox, OneDrive** (HTTPS connectors, Wave 7) download the newest file matching a path or glob from
@@ -33,7 +35,7 @@ The file is read in the format the template's `source.format` names, which defau
 (`docs/shared/template-format.md` §1). Neither platform reads the format from a file name or extension. So a template
 used with a connector always sets `source.format` explicitly: the wizard writes `"jsonl"` for a SQL kind, whose
 output is always JSON Lines (named `query.jsonl`), and for Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity,
-Strapi and Ghost, whose provider forms name it (section 2.8), and for a file connector (S3 and the drives included) the format the admin confirms when setting up the source (the wizard proposes
+Strapi, Ghost and Webflow, whose provider forms name it (section 2.8), and for a file connector (S3 and the drives included) the format the admin confirms when setting up the source (the wizard proposes
 it from the file's extension).
 
 Both wizards propose a new URL source's format the same way: from its path's extension when it has one (`.csv`,
@@ -89,6 +91,7 @@ Where each connector runs:
 | WordPress | `wordpress` | direct | direct | direct |
 | Shopify | `shopify` | direct | direct | direct |
 | WooCommerce | `woocommerce` | direct | direct | direct |
+| Webflow | `webflow` | direct | direct | direct |
 | HubSpot | `hubspot` | direct | direct | direct |
 | Google Drive | `google-drive` | direct | direct | direct |
 | Dropbox | `dropbox` | direct | direct | direct |
@@ -2960,6 +2963,123 @@ where it adds to the appendix:
 - **Term names are escaped**, as in WordPress, so they go through the entity decoder.
 - **The listing needs `status`** to drop records of other statuses (step 1).
 
+### 2.23 Webflow
+
+Wave 7 (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.3). Reads every item of
+one CMS collection through the Data API v2 and writes each as an API record (section 3.3). The reference pages (read
+2026-12-29, under <https://developers.webflow.com/data/reference/>): `cms/collections/get`,
+`cms/collection-items/live-items/list-items-live`, `cms/collection-items/staged-items/list-items`, `sites/list`,
+`sites/get`, `cms/collections/list`, `field-types-item-values`, `rate-limits` and `eu-hosting`.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"webflow"` | yes | |
+| `region` | `"us"` \| `"eu"` | no, default `"us"` | A static choice. |
+| `token` | string, secret | yes | A site token. |
+| `site` | string | no | `^[A-Za-z0-9]{1,64}$`. Only feeds the collection and locale pickers. A choice from `pro/webflow/sites`, `allowOther`. |
+| `collection` | string | yes | `^[A-Za-z0-9]{1,64}$`. A choice from `pro/webflow/collections`, `allowOther`. |
+| `items` | `"live"` \| `"staged"` | no, default `"live"` | A static choice. `staged` includes drafts. |
+| `locale` | string | no | `^[A-Za-z0-9]{1,64}$`: a `cmsLocaleId`, sent as `cmsLocaleId`. A choice from `pro/webflow/locales`, `allowOther`. |
+
+```json
+{
+	"kind": "webflow",
+	"region": "us",
+	"site": "6650a1f0c9e1dc700a857a01",
+	"collection": "6650a1f0c9e1dc700a857c01",
+	"items": "live",
+	"credentials": { "token": "webflow-blog-token" }
+}
+```
+
+The ID rule is wide on purpose: the reference's own examples aren't all 24 hex characters (a 32-character collection
+ID, a 23-character site ID, a `cmsLocaleId` ending in `g`).
+
+**Hosts.** `api.webflow.com`, or `api.eu.webflow.com` with `region` `eu`, both pinned. "Credentials from one region
+don't work in the other": "The US API rejects EU tokens, and the EU API rejects US tokens" (`eu-hosting`).
+
+**Auth.** `Authorization: Bearer <token>`, with a site token of the customer's own (no Marketplace app). The scopes
+are `CMS:read` for the schema and the items, and `sites:read` for the site and locale pickers.
+
+**Pickers** (section 2.8). `region` is in every `after`, so a EU token is asked at the EU host.
+
+| Field | Route (EmDash; WordPress adds `flux-importer-pro/v1/`) | `after` | Items |
+| --- | --- | --- | --- |
+| `site` | `pro/webflow/sites` | `region`, `token` | `GET /v2/sites`: each site's `id`, labelled with its `displayName`, else `shortName`, else `id`. |
+| `collection` | `pro/webflow/collections` | `region`, `site`, `token` | `GET /v2/sites/{site}/collections`: each collection's `id`, labelled with its `displayName`. |
+| `locale` | `pro/webflow/locales` | `region`, `site`, `token` | `GET /v2/sites/{site}`: `locales.primary`, then each of `locales.secondary`: the `cmsLocaleId`, labelled with `displayName`, else `tag`, else the ID. Entries without a `cmsLocaleId` are left out; `enabled` isn't looked at. |
+
+**Reading.**
+
+1. The check of section 4 (one request).
+2. Schema: `GET /v2/collections/{collection}`: `slug` and `fields`, each with its `slug`, `type`, `displayName` and, for
+   `Option` fields, `validations.options` (`[{ "id", "name" }]`). A field without a `slug` is left out.
+3. Items: `GET /v2/collections/{collection}/items/live` (`live`) or `GET /v2/collections/{collection}/items` (`staged`),
+   with `limit=100&offset=<n>&sortBy=createdOn&sortOrder=asc` (plus `cmsLocaleId`), `offset` from 0 in steps of 100,
+   until a page holds fewer than 100 items. Both reference pages take `sortBy` (`createdOn`, `lastPublished`,
+   `lastUpdated`, `name`, `slug`), `sortOrder` (`asc`, `desc`), `offset` and `limit` ("max limit: 100"), and answer
+   `pagination` with `limit`, `offset` and an optional `total`.
+
+**Known limit.** Webflow offers only offset paging, so an item deleted or unpublished mid-fetch shifts the later pages
+and one item can be missed until the next fetch: the change check then sees the new `total`, and the 24-hour full fetch
+reads it.
+
+**Records.** `_id` (`id`), `_type` (the collection's `slug`), `_locale` (`cmsLocaleId`), `_createdAt` (`createdOn`),
+`_updatedAt` (`lastUpdated`), `_publishedAt` (`lastPublished`), `isDraft`, `isArchived`, then `name`, `slug` and every
+other schema field in schema order, each under its `slug`, from the item's `fieldData`. A missing `cmsLocaleId` or time
+is `null`; `isDraft` and `isArchived` are `false` when absent. A field slug that equals one of the keys before it gets
+`_2`. A `fieldData` key the schema doesn't list is left out. A field the item has no value for (absent or `null`) is
+`null`.
+
+The field types are the `type` values of Get Collection Details: `Color`, `DateTime`, `Email`, `ExtFileRef`, `File`,
+`Image`, `Link`, `MultiImage`, `MultiReference`, `Number`, `Option`, `Phone`, `PlainText`, `Reference`, `RichText`,
+`Switch`, `VideoLink`.
+
+| Webflow field type | Output |
+| --- | --- |
+| `PlainText`, `Link`, `Email`, `Phone`, `Color`, `VideoLink` | the string |
+| `RichText` | the HTML string, without its `data-flux-*` attributes (below) |
+| `Number` | the number |
+| `Switch` | the boolean |
+| `DateTime` | the ISO 8601 string as Webflow gives it |
+| `Image`, `File` | an attachment object `{ "id", "url", "alt" }`, from the value's `fileId`, `url` and `alt`: `id` is `webflow:` + `fileId`; `alt` only when it is a non-empty string. A value without a `fileId` and a `url` is `null`. |
+| `MultiImage` | a list of those attachment objects, in Webflow's order; `[]` stays `[]` |
+| `Option` | the option's **name**: the value is the option's ID (`field-types-item-values`), looked up in the schema's `validations.options`; an ID that isn't there is written as given |
+| `Reference` | the referenced item's ID |
+| `MultiReference` | the list of IDs; `[]` stays `[]` |
+| any other type (`ExtFileRef`) | as given |
+
+**Rich text.** Every `data-flux-*` attribute is removed (design appendix §4, pinned by
+`docs/shared/fixtures/connectors/html-attributes.json`), since only the core's own connectors may write them. Images in
+the HTML stay plain URLs. Component instances arrive as `<wf-component>` markup and are written as given. Of code
+blocks the field-types page says: "The API doesn't currently support code blocks in Rich Text fields. Passing code
+blocks will result in an empty string."
+
+**Change detection** is section 4's. **Mapping defaults.** The form's `format` is `"jsonl"`, and its `suggest` is
+`{ "key": "_id", "referenceMatch": "key" }`. There is no `translationOf` hint: that an item keeps its `id` across
+locales isn't confirmed.
+
+**Rate limits.** 60 requests a minute on Starter and Basic site plans, 120 on CMS, eCommerce and Business, per API key
+(`rate-limits`). The plan isn't known, so every request of a fetch starts at least 1,000 ms after the one before. A
+`429` waits `Retry-After` (at most 60 s; 60 s without the header), at most 3 times a fetch while the total allows, then
+`RATE_LIMITED`. The total is 240 s (`totalMs: 240000`); the connect limit is 15 s a request.
+
+**Errors.** The body is `{ "message", "code", "externalReference", "details" }`.
+
+| Answer | Code and message |
+| --- | --- |
+| `401`, `403` | `AUTH_FAILED`: "The site token was refused: check it belongs to this site and region". |
+| `404` | `NOT_FOUND`, naming the collection (in a picker, the site). |
+| `400` | `BAD_CONFIG`, with Webflow's `message`. |
+| `429` | The waits above, then `RATE_LIMITED`. |
+| `5xx` | One retry after 2 s, then `CONNECT_FAILED`. |
+
+Webflow's messages go through `quoteSafely`, cut to 500 characters.
+
+**Tests.** `docs/shared/fixtures/connectors/webflow/`. There is no Webflow emulator: the recordings are doc-derived
+until a live capture re-records them, which also settles what the reference doesn't say: that the Data API works with a
+site token on a Starter site, and whether an item keeps its `id` across locales.
+
 ### 2.25 HubSpot
 
 Wave 7, train 7F (design appendix
@@ -3756,7 +3876,7 @@ from the server). PostgreSQL has no `base64` `values.json` case, because no driv
 bytes: `cases.json`'s "postgres: a SQL_ASCII database: bytes that aren't UTF-8" runs against a `SQL_ASCII` database in
 the fixture server, and expects the server's error.
 
-### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, HubSpot)
+### 3.3 API records (Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity, Strapi, Ghost, WordPress, Shopify, WooCommerce, Webflow, HubSpot)
 
 Google Sheets and Airtable produce **API records**: one staged JSON Lines file, read with the template's
 `source.format: "jsonl"`, which the provider form names (section 2.8), so the wizard proposes it.
@@ -3825,6 +3945,10 @@ parent record (`too_many_children`), so the connector stops reading a product's 
 1,000 and writes the record with those it read; the import fails that record, not the fetch, and the docs say so.
 Their attachment objects are `{ id, url, filename, width, height, alt }` (Shopify) and `{ id, url, alt, filename }`
 (WooCommerce), without `type` or `size`, which neither API gives; neither has `expiresAt` or `refresh`.
+
+Wave 7's Webflow (section 2.23) writes API records with the same metadata keys (`_id` is the item's `id`, `_type` the
+collection's `slug`, `_locale` its `cmsLocaleId`), then `isDraft`, `isArchived` and the collection's fields. Its
+attachment objects are `{ id, url, alt }`, without `filename`, `type` or `size`, and have no `expiresAt` or `refresh`.
 
 Wave 7's HubSpot (section 2.25) starts every record with the metadata keys above. Its attachment objects are
 `{ id, url, alt }` for an image and `{ id, url }` for a file, with `id` `hubspot:` and the SHA-256 hex of the URL, and
@@ -4187,6 +4311,13 @@ fetches (a SQL kind's watermark check and the Wave 6 check still run, only to st
   `crm` have no check: every fetch reads everything, and the output's SHA-256 decides, as for the SQL kinds without
   a watermark. The 24-hour full fetch catches what the blog check can't see.
 
+- **Webflow** (Wave 7, section 2.23) follows the four steps above, with `state`
+  `{ region, collection, items, locale, count, updated, fullAt }` (`locale` `""` when unset). The check is one request on
+  the items list the fetch reads, `…/items/live` or `…/items`:
+  `?limit=1&sortBy=lastUpdated&sortOrder=desc` (plus `cmsLocaleId`). `count` is `pagination.total`, or `null` when the
+  answer has none, and `updated` the first item's `lastUpdated` (`""` when there is no item). When the answer has no
+  `total`, only `updated` is compared. A referenced item's changes are left to the 24-hour full fetch and `force`.
+
 Then, for Google Sheets, Airtable and GraphQL as for SQL Server, a fetch that read the data compares the SHA-256 of its
 output with the last fetch's: equal is unchanged, with the new `state`. Notion compares `stableHash` instead.
 
@@ -4514,6 +4645,8 @@ D39 records why this can't be exact between full refreshes for WordPress term re
 - **One answer** of a Wave 6 connector (Contentful, Sanity, Strapi, Ghost), and of Shopify and WooCommerce (Wave 5),
   is at most `max(8 MiB, maxBytes)` bytes, and one of its picker requests at most 8 MiB. Past the cap the fetch or the picker is `TOO_LARGE`, naming the host, with
   no further request.
+- **Webflow** (Wave 7) counts the bytes it writes, as the other API connectors do. One answer is at most
+  `max(8 MiB, maxBytes)` bytes and a picker's at most 8 MiB, else `TOO_LARGE` naming the host.
 - **On Workers** every API connector but S3 builds its output in memory, or streams it without a known length, which
   the core then buffers, within 128 MB per isolate. So from Wave 6, Pro's `providerFor` passes each of them
   `min(limits.maxBytes, limits.bufferBytes)` as `maxBytes` on Workers (`limits.bufferBytes` is the core's 32 MiB
@@ -4552,6 +4685,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   | WordPress (`wxr`) | 1 licence: the upload is read from the site's storage | any size within the upload limit | the same |
   | Shopify (products) | full: 1 licence + `ceil(n / 5)` + the follow-ups (one per 100 variants past 10, one each for media past 10 and collections past 10); list: 1 licence + `ceil(n / 250)` + `ceil(changed / 5)` + their follow-ups; no DNS, since Shopify uses the plain fetch (section 2.19.8) | about 240 simple products on a full fetch (1 + 49 = 50 allows 245 with no follow-up); a list fetch with few changes, about 10,000 | the 240 s total and Shopify's bucket bind first (section 2.19.5) |
   | WooCommerce (products) | full: 1 licence + 2 DNS + 1 or 2 discovery + `ceil(n / 100)` + one per page of each variable product's variations; list: the same discovery + `ceil(n / 100)` + `ceil(changed / 100)` + `ceil(left out / 100)` (section 4.3, "Confirming") + the variation pages of the changed and confirmed variable products | about 4,500 simple products (1 + 2 + 2 + 45 = 50), or about 45 variable ones of up to 100 variations each (1 + 2 + 1 + 1 + 45 = 50 with one discovery request, 44 with two) | the 240 s total binds first (section 2.20.4) |
+  | Webflow | 1 licence + 1 check + 1 schema + `floor(n / 100) + 1` item pages, at least 1 s apart | 4,699 items (1 + 1 + 1 + 47 = 50) | about 23,000 items: the 240 s total binds first |
   | HubSpot (`blog`) | 1 licence + 1 check + `ceil(authors / 100)` + `ceil(tags / 100)` + `ceil(n / 20)` (at least 1 each) | about 900 posts | the 120 s total and the size limit bind first |
   | HubSpot (`hubdb`) | 1 licence + 1 table + one per page of HubSpot's own size (no `limit` sent) | 48 pages of rows | the same |
   | HubSpot (`crm`) | 1 licence + `ceil(n / 10)` | about 490 objects (1 + 49 = 50) | the same |
@@ -4582,7 +4716,7 @@ Either one running out is `TIMEOUT`, and the connection is closed.
 A paged URL source (`source.paging`) applies the 15 s connect timeout to each page request, and the 120 s total to all
 of its requests together. Any failure on any page fails the whole fetch, and nothing is staged.
 
-The API connectors (Google Sheets, Airtable, GraphQL, Notion, WordPress, Shopify, WooCommerce), S3 and the drives apply both per request and per fetch: 15 s to
+The API connectors (Google Sheets, Airtable, GraphQL, Notion, WordPress, Shopify, WooCommerce, Webflow), S3 and the drives apply both per request and per fetch: 15 s to
 connect to each request, until its response headers arrive, and 120 s for the whole fetch, every request and every wait
 for a rate limit included. On WordPress the 120 s are summed over the fetch's steps (D8).
 
@@ -5176,6 +5310,13 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   - **Any throw from `hints`** is a body the receiver can't read: the receiver ships in Pro and the catch is in the
     core, so neither side depends on the other's error class.
   - **The answers' bodies, the marks' results and the exact limits** are section 11.7's.
+- **D62 Webflow (Wave 7 Task 16, 2026-12-29).** Section 2.23, from the design appendix §4.3:
+  - **One request a second on every plan.** Starter and Basic allow 60 a minute, the other plans 120, and no request
+    says which plan a site is on.
+  - **IDs are `^[A-Za-z0-9]{1,64}$`**, not the appendix's 24 hex characters, which the reference's own examples break.
+  - **A locale picker.** Get Site lists `locales` with each `cmsLocaleId`, so the appendix's F9 is settled.
+  - **`site` takes a typed ID** (`allowOther`), so a token without `sites:read` can still pick a collection.
+  - **The staged list is sorted** as the live one: its reference page takes `sortBy` and `sortOrder`.
 - **D65 HubSpot on the v3 paths (Wave 7 D9).** The date-versioned paths are the newer ones, and HubSpot files the v3
   references under "legacy", still documented. The connector uses v3 for all three modes, one version for the whole
   connector, and moves with HubSpot's deprecation notices. The custom object types are listed from
