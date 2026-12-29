@@ -1,0 +1,144 @@
+{
+	"config": {
+		"path": "/Exports/Stock.csv"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": [
+			{
+				"token": "test-dropbox-token"
+			}
+		]
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "api.dropboxapi.com",
+			"path": "/2/files/get_metadata",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"content-type": "application/json"
+			},
+			"body": {
+				"path": "/Exports/Stock.csv"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"retry-after": "1"
+				},
+				"body": {
+					"error_summary": "too_many_requests/..",
+					"error": {
+						"reason": {
+							".tag": "too_many_requests"
+						},
+						"retry_after": 1
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "api.dropboxapi.com",
+			"path": "/2/files/get_metadata",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"content-type": "application/json"
+			},
+			"body": {
+				"path": "/Exports/Stock.csv"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"retry-after": "2"
+				},
+				"body": {
+					"error_summary": "too_many_requests/..",
+					"error": {
+						"reason": {
+							".tag": "too_many_requests"
+						},
+						"retry_after": 2
+					}
+				}
+			},
+			"wait": {
+				"min": 1000,
+				"max": 1000
+			}
+		},
+		{
+			"method": "POST",
+			"host": "api.dropboxapi.com",
+			"path": "/2/files/get_metadata",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"content-type": "application/json"
+			},
+			"body": {
+				"path": "/Exports/Stock.csv"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"retry-after": "3"
+				},
+				"body": {
+					"error_summary": "too_many_requests/..",
+					"error": {
+						"reason": {
+							".tag": "too_many_requests"
+						},
+						"retry_after": 3
+					}
+				}
+			},
+			"wait": {
+				"min": 2000,
+				"max": 2000
+			}
+		},
+		{
+			"method": "POST",
+			"host": "api.dropboxapi.com",
+			"path": "/2/files/get_metadata",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"content-type": "application/json"
+			},
+			"body": {
+				"path": "/Exports/Stock.csv"
+			},
+			"response": {
+				"status": 429,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8",
+					"retry-after": "1"
+				},
+				"body": {
+					"error_summary": "too_many_requests/..",
+					"error": {
+						"reason": {
+							".tag": "too_many_requests"
+						},
+						"retry_after": 1
+					}
+				}
+			},
+			"wait": {
+				"min": 3000,
+				"max": 3000
+			}
+		}
+	]
+}

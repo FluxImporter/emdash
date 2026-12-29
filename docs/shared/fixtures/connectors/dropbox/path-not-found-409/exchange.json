@@ -1,0 +1,46 @@
+{
+	"config": {
+		"path": "/Exports/stock-*.csv"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": [
+			{
+				"token": "test-dropbox-token"
+			}
+		]
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "api.dropboxapi.com",
+			"path": "/2/files/list_folder",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"content-type": "application/json"
+			},
+			"body": {
+				"path": "/Exports",
+				"recursive": false,
+				"include_deleted": false
+			},
+			"response": {
+				"status": 409,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error_summary": "path/not_found/..",
+					"error": {
+						".tag": "path",
+						"path": {
+							".tag": "not_found"
+						}
+					}
+				}
+			}
+		}
+	]
+}

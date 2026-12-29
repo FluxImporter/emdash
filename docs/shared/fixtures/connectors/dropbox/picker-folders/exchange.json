@@ -1,0 +1,94 @@
+{
+	"picker": "pro/dropbox/folders",
+	"config": {},
+	"secrets": {},
+	"tokens": {
+		"credential": [
+			{
+				"token": "test-dropbox-token"
+			}
+		]
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "api.dropboxapi.com",
+			"path": "/2/files/list_folder",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"content-type": "application/json"
+			},
+			"body": {
+				"path": "",
+				"recursive": false,
+				"include_deleted": false
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"entries": [
+						{
+							".tag": "folder",
+							"name": "Exports",
+							"id": "id:test-folder-Exports",
+							"path_lower": "/exports",
+							"path_display": "/Exports"
+						},
+						{
+							".tag": "file",
+							"name": "readme.txt",
+							"id": "id:test-readme-txt",
+							"path_lower": "/readme.txt",
+							"path_display": "/readme.txt",
+							"client_modified": "2026-12-31T16:04:05.000Z",
+							"server_modified": "2026-12-31T16:04:05.000Z",
+							"rev": "0160a1b2c3d4e5f60",
+							"size": 2,
+							"is_downloadable": true,
+							"content_hash": "73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac"
+						}
+					],
+					"cursor": "test-cursor-1",
+					"has_more": true
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "api.dropboxapi.com",
+			"path": "/2/files/list_folder/continue",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-dropbox-token",
+				"content-type": "application/json"
+			},
+			"body": {
+				"cursor": "test-cursor-1"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"entries": [
+						{
+							".tag": "folder",
+							"name": "Price lists",
+							"id": "id:test-folder-Price-lists",
+							"path_lower": "/price lists",
+							"path_display": "/Price lists"
+						}
+					],
+					"cursor": "test-cursor-end",
+					"has_more": false
+				}
+			}
+		}
+	]
+}

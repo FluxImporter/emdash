@@ -26,12 +26,14 @@ A connector produces one staged file that the existing readers parse. The import
   2.20 and 3.3).
 - **HubSpot** (an HTTPS API connector, Wave 7) reads blog posts, a HubDB table's published rows or one CRM object
   type's records, and writes API records (sections 2.25 and 3.3).
+- **Google Drive, Dropbox, OneDrive** (HTTPS connectors, Wave 7) download the newest file matching a path or glob from
+  a drive, byte for byte, as S3 does (sections 2.27 to 2.29 and 3.1).
 
 The file is read in the format the template's `source.format` names, which defaults to `"csv"` as in template v1
 (`docs/shared/template-format.md` §1). Neither platform reads the format from a file name or extension. So a template
 used with a connector always sets `source.format` explicitly: the wizard writes `"jsonl"` for a SQL kind, whose
 output is always JSON Lines (named `query.jsonl`), and for Google Sheets, Airtable, GraphQL, Notion, Contentful, Sanity,
-Strapi and Ghost, whose provider forms name it (section 2.8), and for a file connector (S3 included) the format the admin confirms when setting up the source (the wizard proposes
+Strapi and Ghost, whose provider forms name it (section 2.8), and for a file connector (S3 and the drives included) the format the admin confirms when setting up the source (the wizard proposes
 it from the file's extension).
 
 Both wizards propose a new URL source's format the same way: from its path's extension when it has one (`.csv`,
@@ -88,6 +90,9 @@ Where each connector runs:
 | Shopify | `shopify` | direct | direct | direct |
 | WooCommerce | `woocommerce` | direct | direct | direct |
 | HubSpot | `hubspot` | direct | direct | direct |
+| Google Drive | `google-drive` | direct | direct | direct |
+| Dropbox | `dropbox` | direct | direct | direct |
+| OneDrive and SharePoint | `onedrive` | direct | direct | direct |
 
 "Relay" means the site reads the connector's output from Flux Relay (section 8) over HTTPS: on EmDash as a URL source
 with a credential, on WordPress as the staged-file URL source of parity slice 3 with a credential header (section 8.7).
@@ -95,7 +100,8 @@ The HTTPS API connectors never go through Relay: they need only `fetch()` and We
 Node and on Workers alike, from the Node-free entry `@fluximporter/connectors/api`. Flux Importer Pro is a native
 plugin (`format: "native"`, with a Node and a workerd entry), as the free importer is, so neither runs on a site that
 allows only sandboxed plugins. S3 is HTTPS as
-well and runs the same way, though it produces a file (section 3.1) rather than API records.
+well and runs the same way, though it produces a file (section 3.1) rather than API records, as do the three
+drives.
 
 The tested database versions are MySQL 8.4, MariaDB 11.4 and PostgreSQL 16, in Docker (`docs/shared/sql-fixtures/`).
 Nothing is promised for older ones. On WordPress, SQL Server stays on Relay: its PHP extension (`sqlsrv`) is rare on
@@ -349,16 +355,19 @@ set (`serviceAccount`: `serviceAccountKey`; `apiKey`: `apiKey`; `oauth`: `creden
   `private_key` in PEM PKCS#8 and `token_uri` equal to `https://oauth2.googleapis.com/token`. Anything else is
   `BAD_CONFIG`, and in particular a `token_uri` naming another host, so a crafted key can't send a signed assertion
   elsewhere.
+- Each connector that uses a service account asks for its own scope (Wave 7): Google Sheets for
+  `https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive.metadata.readonly`,
+  Google Drive (section 2.27) for `https://www.googleapis.com/auth/drive.readonly`. The same key file serves both.
 - The connector signs a JWT with RS256 (header `alg: "RS256"`, `typ: "JWT"`, `kid` set to `private_key_id`; claims
-  `iss` the `client_email`, `scope` `https://www.googleapis.com/auth/spreadsheets.readonly
-  https://www.googleapis.com/auth/drive.metadata.readonly`, `aud` the token URI, `iat` now, `exp` now + 3,600 s; header
+  `iss` the `client_email`, `scope` the connector's own (below), `aud` the token URI, `iat` now, `exp` now + 3,600 s; header
   and claims in that key order, JSON without spaces, each part base64url without padding). It posts it to the token
   URI with `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` and `assertion=<the JWT>`. EmDash signs with
   WebCrypto (`RSASSA-PKCS1-v1_5`, `SHA-256`), which Node and workerd both have. WordPress uses `openssl_sign()`, or
   the bundled phpseclib when OpenSSL is missing. RS256 is deterministic, so both give the same bytes
   (`docs/shared/fixtures/connectors/google-auth/`). The access token is never stored in plain text: EmDash caches it
   in memory, WordPress in a non-autoloaded transient encrypted with `SecretBox`, until 60 s before `expires_in` runs
-  out, keyed by the SHA-256 of `client_email` and `private_key_id`.
+  out, keyed by the key and the scope (the SHA-256 of `client_email`, `private_key_id` and the scope), so a token
+  made for Sheets is never sent to Drive, or the reverse. Forgetting a refused token forgets that scope's only.
 - The user shares the sheet with the service account's email, as with a person
   (<https://developers.google.com/workspace/guides/create-credentials>). The form's notice says so and names the email
   once a key is stored (the `tabs` picker answers it as its `notice`).
@@ -3180,9 +3189,308 @@ requests per second" (`D/api-reference/legacy/cms/hubdb/guide`). The 10 s wait i
   `postBody`, `blogAuthorId`). HubDB and CRM have no preset. HubSpot's `slug` is the post's whole path
   (`blog/post-1`); the connector writes it as given, and the preset takes its last segment.
 
+### 2.27 Google Drive
+
+Downloads one file from Google Drive, or the newest file matching a glob in a Drive folder, byte for byte, with the
+rules of the file connectors (section 3.1). It reads files with their own bytes (CSV, XLSX, JSON, XML), not Google's
+own documents.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"google-drive"` | yes | |
+| `file` | string | one of the two | A file ID (`^[A-Za-z0-9_-]{1,256}$`), or a URL containing `/file/d/<id>`, from which the ID is kept. |
+| `folder` | string | one of the two | A folder ID (the same pattern), or a URL containing `/folders/<id>`. |
+| `pattern` | string | no, default `*` | A glob (section 3.1) matched against the names of the folder's files. Only with `folder`. |
+| `serviceAccountKey` | string, secret | yes | A Google service account key, as for Sheets (section 2.6). |
+
+Exactly one of `file` and `folder` is set. Anything else, and an ID that doesn't match, is `BAD_CONFIG` before any
+request.
+
+```json
+{
+  "kind": "google-drive",
+  "config": {
+    "folder": "1FluxFixtureFolder_exports",
+    "pattern": "stock-*.csv",
+    "credentials": { "serviceAccountKey": "drive-reader-key" }
+  }
+}
+```
+
+**Auth.** A service account only: there is no API key, no Google sign-in and no Picker, so no token reaches the
+browser. The user shares the file or folder with the service account's e-mail address, or adds it as a member of the
+shared drive. Key rules, the JWT and the token cache are section 2.6's, with the scope
+`https://www.googleapis.com/auth/drive.readonly`. Every Drive request sends `Authorization: Bearer <token>`. After a
+`401` the connector forgets that token, gets a new one and repeats the request once; a second `401` is `AUTH_FAILED`.
+
+**Finding the file** (<https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list>,
+<https://developers.google.com/workspace/drive/api/reference/rest/v3/files>):
+
+- A `file`: `GET https://www.googleapis.com/drive/v3/files/<id>` with
+  `fields=id,name,mimeType,size,modifiedTime,md5Checksum,version` and `supportsAllDrives=true`.
+- A `folder`: `GET https://www.googleapis.com/drive/v3/files` with `q='<folder>' in parents and trashed = false`,
+  `fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,md5Checksum,version)`, `pageSize=1000`,
+  `supportsAllDrives=true` and `includeItemsFromAllDrives=true`, then again with `pageToken=<nextPageToken>` while
+  there is one. At most 100 pages, past which it is `TOO_LARGE`. The ID matched its pattern, so it holds no quote.
+- `size` and `version` are strings holding integers (`int64`), and `modifiedTime` an RFC 3339 time. `version` ("A
+  monotonically increasing version number for the file") only guards a resumed download (below); the state's `etag`
+  is `md5Checksum`. It moves with every change on the server, unseen ones included, so a share or a rename during a
+  download restarts it too.
+- A file whose `mimeType` starts with `application/vnd.google-apps.` never matches a glob, and neither does one whose
+  name isn't a plain file name (it holds `/` or a control character). Named by `file`, a Google type is `BAD_CONFIG`:
+  `application/vnd.google-apps.spreadsheet` "This is a Google Sheets file: use the Google Sheets source",
+  `application/vnd.google-apps.shortcut` "This is a Drive shortcut: give the file it points to", any other
+  "This is a Google Docs file, which can't be imported". Drive's export of them is limited to 10 MB, and Sheets has
+  its own source.
+- The newest match is taken as section 3.1 says. No match is `NOT_FOUND`, naming the folder ID and the pattern.
+
+**Download** (<https://developers.google.com/workspace/drive/api/guides/manage-downloads>):
+`GET https://www.googleapis.com/drive/v3/files/<id>?alt=media&supportsAllDrives=true` with the token. Google's page
+doesn't say whether this answers directly or redirects (its `curl` sample follows redirects), so both are normal:
+
+- a `2xx` is the file;
+- a `3xx` with a `Location` (resolved against the request's URL): the connector fetches it once through the core's
+  guarded fetch **without** the `Authorization` header. That answer's `2xx` is the file. A second `3xx` is
+  `CONNECT_FAILED`, naming its target cut to a base URL without query or fragment; so is a `3xx` without a `Location`,
+  a guard refusal, and any other answer from the target once the common rules for `429` and `5xx` are done. The
+  target never invalidates the token.
+
+A redirect anywhere else is `CONNECT_FAILED`. The listed size is checked against whichever answer is the file (D69).
+
+**Hosts.** `www.googleapis.com` and `oauth2.googleapis.com`, pinned, with the plain `fetch`. A redirect target only
+through the core's guard (D15). Its URL may carry a signature, so no message or log holds its query.
+
+**Folder picker** (section 2.8). `folder` is a choice field from `pro/google-drive/folders` with `allowOther: true`, so
+a URL or an ID can be typed and edited. The route (WordPress adds `flux-importer-pro/v1/`), after `serviceAccountKey`,
+makes `files.list` with `q=mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
+`fields=nextPageToken,files(id,name)`, `pageSize=1000` and the two shared-drive parameters, at most 1,000 folders.
+Each item's value is the folder ID and its label the name.
+
+**Errors.** As "Drive errors" below, and:
+
+| Answer | Code and message |
+| --- | --- |
+| `403` with reason `userRateLimitExceeded` or `rateLimitExceeded` | Treated as a `429` (<https://developers.google.com/workspace/drive/api/guides/handle-errors>). Without a `Retry-After` it waits 2 s: our choice, in place of the exponential backoff Google suggests, with no more than the 3 retries of the common rule. |
+| `403` with reason `dailyLimitExceeded` | `RATE_LIMITED` at once, quoting Google: no wait within a fetch helps. |
+| `403` with reason `accessNotConfigured` or `SERVICE_DISABLED` | `BAD_CONFIG`: "Enable the Google Drive API in the Google Cloud project of this key". |
+| `403` with reason `insufficientFilePermissions` | `AUTH_FAILED`: "Share the file or folder with <client_email>", with Google's message. |
+| Any other `403` | `AUTH_FAILED`: "Google Drive refused the request", with Google's message. |
+| `404` | `NOT_FOUND`: not there, or not shared with <client_email>. |
+| Token endpoint errors | As section 2.6. |
+
+A `403`'s reason is read where section 2.6 reads it: `reason` of the `error.details[]` item whose `@type` is
+`type.googleapis.com/google.rpc.ErrorInfo` (`SERVICE_DISABLED`), or the legacy `error.errors[].reason` (the others).
+
+**Drive errors** (all three drives). A `429` waits `Retry-After` (at most 60 s; 2 s without one), at most 3 times a
+fetch while the total allows, then `RATE_LIMITED`. A `5xx` is retried once after 2 s, then `CONNECT_FAILED`. Any other
+answer a section doesn't name is `CONNECT_FAILED` naming the host and the status. A download whose `Content-Length`
+differs from the listed size, or whose body ends at another length, is `CONNECT_FAILED`: "the file changed since it
+was listed". Upstream text goes through `quoteSafely`, cut to 500 characters.
+
+**Resuming a download** (all three drives, WordPress only: EmDash downloads in one fetch). WordPress downloads in
+resumable steps, as S3 does (section 2.9): a step that ends mid-file keeps what it wrote.
+
+- At the first step it records the file's version, from the listing or metadata that chose it: Drive's `version` (its
+  `modifiedTime` when there is no `version`), Dropbox's `rev`, OneDrive's `eTag`.
+- Each later step first reads that file again, without listing: Drive's metadata request by ID, Dropbox's
+  `get_metadata` with `{ "path": <path_lower> }`, OneDrive's item by ID (which also gives a fresh download URL). A file
+  that is gone is `NOT_FOUND`.
+- With the same version it asks for the rest with `Range: bytes=<written>-`, on the request that returns the bytes:
+  Drive's `files.get` and its redirect target, Dropbox's download, OneDrive's download URL. A `200` restarts the file
+  from 0 with that answer. A `206` whose `Content-Range` is `bytes <written>-<size - 1>/<size>` is appended, its
+  `Content-Length`, when present, being `size - written`; any other `206` is `CONNECT_FAILED`.
+- With another version it drops what it wrote and downloads from 0, without `Range`, with the size just read (refused
+  with `TOO_LARGE` when over the limit), and records that file's state. A second change is `CONNECT_FAILED`: "the file
+  changed again during the download". Bytes written under one version are never joined to another's.
+
+**Tests.** `docs/shared/fixtures/connectors/google-drive/`.
+
+### 2.28 Dropbox
+
+Downloads one file from Dropbox, or the newest file matching a glob in a folder, byte for byte (section 3.1).
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"dropbox"` | yes | |
+| `path` | string | yes | 1 to 1,024 characters starting with `/`, not ending with `/` or white space: a file path, or a folder path with a glob in its last segment (section 3.1). |
+| `credential` | `credential` field (section 2.8), kinds `["oauth2-code"]`, profile `generic` | yes | A Dropbox sign-in (section 10). |
+
+```json
+{
+  "kind": "dropbox",
+  "config": {
+    "path": "/Exports/stock-*.csv",
+    "credentials": { "credential": "dropbox-sign-in" }
+  }
+}
+```
+
+**Auth** (<https://docs.dropboxapi.com/dropbox-api/docs/oauth>). The user registers their own Dropbox app and enters:
+
+| Credential field | Value |
+| --- | --- |
+| Authorise URL | `https://www.dropbox.com/oauth2/authorize?token_access_type=offline` (for a refresh token; the core appends its parameters with `&`, section 10.9) |
+| Token URL | `https://api.dropboxapi.com/oauth2/token` |
+| Scope | `files.metadata.read files.content.read` |
+
+PKCE is always sent. "App folder" access is the least privilege (paths are then relative to the app's folder); "Full
+Dropbox" reaches an existing shared folder. Team spaces (`Dropbox-API-Path-Root`) are out of scope. After a `401` the
+connector calls `invalidate()` once and repeats the request; a second `401` is `AUTH_FAILED`. A `401` for a missing
+scope is the exception ("Errors" below).
+
+**Naming folders.** Dropbox's rule for paths
+(<https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/request-response-formats>; the `list_folder`
+reference itself doesn't say how to name the top folder):
+
+> Paths are relative to an application's root (either an app folder or the root of a user's Dropbox, depending on the
+> app's access type). The empty string (`""`) represents the root folder. All other paths must start with a slash
+> (e.g. `"/hello/world.txt"`). Paths may not end with a slash or whitespace.
+
+So `/stock-*.csv` lists `""`, never `"/"`.
+
+**Finding the file.** Both are `POST` to `https://api.dropboxapi.com` with `Content-Type: application/json`
+(<https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/list-folder>):
+
+- A path without glob characters: `/2/files/get_metadata` with `{ "path": <path> }`. A `.tag` other than `file` is
+  `NOT_FOUND`.
+- A glob: `/2/files/list_folder` with `{ "path": <folder>, "recursive": false, "include_deleted": false }`, then
+  `/2/files/list_folder/continue` with `{ "cursor" }` (the latest answer's) while `has_more`, a page with no entries
+  included. At most 100 pages, past which it is `TOO_LARGE`. An entry is a file when its `.tag` is `file` and
+  `is_downloadable` isn't `false`. The glob matches its `name`, case-sensitively.
+- A file entry gives `name`, `path_lower`, `size`, `server_modified` and `rev`. `server_modified` is used, not
+  `client_modified`, which the uploading computer sets.
+- No match is `NOT_FOUND`, naming the folder and the pattern.
+
+**Download** (<https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/download>):
+`POST https://content.dropboxapi.com/2/files/download` with the token, no body, and
+`Dropbox-API-Arg: {"path":"<path_lower>"}`. Dropbox: "Non-ASCII characters and 0x7F must use JSON \uXXXX escape
+sequences to be HTTP-header-safe." So the value is JSON without spaces in which every character above U+007E is
+`\uXXXX` with four lower-case hex digits, a character outside the basic plane as its surrogate pair, and `/` isn't
+escaped. Both platforms send the same bytes.
+
+**Hosts.** `api.dropboxapi.com` and `content.dropboxapi.com`, pinned. Token requests are the core's (section 10.5).
+
+**Folder picker.** `path` is a choice field from `pro/dropbox/folders` with `allowOther: true`, so the value can be
+typed and edited. The route, after `credential`, lists the folders directly in the top folder (`list_folder` of `""`,
+following `continue`), at most 1,000. Each item's label is the folder's name and its value `<path_display>/*`, a path
+the user can narrow (`/Exports/*.csv`). A folder whose name holds `[`, `*` or `?` can't be used: section 3.1 reads those
+characters as a glob and allows one in the last segment only, with no escape in a folder name. The value as picked is
+`BAD_CONFIG`, and editing it can't fix that: rename the folder.
+
+**Errors.** As "Drive errors" (section 2.27), and Dropbox's error format
+(<https://docs.dropboxapi.com/dropbox-api/docs/error-handling>):
+
+| Answer | Code and message |
+| --- | --- |
+| `401` whose `error_summary` starts `missing_scope` | `AUTH_FAILED`, with no `invalidate()` and no retry: "Tick files.metadata.read and files.content.read in the Dropbox app console, then sign in again". A new token would lack the scope too. |
+| `403` | `AUTH_FAILED`: "This Dropbox account or team can't use this", quoting `error_summary`. |
+| `409` whose `error_summary` starts `path/not_found` | `NOT_FOUND`, naming the path or folder. |
+| Any other `409` | `BAD_CONFIG`, quoting `error_summary`. |
+
+**Tests.** `docs/shared/fixtures/connectors/dropbox/`.
+
+### 2.29 OneDrive
+
+Downloads one file from OneDrive or a SharePoint document library, or the newest file matching a glob in a folder,
+byte for byte (section 3.1), through Microsoft Graph.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| `kind` | `"onedrive"` | yes | |
+| `drive` | string | with `oauth2-client` | `me` (default) or a drive ID (`^[A-Za-z0-9!_-]{1,128}$`). `me` only with `oauth2-code`, else `BAD_CONFIG` before any request: "Set drive to a drive ID: an app-only credential has no drive of its own". |
+| `path` | string | yes | 1 to 1,024 characters starting with `/`: a file path, or a folder path with a glob in its last segment (section 3.1). An empty segment, `.` or `..` is `BAD_CONFIG`. |
+| `credential` | `credential` field (section 2.8), kinds `["oauth2-code", "oauth2-client"]`, profile `generic` | yes | The connector reads the token source's `kind`. |
+
+```json
+{
+  "kind": "onedrive",
+  "config": {
+    "drive": "me",
+    "path": "/Exports/stock-*.csv",
+    "credentials": { "credential": "microsoft-sign-in" }
+  }
+}
+```
+
+No drive picker is offered: the docs show where to find a drive ID.
+
+**Auth.** The user registers their own app in Microsoft Entra and enters one of:
+
+| Kind | Authorise URL | Token URL | Scope |
+| --- | --- | --- | --- |
+| `oauth2-code` (a person signs in) | `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize` | `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token` | `offline_access Files.Read` |
+| `oauth2-client` (app-only, unattended) | | `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token` | `https://graph.microsoft.com/.default` |
+
+`<tenant>` is a tenant ID, or for `oauth2-code` also `common`, or `consumers` for personal accounts. After a `401` the
+connector calls `invalidate()` once and repeats the request; a second `401` is `AUTH_FAILED`.
+
+**Tenant administrator consent.** In a work or school tenant, some permissions can't be granted by the person signing
+in:
+
+- `Files.Read` reaches the signed-in user's own OneDrive, and is the least privileged delegated permission for reading
+  it. It needs no administrator by default, but a tenant can turn user consent off, and then an administrator approves
+  the app.
+- Files in other people's drives or SharePoint libraries need `Files.Read.All` or `Sites.Read.All`. Microsoft's managed
+  consent policy, the default for a new tenant, excludes both from what end users can consent to
+  (<https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/manage-app-consent-policies>), so an
+  administrator grants them.
+- App-only access uses the application permission `Files.Read.All`, and application permissions "always require
+  administrator consent" (<https://learn.microsoft.com/en-us/graph/auth-v2-service>).
+
+An administrator consents in the Entra admin center (the app's API permissions), or at
+`https://login.microsoftonline.com/<tenant>/adminconsent?client_id=<id>&redirect_uri=<a redirect URI of the app>`.
+
+**Finding the file.** `<drive>` is `me/drive`, or `drives/<drive ID>`, the ID written as it is. Each path segment has
+every byte but `A-Z a-z 0-9 - . _ ~` percent-encoded (upper-case hex), so `!`, `'`, `(` and `)` are encoded too
+(<https://learn.microsoft.com/en-us/graph/onedrive-addressing-driveitems>).
+
+- A file path: `GET https://graph.microsoft.com/v1.0/<drive>/root:/<path>`
+  (<https://learn.microsoft.com/en-us/graph/api/driveitem-get>). An item without a `file` facet is `NOT_FOUND`.
+- A glob: `GET …/<drive>/root:/<folder>:/children`, or `…/<drive>/root/children` for the top folder
+  (<https://learn.microsoft.com/en-us/graph/api/driveitem-list-children>), then each `@odata.nextLink` as it is, at
+  most 100 pages, past which it is `TOO_LARGE`. A `nextLink` whose host isn't `graph.microsoft.com` over `https` is
+  `CONNECT_FAILED` and isn't requested. Only items with a `file` facet match, by `name`.
+- A file gives `id`, `name`, `size`, `lastModifiedDateTime` and `eTag`. No match is `NOT_FOUND`, naming the folder and
+  the pattern.
+
+**Download.** The chosen item is read again by ID, `GET …/<drive>/items/<item ID>` (the ID written as it is when it
+holds only `A-Z a-z 0-9 ! . _ -`, else percent-encoded as a segment), for its `@microsoft.graph.downloadUrl`. The file
+is fetched from that URL through the core's guarded fetch **without** the token: its host varies by tenant.
+Microsoft's Graph page for the property (<https://learn.microsoft.com/en-us/graph/api/resources/driveitem>):
+
+> The `@microsoft.graph.downloadUrl` value is a short-lived URL and can't be cached. The URL is invalidated after for a
+> short period of time (1 hour).
+
+and the download page (<https://learn.microsoft.com/en-us/graph/api/driveitem-get-content>): "Preauthenticated download
+URLs are valid for a limited time. Use them immediately, as they might expire within minutes. You don't need to include
+an `Authorization` header when you access the download URL."
+
+`/content` isn't used: it answers `302` to the same URL, and connectors follow no redirect. An item without the URL,
+and any answer from the URL but the file (a `3xx` included, once the common rules for `429` and `5xx` are done), is
+`CONNECT_FAILED`. It never invalidates the token. The URL is a secret for as long as it works: messages and logs name
+its host only. On WordPress a download resumes as section 2.27 says, each step reading the item again.
+
+**Hosts.** `graph.microsoft.com`, pinned; the download URL through the core's guard; token requests are the core's.
+
+**Folder picker.** `path` is a choice field from `pro/onedrive/folders` with `allowOther: true`, so the value can be
+typed and edited. The route, after `credential` (and `drive` when set), lists the items with a `folder` facet in
+`…/<drive>/root/children`, following `nextLink`, at most 1,000. Each item's label is the folder's name and its value
+`/<name>/*`. A folder whose name holds `[`, `*` or `?` can't be used: section 3.1 reads those
+characters as a glob and allows one in the last segment only, with no escape in a folder name. The value as picked is
+`BAD_CONFIG`, and editing it can't fix that: rename the folder.
+
+**Errors.** As "Drive errors" (section 2.27), and:
+
+| Answer | Code and message |
+| --- | --- |
+| `403` | `AUTH_FAILED`: "This sign-in can't read that drive: files outside your own OneDrive need Files.Read.All with an administrator's consent". |
+| `404` | `NOT_FOUND`, naming the path, folder or drive. |
+
+**Tests.** `docs/shared/fixtures/connectors/onedrive/`.
+
 ## 3. Output
 
-### 3.1 Files (FTP, FTPS, SFTP, S3)
+### 3.1 Files (FTP, FTPS, SFTP, S3 and the drives)
 
 For S3 (section 2.9), the "directory" is a key prefix ending in `/`, a "regular file" is an object whose key doesn't
 end in `/`, and the modification time is the listing's `LastModified`.
@@ -3194,6 +3502,8 @@ end in `/`, and the modification time is the listing's `LastModified`.
 - Among the regular files that match, the connector takes the one with the newest modification time; on a tie, the
   greatest name in code-point order. No match is `NOT_FOUND`, naming the directory and the pattern.
 - The file is staged byte for byte, under its own name.
+- The drives (sections 2.27 to 2.29) follow these rules. Google Drive names its folder by ID and matches the glob
+  against file names. Folders, Google's own document types and Dropbox files that can't be downloaded are never files.
 
 ### 3.2 Query results (SQL kinds)
 
@@ -3745,6 +4055,11 @@ Where the tables above leave a choice, `docs/shared/fixtures/rich-text/` pins th
 A schedule skips an unchanged source, as URL sources do with `ETag`. A run with `force` skips the checks and always
 fetches (a SQL kind's watermark check and the Wave 6 check still run, only to store the new `state`; below).
 
+- **Drives** (Wave 7). The state is `{ "path", "size", "mtime", "etag" }` from the listing: the file's ID (Google
+  Drive, OneDrive) or its `path_lower` (Dropbox), its listed size, its modification time in whole Unix seconds
+  (rounded down), and Drive's `md5Checksum` (`""` when there is none), Dropbox's `rev` or OneDrive's `eTag`. All four
+  equal to the last fetch's means unchanged, and nothing is downloaded. After a download, an equal SHA-256 and size is
+  unchanged too.
 - **Files.** The connector records the chosen file's path, size and modification time. Before downloading, it compares
   them with the last successful fetch: all three equal means unchanged, and nothing is downloaded. After a download,
   the SHA-256 of the bytes is compared with the last fetch's; equal means unchanged too. A server that reports no
@@ -4040,7 +4355,7 @@ the provider gets back as `previous` (absent with `force`, or once its staged fi
 | `at` | the fetch time (`now()`) |
 | `status` | `200`, always (it is the HTTP status for URL sources) |
 | `sha256`, `bytes`, `uploadId` | from `stage`'s result for a changed fetch; `previous`'s for an unchanged one |
-| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"?, "seenAt", "queriedAt" }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). Contentful, Sanity, Strapi and Ghost: the configuration fields, `count`, `updated` and `fullAt` (Contentful also `assetCount` and `assetUpdated`; section 4).WordPress: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` in `rest` mode (section 4.3), `{ "upload", "configHash" }` in `wxr` mode (section 2.18). Shopify and WooCommerce: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` (section 4.3). |
+| `state` | FTP, FTPS, SFTP: `{ "path": "<the configured directory joined with the file's name>", "size": <bytes>, "mtime": <modification time, Unix seconds> }`, without `mtime` when the server reports none. `path` is the directory part of the configured `path` joined with the chosen file's name, as configured (a relative path stays relative, not resolved against the login directory), so it is the same on every fetch and on both platforms. SQL kinds: `{ "configHash", "rows", "watermark"?, "seenAt", "queriedAt" }` with `watermark` set (section 4), none without it. GraphQL: none. Google Sheets: `{ "spreadsheet", "sheetId", "headerRow", "modifiedTime"? }`; Airtable: `{ "base", "table", "view", "since", "fullAt" }`; S3, Google Drive, Dropbox and OneDrive: `{ "path", "size", "mtime", "etag" }`; Notion: `{ "dataSource", "content", "archived", "startedAt", "fullAt", "stableHash" }` (section 4). Contentful, Sanity, Strapi and Ghost: the configuration fields, `count`, `updated` and `fullAt` (Contentful also `assetCount` and `assetUpdated`; section 4).WordPress: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` in `rest` mode (section 4.3), `{ "upload", "configHash" }` in `wxr` mode (section 2.18). Shopify and WooCommerce: `{ "startedAt", "fullAt", "configHash", "count", "inboxMark" }` (section 4.3). |
 | `etag`, `lastModified`, `records` | not set by connectors (`records` is the core's, kept from `previous`) |
 
 `state` is an optional object of strings and finite numbers; the core stores it, hands it back as `previous.state`,
@@ -4187,6 +4502,10 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   350 ms apart (section 2.11). Waits for rate limits count against the total of section 6.
 - **GraphQL** applies the limit to the bytes received over all pages, as a paged URL source does, and **S3** to the
   object's listed `Size` and the bytes downloaded, as for files.
+- **Google Drive, Dropbox, OneDrive** (Wave 7) refuse a listed size over the limit before any download. The output
+  streams with the listed size as its length, and the three declare `streamsWithKnownLength`, so EmDash on Workers
+  keeps the site's full limit, as for S3. A download's `Content-Length`, when there is one, must equal the listed size
+  (D69).
 - **Contentful, Sanity, Strapi, Ghost** (Wave 6, design appendix §4.6) count the bytes they write, as the other API
   connectors do, and Sanity counts the bytes of the records it holds for its key union (section 2.15) against the same
   limit. 15 s per request and 120 s per fetch apply as for every API connector (section 6). A converted rich-text field
@@ -4199,7 +4518,7 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   the core then buffers, within 128 MB per isolate. So from Wave 6, Pro's `providerFor` passes each of them
   `min(limits.maxBytes, limits.bufferBytes)` as `maxBytes` on Workers (`limits.bufferBytes` is the core's 32 MiB
   Workers cap), and `limits.maxBytes` on Node as before; each, Wave 1's and Wave 3's included, stops with `TOO_LARGE`
-  past `maxBytes` instead of running out of memory. S3 streams the object with its length known
+  past `maxBytes` instead of running out of memory. S3 and the drives stream the file with its length known
   (`streamsWithKnownLength`), which the core writes to storage without buffering, so it keeps `limits.maxBytes` on
   Workers too. WordPress export files are buffered like the rest.
 - **Requests per fetch** on Workers, which allow 50 external subrequests per invocation on the Free plan and 10,000 on
@@ -4237,6 +4556,15 @@ D39 records why this can't be exact between full refreshes for WordPress term re
   | HubSpot (`hubdb`) | 1 licence + 1 table + one per page of HubSpot's own size (no `limit` sent) | 48 pages of rows | the same |
   | HubSpot (`crm`) | 1 licence + `ceil(n / 10)` | about 490 objects (1 + 49 = 50) | the same |
 
+  The drives (Wave 7) add these rows. A listing page holds 1,000 entries on Google Drive (Dropbox and OneDrive choose
+  their own page size), so a fetch stays far inside 50.
+
+  | Source | Requests for one fetch |
+  | --- | --- |
+  | Google Drive | 1 licence + 1 token (when not cached) + 1 metadata request or the listing pages + 1 download; + 1 request and 2 DNS for a redirect hop |
+  | Dropbox | 1 licence + 1 metadata request or the listing pages + 1 download; + 3 when the OAuth token refreshes (the token request and 2 DNS) |
+  | OneDrive | 1 licence + 1 metadata request or the listing pages + 1 item read + 2 DNS + 1 download; + 3 when the OAuth token refreshes |
+
   A fetch past 50 on Workers Free fails with `CONNECT_FAILED` naming the subrequest limit, and the docs say large
   migrations on Workers need the Paid plan (owner question 5). CPU time counts as well: the converters are linear in
   the input. A WordPress export past EmDash's default 50 MiB `maxSourceBytes` is refused with `TOO_LARGE`; the docs
@@ -4254,7 +4582,7 @@ Either one running out is `TIMEOUT`, and the connection is closed.
 A paged URL source (`source.paging`) applies the 15 s connect timeout to each page request, and the 120 s total to all
 of its requests together. Any failure on any page fails the whole fetch, and nothing is staged.
 
-The API connectors (Google Sheets, Airtable, GraphQL, Notion, WordPress, Shopify, WooCommerce) and S3 apply both per request and per fetch: 15 s to
+The API connectors (Google Sheets, Airtable, GraphQL, Notion, WordPress, Shopify, WooCommerce), S3 and the drives apply both per request and per fetch: 15 s to
 connect to each request, until its response headers arrive, and 120 s for the whole fetch, every request and every wait
 for a rate limit included. On WordPress the 120 s are summed over the fetch's steps (D8).
 
@@ -4317,6 +4645,8 @@ sections 2.6 and 2.7), and a second `LIST_RECORDS_ITERATOR_NOT_AVAILABLE` from A
 the service refuses, or a sheet or base the credential can't read; `NOT_FOUND` a tab, table or view that isn't there.
 Sections 2.6, 2.7, 2.9, 2.10 and 2.11 map each answer, and their messages say what to do. Upstream text in a message goes through
 `quoteSafely`, and no message holds a secret.
+
+The Wave 7 drives add no code either: sections 2.27 to 2.29 map their answers.
 
 Wave 6 adds no code. Contentful, Sanity, Strapi and Ghost (sections 2.14 to 2.17) use `BAD_CONFIG`, `CONNECT_FAILED`,
 `AUTH_FAILED`, `NOT_FOUND`, `TOO_LARGE`, `TIMEOUT` and `RATE_LIMITED` as those sections map them. `BAD_CONFIG` also
@@ -4855,6 +5185,19 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   CRM means the stricter Search API. CRM sources read every record on every fetch and the output's SHA-256 decides;
   list and reuse comes later if large catalogues need it.
 
+Wave 7 adds (design appendix `docs/superpowers/specs/2026-12-29-pro-integrations-wave-7-design.md` §4.7):
+
+- **D69 A drive's listed size is the known length.** Google Drive, Dropbox and OneDrive stream with the size their
+  listing gave. A `Content-Length` must equal it, and without one the bytes are counted and must end at exactly that
+  size, so nothing depends on whether a provider sends the header.
+- **D70 Drive's download redirect is followed once, without the token.** Google's pages don't say whether
+  `files.get?alt=media` answers directly or redirects, so both are handled. A `3xx`'s `Location` is fetched once
+  through the core's guarded fetch with no `Authorization` header, and a second `3xx` is `CONNECT_FAILED`. This is the
+  one redirect a connector follows (D15 stands for every other).
+- **D71 OneDrive allows app-only access.** Besides `oauth2-code`, an `oauth2-client` credential reads a named drive
+  (never `me`, which needs a signed-in user), for unattended imports. It needs the application permission
+  `Files.Read.All` with an administrator's consent.
+
 ## 10. OAuth 2.0 credentials
 
 Wave 5, train 5A (design appendix `docs/superpowers/specs/2026-12-23-pro-integrations-wave-5-design.md` §4 and §10.1).
@@ -4888,6 +5231,8 @@ the cores know both kinds, keep them, and refuse to use them with `PRO_REQUIRED`
 | The free URL source (the core's fetcher) | the source's credential | `oauth2-client` (`generic`); `oauth2-code` (`generic`, `google`) |
 | `graphql` | `auth: "oauth"`, `credential` | `oauth2-client` (`generic`); `oauth2-code` (`generic`, `google`) |
 | `google-sheets` | `auth: "oauth"`, `credential` | `oauth2-code` (`google`) |
+| `dropbox` | `credential` | `oauth2-code` (`generic`) |
+| `onedrive` | `credential` | `oauth2-client` (`generic`); `oauth2-code` (`generic`) |
 | `shopify` | `auth: "client-credentials"` or `"authorization-code"`, `credential` | `oauth2-client` (`shopify`); `oauth2-code` (`shopify`) |
 
 Notion's public connections and Airtable's OAuth integrations are left out (design appendix §13). The `shopify`

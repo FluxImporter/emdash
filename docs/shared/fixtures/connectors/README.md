@@ -1,7 +1,7 @@
 # Connector fixtures
 
 Recorded API exchanges for the HTTPS connectors (`docs/shared/connectors.md` §2.6, §2.7, §2.9 to §2.11, §2.14 to
-§2.18, §2.25, §3.3 to §3.5 and §4), and what each fetch must give, plus the rich-text cases in `../rich-text/` (below).
+§2.18, §2.25, §2.27 to §2.29, §3.3 to §3.5 and §4), and what each fetch must give, plus the rich-text cases in `../rich-text/` (below).
 **They are hand-written and normative**, like the preset files: nothing generates them, and `shared-fixtures.mjs`
 neither compares nor removes them. Its `--check` checks their shape only: every `exchange.json` is valid JSON; every
 `notion-blocks/<case>.json` has its `<case>.html` (and the other way round); every `../rich-text/<kind>/<case>.json`
@@ -43,6 +43,9 @@ ghost-jwt.json                                         the Ghost Admin token vec
 ../rich-text/contentful/<case>.json, <case>.html       Wave 6 rich text (below)
 ../rich-text/sanity/<case>.json, <case>.html
 ../rich-text/strapi/<case>.json, <case>.html
+google-drive/<case>/exchange.json, expected.json, object.bin    (Wave 7, below)
+dropbox/<case>/exchange.json, expected.json, object.bin
+onedrive/<case>/exchange.json, expected.json, object.bin
 wordpress/<case>/exchange.json, expected.*, previous.jsonl    (Wave 5, below)
 wxr/<case>.xml, <case>.jsonl, <case>.config.json
 mirror/<case>/previous.jsonl, listing.json, fetched.jsonl, expected.jsonl, hints.json
@@ -692,6 +695,69 @@ Cases, 21:
   `timeout-progress` (`delayMs` 14,500 on every answer after the discovery: the 240 s total runs out during the 16th product's
   variations, `TIMEOUT` naming 15 of 20).
 
+## Wave 7: the drives
+
+`google-drive/`, `dropbox/` and `onedrive/` (`connectors.md` §2.27 to §2.29) use the layout above: `exchange.json`,
+`expected.json` and, where a case downloads, `object.bin`. **They are doc-derived**: no account existed, so each answer
+follows the providers' reference pages (cited in those sections and in the Wave 7 design appendix's §4.7). Drive's are
+re-recorded at article capture, when spike S1 shows whether a download answers directly or redirects; until then both
+paths are main cases. Every case uses the clock `2027-01-01T00:00:00.000Z`. The tokens are `test-drive-token`,
+`test-dropbox-token`, `test-dropbox-2-token`, `test-onedrive-token` and `test-onedrive-2-token`; the signatures in
+download URLs are `test-…` text. A download answer without `content-length` must reach the connector without one.
+
+Wave 7 adds these optional keys:
+
+- `requests[].headers` with a `null` value: the request must **not** send that header (`"authorization": null` on a
+  Drive redirect target and a OneDrive download URL).
+- `requests[].guarded`: `true` means this request goes through the core's guarded fetch. The drives are otherwise
+  pinned to their hosts and use the plain `fetch`, so a request without the key must not use the guard.
+- `after`: `"<connector>/<case>"`, a case the suite replays first with the same service-account token cache, and which
+  must pass as it does on its own. `google-drive/token-cache-by-scope` runs after `google-sheets/unchanged`: the Drive
+  fetch must still ask for its own token and send that one.
+
+- `platforms`: the suites that replay the case; without it, both do. The resume cases have `["wordpress"]`: EmDash
+  downloads in one fetch.
+- `response.stopAfter`: the step ends once this many bytes of this answer's body are written. The suite then runs the
+  next step, which must make the next requests. The token cache and the step's saved state carry over. These cases
+  keep the whole file as `object.bin`, a `206`'s body as `rest.bin`, and an older version's body as `first.bin`.
+
+A Drive case's token request carries `google-auth/expected-drive.jwt`. A drive's `expected.json` is `{ "file",
+"sha256", "state" }`, `{ "unchanged": true, "state" }`, `{ "error", "message"? }` (`message` is a substring of the
+error's message) or a picker's answer. An error that a download shows only at its end (`short-body`) is the fetch's
+once the body has been read.
+
+Google Drive, 33 cases: `file-by-id`, `folder-glob-newest` (two files share the newest time, so the greater name wins; a
+newer Google Sheet and a newer folder whose names match are never files), `no-match`, `paging`,
+`unchanged-no-download`, `changed-downloads` (only `md5Checksum` differs), `too-large-listed`, `length-mismatch`,
+`short-body`, `no-content-length-counted`, `token-refused` (`401`, a new token, `401` again), `forbidden`, `not-found`,
+`rate-limited` (a `403 userRateLimitExceeded` waits 2 s, two `429`s wait their `Retry-After`, and a fourth refusal is
+`RATE_LIMITED`), `picker-folders`, `native-sheet-refused`, `native-doc-refused`, `shared-drive` (a folder URL of a
+shared drive), `download-direct` (the default pattern `*`; `2xx` with the token), `redirect-once-no-token` (`302`, then
+the target through the guard with no `Authorization`), `redirect-twice-refused`, `scope-drive-readonly` (a `/file/d/`
+URL; the token request's scope is `drive.readonly` alone), `token-cache-by-scope`, `api-not-enabled`,
+`daily-limit-exceeded` (no retry), `shortcut-refused`, and the resume cases `resume-appends`,
+`range-ignored-restarts`, `content-range-mismatch`, `etag-changed-restarts-once` (a new `version`, the same size),
+`etag-changed-twice-refused`, `modified-time-changed-restarts` (no `version`) and `redirect-resume-appends` (`Range`
+to the redirect target too).
+
+Dropbox, 26 cases: `file-by-path`, `folder-glob-newest` (a tie; a matching folder and a file that isn't downloadable are
+never files), `no-match`, `paging`, `continue-cursor` (the top folder as `""`, an empty page with `has_more`, each
+request with the latest cursor), `unchanged-no-download`, `changed-downloads` (only `rev` differs), `too-large-listed`,
+`length-mismatch`, `short-body`, `no-content-length-counted`, `token-refused`, `token-refreshed-once`, `forbidden`,
+`not-found` (`get_metadata`'s `409 path/not_found`), `path-not-found-409` (the folder listing's),
+`other-409-quoted`, `rate-limited` (three waits, then `RATE_LIMITED`), `non-ascii-path-escaped` (`é`, `€`, U+007F and
+an emoji in `Dropbox-API-Arg`; the U+007F is in the folder's name), `picker-folders`, `missing-scope` (`401`, no
+`invalidate()`), and the resume cases `resume-appends`, `range-ignored-restarts`, `content-range-mismatch`,
+`etag-changed-restarts-once` (a new `rev`) and `etag-changed-twice-refused`.
+
+OneDrive, 26 cases: `file-by-path`, `folder-glob-newest`, `no-match`, `paging` (`@odata.nextLink`),
+`next-link-other-host-refused`, `unchanged-no-download`, `changed-downloads` (only `eTag` differs), `too-large-listed`,
+`length-mismatch`, `short-body`, `no-content-length-counted`, `token-refused`, `forbidden`, `not-found`,
+`rate-limited`, `me-drive-code` (a file in the top folder), `drive-id-app-only`, `drive-me-with-app-only-refused` (no
+request), `download-url-no-token`, `path-segments-encoded` (spaces, `&`, `'`, `#`, `%`, brackets, `!`, non-ASCII, and
+an item ID holding `!`), `picker-folders`, and the resume cases `resume-appends`, `range-ignored-restarts`,
+`content-range-mismatch`, `etag-changed-restarts-once` and `etag-changed-twice-refused`.
+
 ## `s3-sigv4/cases.json`
 
 Signing vectors (`connectors.md` §2.9, "Signing"): `{ "keys": { … }, "cases": [ … ] }`. Each case has `name`,
@@ -801,6 +867,7 @@ files.
 | `service-account.fields.json` | Every field of the service-account JSON key, in the order Google Cloud writes them, with `private_key` empty. |
 | `clock.json` | `{ "now": 1798761600 }`: 2027-01-01T00:00:00Z in seconds, the JWT's `iat`. `exp` is `now + 3600`. |
 | `expected.jwt` | The JWT `connectors.md` §2.6 describes, for that clock, signed with Node's `crypto.sign("RSA-SHA256", …)`. The file's bytes are the JWT: no trailing newline. |
+| `expected-drive.jwt` | The same JWT with `scope` `https://www.googleapis.com/auth/drive.readonly` (Google Drive, Wave 7). No trailing newline. |
 
 To build them:
 

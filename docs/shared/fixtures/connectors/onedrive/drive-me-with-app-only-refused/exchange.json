@@ -1,0 +1,19 @@
+{
+	"config": {
+		"path": "/Exports/stock.csv"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": {
+			"kind": "oauth2-client",
+			"profile": "generic",
+			"answers": [
+				{
+					"token": "test-onedrive-token"
+				}
+			]
+		}
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": []
+}
