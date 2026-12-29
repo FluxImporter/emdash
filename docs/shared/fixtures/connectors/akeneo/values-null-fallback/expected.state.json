@@ -1,0 +1,10 @@
+{
+	"url": "https://akeneo.example.com",
+	"resource": "products",
+	"channel": "ecommerce",
+	"locale": "de_DE",
+	"family": "",
+	"enabledOnly": "true",
+	"updated": "2026-12-29T15:18:29+05:30",
+	"fullAt": "2027-01-01T00:00:00.000Z"
+}

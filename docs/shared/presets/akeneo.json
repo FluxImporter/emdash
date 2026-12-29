@@ -1,0 +1,130 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "akeneo",
+	"label": "Akeneo products",
+	"description": "Products read by the Akeneo source, by their usual attribute codes. Variants aren't mapped: add a children map by hand.",
+	"sources": [
+		"akeneo"
+	],
+	"variants": [
+		{
+			"id": "products",
+			"label": "Akeneo product",
+			"requires": [
+				"family",
+				"categories_labels"
+			],
+			"template": {
+				"version": 1,
+				"source": {
+					"format": "jsonl"
+				},
+				"key": {
+					"from": "_id"
+				},
+				"slug": {
+					"expr": "name ? name : label ? label : _id"
+				},
+				"fields": {
+					"title": {
+						"type": "text",
+						"expr": "name ? name : label ? label : _id"
+					},
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"expr": "description ? description : long_description"
+					},
+					"excerpt": {
+						"type": "text",
+						"from": "short_description"
+					},
+					"featured_image": {
+						"type": "image",
+						"expr": "image ? image : picture ? picture : main_image"
+					},
+					"sku": {
+						"type": "text",
+						"expr": "sku ? sku : identifier"
+					}
+				},
+				"taxonomies": {
+					"categories": {
+						"expr": "[categories_labels]",
+						"create": true
+					}
+				},
+				"rules": {
+					"mode": "upsert"
+				}
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": [
+				"title",
+				"name",
+				"headline"
+			],
+			"wordpress": "post_title"
+		},
+		"content": {
+			"label": "Content",
+			"match": [
+				"content",
+				"body",
+				"description",
+				"text"
+			],
+			"wordpress": "post_content"
+		},
+		"excerpt": {
+			"label": "Excerpt",
+			"match": [
+				"excerpt",
+				"summary",
+				"short description",
+				"teaser"
+			],
+			"wordpress": "post_excerpt"
+		},
+		"featured_image": {
+			"label": "Featured image",
+			"match": [
+				"featured image",
+				"image",
+				"cover",
+				"thumbnail",
+				"picture",
+				"photo"
+			],
+			"wordpress": "post_thumbnail"
+		},
+		"sku": {
+			"label": "SKU",
+			"match": [
+				"sku",
+				"product code",
+				"item code",
+				"part number"
+			]
+		}
+	},
+	"taxonomies": {
+		"categories": {
+			"label": "Categories",
+			"match": [
+				"category",
+				"categories",
+				"product categories",
+				"sections"
+			],
+			"wordpress": "category"
+		}
+	}
+}

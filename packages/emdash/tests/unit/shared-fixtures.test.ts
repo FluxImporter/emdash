@@ -2245,6 +2245,7 @@ const WAVE_6_SAMPLES = [
 	"ghost-pages",
 	"ghost-members-hidden",
 	"ghost-single-public-tag",
+	"akeneo-products",
 	"webflow-items",
 	"drupal-nodes",
 	"hubspot-blog-posts",
@@ -2406,14 +2407,22 @@ describe("presets/ (Contentful, Sanity, Strapi, Ghost, HubSpot samples)", () => 
 		}
 	});
 
-	it("not-a-cms gives PRESET_NO_MATCH for each CMS preset", () => {
+	it("not-a-cms gives PRESET_NO_MATCH for each preset", () => {
 		expect(readSample("not-a-cms")).toEqual(
-			["contentful", "sanity", "strapi", "ghost", "webflow", "drupal", "hubspot", "odoo"].map(
-				(preset) => ({
-					preset,
-					error: "PRESET_NO_MATCH",
-				}),
-			),
+			[
+				"contentful",
+				"sanity",
+				"strapi",
+				"ghost",
+				"akeneo",
+				"webflow",
+				"drupal",
+				"hubspot",
+				"odoo",
+			].map((preset) => ({
+				preset,
+				error: "PRESET_NO_MATCH",
+			})),
 		);
 	});
 });

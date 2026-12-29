@@ -1,0 +1,4 @@
+{"_id":"master","_type":"category","_locale":"fr_FR","_createdAt":null,"_updatedAt":"2026-12-29T09:45:47Z","_publishedAt":null,"parent":null,"label":"Catalogue principal","labels":{"en_US":"Master catalog","de_DE":"Hauptkatalog","fr_FR":"Catalogue principal"}}
+{"_id":"master_accessories_bags","_type":"category","_locale":"fr_FR","_createdAt":null,"_updatedAt":"2026-12-29T09:45:51Z","_publishedAt":null,"parent":"master_accessories","label":"Bags","labels":{"en_US":"Bags","de_DE":"Bags","fr_FR":"Bags"}}
+{"_id":"flux_unlabelled","_type":"category","_locale":"fr_FR","_createdAt":null,"_updatedAt":"2026-12-29T09:48:29Z","_publishedAt":null,"parent":"master","label":null,"labels":{}}
+{"_id":"supplier_zaro","_type":"category","_locale":"fr_FR","_createdAt":null,"_updatedAt":"2026-12-29T09:45:52Z","_publishedAt":null,"parent":"suppliers","label":"Zaro","labels":{"en_US":"Zaro","de_DE":"Zaro","fr_FR":"Zaro"}}

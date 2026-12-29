@@ -1,0 +1,127 @@
+{
+	"config": {
+		"url": "https://akeneo.example.com",
+		"clientId": "1_test-akeneo-client-id",
+		"username": "flux_test",
+		"channel": "ecommerce",
+		"locale": "en_US",
+		"family": "clothing"
+	},
+	"secrets": {
+		"clientSecret": "test-akeneo-client-secret",
+		"password": "test-akeneo-password"
+	},
+	"previous": {
+		"at": "2026-12-31T23:00:00.000Z",
+		"sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+		"state": {
+			"url": "https://akeneo.example.com",
+			"resource": "products",
+			"channel": "ecommerce",
+			"locale": "en_US",
+			"family": "clothing",
+			"enabledOnly": "true",
+			"updated": "2026-12-29T15:17:53+05:30",
+			"fullAt": "2026-12-31T18:00:00.000Z"
+		}
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "akeneo.example.com",
+			"path": "/api/oauth/v1/token",
+			"query": [],
+			"headers": {
+				"authorization": "Basic MV90ZXN0LWFrZW5lby1jbGllbnQtaWQ6dGVzdC1ha2VuZW8tY2xpZW50LXNlY3JldA==",
+				"content-type": "application/json"
+			},
+			"body": {
+				"grant_type": "password",
+				"username": "flux_test",
+				"password": "test-akeneo-password"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"access_token": "test-akeneo-access-token",
+					"expires_in": 3600,
+					"token_type": "bearer",
+					"scope": null,
+					"refresh_token": "test-akeneo-refresh-token"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/product-models",
+			"query": [
+				[
+					"limit",
+					"1"
+				],
+				[
+					"search",
+					"{\"updated\":[{\"operator\":\">\",\"value\":\"2026-12-29 15:17:53\"}],\"family\":[{\"operator\":\"IN\",\"value\":[\"clothing\"]}]}"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/product-models?limit=1&search=%7B%22updated%22%3A%5B%7B%22operator%22%3A%22%3E%22%2C%22value%22%3A%222026-12-29%2015%3A17%3A53%22%7D%5D%2C%22family%22%3A%5B%7B%22operator%22%3A%22IN%22%2C%22value%22%3A%5B%22clothing%22%5D%7D%5D%7D"
+						}
+					},
+					"_embedded": {
+						"items": []
+					}
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "akeneo.example.com",
+			"path": "/api/rest/v1/products-uuid",
+			"query": [
+				[
+					"limit",
+					"1"
+				],
+				[
+					"search",
+					"{\"updated\":[{\"operator\":\">\",\"value\":\"2026-12-29 15:17:53\"}],\"enabled\":[{\"operator\":\"=\",\"value\":true}],\"family\":[{\"operator\":\"IN\",\"value\":[\"clothing\"]}]}"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-akeneo-access-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"_links": {
+						"self": {
+							"href": "https://akeneo.example.com/api/rest/v1/products-uuid?limit=1&search=%7B%22updated%22%3A%5B%7B%22operator%22%3A%22%3E%22%2C%22value%22%3A%222026-12-29%2015%3A17%3A53%22%7D%5D%2C%22enabled%22%3A%5B%7B%22operator%22%3A%22%3D%22%2C%22value%22%3Atrue%7D%5D%2C%22family%22%3A%5B%7B%22operator%22%3A%22IN%22%2C%22value%22%3A%5B%22clothing%22%5D%7D%5D%7D"
+						}
+					},
+					"_embedded": {
+						"items": []
+					}
+				}
+			}
+		}
+	]
+}

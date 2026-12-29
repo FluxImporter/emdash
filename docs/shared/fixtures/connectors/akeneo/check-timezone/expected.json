@@ -1,0 +1,13 @@
+{
+	"unchanged": true,
+	"state": {
+		"url": "https://akeneo.example.com",
+		"resource": "products",
+		"channel": "ecommerce",
+		"locale": "en_US",
+		"family": "clothing",
+		"enabledOnly": "true",
+		"updated": "2026-12-29T15:17:53+05:30",
+		"fullAt": "2026-12-31T18:00:00.000Z"
+	}
+}

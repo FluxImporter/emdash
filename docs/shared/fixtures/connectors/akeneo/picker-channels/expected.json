@@ -1,0 +1,16 @@
+{
+	"items": [
+		{
+			"value": "ecommerce",
+			"label": "Ecommerce"
+		},
+		{
+			"value": "mobile",
+			"label": "Mobile"
+		},
+		{
+			"value": "print",
+			"label": "Print"
+		}
+	]
+}
