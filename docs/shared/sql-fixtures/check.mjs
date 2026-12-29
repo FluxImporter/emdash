@@ -885,7 +885,7 @@ class Refusal extends Error {
 const refuse = (message) => new Refusal("QUERY_FAILED", message);
 
 /** The server's clock in UTC, as text: a `Date` would be built in the process's time zone. */
-const ORACLE_CLOCK = `TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"')`;
+const ORACLE_CLOCK = `TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"', 'NLS_CALENDAR=GREGORIAN')`;
 
 /**
  * A DATE, TIMESTAMP or zoned timestamp as ISO 8601 to milliseconds. node-oracledb builds a zoneless

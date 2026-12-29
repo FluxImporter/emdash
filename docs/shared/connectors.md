@@ -4038,7 +4038,7 @@ listener (often port 2484): check the port, or turn encryption off if the server
 **Session.** After the login (`connectTimeout: 15`), on one connection, with `callTimeout` set to the time left:
 
 1. `ALTER SESSION SET TIME_ZONE = 'UTC'`.
-2. `SELECT TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"') FROM DUAL`: the watermark check's
+2. `SELECT TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"', 'NLS_CALENDAR=GREGORIAN') FROM DUAL`: the watermark check's
    `before` (section 4), the server's clock as text. It is read **before** the snapshot, so it is at or before the moment the query's rows are fixed.
 3. `SET TRANSACTION READ ONLY`, so the watermark check and the query read the same data. Oracle's SET TRANSACTION
    reference (<https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/SET-TRANSACTION.html>): read-only
@@ -5334,7 +5334,7 @@ query, which also reads the server's clock:
 | MySQL, MariaDB | ``SELECT COUNT(*), MAX(`<watermark>`), UTC_TIMESTAMP(6) FROM (\n<query>\n) AS flux_watermark`` |
 | PostgreSQL | `SELECT count(*), max("<watermark>"), now(), clock_timestamp() FROM (\n<query>\n) AS flux_watermark` (extended protocol) |
 | SQL Server | `SELECT COUNT_BIG(*), MAX([<watermark>]), SYSUTCDATETIME() FROM (\n<query>\n) AS flux_watermark`, then `SELECT SYSUTCDATETIME()` |
-| Oracle | `SELECT COUNT(*), MAX("<watermark>"), TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"'), RAWTOHEX(STANDARD_HASH(MAX("<watermark>"), 'SHA256')) FROM (\n<query>\n) flux_watermark` |
+| Oracle | `SELECT COUNT(*), MAX("<watermark>"), TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"', 'NLS_CALENDAR=GREGORIAN'), RAWTOHEX(STANDARD_HASH(MAX("<watermark>"), 'SHA256')) FROM (\n<query>\n) flux_watermark` |
 
 - The name is quoted the engine's way, a quote character in it doubled (`` ` `` to ` `` `` `, `"` to `""`, `]` to
   `]]`).
@@ -5382,8 +5382,10 @@ JavaScript's `Date` keeps only milliseconds, so EmDash and Relay keep the micros
 `DateTimeImmutable` keeps them.
 
 Oracle's two clocks are read as the server's text,
-`TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"')`, so no `Date`, and no process time zone,
+`TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS.FF6"Z"', 'NLS_CALENDAR=GREGORIAN')`, so no `Date`, and no process time zone,
 is involved. Both have six digits (`"2026-03-01T09:00:05.004567Z"`) and need no rounding.
+`TO_CHAR`'s third argument keeps the year Gregorian where the server or a logon trigger sets another `NLS_CALENDAR`
+(with `Thai Buddha` the year would read 543 higher).
 
 **The tick** comes from the canonical type (section 3.2; SQL Server's type names in its table there) of the check's
 second column, the maximum, as the check's result metadata gives it. The maximum has the type of the column, after any
