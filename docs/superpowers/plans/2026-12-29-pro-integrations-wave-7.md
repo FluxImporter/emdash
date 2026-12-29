@@ -441,7 +441,7 @@ export interface ConnectorDownloadHeadersInput {
 
 **Files (plugin repo):**
 - Modify: `docs/shared/connectors.md` (§1 row; §2.21 Odoo from appendix §4.1; §3.3 list and the two rules of appendix §4's intro (no secrets over `http`, no forged `data-flux-*` attributes); §4 and §5 rows; §9 D58 (published only, D6), D59 (image identity with `write_date`, D7))
-- Create: `docs/shared/fixtures/connectors/odoo/<case>/` (`exchange.json`, `expected.jsonl` + `expected.state.json`, or `expected.json`), `docs/shared/fixtures/connectors/html-attributes.json` (`Array<{ name, html, expected }>`: double, single and unquoted values, upper-case names, several per tag, `data-flux` inside text or another attribute's value left alone, `data-fluxx-` left alone), `docs/shared/presets/odoo.json`, `docs/shared/fixtures/presets/odoo-products.jsonl` + `.expected.json`, `odoo-blog-posts.*`, `odoo-events.*`
+- Create: `docs/shared/fixtures/connectors/odoo/<case>/` (`exchange.json`, `expected.jsonl` + `expected.state.json`, or `expected.json`), `docs/shared/fixtures/connectors/html-attributes.json` (`Array<{ name, html, expected }>`: double, single and unquoted values, upper-case names, several per tag, `data-flux-` after a space inside text or another attribute's value neutralised too, `data-fluxx-` left alone), `docs/shared/presets/odoo.json`, `docs/shared/fixtures/presets/odoo-products.jsonl` + `.expected.json`, `odoo-blog-posts.*`, `odoo-events.*`
 - Modify: `packages/emdash/scripts/shared-fixtures.mjs` (prefix `odoo-`; `not-a-cms` gains `odoo`; `--check` parses `html-attributes.json`), regenerate `docs/shared/fixtures/presets/not-a-cms.expected.json`, `docs/shared/fixtures/README.md`, `docs/shared/fixtures/connectors/README.md`
 - Test: `packages/emdash/tests/unit/shared-fixtures.test.ts`, `tests/unit/presets.test.ts` (the new preset loads)
 
@@ -1074,7 +1074,7 @@ The appendix's §14, as it stands after the 2026-12-29 rulings.
 - **Spec coverage.**
   - §1, §2: Global Constraints, Decisions.
   - §3 (shared piece): Tasks 5-9; §3.7 release gate and branches: Global Constraints, Tasks 8, 9, 14, 15, 20, 21, 33.
-  - §4.1 Odoo: Tasks 10-12. §4.2 Akeneo: Tasks 13-15. §4.3 Webflow: Tasks 16-18 (and 3, at Task 38). §4.4 Drupal and Drupal 7: Tasks 19-21. §4.5 HubSpot: Tasks 22-24 (Task 2 done). §4.6 Oracle: Tasks 25-27. §4.7 drives: Tasks 28-32 (and 1, at Task 46). §4 intro rules (http refused, `data-flux-*` stripped): Tasks 10-12 and every connector's cases.
+  - §4.1 Odoo: Tasks 10-12. §4.2 Akeneo: Tasks 13-15. §4.3 Webflow: Tasks 16-18 (and 3, at Task 38). §4.4 Drupal and Drupal 7: Tasks 19-21. §4.5 HubSpot: Tasks 22-24 (Task 2 done). §4.6 Oracle: Tasks 25-27. §4.7 drives: Tasks 28-32 (and 1, at Task 46). §4 intro rules (http refused, `data-flux-*` names neutralised): Tasks 10-12 and every connector's cases.
   - §5 change detection and §6 limits: each contract task's §4 and §5 rows; each connector's `check-*` cases.
   - §7 presets: Tasks 10, 13, 16, 19, 22 (files and fixtures), 11, 12, 14, 15, 17, 18, 20, 21, 23, 24 (shipping).
   - §8 hosts and §9 secrets: Global Constraints; each Pro and WordPress Pro task's README and readme; Task 14 (`clientSecret`).

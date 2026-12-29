@@ -133,5 +133,20 @@
 		"name": "after-a-letter-left-alone",
 		"html": "<p>xdata-flux-a (data-flux-b) =data-flux-c</p>",
 		"expected": "<p>xdata-flux-a (data-flux-b) =data-flux-c</p>"
+	},
+	{
+		"name": "tab-before",
+		"html": "<img\tdata-flux-attachment-id=\"i\" src=\"a.jpg\">",
+		"expected": "<img\tdata-flux&#45;attachment-id=\"i\" src=\"a.jpg\">"
+	},
+	{
+		"name": "line-feed-before",
+		"html": "<img\ndata-flux-attachment-id=\"i\" src=\"a.jpg\">",
+		"expected": "<img\ndata-flux&#45;attachment-id=\"i\" src=\"a.jpg\">"
+	},
+	{
+		"name": "carriage-return-before",
+		"html": "<img\rdata-flux-attachment-id=\"i\" src=\"a.jpg\">",
+		"expected": "<img\rdata-flux&#45;attachment-id=\"i\" src=\"a.jpg\">"
 	}
 ]
