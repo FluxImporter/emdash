@@ -619,6 +619,18 @@ export async function updateSource(
 	deps: SourceDeps,
 	input: UpdateSourceInput,
 ): Promise<SavedSource> {
+	return (await updateSourceReplacing(deps, input)).saved;
+}
+
+/**
+ * `updateSource`, also answering the row the save replaced as it was at the write (its kind and
+ * config), which a separate read before the save could miss when the save retried onto a newer
+ * row (connectors.md §2.18.5, D72: whether the save moved the source into a draft mode).
+ */
+export async function updateSourceReplacing(
+	deps: SourceDeps,
+	input: UpdateSourceInput,
+): Promise<{ saved: SavedSource; replaced: Pick<SourceRow, "id" | "kind" | "config"> }> {
 	const first = await deps.sources.getVersioned(input.id);
 	if (!first) throw new ServiceError("NOT_FOUND", `Source ${input.id} not found`, 404);
 	const { kind } = first.value;
@@ -657,9 +669,17 @@ export async function updateSource(
 		await push?.rollback();
 		throw e;
 	}
+	const replaced = {
+		id: input.id,
+		...(kind === undefined ? {} : { kind }),
+		...(saved.previous === undefined ? {} : { config: saved.previous }),
+	};
 	// Outside the rollback (review Minor 3): the row is saved and names the new secret.
-	if (provider === undefined) return saved.next;
-	return afterProviderSave(deps, saved.next, saved.previous ?? null, push);
+	if (provider === undefined) return { saved: saved.next, replaced };
+	return {
+		saved: await afterProviderSave(deps, saved.next, saved.previous ?? null, push),
+		replaced,
+	};
 }
 
 /** `updateSource`'s compare-and-set loop. */
@@ -764,8 +784,19 @@ export async function deleteSource(
 	return warning === null ? { deleted: true } : { deleted: true, warnings: [warning] };
 }
 
-/** A save's answer: the row, the secret push generated (shown once), and hook warnings. */
-export type SavedSource = SourceRow & { pushSecret?: string; warnings?: string[] };
+/**
+ * A save's answer, as `sources/create` and `sources/update` give it: the row, the secret push
+ * generated (shown once), and warnings. An update into a draft mode (connectors.md §2.18.5, D72)
+ * adds, each only when there are any, `draftedSchedules` (the schedules it set to save drafts,
+ * with their new revision) and `draftWarnings` (the schedules it couldn't change, also in
+ * `warnings`).
+ */
+export type SavedSource = SourceRow & {
+	pushSecret?: string;
+	warnings?: string[];
+	draftedSchedules?: { id: string; name: string; revision: number }[];
+	draftWarnings?: string[];
+};
 
 /** The hooks' view of a source: frozen copies. */
 function hookSource(row: SourceRow): HookSource {

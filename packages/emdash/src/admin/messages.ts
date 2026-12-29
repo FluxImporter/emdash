@@ -55,6 +55,55 @@ export const M = {
 		id: "fluximporter.common.publish-warning-woocommerce-products-title",
 		message: "Unpublished products can be published",
 	},
+	/**
+	 * The draft modes' warnings (connectors.md §2.18.5, D72), verbatim, each with its title. They
+	 * name no filter: these sources have none to insert.
+	 */
+	publishWarningSanityDrafts: {
+		id: "fluximporter.common.publish-warning-sanity-drafts",
+		message:
+			"This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only.",
+	},
+	publishWarningSanityDraftsTitle: {
+		id: "fluximporter.common.publish-warning-sanity-drafts-title",
+		message: "Drafts can be published",
+	},
+	publishWarningStrapiDrafts: {
+		id: "fluximporter.common.publish-warning-strapi-drafts",
+		message:
+			"This job publishes Strapi entries read as drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published entries only.",
+	},
+	publishWarningStrapiDraftsTitle: {
+		id: "fluximporter.common.publish-warning-strapi-drafts-title",
+		message: "Drafts can be published",
+	},
+	publishWarningGhostDrafts: {
+		id: "fluximporter.common.publish-warning-ghost-drafts",
+		message:
+			"This job publishes Ghost posts read with drafts and scheduled posts. Drafts and scheduled posts at the source can be published here. Keep publish off, or read published posts only.",
+	},
+	publishWarningGhostDraftsTitle: {
+		id: "fluximporter.common.publish-warning-ghost-drafts-title",
+		message: "Drafts and scheduled posts can be published",
+	},
+	publishWarningContentfulDrafts: {
+		id: "fluximporter.common.publish-warning-contentful-drafts",
+		message:
+			"This job publishes Contentful entries read through the Preview API. Drafts and unpublished changes at the source can be published here. Keep publish off, or read entries through the Delivery API.",
+	},
+	publishWarningContentfulDraftsTitle: {
+		id: "fluximporter.common.publish-warning-contentful-drafts-title",
+		message: "Drafts can be published",
+	},
+	publishWarningNotionArchived: {
+		id: "fluximporter.common.publish-warning-notion-archived",
+		message:
+			"This job publishes Notion pages read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived pages out.",
+	},
+	publishWarningNotionArchivedTitle: {
+		id: "fluximporter.common.publish-warning-notion-archived-title",
+		message: "Archived pages can be published",
+	},
 	publishWarningDismiss: {
 		id: "fluximporter.common.publish-warning-dismiss",
 		message: "Dismiss the warning for this template",

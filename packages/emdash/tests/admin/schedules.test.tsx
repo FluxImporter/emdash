@@ -701,6 +701,65 @@ describe("the Schedules tab", () => {
 		});
 	});
 
+	describe("a source that reads drafts (connectors.md §2.18.5, D72)", () => {
+		const DRAFTS = sourceRow({
+			id: "SRC7",
+			name: "Studio drafts",
+			kind: "sanity",
+			config: { perspective: "drafts" },
+		});
+		const PUBLISHED = sourceRow({
+			id: "SRC8",
+			name: "Studio",
+			kind: "sanity",
+			config: { perspective: "published" },
+		});
+		const WARNING =
+			"This job publishes Sanity documents read with drafts. Drafts and unpublished changes at the source can be published here. Keep publish off, or read published documents only.";
+		/** T1 with `rules.missing` unpublish and no filter: nothing for the guard to carry. */
+		const UNPUBLISHING: SavedTemplate = {
+			...saved(T1),
+			template: templateSchema.parse({
+				version: 1,
+				collection: "posts",
+				locale: "en",
+				key: { from: "id" },
+				fields: { title: { from: "title", type: "text" } },
+				rules: { owner: "studio", missing: { action: "unpublish" } },
+			}),
+		};
+
+		async function openNew(user: UserEvent, source: string) {
+			await screen.findByText("No schedules yet");
+			await user.click(screen.getByRole("button", { name: "New schedule" }));
+			const dialog = await screen.findByRole("dialog", { name: "New schedule" });
+			await choose(user, "Template", "Products feed");
+			await choose(user, "Source", source);
+			return dialog;
+		}
+
+		it("defaults publish off, and warns with the mode's words even with an unpublish rule", async () => {
+			routes({ schedules: [], sources: [SRC1, DRAFTS, PUBLISHED], bodies: { T1: UNPUBLISHING } });
+			const { user } = renderTab();
+			const dialog = await openNew(user, "Studio drafts");
+			expect(within(dialog).getByRole("radio", { name: "Save them as drafts" })).toBeChecked();
+			expect(within(dialog).queryByText(WARNING)).toBeNull();
+			await user.click(within(dialog).getByRole("radio", { name: "Publish them" }));
+			expect(await within(dialog).findByText(WARNING)).toBeVisible();
+			expect(within(dialog).getByText("Drafts can be published")).toBeVisible();
+		});
+
+		it("publishes by default, and never warns, in the published mode", async () => {
+			const { calls } = routes({ schedules: [], sources: [SRC1, DRAFTS, PUBLISHED] });
+			const { user } = renderTab();
+			const dialog = await openNew(user, "Studio");
+			expect(within(dialog).getByRole("radio", { name: "Publish them" })).toBeChecked();
+			await waitFor(() => expect(bodyOf(calls, "templates/get")).toContainEqual({ id: "T1" }));
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(within(dialog).queryByRole("status")).toBeNull();
+		});
+	});
+
 	it.each([
 		["the empty state", []],
 		["the summary line", [schedule({ sourceId: "SRC1" })]],

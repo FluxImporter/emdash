@@ -1350,6 +1350,34 @@ describe("the Source step", () => {
 		});
 	});
 
+	it("picks a saved source in a draft mode with its guard key, which drafts by default (D72)", async () => {
+		const sanity = {
+			id: "01JZ00000000000000000SRC09",
+			name: "Studio drafts",
+			kind: "sanity",
+			config: { projectId: "abc", dataset: "production", perspective: "drafts" },
+			createdAt: "2026-11-23T12:00:00.000Z",
+			updatedAt: "2026-11-23T12:00:00.000Z",
+		};
+		routes({
+			"sources/list": () => ({ items: [sanity], hasMore: false }),
+			"sources/kinds": () => ({
+				kinds: [{ kind: "sanity", label: "Sanity", form: { label: "Sanity", fields: [] } }],
+			}),
+			"sources/fetch": () => ({ changed: true, uploadId: FETCHED_ID, bytes: 10, sha256: "x" }),
+			"sources/sample": () => ({ records: [{ _id: "a" }], paths: ["_id"] }),
+		});
+		const { user } = renderSource();
+		await user.click(screen.getByRole("tab", { name: "Saved source" }));
+		const option = (await screen.findByText(/^Studio drafts/)).closest("li")!;
+		await user.click(within(option).getByRole("button", { name: "Use Studio drafts" }));
+		await waitFor(() => expect(readState().keys).toEqual(["_id"]));
+		expect(readState().source).toMatchObject({
+			providerKind: "sanity",
+			providerResource: "mode:drafts",
+		});
+	});
+
 	it("keeps a provider form's suggest hints with the saved source it picks (connectors.md §2.8)", async () => {
 		const airtable = {
 			id: "01JZ00000000000000000SRC05",

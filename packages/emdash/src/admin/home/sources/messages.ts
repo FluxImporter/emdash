@@ -73,6 +73,20 @@ export const M = {
 		id: "fluximporter.home-sources.dialog-sentence",
 		message: "A source is where the site fetches its data from.",
 	},
+	/**
+	 * A provider's config in a draft mode (connectors.md §2.18.5, D72), under the mode's publish
+	 * warning title.
+	 */
+	readsDrafts: {
+		id: "fluximporter.home-sources.reads-drafts",
+		message:
+			"Reading drafts? Publish starts off; turning it on publishes drafts on your live site.",
+	},
+	/** An edit that moves a saved source into a draft mode: saving drafts its schedules (D72). */
+	readsDraftsSchedules: {
+		id: "fluximporter.home-sources.reads-drafts-schedules",
+		message: "Saving turns Publish off in the schedules of this source that publish.",
+	},
 	fieldName: { id: "fluximporter.home-sources.field-name", message: "Name" },
 	fieldUrl: { id: "fluximporter.home-sources.field-url", message: "Address" },
 	fieldCredential: { id: "fluximporter.home-sources.field-credential", message: "Credential" },
@@ -487,6 +501,13 @@ export const N = {
 		id: "fluximporter.home-sources.used-by",
 		one: "used by {count} source",
 		other: "used by {count} sources",
+	},
+	/** The schedules a save into a draft mode set to save drafts (connectors.md §2.18.5, D72). */
+	draftedSchedules: {
+		id: "fluximporter.home-sources.drafted-schedules",
+		one: "{count} schedule of this source now saves drafts. Turn Publish on in the schedule if you want drafts published.",
+		other:
+			"{count} schedules of this source now save drafts. Turn Publish on in a schedule if you want drafts published.",
 	},
 	/** The records the last fetch held, once a completed import or dry run has read it. */
 	records: {
