@@ -1611,8 +1611,7 @@ describe("a source that reads drafts (connectors.md §2.18.5, D72)", () => {
 	};
 	const READS =
 		"Reading drafts? Publish starts off; turning it on publishes drafts on your live site.";
-	const SCHEDULES =
-		"Schedules already saved for this source keep their Publish setting, so check them before they run.";
+	const SCHEDULES = "Saving turns Publish off in the schedules of this source that publish.";
 
 	it("says, once the config reads archived pages, that its jobs start unpublished", async () => {
 		const { user } = setup({ "sources/kinds": () => NOTION_KINDS });
@@ -1626,7 +1625,50 @@ describe("a source that reads drafts (connectors.md §2.18.5, D72)", () => {
 		expect(within(dialog).queryByText(READS)).toBeNull();
 	});
 
-	it("names the schedules' own Publish when an edit moves a saved source into a draft mode", async () => {
+	it("says that saving drafts the schedules, then how many it drafted", async () => {
+		const { url: _url, ...base } = sourceRow();
+		const row: SourceRow = {
+			...base,
+			id: "S9",
+			name: "Wiki",
+			kind: "notion",
+			config: { dataSource: "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", archived: false },
+		};
+		const { calls, user } = setup({
+			"sources/list": () => page([row]),
+			"sources/kinds": () => NOTION_KINDS,
+			"schedules/list": () => ({ items: [], hasMore: false }),
+			"sources/update": (body) => ({
+				...row,
+				...(body as object),
+				draftedSchedules: [
+					{ id: "SC1", name: "Nightly" },
+					{ id: "SC2", name: "Hourly" },
+				],
+			}),
+		});
+		await screen.findByText("Wiki");
+		await waitFor(() => expect(screen.getByText("Wiki").closest("tr")).toHaveTextContent("Notion"));
+		await pick(user, "Wiki", "Edit");
+		const dialog = await screen.findByRole("dialog", { name: "Edit Wiki" });
+		expect(within(dialog).queryByRole("status")).toBeNull();
+		await user.click(within(dialog).getByRole("checkbox", { name: "Include archived pages" }));
+		expect(within(dialog).getByText(`${READS} ${SCHEDULES}`)).toBeVisible();
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		// The dialog stays open on what the save did to the schedules.
+		expect(
+			await within(dialog).findByText(
+				"2 schedules of this source now save drafts. Turn Publish on in a schedule if you want drafts published.",
+			),
+		).toBeVisible();
+		expect(bodies(calls, "sources/update")).toEqual([
+			expect.objectContaining({ id: "S9", config: expect.objectContaining({ archived: true }) }),
+		]);
+		await user.click(within(dialog).getByRole("button", { name: "Close" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
+	it("closes as before when a save drafted no schedule", async () => {
 		const { url: _url, ...base } = sourceRow();
 		const row: SourceRow = {
 			...base,
@@ -1638,13 +1680,15 @@ describe("a source that reads drafts (connectors.md §2.18.5, D72)", () => {
 		const { user } = setup({
 			"sources/list": () => page([row]),
 			"sources/kinds": () => NOTION_KINDS,
+			"schedules/list": () => ({ items: [], hasMore: false }),
+			"sources/update": (body) => ({ ...row, ...(body as object) }),
 		});
 		await screen.findByText("Wiki");
 		await waitFor(() => expect(screen.getByText("Wiki").closest("tr")).toHaveTextContent("Notion"));
 		await pick(user, "Wiki", "Edit");
 		const dialog = await screen.findByRole("dialog", { name: "Edit Wiki" });
-		expect(within(dialog).queryByRole("status")).toBeNull();
 		await user.click(within(dialog).getByRole("checkbox", { name: "Include archived pages" }));
-		expect(within(dialog).getByText(`${READS} ${SCHEDULES}`)).toBeVisible();
+		await user.click(within(dialog).getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	});
 });

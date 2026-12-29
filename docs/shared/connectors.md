@@ -2038,6 +2038,17 @@ Per the presets README it sets no `rules.missing`. Each Pro package ships a byte
   read with archived pages. Archived pages at the source can be published here. Keep publish off, or leave archived
   pages out." `docs/shared/fixtures/publish-guard-cases.json` pins, for each kind and configuration, the guard key,
   the filter, the EmDash default and the warning, so both cores replay one table.
+  **Saving a source into a draft mode drafts its schedules.** A source's config can change after its schedules were
+  made, which a kind never could. So when a source is saved with a change of guard key into a draft mode (its guard
+  key was not `mode:drafts` before the save and is after it), every schedule of that source whose `publish` is on is
+  set to `publish: false` in the same save, as a new schedule for it would start. Each is a schedule edit (a new
+  revision, by the user who saved the source). The save's answer names them (`draftedSchedules` on EmDash, each
+  `{ id, name }`), and the source dialog says so: "2 schedules of this source now save drafts. Turn Publish on in a
+  schedule if you want drafts published." (one schedule: "1 schedule of this source now saves drafts. Turn Publish on
+  in the schedule if you want drafts published."). A schedule that couldn't be written is answered as a warning,
+  "Schedule <name> (<id>) still publishes: turn Publish off in it, so it saves drafts"; the source is saved. A save
+  that keeps the guard key touches no schedule, so a schedule the user turned Publish on in after the change keeps
+  it; leaving a draft mode turns nothing back on. A job already running keeps the `publish` it was created with.
 - **Scheduled posts** (`future`) import as drafts on both platforms. Their `date_gmt` is in the future, which
   `publishedAt` refuses (`published_in_future`, `template-format.md` §11.1), and a mapped `post_status` of `future`
   with an empty date would publish them at once (§11.3). So the preset's `publishedAt` is
@@ -5279,8 +5290,10 @@ documented (11), no OAuth in Wave 6 (14), and the appendix's D1 to D11 as recomm
   keeps its default (`true`) and the warning shows. Both cores hold a per-kind table of the draft-reading config key
   and values, and look a source's guard up by `guardKeyOf(kind, config)`: `mode:drafts` for a draft mode, else the
   source's resource (`resourceOf`, D50). These guards have no filter, so the wizards offer no alternative, and a
-  template without a filter is never guarded by it (each core tests that explicitly).
-  `docs/shared/fixtures/publish-guard-cases.json` is the shared table of cases. Webflow's `items: "staged"` (Wave 7)
+  template without a filter is never guarded by it (each core tests that explicitly). A source saved with a change
+  of guard key into a draft mode sets every schedule of it that publishes to `publish: false` in the same save, and
+  the source dialog names how many; a save that keeps the guard key touches nothing, and leaving a draft mode flips
+  nothing back (section 2.18.5). `docs/shared/fixtures/publish-guard-cases.json` is the shared table of cases. Webflow's `items: "staged"` (Wave 7)
   joins the table with its connector. Reason: with the job option's default `publish: true`, every draft, scheduled
   post, unpublished edit and archived page these modes read became a live entry, with no warning; three of the modes
   write no per-record status a filter could read. Decision numbers D55 to D71 are Wave 7's, so this one is D72.

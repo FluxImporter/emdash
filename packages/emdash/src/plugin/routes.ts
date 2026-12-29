@@ -82,6 +82,7 @@ import {
 	createTriggerToken,
 	cronOf,
 	deleteSchedule,
+	draftSchedulesOnSave,
 	inUse,
 	keepPin,
 	listSchedules,
@@ -1351,21 +1352,42 @@ export const routes: Record<string, PluginRoute> = {
 				config: sourceConfig.optional(),
 			}),
 			(ctx) =>
-				withServices(ctx, async ({ sources }) => {
+				withServices(ctx, async ({ sources, actor, deps }) => {
 					const pins = sources.push?.pins;
-					// connectors.md §11.6: read before the save, so that after it an older core's pins
-					// of this source move to the push rule, and turning push on or off warns and pauses
-					// nothing. Only a read here: a refused request writes nothing.
-					const before =
-						pins === undefined
-							? null
+					// Read before the save. connectors.md §11.6: so that after it an older core's pins of
+					// this source move to the push rule, and turning push on or off warns and pauses
+					// nothing. §2.18.5 (D72): so that a save into a draft mode drafts its schedules. Only
+					// a read here: a refused request writes nothing.
+					const before = await sources.sources.get(ctx.input.id);
+					const row = await updateSource(sources, ctx.input);
+					// D72: in the same save, the source's publishing schedules now save drafts. A failure
+					// is answered as a warning: the source is already saved.
+					const drafting =
+						before === null
+							? { drafted: [], failed: [] }
 							: await bestEffort(
 									ctx,
-									"reading the source before its save",
-									() => sources.sources.get(ctx.input.id),
+									"drafting the schedules of a source",
+									() =>
+										draftSchedulesOnSave(
+											schedulesCollection(ctx.storage),
+											before,
+											row,
+											actor.id,
+											deps.now(),
+										),
 									null,
 								);
-					const row = await updateSource(sources, ctx.input);
+					const draftWarnings =
+						drafting === null
+							? [
+									"The schedules of this source couldn't be checked: turn Publish off in each one that publishes, so it saves drafts",
+								]
+							: drafting.failed.map(
+									(s) =>
+										`Schedule ${s.name} (${s.id}) still publishes: turn Publish off in it, so it saves drafts`,
+								);
+					const drafted = drafting?.drafted ?? [];
 					// The source is saved; tried twice, as a pin left older would pause the next launch.
 					// Known window (parked, re-review Minor 1): an older-pinned schedule that launches
 					// between the row's write (before onSourceSaved) and this rewrite pauses
@@ -1399,8 +1421,12 @@ export const routes: Record<string, PluginRoute> = {
 						[],
 					);
 					// Wave 5: a hook's warning comes first (connectors.md §11.6).
-					const all = [...(row.warnings ?? []), ...warnings];
-					return all.length === 0 ? row : { ...row, warnings: all };
+					const all = [...(row.warnings ?? []), ...warnings, ...draftWarnings];
+					return {
+						...row,
+						...(all.length === 0 ? {} : { warnings: all }),
+						...(drafted.length === 0 ? {} : { draftedSchedules: drafted }),
+					};
 				}),
 		),
 	),

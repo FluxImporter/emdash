@@ -5,7 +5,7 @@ import type { SavedSource, SourceRow } from "../../../plugin/sources.js";
 import { api } from "../../api.js";
 import { ApiError } from "../../api-error.js";
 import { describeError } from "../../errors.js";
-import { useT } from "../../i18n.js";
+import { useT, useTn } from "../../i18n.js";
 import { SOURCE_NAME_MAX, URL_KIND } from "../../limits.js";
 import { M as PAGE } from "../../messages.js";
 import { DRAFT_MODE, guardKeyOf, publishGuardOf, readsDrafts } from "../../publish-warning.js";
@@ -29,7 +29,7 @@ import {
 import { M as SHARED } from "../shared/messages.js";
 import { CredentialDialog, credentialEditing } from "./Credentials.js";
 import { isUrlKind } from "./display.js";
-import { M } from "./messages.js";
+import { M, N } from "./messages.js";
 import {
 	initialValues,
 	ProviderFields,
@@ -56,6 +56,7 @@ const isForbidden = (e: unknown) => e instanceof ApiError && e.status === 403;
 export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 	const { source } = props;
 	const t = useT();
+	const tn = useTn();
 	const { announce } = useHome();
 	const queryClient = useQueryClient();
 	const credentials = useCredentials();
@@ -111,7 +112,7 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 					sources: queryClient.getQueryData<SourceRow[]>(queryKeys.sources) ?? [],
 				});
 	// connectors.md §2.18.5 (D72): a config in a draft mode says that its jobs start unpublished,
-	// with the mode's publish warning title; an edit into one names the schedules' own Publish.
+	// with the mode's publish warning title; an edit into one says that saving drafts its schedules.
 	const draftGuard =
 		plan !== null && readsDrafts(kind, plan.config) ? publishGuardOf(kind, DRAFT_MODE) : undefined;
 	const intoDrafts =
@@ -226,6 +227,7 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 			return;
 		}
 		void queryClient.invalidateQueries({ queryKey: queryKeys.sources });
+		const drafted = row.draftedSchedules?.length ?? 0;
 		let outcome = t(M.saved, { name: row.name });
 		let failures: { name: string; error: unknown }[] = [];
 		if (alsoUpdate && pinned.length > 0) {
@@ -247,14 +249,15 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 							names: failures.map((f) => f.name).join(", "),
 						});
 		}
-		announce(outcome);
+		announce(drafted === 0 ? outcome : `${outcome} ${tn(N.draftedSchedules, drafted)}`);
 		setBusy(false);
 		if (failures.length > 0) {
 			setSavedName(row.name);
 			setFailed(failures);
 		}
-		// A secret is shown once: also beside the schedules that couldn't be updated (Minor 6).
-		if (row.pushSecret !== undefined || row.hookWarning !== undefined) setAfter(row);
+		// A secret is shown once: also beside the schedules that couldn't be updated (Minor 6). The
+		// schedules a save into a draft mode drafted (D72) are said before the dialog closes.
+		if (row.pushSecret !== undefined || row.hookWarning !== undefined || drafted > 0) setAfter(row);
 		else if (failures.length === 0) props.onClose();
 	};
 
@@ -284,6 +287,12 @@ export function SourceDialog(props: { source?: SourceRow; onClose(): void }) {
 				{after !== null ? (
 					<div className="space-y-4">
 						{saved ? <PinnedFailures failed={failed} /> : null}
+						{(after.draftedSchedules?.length ?? 0) === 0 ? null : (
+							<Banner
+								role="status"
+								description={tn(N.draftedSchedules, after.draftedSchedules?.length ?? 0)}
+							/>
+						)}
 						{after.hookWarning === undefined ? null : (
 							<Banner variant="alert" description={after.hookWarning.message} />
 						)}

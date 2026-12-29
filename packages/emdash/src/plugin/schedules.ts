@@ -16,7 +16,7 @@ import { FLUX_IMPORTER_ID } from "../meta.js";
 import { isUrlKind } from "../sources/provider.js";
 import { CRON_RULE, cronProblem } from "./cron-syntax.js";
 import type { ScheduleNotify } from "./notify.js";
-import { publishDefaultOf } from "./publish-guards.js";
+import { DRAFT_MODE, guardKeyOf, publishDefaultOf } from "./publish-guards.js";
 import { type PushPins, pushUnpinnedKeys, withoutKeys } from "./push-pin.js";
 import { syncRetentionTask } from "./retention.js";
 import { type Page, page, ServiceError } from "./service.js";
@@ -1278,6 +1278,59 @@ export async function reconcile(
 		}
 	}
 	result.retention = await syncRetentionTask(deps.cron, tasks);
+	return result;
+}
+
+/** What `draftSchedulesOnSave` did: the schedules it set to drafts, and those it couldn't. */
+export interface DraftedSchedules {
+	drafted: { id: string; name: string }[];
+	failed: { id: string; name: string }[];
+}
+
+/**
+ * connectors.md §2.18.5 (D72): a source saved from another guard key into a draft mode
+ * (`guardKeyOf` was not `mode:drafts` before the save and is after it) turns Publish off in every
+ * schedule of the source that publishes, in the same save, as a new schedule for it would start.
+ * A save that keeps the mode, or leaves a draft mode, touches nothing: Publish is never turned
+ * back on. Each write is a route write (a new `revision`, `updatedAt` and `updatedBy`), merged onto
+ * the newest row; a schedule that turned Publish off meanwhile is left as it is. A job already
+ * running keeps the `publish` it was created with.
+ */
+export async function draftSchedulesOnSave(
+	schedules: KvCollection<ScheduleRow>,
+	before: Pick<SourceRow, "id" | "kind" | "config">,
+	after: Pick<SourceRow, "kind" | "config">,
+	user: string,
+	now: number,
+): Promise<DraftedSchedules> {
+	const result: DraftedSchedules = { drafted: [], failed: [] };
+	if (guardKeyOf(after.kind, after.config) !== DRAFT_MODE) return result;
+	if (guardKeyOf(before.kind, before.config) === DRAFT_MODE) return result;
+	const rows = await schedulesUsing(schedules, { sourceId: before.id }, MAX_SCHEDULES);
+	for (const listed of rows.filter((r) => r.publish)) {
+		const named = { id: listed.id, name: listed.name };
+		try {
+			let done: boolean | null = null;
+			for (let attempt = 0; attempt < WRITE_ATTEMPTS && done === null; attempt++) {
+				const read = await schedules.getVersioned(listed.id);
+				if (!read?.value.publish || read.value.sourceId !== before.id) done = false;
+				else {
+					const next: ScheduleRow = {
+						...read.value,
+						publish: false,
+						revision: read.value.revision + 1,
+						updatedAt: iso(now),
+						updatedBy: user,
+					};
+					if ((await schedules.compareAndSet(listed.id, read.revision, next)).applied) done = true;
+				}
+			}
+			if (done === true) result.drafted.push(named);
+			else if (done === null) result.failed.push(named);
+		} catch {
+			result.failed.push(named);
+		}
+	}
 	return result;
 }
 

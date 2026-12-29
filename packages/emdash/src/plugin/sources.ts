@@ -765,7 +765,16 @@ export async function deleteSource(
 }
 
 /** A save's answer: the row, the secret push generated (shown once), and hook warnings. */
-export type SavedSource = SourceRow & { pushSecret?: string; warnings?: string[] };
+/**
+ * A saved source as `sources/create` and `sources/update` answer it. `draftedSchedules`: the
+ * schedules an update into a draft mode set to save drafts (connectors.md §2.18.5, D72), only when
+ * there were any.
+ */
+export type SavedSource = SourceRow & {
+	pushSecret?: string;
+	warnings?: string[];
+	draftedSchedules?: { id: string; name: string }[];
+};
 
 /** The hooks' view of a source: frozen copies. */
 function hookSource(row: SourceRow): HookSource {

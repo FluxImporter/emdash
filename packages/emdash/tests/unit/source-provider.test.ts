@@ -16,11 +16,11 @@ import {
 	type SourceProvider,
 } from "../../src/index.js";
 import { deleteCredential, setCredential } from "../../src/plugin/credentials.js";
-import { createPlugin } from "../../src/plugin/definition.js";
+import { createPlugin, STORAGE } from "../../src/plugin/definition.js";
 import { sourceSummary } from "../../src/plugin/overviews.js";
 import { providerRouteError } from "../../src/plugin/pickers.js";
 import { SOURCE_BODY_MAX_BYTES } from "../../src/plugin/routes.js";
-import { sourcePinOf } from "../../src/plugin/schedules.js";
+import { type ScheduleRow, sourcePinOf } from "../../src/plugin/schedules.js";
 import { ServiceError } from "../../src/plugin/service.js";
 import {
 	attachmentRefreshOf,
@@ -48,6 +48,7 @@ import {
 	saveOAuth,
 	stubProtocol,
 } from "./oauth-fakes.js";
+import { scheduleRow } from "./schedule-fakes.js";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const AT = "2026-10-26T09:00:00.000Z";
@@ -2357,5 +2358,103 @@ describe("a provider's OAuth credential field (connectors.md §2.8)", () => {
 			const fake = withField(bad);
 			expect(() => providerRegistry([fake.provider])).toThrow(/credential field/);
 		}
+	});
+});
+
+describe("a save into a draft mode drafts the source's schedules (connectors.md §2.18.5, D72)", () => {
+	// A Ghost provider whose config is its `status` and `body`, as given.
+	const ghost: SourceProvider = {
+		...fakeProvider().provider,
+		kind: "ghost",
+		parseConfig: (config) => ({ ...(config as Record<string, unknown>) }),
+	};
+	const plugin = createPlugin({}, { sourceProviders: [ghost] });
+	let schedules: MemoryKv<ScheduleRow>;
+	let ctx: Record<string, unknown>;
+
+	beforeEach(async () => {
+		state.storage = new FakeStorage();
+		state.jobs = new MemoryKv<Job>();
+		schedules = new MemoryKv(STORAGE.schedules.indexes);
+		ctx = {
+			storage: { sources: new MemoryKv(STORAGE.sources.indexes), schedules },
+			settings: new MemorySettings(),
+			log: { warn: () => {} },
+			taxonomies: {},
+			bylines: {},
+			user: { id: "editor", role: 50 },
+			site: { name: "Shop", url: "https://shop.example.org", locale: "en" },
+			kv: new MemoryPluginKv(),
+		};
+	});
+
+	const call = (name: string, input: unknown) => {
+		const route = plugin.routes[name]!;
+		return route.handler({ ...ctx, input: route.input!.parse(input) } as never) as Promise<
+			SourceRow & { warnings?: string[]; draftedSchedules?: { id: string; name: string }[] }
+		>;
+	};
+
+	/** A Ghost source in `status`, with two publishing schedules, a drafting one and another's. */
+	async function withSchedules(status: string) {
+		const row = await call("sources/create", { name: "Blog", kind: "ghost", config: { status } });
+		await schedules.put("A", scheduleRow("A", { name: "Nightly", sourceId: row.id }));
+		await schedules.put("B", scheduleRow("B", { name: "Hourly", sourceId: row.id }));
+		await schedules.put("C", scheduleRow("C", { sourceId: row.id, publish: false }));
+		await schedules.put("D", scheduleRow("D", { sourceId: "other" }));
+		return row;
+	}
+
+	it("turns Publish off in each publishing schedule of the source, in the same save", async () => {
+		const row = await withSchedules("published");
+		const saved = await call("sources/update", { id: row.id, config: { status: "all" } });
+		expect(saved.draftedSchedules).toEqual([
+			{ id: "A", name: "Nightly" },
+			{ id: "B", name: "Hourly" },
+		]);
+		// The pin warnings of the config change only (plan Ruling 14): no schedule still publishes.
+		expect(saved.warnings?.filter((w) => w.includes("still publishes")) ?? []).toEqual([]);
+		for (const id of ["A", "B"]) {
+			expect(await schedules.get(id)).toMatchObject({
+				publish: false,
+				revision: 2,
+				updatedBy: "editor",
+			});
+		}
+		// A drafting schedule and another source's are left as they were.
+		expect(await schedules.get("C")).toMatchObject({ publish: false, revision: 1 });
+		expect(await schedules.get("D")).toMatchObject({ publish: true, revision: 1 });
+	});
+
+	it("touches nothing when the mode is unchanged, and never turns Publish back on", async () => {
+		const row = await withSchedules("all");
+		// Already in the draft mode: a schedule given Publish since keeps it.
+		const renamed = await call("sources/update", { id: row.id, name: "Ghost blog" });
+		expect(renamed).not.toHaveProperty("draftedSchedules");
+		const same = await call("sources/update", { id: row.id, config: { status: "all", body: "x" } });
+		expect(same).not.toHaveProperty("draftedSchedules");
+		expect(await schedules.get("A")).toMatchObject({ publish: true, revision: 1 });
+		// Leaving it doesn't flip anything back, or anything at all.
+		await schedules.put(
+			"A",
+			scheduleRow("A", { name: "Nightly", sourceId: row.id, publish: false }),
+		);
+		const left = await call("sources/update", { id: row.id, config: { status: "published" } });
+		expect(left).not.toHaveProperty("draftedSchedules");
+		expect(await schedules.get("A")).toMatchObject({ publish: false, revision: 1 });
+		expect(await schedules.get("B")).toMatchObject({ publish: true, revision: 1 });
+	});
+
+	it("answers a schedule it couldn't draft as a warning; the source is saved", async () => {
+		const row = await withSchedules("published");
+		const write = schedules.compareAndSet.bind(schedules);
+		schedules.compareAndSet = async (id, revision, value) =>
+			id === "B" ? { applied: false } : write(id, revision, value);
+		const saved = await call("sources/update", { id: row.id, config: { status: "all" } });
+		expect(saved.config).toEqual({ status: "all" });
+		expect(saved.draftedSchedules).toEqual([{ id: "A", name: "Nightly" }]);
+		expect(saved.warnings?.filter((w) => w.includes("still publishes"))).toEqual([
+			"Schedule Hourly (B) still publishes: turn Publish off in it, so it saves drafts",
+		]);
 	});
 });
