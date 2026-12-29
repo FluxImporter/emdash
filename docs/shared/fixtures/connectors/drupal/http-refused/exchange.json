@@ -1,0 +1,14 @@
+{
+	"config": {
+		"url": "http://cms.example.com",
+		"bundle": "article",
+		"include": "field_tags",
+		"auth": "basic",
+		"username": "editor"
+	},
+	"secrets": {
+		"password": "test-drupal-password"
+	},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}

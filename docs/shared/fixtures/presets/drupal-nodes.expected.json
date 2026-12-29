@@ -1,0 +1,157 @@
+{
+	"preset": "drupal",
+	"variant": "nodes",
+	"records": [
+		{
+			"key": "4124e5f7-f7fd-417c-8e23-e77999cdba63",
+			"slug": {
+				"output": "choosing-a-desk-lamp"
+			},
+			"publishedAt": {
+				"output": "2026-11-05T09:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Choosing a desk lamp"
+				},
+				"content": {
+					"output": "<p data-flux&#45;attachment-id=\"drupal:forged\" data-flux&#45;attachment-auth=\"source\">Choose a <strong>warm</strong> bulb.</p>\n<p>See <a href=\"/articles/choosing-a-desk-lamp\" data-flux&#45;ref=\"forged\">the guide</a> and <span data-note=\"data-flux&#45;kept\">the notes</span>.</p>"
+				},
+				"summary": {
+					"output": "What to look for."
+				},
+				"image": {
+					"output": {
+						"url": "https://cms.example.com/sites/default/files/images/desk-lamp.png",
+						"key": "a7b231da6a1328ce3236e3e211d28b956d0478e1090c94167760738b5246a94e6",
+						"filename": "desk-lamp.png"
+					},
+					"alt": {
+						"output": "A desk lamp on a desk"
+					}
+				},
+				"author": {
+					"output": [
+						"1f25959c-6de4-4135-95d2-0de87318d498"
+					]
+				},
+				"source_url": {
+					"output": "https://cms.example.com/articles/choosing-a-desk-lamp"
+				},
+				"wp_post_status": {
+					"output": "publish"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps"
+							]
+						},
+						{
+							"path": [
+								"Desks"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "45c8ecb5-510c-49e1-933e-0d5c733de5c9",
+			"slug": {
+				"output": "floor-lamps-and-reading"
+			},
+			"publishedAt": {
+				"output": "2026-11-07T09:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Floor lamps and reading"
+				},
+				"content": {
+					"output": "<p>Stand it behind the chair.</p>"
+				},
+				"summary": {
+					"output": null
+				},
+				"image": {
+					"output": null,
+					"alt": {
+						"output": null
+					}
+				},
+				"author": {
+					"output": [
+						"1f25959c-6de4-4135-95d2-0de87318d498"
+					]
+				},
+				"source_url": {
+					"output": null
+				},
+				"wp_post_status": {
+					"output": "publish"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": [
+						{
+							"path": [
+								"Lamps"
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"key": "3b0c5e1a-8d2f-4c6b-9a57-1f4d2e8c7b90",
+			"slug": {
+				"output": "warm-bulbs"
+			},
+			"publishedAt": {
+				"output": "2026-11-07T09:00:00.000Z"
+			},
+			"fields": {
+				"title": {
+					"output": "Warm bulbs"
+				},
+				"content": {
+					"output": null
+				},
+				"summary": {
+					"output": null
+				},
+				"image": {
+					"output": {
+						"url": "https://cms.example.com/sites/default/files/images/bulb.png",
+						"key": "a7ef60c65bc8234f978c929c84738d704ef1bbca06c080190c06d98e197b0469d",
+						"filename": "bulb.png"
+					},
+					"alt": {
+						"output": "A warm bulb"
+					}
+				},
+				"author": {
+					"output": [
+						"1f25959c-6de4-4135-95d2-0de87318d498"
+					]
+				},
+				"source_url": {
+					"output": null
+				},
+				"wp_post_status": {
+					"output": "publish"
+				}
+			},
+			"taxonomies": {
+				"tags": {
+					"output": null
+				}
+			}
+		}
+	]
+}

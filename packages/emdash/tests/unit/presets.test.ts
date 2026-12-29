@@ -127,6 +127,7 @@ describe("presetProblems", () => {
 			.sort();
 		expect(files).toEqual([
 			"contentful.json",
+			"drupal.json",
 			"ghost.json",
 			"google-merchant.json",
 			"hubspot.json",

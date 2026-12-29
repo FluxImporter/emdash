@@ -18,6 +18,7 @@ copy and the behaviour it asks for.
 | --- | --- |
 | `README.md` | This file. |
 | `mysql.sql` | Seed for MySQL 8.4 and MariaDB 11.4: database `flux`, a reader login `flux_reader` with `SELECT` only (and `EXECUTE` on the two fixture procedures), table `type_cases` (one column per type of connectors.md §3.2, rows with edge values and `NULL`s), tables `strings` (Unicode text and control characters) and `numbers` (doubles that JavaScript writes in its own form), and table `products` for the watermark scenarios. |
+| `drupal7.sql` | Seed for the Drupal 7 recipe (connectors.md §2.24), loaded on the MySQL and MariaDB servers after `mysql.sql`: database `drupal7`, the tables and columns of Drupal 7 the two `drupal7:` cases read (its header cites the schema files), three articles (one unpublished, which the article query leaves out), a page, two tags and an image, and `SELECT` on it for `flux_reader`. |
 | `postgres.sql` | The same for PostgreSQL 16, with an enum, two domains, `citext` (a type in category `S`) and the types the connector refuses, plus table `bad_values` (values it refuses: `NaN`, infinities, dates outside years 1 to 9999). `citext` is a contrib extension: the official `postgres` images (Debian and Alpine) ship it, and a server for the pinned copies must too. |
 | `cases.json` | Queries run on the seeded servers, each with its exact JSON Lines output or its error. |
 | `values.json` | One value of one column type, offline, for unit tests: the server's text or bytes, and its JSON value or its error. |
@@ -32,14 +33,15 @@ copy and the behaviour it asks for.
 Array<{
   engine: "mysql" | "postgres";
   name: string; // unique
-  database?: "flux_ascii"; // postgres only; default flux
+  database?: "drupal7" | "flux_ascii"; // drupal7: mysql; flux_ascii: postgres; default flux
   query: string;
   expected: { jsonl: string } | { error: ConnectorErrorCode; messageIncludes: string };
 }>
 ```
 
 - `query` is run as the `query` of a source, with the reader login, on the seeded database (`flux`, or `database`
-  when given: `flux_ascii` is a `SQL_ASCII` PostgreSQL database for the "Text that isn't UTF-8" rules of connectors.md
+  when given: `drupal7` is the Drupal 7 seed, whose two cases are the sample queries for reading a Drupal 7 site;
+  `flux_ascii` is a `SQL_ASCII` PostgreSQL database for the "Text that isn't UTF-8" rules of connectors.md
   §3.2). On WordPress, through every driver: `mysqli`, `pgsql` and `pdo_pgsql` (connectors.md §3.2).
 - `jsonl` is the staged file's exact content: an empty string for no rows, else lines that each end with `\n`.
 - `error` is the fetch's code (connectors.md §7), and the message includes `messageIncludes`. Where the server
@@ -185,9 +187,10 @@ Made-up credentials only:
 | MariaDB 11.4 | `mariadb:11.4` | `127.0.0.1:13307` | `root` / `flux-root-pass` | `flux_reader` / `flux-reader-pass` |
 | PostgreSQL 16 | `postgres:16` | `127.0.0.1:15432` | `postgres` / `flux-root-pass` | `flux_reader` / `flux-reader-pass` |
 
-The database is `flux` everywhere. `mysql.sql` creates it; for PostgreSQL the image creates it from `POSTGRES_DB=flux`
-and runs `postgres.sql` in it, which also creates `flux_ascii` (encoding `SQL_ASCII`, one `strings` table). The seeds
-run once, from `/docker-entrypoint-initdb.d/`, on an empty server.
+The database is `flux` everywhere, but for the `drupal7:` cases. `mysql.sql` creates it; for PostgreSQL the image
+creates it from `POSTGRES_DB=flux` and runs `postgres.sql` in it, which also creates `flux_ascii` (encoding
+`SQL_ASCII`, one `strings` table). The seeds run once, from `/docker-entrypoint-initdb.d/`, on an empty server;
+`drupal7.sql` must run after `mysql.sql`, which creates `flux_reader`.
 
 ## Checking the fixtures
 

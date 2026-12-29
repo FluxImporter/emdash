@@ -749,14 +749,21 @@ JSON:API under Extend, a core module.
 | `password` | string, secret | with `basic` | |
 | `credential` | credential | with `oauth` | An `oauth2-client` credential (`connectors.md` §2.8). |
 
+**Sign-in check.** With `basic`, a fetch's first request is `GET <base>[/<language>]/jsonapi`; no `meta.links.me` is
+`AUTH_FAILED`, because Drupal answers a wrong password `200` as to an anonymous visitor.
+
+**Published only.** A resource whose `status` is `false` is not written, and an included node, media, term or paragraph
+resource with `status: false` is removed from its relationships. The check is not filtered.
+
 **Reading.** `GET <base>[/<language>]/jsonapi/<entityType>/<bundle>?page[limit]=50` (plus `include`), then each
 `links.next.href` as given, until there is none. A `links.next.href` on another origin than the base URL is
-`CONNECT_FAILED`. Without `include`, the connector reads page 1 once without `include`, derives the image and file
-relationships from its resources (each `relationships.<field>.data.type` `file--file`), and, when it found any, requests
-page 1 again with them as `include` and follows that answer's `links.next`. That costs one extra request. Two limits,
-both documented: a file field that is empty on every page-1 item isn't included; and a media image needs a nested path
-(`field_media.field_media_image`), which the derived `include` doesn't add, so a media field's file (and the preset's
-`field_media_image`) needs a typed `include`. On WordPress the derived `include` is kept in the step state.
+`CONNECT_FAILED`. Without `include`, the connector reads page 1 once without `include`, derives the image, file and term
+relationships from its resources (the first identifier left after dropping `virtual` and `missing` has `type`
+`file--file` or `taxonomy_term--*`), and, when it found any, requests page 1 again with them as `include` and follows
+that answer's `links.next`. That costs one extra request. Two limits, both documented: a file or term field that is
+empty on every page-1 item isn't included; and a media image needs a nested path (`field_media.field_media_image`),
+which the derived `include` doesn't add, so a media field's file (and the preset's `field_media_image`) needs a typed
+`include`. On WordPress the derived `include` is kept in the step state.
 
 **Output keys.** `_id` (the resource `id`, a UUID, shared by a node's translations), `_type` (`node--article`),
 `_locale` (`attributes.langcode` or `null`), `_createdAt` (`created`), `_updatedAt` (`changed`), `_publishedAt` (`null`:
@@ -776,8 +783,9 @@ repeat).
 | A relationship whose targets aren't in `included` | the UUID or the list, and no `_names` key |
 
 **`downloadHeaders`.** For the base URL's origin only, when `auth` isn't `none`: `basic` answers
-`Basic base64(username ":" password)`; `oauth` answers `Bearer` plus `tokens.credential.get()`, and after the core's
-fresh re-ask (section 3.4 step 6) `invalidate()` first. `none` answers `null`.
+`Basic base64(username ":" password)` (but see F15: it answers `null`); `oauth` answers `Bearer` plus
+`tokens.credential.get()`, and on `fresh: true`, the core's one re-ask after a `401` (section 3.4 step 6),
+`invalidate()` first. `none` answers `null`.
 
 **Basic auth on private files is unconfirmed** (section 10 F15). R-CMS §2.3 lists Basic auth for unpublished content
 through JSON:API, not for `/system/files/…`. Drupal runs a non-global authentication provider only on routes that list
@@ -804,9 +812,11 @@ JSON:API module under Extend"; a `404` on the bundle is `NOT_FOUND` naming it; a
 **Drupal 7** (R-CMS §2.2, §2.9). No connector. A site docs page shows how to read a Drupal 7 database with the existing
 MySQL connector (or PostgreSQL), with two sample queries:
 
-- **Articles:** `node` joined with `node_revision`, `field_data_body` (body value, summary, format), `url_alias`
-  (`source = CONCAT('node/', nid)`), the tags through `taxonomy_index` and `taxonomy_term_data` (one comma-separated
-  column), and the image through `field_data_field_image` and `file_managed` (its `uri`).
+- **Articles:** published nodes only (`node.status = 1`): `node` joined with `node_revision`, `field_data_body` (body
+  value, summary, format), `url_alias` (`source = CONCAT('node/', nid)`), the tags through `field_data_field_tags` and
+  `taxonomy_term_data` (one comma-separated column; Drupal keeps `taxonomy_index` for published nodes only, and only
+  when `taxonomy_maintain_index_table` is on), and the image through `field_data_field_image` and `file_managed` (its
+  `uri`).
 - **Terms:** `taxonomy_term_data` with `taxonomy_vocabulary`.
 
 The queries and a minimal schema with seed rows, written from Drupal 7's own table definitions (`node.install`,
@@ -1159,7 +1169,7 @@ two DNS lookups and the licence check to them (section 3.4 step 7).
 | Odoo `products` (JSON-2) | 1 + 2 DNS + 1 version + 2 check + 1 `fields_get` + `ceil(n / 100)` + related reads | about 3,800 products (JSON-RPC, and Odoo 16 to 18's extra version request, take 2 more requests; `connectors.md` §2.21.7) | the 120 s total and the size limit bind first |
 | Akeneo | 1 + 2 DNS + 1 token + 2 check (sharing the token) + 1 channel + attribute and category pages + `ceil(models / 100)` + `ceil(products / 100)` | about 3,800 products and models (R-ERP §4.4) | as above |
 | Webflow | 1 + 1 check + 1 schema + `floor(n / 100) + 1`, paced 1 a second | 4,699 items | 240 s at 1 a second: about 23,000 items |
-| Drupal | 1 + 2 DNS + 1 check + 1 (page 1 again with the derived `include`) + `ceil(n / 50)` | about 2,200 entities, fewer when access thins pages | the time and size limits |
+| Drupal | 1 + 2 DNS + 1 sign-in check (`basic`) + 1 check + 1 (page 1 again with the derived `include`) + `ceil(n / 50)` | about 2,200 entities, fewer when access thins pages | the time and size limits |
 | HubSpot `blog` | 1 + 1 check + `ceil(authors / 100)` + `ceil(tags / 100)` + `ceil(n / 20)` | about 900 posts | the time and size limits |
 | HubSpot `hubdb` | 1 + 1 table + one request per page of HubSpot's own size (no `limit` sent, S2) | 48 pages of HubSpot's default size | the time and size limits |
 | HubSpot `crm` | 1 + `ceil(n / 10)` | about 480 objects | the time and size limits |
@@ -1181,7 +1191,7 @@ D5); taxonomy expressions wrap their result in `[…]`.
 | `odoo.json` | `products` (`list_price`, `product_variant_ids`), `blog-posts` (`blog_id`, `content`), `events` (`date_begin`, `date_end`) | exact: Odoo's fields are fixed | title `name`; content `website_description`, else `description_ecommerce` (products), `content` (posts), `description` (events), HTML, images imported; excerpt `description_sale` (products), `teaser` (posts), `subtitle` (events); image `image_1920`; price `list_price`; sku `default_code`; categories taxonomy `[public_categ_ids_names]`, tags `[tag_ids_names]`; author `author_id_name` (text); `source_url` `website_url` (absolute, section 4.1); `publishedAt` `_publishedAt` (posts); event start `date_begin`, end `date_end`, venue `address_id_name` |
 | `akeneo.json` | `products` (`family`, `categories_labels`) | common names (the attribute codes are the PIM's own) | title `name ? name : label ? label : _id`; content `description ? description : long_description`, HTML; excerpt `short_description`; image `image ? image : picture ? picture : main_image`; sku `sku ? sku : identifier`; categories `[categories_labels]` |
 | `webflow.json` | `items` (`isDraft`, `isArchived`) | common names (Webflow's blog template's slugs) | title `name`; slug `slug`; content `post-body ? post-body : body ? body : content`, HTML; excerpt `post-summary ? post-summary : summary`; image `main-image ? main-image : thumbnail-image ? thumbnail-image : image`; author reference `author`; `publishedAt` `_publishedAt` |
-| `drupal.json` | `nodes` (`status`, `path`) | common names | title `title`; content `body`, HTML; excerpt `body_summary`; image `field_image ? field_image : field_media_image`; tags `[field_tags_names]`; `source_url` `path` (the absolute alias, section 4.4); author reference `uid`; `publishedAt` `_createdAt` |
+| `drupal.json` | `nodes` (`status`, `path`) | common names, `wp_post_status` | title `title`; content `body`, HTML; excerpt `body_summary`; image `field_image ? field_image : field_media_image`; tags `[field_tags_names]`; `source_url` `path` (the absolute alias, section 4.4); author reference `uid`; `publishedAt` `_createdAt`; `wp_post_status` `status ? 'publish' : 'draft'` |
 | `hubspot.json` | `blog-posts` (`postBody`, `blogAuthorId`) | exact | title `name`; slug `slug`; content `postBody`, HTML; excerpt `postSummary`, HTML; image `featuredImage` with its `alt`; author `author` (text); tags `[tags]`; seo description `metaDescription`; `source_url` `url`; `publishedAt` `_publishedAt` |
 
 WordPress targets follow the Wave 6 tables (`post_title`, `post_content`, `post_excerpt`, `post_thumbnail`, `post_tag`,

@@ -1,0 +1,93 @@
+{
+	"format": "fluximporter.preset",
+	"formatVersion": 1,
+	"id": "drupal",
+	"label": "Drupal content",
+	"description": "Nodes of one content type read from Drupal by the Drupal connector, with their tags, image, author and old address.",
+	"sources": ["drupal"],
+	"variants": [
+		{
+			"id": "nodes",
+			"label": "Drupal nodes",
+			"requires": ["status", "path"],
+			"template": {
+				"version": 1,
+				"source": { "format": "jsonl" },
+				"key": { "from": "_id" },
+				"slug": { "from": "title" },
+				"fields": {
+					"title": { "type": "text", "from": "title" },
+					"content": {
+						"type": "portableText",
+						"format": "html",
+						"images": "import",
+						"imageErrors": "drop",
+						"from": "body"
+					},
+					"summary": { "type": "text", "from": "body_summary" },
+					"image": {
+						"type": "image",
+						"expr": "field_image ? field_image : field_media_image",
+						"alt": { "expr": "(field_image ? field_image : field_media_image)[0].alt" }
+					},
+					"author": { "type": "reference", "match": "key", "from": "uid" },
+					"source_url": { "type": "text", "from": "path" },
+					"wp_post_status": { "type": "text", "expr": "status ? 'publish' : 'draft'" }
+				},
+				"taxonomies": {
+					"tags": { "expr": "[field_tags_names]", "create": true }
+				},
+				"publishedAt": { "from": "_createdAt" },
+				"rules": { "mode": "upsert" }
+			}
+		}
+	],
+	"roles": {
+		"title": {
+			"label": "Title",
+			"match": ["title", "name", "headline"],
+			"wordpress": "post_title"
+		},
+		"content": {
+			"label": "Content",
+			"match": ["content", "body", "text", "article"],
+			"wordpress": "post_content"
+		},
+		"summary": {
+			"label": "Summary",
+			"match": ["summary", "excerpt", "description", "teaser", "dek"],
+			"wordpress": "post_excerpt"
+		},
+		"image": {
+			"label": "Image",
+			"match": [
+				"image",
+				"featured image",
+				"cover image",
+				"cover",
+				"thumbnail",
+				"picture",
+				"photo"
+			],
+			"wordpress": "post_thumbnail"
+		},
+		"author": { "label": "Author", "match": ["author", "byline", "writer", "creator"] },
+		"source_url": {
+			"label": "Old address",
+			"match": ["source url", "old url", "link", "url", "permalink"],
+			"wordpress": "meta:source_url"
+		},
+		"wp_post_status": {
+			"label": "WordPress status",
+			"match": ["wp_post_status"],
+			"wordpress": "post_status"
+		}
+	},
+	"taxonomies": {
+		"tags": {
+			"label": "Tags",
+			"match": ["tags", "tag", "topics", "keywords"],
+			"wordpress": "post_tag"
+		}
+	}
+}

@@ -1,0 +1,9 @@
+{
+	"config": {
+		"url": "http://127.0.0.1:8080",
+		"bundle": "article"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": []
+}

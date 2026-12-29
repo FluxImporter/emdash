@@ -1,0 +1,37 @@
+{
+	"config": {
+		"url": "https://cms.example.com",
+		"bundle": "article"
+	},
+	"secrets": {},
+	"now": "2026-12-01T12:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "cms.example.com",
+			"path": "/jsonapi/node/article",
+			"query": [
+				[
+					"page[limit]",
+					"1"
+				],
+				[
+					"sort",
+					"-changed"
+				],
+				[
+					"fields[node--article]",
+					"changed"
+				]
+			],
+			"response": {
+				"status": 301,
+				"headers": {
+					"location": "https://www.cms.example.com/jsonapi/node/article?page[limit]=1&sort=-changed&fields[node--article]=changed",
+					"content-type": "text/html; charset=utf-8"
+				},
+				"body": ""
+			}
+		}
+	]
+}

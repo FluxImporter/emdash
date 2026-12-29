@@ -2246,6 +2246,7 @@ const WAVE_6_SAMPLES = [
 	"ghost-members-hidden",
 	"ghost-single-public-tag",
 	"webflow-items",
+	"drupal-nodes",
 	"hubspot-blog-posts",
 	"odoo-products",
 	"odoo-blog-posts",
@@ -2407,7 +2408,7 @@ describe("presets/ (Contentful, Sanity, Strapi, Ghost, HubSpot samples)", () => 
 
 	it("not-a-cms gives PRESET_NO_MATCH for each CMS preset", () => {
 		expect(readSample("not-a-cms")).toEqual(
-			["contentful", "sanity", "strapi", "ghost", "webflow", "hubspot", "odoo"].map((preset) => ({
+			["contentful", "sanity", "strapi", "ghost", "webflow", "drupal", "hubspot", "odoo"].map((preset) => ({
 				preset,
 				error: "PRESET_NO_MATCH",
 			})),

@@ -27,8 +27,11 @@ const ERROR_CODES = [
 
 const ENGINES = ["mysql", "postgres"];
 
-/** The databases a case can name (`database`, default `flux`): `flux_ascii` is PostgreSQL's SQL_ASCII one. */
-const DATABASES = ["flux_ascii"];
+/**
+ * The databases a case can name (`database`, default `flux`), by engine: `drupal7` is the Drupal 7
+ * recipe's, `flux_ascii` PostgreSQL's SQL_ASCII one.
+ */
+const DATABASES = { mysql: ["drupal7"], postgres: ["flux_ascii"] };
 
 /** The engines a watermark scenario or a clock case can be for. */
 const WATERMARK_ENGINES = ["mysql", "postgres", "sqlserver"];
@@ -491,11 +494,11 @@ function checkCases(cases) {
 			["engine", "name", "database", "query", "expected"],
 			["engine", "name", "query", "expected"],
 		);
-		if ("database" in c) {
-			if (c.engine !== "postgres") fail(`${path}.database`, "only a postgres case names one");
-			oneOf(`${path}.database`, c.database, DATABASES);
-		}
 		oneOf(`${path}.engine`, c.engine, ENGINES);
+		if ("database" in c) {
+			if (!(c.engine in DATABASES)) fail(`${path}.database`, `no ${c.engine} case names one`);
+			oneOf(`${path}.database`, c.database, DATABASES[c.engine]);
+		}
 		string(`${path}.name`, c.name);
 		if (names.has(c.name)) fail(`${path}.name`, `"${c.name}" is used twice`);
 		names.add(c.name);
