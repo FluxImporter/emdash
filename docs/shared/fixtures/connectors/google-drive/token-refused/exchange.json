@@ -1,0 +1,141 @@
+{
+	"config": {
+		"file": "1FluxFixtureFile_stock"
+	},
+	"secrets": {
+		"serviceAccountKey": {
+			"fixture": "google-auth/service-account.json"
+		}
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "POST",
+			"host": "oauth2.googleapis.com",
+			"path": "/token",
+			"query": [],
+			"form": [
+				[
+					"grant_type",
+					"urn:ietf:params:oauth:grant-type:jwt-bearer"
+				],
+				[
+					"assertion",
+					"eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjY2ZGE0ZjJmOGQ2Njk3OTIzYWE0NjEyYzNlZDEyNDM1NjBjM2NlYjUifQ.eyJpc3MiOiJmaXh0dXJlLXJlYWRlckBmbHV4LWltcG9ydGVyLXRlc3QuaWFtLmdzZXJ2aWNlYWNjb3VudC5jb20iLCJzY29wZSI6Imh0dHBzOi8vd3d3Lmdvb2dsZWFwaXMuY29tL2F1dGgvZHJpdmUucmVhZG9ubHkiLCJhdWQiOiJodHRwczovL29hdXRoMi5nb29nbGVhcGlzLmNvbS90b2tlbiIsImlhdCI6MTc5ODc2MTYwMCwiZXhwIjoxNzk4NzY1MjAwfQ.MppvmBsSPMQxO0F-MwpFGu4NQDe2Dym5Or-O5kxsvgGpcqmtkVftuk1VtY6m-G3YeIWhGotvK4gFa8JGPYUo_6wNp2NnHv-4X55YQT1YPqqAoOOu4TsJpAzaQjum0l2cR91ExmtBv9lFsCA-qk-xnRQ-I1LE8x-QDkFnTwAOQrJ9rvoFvPyjP9tQ4ijlI2pdpwD8boXBjejDdnGO2GwvzAJFtVV3xriVdte4GKm1ct7lxCwNP7UN9nf-o5v78JF_4XbiNcwek9FruIGV2BhQVem2PgB9L0e90z2gxjYnlou6dBYzIv1OKv6mSuwnTpL5J2VdZzxzKlGvy5ES_R3itA"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"access_token": "test-drive-token",
+					"expires_in": 3599,
+					"token_type": "Bearer"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "www.googleapis.com",
+			"path": "/drive/v3/files/1FluxFixtureFile_stock",
+			"query": [
+				[
+					"fields",
+					"id,name,mimeType,size,modifiedTime,md5Checksum"
+				],
+				[
+					"supportsAllDrives",
+					"true"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-drive-token"
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 401,
+						"message": "Invalid Credentials",
+						"errors": [
+							{
+								"message": "Invalid Credentials",
+								"domain": "global",
+								"reason": "authError"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"method": "POST",
+			"host": "oauth2.googleapis.com",
+			"path": "/token",
+			"query": [],
+			"form": [
+				[
+					"grant_type",
+					"urn:ietf:params:oauth:grant-type:jwt-bearer"
+				],
+				[
+					"assertion",
+					"eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjY2ZGE0ZjJmOGQ2Njk3OTIzYWE0NjEyYzNlZDEyNDM1NjBjM2NlYjUifQ.eyJpc3MiOiJmaXh0dXJlLXJlYWRlckBmbHV4LWltcG9ydGVyLXRlc3QuaWFtLmdzZXJ2aWNlYWNjb3VudC5jb20iLCJzY29wZSI6Imh0dHBzOi8vd3d3Lmdvb2dsZWFwaXMuY29tL2F1dGgvZHJpdmUucmVhZG9ubHkiLCJhdWQiOiJodHRwczovL29hdXRoMi5nb29nbGVhcGlzLmNvbS90b2tlbiIsImlhdCI6MTc5ODc2MTYwMCwiZXhwIjoxNzk4NzY1MjAwfQ.MppvmBsSPMQxO0F-MwpFGu4NQDe2Dym5Or-O5kxsvgGpcqmtkVftuk1VtY6m-G3YeIWhGotvK4gFa8JGPYUo_6wNp2NnHv-4X55YQT1YPqqAoOOu4TsJpAzaQjum0l2cR91ExmtBv9lFsCA-qk-xnRQ-I1LE8x-QDkFnTwAOQrJ9rvoFvPyjP9tQ4ijlI2pdpwD8boXBjejDdnGO2GwvzAJFtVV3xriVdte4GKm1ct7lxCwNP7UN9nf-o5v78JF_4XbiNcwek9FruIGV2BhQVem2PgB9L0e90z2gxjYnlou6dBYzIv1OKv6mSuwnTpL5J2VdZzxzKlGvy5ES_R3itA"
+				]
+			],
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"access_token": "test-drive-token",
+					"expires_in": 3599,
+					"token_type": "Bearer"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "www.googleapis.com",
+			"path": "/drive/v3/files/1FluxFixtureFile_stock",
+			"query": [
+				[
+					"fields",
+					"id,name,mimeType,size,modifiedTime,md5Checksum"
+				],
+				[
+					"supportsAllDrives",
+					"true"
+				]
+			],
+			"headers": {
+				"authorization": "Bearer test-drive-token"
+			},
+			"response": {
+				"status": 401,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"error": {
+						"code": 401,
+						"message": "Invalid Credentials",
+						"errors": [
+							{
+								"message": "Invalid Credentials",
+								"domain": "global",
+								"reason": "authError"
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

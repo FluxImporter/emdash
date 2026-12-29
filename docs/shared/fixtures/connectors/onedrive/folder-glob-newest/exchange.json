@@ -1,0 +1,138 @@
+{
+	"config": {
+		"path": "/Exports/stock-*.csv"
+	},
+	"secrets": {},
+	"tokens": {
+		"credential": {
+			"kind": "oauth2-code",
+			"profile": "generic",
+			"answers": [
+				{
+					"token": "test-onedrive-token"
+				}
+			]
+		}
+	},
+	"now": "2027-01-01T00:00:00.000Z",
+	"requests": [
+		{
+			"method": "GET",
+			"host": "graph.microsoft.com",
+			"path": "/v1.0/me/drive/root:/Exports:/children",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-onedrive-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"value": [
+						{
+							"id": "01FLUXSTOCK000000000Z",
+							"name": "stock-z.csv",
+							"size": 20,
+							"lastModifiedDateTime": "2026-12-30T06:00:00.000Z",
+							"eTag": "\"{86EB4C8E-D20D-46B9-AD41-CK000000000Z},1\"",
+							"file": {
+								"mimeType": "text/csv"
+							}
+						},
+						{
+							"id": "01FLUXSTOCK000000000A",
+							"name": "stock-a.csv",
+							"size": 20,
+							"lastModifiedDateTime": "2026-12-31T16:04:05.000Z",
+							"eTag": "\"{86EB4C8E-D20D-46B9-AD41-CK000000000A},1\"",
+							"file": {
+								"mimeType": "text/csv"
+							}
+						},
+						{
+							"id": "01FLUXSTOCK000000000B",
+							"name": "stock-b.csv",
+							"size": 20,
+							"lastModifiedDateTime": "2026-12-31T16:04:05.000Z",
+							"eTag": "\"{86EB4C8E-D20D-46B9-AD41-CK000000000B},1\"",
+							"file": {
+								"mimeType": "text/csv"
+							}
+						},
+						{
+							"id": "01FLUXNOTES0000000001",
+							"name": "notes.txt",
+							"size": 6,
+							"lastModifiedDateTime": "2026-12-31T20:00:00.000Z",
+							"eTag": "\"{86EB4C8E-D20D-46B9-AD41-ES0000000001},1\"",
+							"file": {
+								"mimeType": "text/csv"
+							}
+						},
+						{
+							"id": "01FLUXFOLDER000000009",
+							"name": "stock-old.csv",
+							"size": 0,
+							"lastModifiedDateTime": "2026-12-31T20:00:00.000Z",
+							"eTag": "\"{01FLUXFOLDER000000009},1\"",
+							"folder": {
+								"childCount": 1
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "graph.microsoft.com",
+			"path": "/v1.0/me/drive/items/01FLUXSTOCK000000000B",
+			"query": [],
+			"headers": {
+				"authorization": "Bearer test-onedrive-token"
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json; charset=UTF-8"
+				},
+				"body": {
+					"id": "01FLUXSTOCK000000000B",
+					"name": "stock-b.csv",
+					"size": 20,
+					"lastModifiedDateTime": "2026-12-31T16:04:05.000Z",
+					"eTag": "\"{86EB4C8E-D20D-46B9-AD41-CK000000000B},1\"",
+					"file": {
+						"mimeType": "text/csv"
+					},
+					"@microsoft.graph.downloadUrl": "https://contoso-my.sharepoint.com/_layouts/15/download.aspx?tempauth=test-download-signature"
+				}
+			}
+		},
+		{
+			"method": "GET",
+			"host": "contoso-my.sharepoint.com",
+			"path": "/_layouts/15/download.aspx",
+			"query": [
+				[
+					"tempauth",
+					"test-download-signature"
+				]
+			],
+			"headers": {
+				"authorization": null
+			},
+			"guarded": true,
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "text/csv",
+					"content-length": "20"
+				},
+				"bodyFile": "object.bin"
+			}
+		}
+	]
+}
